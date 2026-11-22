@@ -113,8 +113,12 @@ describe("ensureComputer", () => {
   it("marks the computer as errored with a plain sentence when the provider fails", async () => {
     const h = harness({ providerId: "sbx" });
     h.deps.providers.daytona.start = async () => { throw new Error("socket hang up"); };
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     await expect(ensureComputer(USER, h.deps)).rejects.toThrow("socket hang up");
     expect(h.row()).toMatchObject({ state: "error", error: "socket hang up" });
+    // The log keeps what actually went wrong, whatever the user is shown.
+    expect(logged).toHaveBeenCalledWith("computer_start_failed", expect.objectContaining({ provider: "daytona", error: expect.objectContaining({ name: "Error", message: "socket hang up" }) }));
+    logged.mockRestore();
   });
 });
 

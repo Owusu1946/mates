@@ -150,6 +150,12 @@ export const realComputerDeps = (): ComputerDeps => ({ store: dbComputerStore, p
 
 export class ComputerError extends Error {}
 
+/** What went wrong, for the log: the error's kind, status and message (no request or key). */
+export function errorDetail(error: unknown) {
+  if (!(error instanceof Error)) return { message: String(error).slice(0, 300) };
+  return { name: error.constructor.name, status: (error as { statusCode?: number }).statusCode, message: error.message.slice(0, 300) };
+}
+
 // ── Lifecycle ─────────────────────────────────────────────────────────────────────────────
 
 /** Starts in flight in this process, so a tap on Turn on and a mate's goal share one start. */
@@ -191,6 +197,8 @@ async function bringUp(userId: string, deps: ComputerDeps): Promise<{ computer: 
     return { computer: row, desktop };
   } catch (error) {
     const message = providerOf(row, deps).error(error);
+    // The user sees a plain sentence; the log keeps what actually went wrong.
+    console.error("computer_start_failed", { id: row.id, provider: row.provider, error: errorDetail(error) });
     await deps.store.update(row.id, { state: "error", error: message });
     throw new ComputerError(message);
   }
