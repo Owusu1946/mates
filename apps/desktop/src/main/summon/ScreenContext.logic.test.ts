@@ -4,11 +4,12 @@ import { parsePicked } from "./AreaPicker.logic.ts";
 import { cropOf, fillsDisplay, fitWithin, FULL_MAX_WIDTH, fullSize, parseFrontWindow, privateWindow, screenDetails } from "./ScreenContext.logic.ts";
 
 test("the helper's answer becomes the front window, or nothing", () => {
-  assert.deepEqual(parseFrontWindow('{"app":"Google Chrome","process":"chrome","title":"Inbox - Gmail","x":10,"y":20,"width":800,"height":600}'), {
+  assert.deepEqual(parseFrontWindow('{"app":"Google Chrome","process":"chrome","handle":"197536","title":"Inbox - Gmail","x":10,"y":20,"width":800,"height":600}'), {
     app: "Google Chrome",
     process: "chrome",
     title: "Inbox - Gmail",
     bounds: { x: 10, y: 20, width: 800, height: 600 },
+    handle: "197536",
   });
   // No friendly name: the process will do.
   assert.equal(parseFrontWindow('{"app":"","process":"Code","title":"","x":0,"y":0,"width":900,"height":700}')?.app, "Code");
@@ -64,7 +65,7 @@ test("a maximised window is the whole screen", () => {
 
 test("the details say what's in front, relative to its display", () => {
   const details = screenDetails({
-    window: { app: "Figma", process: "Figma", title: "Onboarding", bounds: { x: 2020, y: 100, width: 800.4, height: 600 } },
+    window: { app: "Figma", process: "Figma", title: "Onboarding", bounds: { x: 2020, y: 100, width: 800.4, height: 600 }, handle: "42" },
     display: { x: 1920, y: 0, width: 1707, height: 960 },
     scale: 1.5,
     images: [{ name: "Front window.jpg", shows: "the front window", width: 1200, height: 900 }],

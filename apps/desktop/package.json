@@ -13,7 +13,7 @@
     "typecheck": "tsrs -p tsconfig.node.json --noEmit && tsrs -p tsconfig.web.json --noEmit",
     "test": "node --test \"src/**/*.test.ts\"",
     "dist:win": "electron-vite build && electron-builder --win",
-    "dist:mac": "electron-vite build && electron-builder --mac",
+    "dist:mac": "node scripts/mac-helper.mjs && electron-vite build && electron-builder --mac",
     "dist:linux": "electron-vite build && electron-builder --linux"
   },
   "devDependencies": {
