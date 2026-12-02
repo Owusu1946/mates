@@ -33,6 +33,11 @@ contextBridge.exposeInMainWorld("mates", {
     openInMates: (handoff: unknown) => ipcRenderer.send("mates:notch-open", handoff),
     onToggle: (listener: () => void) => subscribe("mates:notch-toggle", listener),
   },
+  /** Your computer's live view beside the chat (main/window/DesktopComputerView.ts). */
+  computer: {
+    show: (url: string, bounds: unknown, visible: boolean) => ipcRenderer.send("mates:computer-view", url, bounds, visible),
+    close: () => ipcRenderer.send("mates:computer-view-close"),
+  },
   /** "Look at my screen" from the summon bar or the notch (main/summon/ScreenCapture.ts). */
   screen: {
     permission: () => ipcRenderer.invoke("mates:screen-permission"),

@@ -44,6 +44,11 @@ interface Window {
       /** The glow along the screen's edges: on while the eye is, off when it isn't. */
       glow(request: { state: "off" | "armed" | "watching"; tint: string; name: string }): void;
     };
+    /** Your computer's live view (the API's noVNC link) in its own sandboxed view, laid over `bounds`. */
+    computer: {
+      show(url: string, bounds: { x: number; y: number; width: number; height: number }, visible: boolean): void;
+      close(): void;
+    };
     /** The page panel beside the chat: a web page in its own sandboxed view, laid over `place`. */
     pages: {
       open(url: string): void;

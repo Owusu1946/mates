@@ -50,7 +50,7 @@ type ApiCard = {
   note?: { title: string; author: string };
   consult?: { mate: ApiMate; question: string; found: number };
   screen?: ScreenPoint;
-  computer?: { goal: string; status: string; waitingFor?: string; question?: string; summary?: string };
+  computer?: { goalId?: string; goal: string; status: string; waitingFor?: string; question?: string; summary?: string; error?: string; steps?: { label: string }[] };
   call?: { durationSec: number; summary: string };
   deck?: { deckId: string; title: string; status: DeckStatus; built: number; total: number; slides: { id: string; title: string }[]; error?: string };
   page?: { pageId: string; title: string; status: string; format?: "app"; height?: number; draftId?: string; error?: string };
@@ -183,8 +183,22 @@ export function toCard(api: ApiCard, context: CardContext): Card | null {
       return { type: "summary", icon: "file", title: label, detail: api.detail, state: phase, onPhone: phase === "waiting" };
     case "call":
       return { type: "summary", icon: "phone", title: api.label, detail: api.call?.summary ?? api.detail, state: phase };
-    case "computer":
-      return { type: "summary", icon: "monitor", title: api.computer?.goal ?? api.label, detail: api.computer?.question ?? api.computer?.summary ?? api.detail, state: phase, onPhone: phase === "waiting" };
+    case "computer": {
+      const computer = api.computer;
+      if (!computer?.goalId) return { type: "summary", icon: "monitor", title: computer?.goal ?? api.label, detail: computer?.question ?? computer?.summary ?? api.detail, state: phase, onPhone: phase === "waiting" };
+      const statuses = ["queued", "running", "waiting", "done", "failed", "cancelled"] as const;
+      const waits = ["approval", "login", "question", "user_control"] as const;
+      const raw = statuses.find((status) => status === computer.status) ?? "running";
+      // A reply that was stopped stopped its task too, as far as this card knows.
+      const status = stopped && (raw === "running" || raw === "queued" || raw === "waiting") ? "cancelled" : raw;
+      const waitingFor = waits.find((wait) => wait === computer.waitingFor);
+      const step = computer.steps?.at(-1)?.label;
+      return {
+        type: "computer", goalId: computer.goalId, goal: computer.goal, status,
+        ...(waitingFor ? { waitingFor } : {}), ...(computer.question ? { question: computer.question } : {}), ...(step ? { step } : {}),
+        ...(computer.summary ? { summary: computer.summary } : {}), ...(computer.error ? { error: computer.error } : {}),
+      };
+    }
     case "browser":
       return { type: "summary", icon: "globe", title: label, detail: api.detail, state: phase, onPhone: phase === "waiting" };
     default:

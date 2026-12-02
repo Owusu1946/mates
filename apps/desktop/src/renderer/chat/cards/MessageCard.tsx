@@ -15,6 +15,7 @@ import { WorkActivity } from "../WorkActivity.tsx";
 import { ConsultLine, HandoffCard, NewMateCard } from "./CrewCards.tsx";
 import { DeckCard } from "./DeckCard.tsx";
 import { AppPageCard } from "./AppPageCard.tsx";
+import { ComputerCard } from "./ComputerCard.tsx";
 
 type MessageCardProps = {
   card: Card;
@@ -35,6 +36,8 @@ export function MessageCard({ card, authorId, onAnswer, onChange, onAction, stat
   switch (card.type) {
     case "activity":
       return <WorkActivity card={card} />;
+    case "computer":
+      return <ComputerCard card={card} />;
     case "summary":
       return <SummaryCard card={card} />;
     case "handoff":

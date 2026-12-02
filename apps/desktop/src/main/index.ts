@@ -16,6 +16,7 @@ import { installScreenCapture } from "./summon/ScreenCapture.ts";
 import { installApplicationMenu } from "./window/DesktopApplicationMenu.ts";
 import { createMainWindow, followAppearance } from "./window/DesktopWindow.ts";
 import { installPageView, isPageContents } from "./window/DesktopPageView.ts";
+import { installComputerView, isComputerContents } from "./window/DesktopComputerView.ts";
 
 /** Where the app is put together. Each module owns one concern; this only wires them in order. */
 
@@ -34,8 +35,9 @@ let prefs: ReturnType<typeof installDesktopPrefs> | null = null;
 const primary = startLifecycle({
   onReady: ({ showMain }) => {
     serveRenderer(rendererRoot);
-    installWebLinkGuards(url, isPageContents);
+    installWebLinkGuards(url, (contents) => isPageContents(contents) || isComputerContents(contents));
     installPageView();
+    installComputerView();
     installApplicationMenu();
     followAppearance();
     const handoffs = installHandoffs();

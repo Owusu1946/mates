@@ -44,6 +44,8 @@ export type Card =
   | { type: "deck"; deckId: string; title: string; status: DeckStatus; built: number; total: number; slides: { id: string; title: string }[]; error?: string }
   | { type: "newMate"; mate: CardMate & { role: string; description: string; chatId: string } }
   | { type: "consult"; mate: CardMate; question: string; found: number }
+  /** A task on your computer, as it was when the reply was written; the card follows it live while it's on. */
+  | { type: "computer"; goalId: string; goal: string; status: "queued" | "running" | "waiting" | "done" | "failed" | "cancelled"; waitingFor?: "approval" | "login" | "question" | "user_control"; question?: string; step?: string; summary?: string; error?: string }
   /** Rings a mate drew over your screen from the summon bar; the chat just says so. */
   | { type: "screenMarks"; label: string; point: ScreenPoint }
   | { type: "activity"; label: string; steps: { label: string; done: boolean; app?: string }[]; startedAt?: string; finishedAt?: string; state: "running" | "done" | "stopped" | "error" }
