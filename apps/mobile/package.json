@@ -28,6 +28,7 @@
     "@livekit/react-native-webrtc": "^150.1.1",
     "@muse-clone/decks": "workspace:*",
     "@muse-clone/mascot": "workspace:*",
+    "@muse-clone/pages": "workspace:*",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@sentry/react-native": "^7.11.0",
     "@t3-oss/env-core": "^0.13.11",

@@ -1,0 +1,160 @@
+import { useAui } from "@assistant-ui/react-native";
+import { useAuth } from "@clerk/expo";
+import type { WorkflowCard } from "@expojet/api-contract";
+import { createAppBridge, type AppBridge } from "@muse-clone/pages";
+import { useQuery } from "@tanstack/react-query";
+import { fetch } from "expo/fetch";
+import { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Linking, Modal, Pressable, Text, View } from "react-native";
+import { WebView, type WebViewMessageEvent } from "react-native-webview";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { runRequest } from "../chat/background-chat";
+import { resolveApiUrl } from "../chat/chat-model";
+import { useTheme } from "../theme/provider";
+
+/**
+ * A live page a mate wrote, in its reply: the page itself in a web view, sized to its content
+ * (48 to 720), and full screen on demand. The page loads from its signed address (no sign-in header
+ * reaches it) and talks to the app through the shared bridge, which runs here: the theme, its
+ * height, window.mates.send saying it in this chat as you, setContext telling the mate what it
+ * shows, and state saved through the API. Links open in the browser.
+ */
+
+type AppView = { pageId: string; version: number; title: string; height: number | null; uses: { uses: ("state" | "apps")[]; apps: { app: string; tools: string[] }[] }; doc: string };
+
+function useAppView(pageId: string | undefined) {
+  const { getToken, userId } = useAuth();
+  return useQuery({
+    queryKey: ["page-app", userId, pageId],
+    enabled: Boolean(pageId),
+    queryFn: () => runRequest<AppView>(getToken, `pages/${pageId}/app`),
+    staleTime: 30_000,
+  });
+}
+
+async function put(getToken: () => Promise<string | null>, path: string, body: unknown) {
+  const base = resolveApiUrl();
+  const token = await getToken();
+  if (!base || !token) throw new Error("Sign in and reconnect to continue.");
+  const response = await fetch(`${base}/v1/${path}`, { method: "PUT", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify(body) });
+  if (!response.ok) throw new Error("That didn’t save.");
+}
+
+/** Heights pages reported, so a page shown again starts at its own size. */
+const heights = new Map<string, number>();
+
+function AppPageView({ view, fill }: { view: AppView; fill?: boolean }) {
+  const { getToken } = useAuth();
+  const aui = useAui();
+  const { isDark, colors } = useTheme();
+  const webview = useRef<WebView>(null);
+  const bridge = useRef<AppBridge | null>(null);
+  const [height, setHeight] = useState(heights.get(view.pageId) ?? view.height ?? 160);
+  const base = resolveApiUrl();
+  const uri = base ? `${base}${view.doc}` : null;
+
+  if (!bridge.current) {
+    const page = `pages/${view.pageId}`;
+    bridge.current = createAppBridge({
+      theme: isDark ? "dark" : "light",
+      platform: "mobile",
+      readOnly: false,
+      uses: view.uses.uses,
+      apps: view.uses.apps,
+      adapter: {
+        post: (message) => webview.current?.injectJavaScript(`window.__matesReceive&&window.__matesReceive(${JSON.stringify(JSON.stringify(message))});true;`),
+        send: async (text) => {
+          // The chat's own composer: what the page says goes in as you, as a follow-up does.
+          aui.thread.composer().setText(text);
+          aui.thread.composer().send();
+        },
+        open: (url) => void Linking.openURL(url),
+        setContext: (text) => put(getToken, `${page}/context`, { text }),
+        state: {
+          get: async (key) => (await runRequest<{ value?: unknown }>(getToken, `${page}/state?key=${encodeURIComponent(key)}`)).value,
+          set: (key, value) => put(getToken, `${page}/state`, value === undefined ? { key } : { key, value }),
+          keys: async () => (await runRequest<{ keys: string[] }>(getToken, `${page}/state`)).keys,
+        },
+        callApp: async () => {
+          throw new Error("Pages can’t use your apps yet.");
+        },
+        resize: (next) => {
+          heights.set(view.pageId, next);
+          if (!fill) setHeight(next);
+        },
+        // Apps aren't callable from pages yet, so there's nothing to unlock.
+        engaged: () => false,
+        now: () => Date.now(),
+      },
+    });
+  }
+
+  useEffect(() => bridge.current?.setTheme(isDark ? "dark" : "light"), [isDark]);
+
+  if (!uri) return null;
+  return (
+    <View style={fill ? { flex: 1 } : { height, borderRadius: 14, overflow: "hidden", borderWidth: 1, borderColor: colors.border }}>
+      <WebView
+        ref={webview}
+        source={{ uri }}
+        style={{ flex: 1, backgroundColor: "transparent" }}
+        originWhitelist={["https://*", "http://*"]}
+        scrollEnabled={fill}
+        setSupportMultipleWindows={false}
+        allowsLinkPreview={false}
+        onMessage={(event: WebViewMessageEvent) => {
+          try {
+            bridge.current?.handle(JSON.parse(event.nativeEvent.data));
+          } catch {
+            // Not ours.
+          }
+        }}
+        // The page stays where it is; anything it tries to open goes to the browser instead.
+        onShouldStartLoadWithRequest={(request) => {
+          if (request.url === uri || request.url.startsWith("about:")) return true;
+          if (/^(https?:|mailto:)/i.test(request.url)) void Linking.openURL(request.url);
+          return false;
+        }}
+      />
+    </View>
+  );
+}
+
+export function AppPageCard({ state }: { state: WorkflowCard }) {
+  const { colors } = useTheme();
+  const page = state.page;
+  const view = useAppView(page?.pageId).data;
+  const [full, setFull] = useState(false);
+  if (!page) return null;
+  return (
+    <View style={{ gap: 6 }}>
+      {view ? (
+        <AppPageView key={view.version} view={view} />
+      ) : (
+        <View style={{ height: page.height ?? 160, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: colors.surface }}>
+          <ActivityIndicator color={colors.textMuted} />
+        </View>
+      )}
+      {view && (
+        <Pressable accessibilityRole="button" onPress={() => setFull(true)} hitSlop={8} style={{ alignSelf: "flex-start", paddingVertical: 4 }}>
+          <Text style={{ fontFamily: "DMSans_500Medium", fontSize: 13, color: colors.textMuted }}>Open full screen</Text>
+        </Pressable>
+      )}
+      {full && view && (
+        <Modal animationType="fade" presentationStyle="fullScreen" onRequestClose={() => setFull(false)}>
+          <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+            <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 10, gap: 12 }}>
+              <Text numberOfLines={1} style={{ flex: 1, fontFamily: "DMSans_600SemiBold", fontSize: 16, color: colors.text }}>
+                {page.title}
+              </Text>
+              <Pressable accessibilityRole="button" onPress={() => setFull(false)} hitSlop={10}>
+                <Text style={{ fontFamily: "DMSans_500Medium", fontSize: 15, color: colors.text }}>Done</Text>
+              </Pressable>
+            </View>
+            <AppPageView key={`full-${view.version}`} view={view} fill />
+          </SafeAreaView>
+        </Modal>
+      )}
+    </View>
+  );
+}
