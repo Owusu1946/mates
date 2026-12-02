@@ -55,6 +55,7 @@ import { renderPptx } from "./deck-pptx.js";
 import { cancelDeck, deckFilename, deckView, ownedDeck, startDeckEdit, undoDeck } from "./decks.js";
 import { cancelPage, ownedPage, pageHtmlForOwner, pageView, publicPage, sharePage, undoPage, unsharePage } from "./pages.js";
 import { appDocument, appView, docTokenValid, getState, setContext, setState, stateKeys } from "./page-apps.js";
+import { callAppForPage, pageData } from "./page-apps-data.js";
 import { askPageMate, ownedLivePage, publicAppDocument, publicAppView, setVisitorAsk, sharedApp, sharedPagesOf, sharedStore, visitorAllowed } from "./page-apps-share.js";
 import { recordVisit, referrerHost, visitStats } from "./site-visits.js";
 import { keytermsFor, transcribe, transcriptionConfigured } from "./transcription.js";
@@ -306,6 +307,13 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       const store = sharedStore(page);
       const result = "item" in body.data ? await store.append(body.data.key, body.data.item) : await store.set(body.data.key, body.data.value);
       return "ok" in result ? c.json({}) : c.json(failure(result.status === 404 ? "NOT_FOUND" : "TOO_LARGE", result.error, c.get("requestId")), result.status);
+    })
+    .get("/site/pages/:slug/data", async (c) => {
+      const page = await sharedApp(c.req.param("slug"));
+      if (!page) return c.json(failure("NOT_FOUND", "This page isn't available.", c.get("requestId")), 404);
+      if (!visitorAllowed(`read:${visitorOf(c)}:${page.id}`, 120, 60_000)) return c.json(failure("RATE_LIMITED", "Slow down a little.", c.get("requestId")), 429);
+      c.header("cache-control", "public, max-age=0, s-maxage=30");
+      return c.json(await pageData(page, c.req.query("name") ?? ""));
     })
     .post("/site/pages/:slug/ask", bodyLimit({ maxSize: 10_000 }), async (c) => {
       const page = await sharedApp(c.req.param("slug"));
@@ -1046,6 +1054,18 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       if (!page) return c.json(failure("NOT_FOUND", "Live page not found", c.get("requestId")), 404);
       await sharedStore(page).clear();
       return c.json({});
+    })
+    .get("/v1/pages/:id/data", auth, async (c) => {
+      const page = await ownedLivePage(c.get("userId"), c.req.param("id"));
+      return page ? c.json(await pageData(page, c.req.query("name") ?? "")) : c.json(failure("NOT_FOUND", "Live page not found", c.get("requestId")), 404);
+    })
+    // A live page calling one of your connected apps: a tool it declared that only reads, run as you.
+    .post("/v1/pages/:id/apps/call", auth, async (c) => {
+      if (!visitorAllowed(`apps:${c.get("userId")}`, 30, 60_000)) return c.json(failure("RATE_LIMITED", "Too many calls; slow down.", c.get("requestId")), 429);
+      const body = z.object({ app: z.string().regex(/^[a-z0-9_]{2,60}$/), tool: z.string().regex(/^[A-Z0-9_]{3,100}$/), arguments: z.record(z.string(), z.unknown()).optional() }).safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json(failure("INVALID_CALL", "Send {app, tool, arguments}.", c.get("requestId")), 400);
+      const result = await callAppForPage(c.get("userId"), c.req.param("id"), body.data.app, body.data.tool, body.data.arguments ?? {});
+      return "result" in result ? c.json(result) : c.json(failure(result.status === 404 ? "NOT_FOUND" : result.status === 403 ? "FORBIDDEN" : "UNAVAILABLE", result.error, c.get("requestId")), result.status);
     })
     .post("/v1/pages/:id/ask", auth, async (c) => {
       const page = await ownedLivePage(c.get("userId"), c.req.param("id"));
