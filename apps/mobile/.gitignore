@@ -6,6 +6,7 @@ web-build/
 .env.*
 !.env.example
 *.log
+docs/progress-summary.md
 
 # Native projects are generated from app.json (EAS builds or `expo prebuild`); never edit them by hand.
 /ios
