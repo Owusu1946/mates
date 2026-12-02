@@ -10,7 +10,7 @@ import {
   useAuiState,
 } from "@assistant-ui/react-native";
 import * as Clipboard from "expo-clipboard";
-import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -2312,7 +2312,7 @@ function ScrollToBottom({ visible, onPress }: { visible: boolean; onPress: () =>
 /** Header buttons are 40pt with an 8pt gap; the title stays centred, clear of the wider side. */
 const HEADER_BUTTON = 40;
 
-function ChatHeader({ onOpenMenu, onBackToInbox }: { onOpenMenu: () => void; onBackToInbox: () => void }) {
+function ChatHeader({ onBackToInbox }: { onBackToInbox: () => void }) {
   const colors = useChatColors();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -2332,14 +2332,9 @@ function ChatHeader({ onOpenMenu, onBackToInbox }: { onOpenMenu: () => void; onB
           justifyContent: "space-between",
         }}
       >
-        <GlassContainer spacing={4} style={{ flexDirection: "row", alignItems: "center" }}>
-          <LiquidGlassButton accessibilityLabel="Back to chats" onPress={onBackToInbox}>
-            <ChatIcon name="chevronLeft" color={colors.foreground} size={24} />
-          </LiquidGlassButton>
-          <LiquidGlassButton accessibilityLabel="Open menu" onPress={onOpenMenu}>
-            <ChatIcon name="menu" color={colors.foreground} size={22} />
-          </LiquidGlassButton>
-        </GlassContainer>
+        <LiquidGlassButton accessibilityLabel="Back to chats" onPress={onBackToInbox}>
+          <ChatIcon name="chevronLeft" color={colors.foreground} size={24} />
+        </LiquidGlassButton>
         <View
           pointerEvents="box-none"
           style={{
@@ -2495,38 +2490,58 @@ export function ChatThread() {
       <DrawerPushedContent>
         {showInbox ? (
           <ChatInbox
+            drawerOpen={drawerOpen}
             onOpenMenu={() => setDrawerOpen(true)}
             onNewChat={() => router.push("/new-mate")}
             onSelectChat={() => setShowInbox(false)}
           />
         ) : (
-          <ChatScreen onOpenMenu={() => setDrawerOpen(true)} onBackToInbox={() => setShowInbox(true)} />
+          <ChatScreen onBackToInbox={() => setShowInbox(true)} />
         )}
       </DrawerPushedContent>
     </Drawer>
   );
 }
 
-function ChatInbox({ onOpenMenu, onNewChat, onSelectChat }: { onOpenMenu: () => void; onNewChat: () => void; onSelectChat: () => void }) {
+function ChatInbox({ drawerOpen, onOpenMenu, onNewChat, onSelectChat }: { drawerOpen: boolean; onOpenMenu: () => void; onNewChat: () => void; onSelectChat: () => void }) {
   const colors = useChatColors();
   const insets = useSafeAreaInsets();
   const [query, setQuery] = useState("");
+  const nativeSearch = process.env.EXPO_OS === "ios" && Number.parseInt(String(Platform.Version).split(".")[0]!, 10) >= 26;
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 8 }}>
-      <View style={{ height: 54, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, marginBottom: 6 }}>
-        <LiquidGlassButton accessibilityLabel="Open menu" onPress={onOpenMenu}>
-          <ChatIcon name="menu" color={colors.foreground} size={24} />
-        </LiquidGlassButton>
-        <Text accessibilityRole="header" style={{ color: colors.foreground, fontFamily: "DMSans_700Bold", fontSize: 22, letterSpacing: -0.4 }}>Chats</Text>
-        <LiquidGlassButton accessibilityLabel="New mate or group" onPress={onNewChat}>
-          <ChatIcon name="addUser" color={colors.foreground} size={22} />
-        </LiquidGlassButton>
-      </View>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 9, marginHorizontal: 18, marginBottom: 12, paddingHorizontal: 14, height: 44, borderRadius: 16, backgroundColor: colors.muted }}>
-        <ChatIcon name="search" color={colors.mutedForeground} size={19} />
-        <TextInput value={query} onChangeText={setQuery} placeholder="Search chats" placeholderTextColor={colors.mutedForeground} returnKeyType="search" style={{ flex: 1, color: colors.foreground, fontFamily: "DMSans_400Regular", fontSize: 15, paddingVertical: 0 }} />
-        {!!query && <Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => setQuery("")}><ChatIcon name="close" color={colors.mutedForeground} size={18} /></Pressable>}
-      </View>
+    <View style={{ flex: 1, backgroundColor: colors.background, paddingTop: nativeSearch ? 0 : insets.top + 8, paddingBottom: nativeSearch ? 0 : insets.bottom + 8 }}>
+      {nativeSearch ? (
+        <>
+          <Stack.Screen options={{ headerShown: true, title: "Chats", headerShadowVisible: false }} />
+          <Stack.Toolbar placement="left">
+            <Stack.Toolbar.Button icon="line.3.horizontal" accessibilityLabel="Open menu" onPress={onOpenMenu} />
+          </Stack.Toolbar>
+          <Stack.Toolbar placement="right">
+            <Stack.Toolbar.Button icon="person.badge.plus" accessibilityLabel="New mate or group" onPress={onNewChat} />
+          </Stack.Toolbar>
+          <Stack.Toolbar placement="bottom">
+            <Stack.Toolbar.SearchBarSlot hidden={drawerOpen} />
+          </Stack.Toolbar>
+          <Stack.SearchBar placeholder="Search chats" onChangeText={(event) => setQuery(event.nativeEvent.text)} allowToolbarIntegration />
+        </>
+      ) : (
+        <>
+          <View style={{ height: 54, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, marginBottom: 6 }}>
+            <LiquidGlassButton accessibilityLabel="Open menu" onPress={onOpenMenu}>
+              <ChatIcon name="menu" color={colors.foreground} size={24} />
+            </LiquidGlassButton>
+            <Text accessibilityRole="header" style={{ color: colors.foreground, fontFamily: "DMSans_700Bold", fontSize: 22, letterSpacing: -0.4 }}>Chats</Text>
+            <LiquidGlassButton accessibilityLabel="New mate or group" onPress={onNewChat}>
+              <ChatIcon name="addUser" color={colors.foreground} size={22} />
+            </LiquidGlassButton>
+          </View>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 9, marginHorizontal: 18, marginBottom: 12, paddingHorizontal: 14, height: 44, borderRadius: 16, backgroundColor: colors.muted }}>
+            <ChatIcon name="search" color={colors.mutedForeground} size={19} />
+            <TextInput value={query} onChangeText={setQuery} placeholder="Search chats" placeholderTextColor={colors.mutedForeground} returnKeyType="search" style={{ flex: 1, color: colors.foreground, fontFamily: "DMSans_400Regular", fontSize: 15, paddingVertical: 0 }} />
+            {!!query && <Pressable accessibilityRole="button" accessibilityLabel="Clear search" onPress={() => setQuery("")}><ChatIcon name="close" color={colors.mutedForeground} size={18} /></Pressable>}
+          </View>
+        </>
+      )}
       <View style={{ flex: 1, paddingHorizontal: 14 }}>
         <MatesList open query={query} colors={colors} onSelect={onSelectChat} />
       </View>
@@ -2534,7 +2549,7 @@ function ChatInbox({ onOpenMenu, onNewChat, onSelectChat }: { onOpenMenu: () => 
   );
 }
 
-function ChatScreen({ onOpenMenu, onBackToInbox }: { onOpenMenu: () => void; onBackToInbox: () => void }) {
+function ChatScreen({ onBackToInbox }: { onBackToInbox: () => void }) {
   const colors = useChatColors();
   const insets = useSafeAreaInsets();
   const [keyboardVisible, setKeyboardVisible] = useState(false);
@@ -2582,6 +2597,7 @@ function ChatScreen({ onOpenMenu, onBackToInbox }: { onOpenMenu: () => void; onB
       behavior={Platform.OS === "ios" ? "padding" : undefined}
       style={{ flex: 1, backgroundColor: colors.background }}
     >
+      <Stack.Screen options={{ headerShown: false }} />
       <ThreadPrimitive.Root style={{ flex: 1, minHeight: 0 }}>
         {/* Messages run up under the header; the list's top padding follows the header's height. */}
         <View style={{ flex: 1, minHeight: 0 }}>
@@ -2592,7 +2608,7 @@ function ChatScreen({ onOpenMenu, onBackToInbox }: { onOpenMenu: () => void; onB
             style={{ position: "absolute", top: 0, left: 0, right: 0 }}
           >
             <TopFade height={insets.top + 64 + 20} solid={insets.top} />
-            <ChatHeader onOpenMenu={onOpenMenu} onBackToInbox={onBackToInbox} />
+            <ChatHeader onBackToInbox={onBackToInbox} />
             <GroupMissionBanner />
             <ChatSyncNotice />
           </View>

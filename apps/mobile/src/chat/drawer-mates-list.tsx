@@ -1,8 +1,8 @@
 import { plainPreview } from "../components/rich-text/markdown-text";
-import { useAui, useAuiState } from "@assistant-ui/react-native";
+import { useAui } from "@assistant-ui/react-native";
 import { useEffect, useState } from "react";
 import { useRouter } from "expo-router";
-import { ActionSheetIOS, Alert, FlatList, Platform, Pressable, RefreshControl, Text, View } from "react-native";
+import { ActionSheetIOS, Alert, FlatList, Keyboard, Platform, Pressable, RefreshControl, Text, View } from "react-native";
 import { haptic } from "../haptics";
 import { useChats, useMateActions, useMates, type ChatSummary } from "../mates/data";
 import { GroupAvatar, MateAvatar } from "../mates/mate-avatar";
@@ -114,24 +114,27 @@ function useRowMenu(onNavigate: () => void) {
   };
 }
 
-function ChatRow({ chat, active, colors, onPress, onLongPress }: { chat: ChatSummary; active: boolean; colors: Colors; onPress: () => void; onLongPress: () => void }) {
+function ChatRow({ chat, isLeadMate, colors, onPress, onLongPress }: { chat: ChatSummary; isLeadMate: boolean; colors: Colors; onPress: () => void; onLongPress: () => void }) {
   const name = nameOf(chat);
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`Open chat with ${name}`}
+      accessibilityLabel={`Open chat with ${name}${isLeadMate ? ", lead mate" : ""}`}
       accessibilityHint="Long press to rename or delete"
       accessibilityActions={[{ name: "longpress", label: "Rename or delete" }]}
       onAccessibilityAction={(event) => event.nativeEvent.actionName === "longpress" && onLongPress()}
       onPress={onPress}
       onLongPress={onLongPress}
       delayLongPress={350}
-      style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 8, paddingHorizontal: 6, borderRadius: 16, backgroundColor: pressed || active ? colors.muted : "transparent" })}
+      style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 8, paddingHorizontal: 6, borderRadius: 16, backgroundColor: pressed ? colors.muted : "transparent" })}
     >
       {chat.kind === "group" ? <GroupAvatar gradients={chat.members.map((m) => m.gradient)} shapes={chat.members.map((m) => m.shape)} size={46} /> : <MateAvatar gradient={chat.mate?.gradient} shape={chat.mate?.shape} size={46} still />}
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-        <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8 }}>
-          <Text numberOfLines={1} style={{ flex: 1, color: colors.foreground, fontFamily: "DMSans_600SemiBold", fontSize: 16 }}>{name}</Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 4 }}>
+            <Text numberOfLines={1} style={{ flexShrink: 1, color: colors.foreground, fontFamily: "DMSans_600SemiBold", fontSize: 16 }}>{name}</Text>
+            {isLeadMate && <ChatIcon name="verified" color="#D4A64A" size={17} />}
+          </View>
           {chat.preview && <Text style={{ color: colors.mutedForeground, fontFamily: "DMSans_400Regular", fontSize: 12 }}>{shortTime(chat.preview.at)}</Text>}
         </View>
         <Text numberOfLines={1} style={{ color: colors.mutedForeground, fontFamily: "DMSans_400Regular", fontSize: 14 }}>{previewLine(chat)}</Text>
@@ -140,13 +143,13 @@ function ChatRow({ chat, active, colors, onPress, onLongPress }: { chat: ChatSum
   );
 }
 
-function EarlierRow({ chat, active, colors, onPress }: { chat: ChatSummary; active: boolean; colors: Colors; onPress: () => void }) {
+function EarlierRow({ chat, colors, onPress }: { chat: ChatSummary; colors: Colors; onPress: () => void }) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`Open ${chat.title}`}
       onPress={onPress}
-      style={({ pressed }) => ({ minHeight: 44, justifyContent: "center", paddingHorizontal: 6, borderRadius: 14, backgroundColor: pressed || active ? colors.muted : "transparent" })}
+      style={({ pressed }) => ({ minHeight: 44, justifyContent: "center", paddingHorizontal: 6, borderRadius: 14, backgroundColor: pressed ? colors.muted : "transparent" })}
     >
       <Text numberOfLines={1} style={{ color: colors.foreground, fontFamily: "DMSans_400Regular", fontSize: 16 }}>{chat.title}</Text>
     </Pressable>
@@ -154,13 +157,14 @@ function EarlierRow({ chat, active, colors, onPress }: { chat: ChatSummary; acti
 }
 
 /**
- * The sidebar's people: mates and groups by most recent message, then the user's earlier chats
+ * The inbox's people: mates and groups by most recent message, then the user's earlier chats
  * from before mates existed. Reads its own query so it refreshes quietly whenever it opens.
  */
 export function MatesList({ open, query, colors, onSelect }: { open: boolean; query: string; colors: Colors; onSelect: () => void }) {
   const aui = useAui();
   const chats = useChats();
-  const currentId = useAuiState((state) => state.threadListItem.remoteId);
+  const mates = useMates();
+  const leadMateId = mates.data?.mates.find((mate) => mate.isDefault)?.id;
   const [showEarlier, setShowEarlier] = useState(false);
   const [pullRefreshing, setPullRefreshing] = useState(false);
   const { refetch } = chats;
@@ -191,6 +195,7 @@ export function MatesList({ open, query, colors, onSelect }: { open: boolean; qu
   ];
   const openMenu = useRowMenu(onSelect);
   const openChat = (id: string) => {
+    Keyboard.dismiss();
     void aui.threads.switchToThread(id);
     onSelect();
   };
@@ -240,9 +245,9 @@ export function MatesList({ open, query, colors, onSelect }: { open: boolean; qu
             </View>
           </Pressable>
         ) : isPeople(item.chat) ? (
-          <ChatRow chat={item.chat} active={item.chat.id === currentId} colors={colors} onPress={() => openChat(item.chat.id)} onLongPress={() => openMenu(item.chat)} />
+          <ChatRow chat={item.chat} isLeadMate={item.chat.kind === "mate" && item.chat.mate?.id === leadMateId} colors={colors} onPress={() => openChat(item.chat.id)} onLongPress={() => openMenu(item.chat)} />
         ) : (
-          <EarlierRow chat={item.chat} active={item.chat.id === currentId} colors={colors} onPress={() => openChat(item.chat.id)} />
+          <EarlierRow chat={item.chat} colors={colors} onPress={() => openChat(item.chat.id)} />
         )
       }
     />
