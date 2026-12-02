@@ -3,7 +3,7 @@ import { pickArea } from "./AreaPicker.ts";
 import { MIN_AREA } from "./AreaPicker.logic.ts";
 import { frontWindow, warmFrontWindow } from "./FrontWindow.ts";
 import { CAPTURE_MAX_BYTES, JPEG_QUALITIES, mayCapture, SHRINK_STEPS } from "./ScreenCapture.logic.ts";
-import { cropOf, fillsDisplay, fitWithin, fullSize, OVERVIEW_WIDTH, privateWindow, type Rect, screenDetails, visiblePart, WINDOW_MAX_SIDE } from "./ScreenContext.logic.ts";
+import { cropOf, fillsDisplay, fitWithin, fullSize, OVERVIEW_WIDTH, privateWindow, type Rect, screenChanged, screenDetails, screenHash, HASH_SIZE, visiblePart, WINDOW_MAX_SIDE } from "./ScreenContext.logic.ts";
 import { createScreenGlow } from "./ScreenGlow.ts";
 import { createScreenMarks, type PointResult } from "./ScreenMarks.ts";
 import { type Look, parsePoint } from "./ScreenMarks.logic.ts";
@@ -74,6 +74,8 @@ export function installScreenCapture(appOrigins: string[]) {
   // What the last look saw and the last area picked, for placing a mate's marks on them.
   let lastLook: Look | null = null;
   let lastArea: { display: Rect; rect: Rect } | null = null;
+  // The last look's fingerprint, so the next can say whether anything changed.
+  let lastHash: string | null = null;
 
   // While the eye is on, your screen's edges glow in the mate's colour, so you know it can look.
   Electron.ipcMain.on("mates:screen-glow", (event, value: unknown) => {
@@ -125,7 +127,10 @@ export function installScreenCapture(appOrigins: string[]) {
       images: { "Whole screen.jpg": display.bounds, ...(seen ? { "Front window.jpg": seen } : {}) },
       elements: Object.fromEntries(elements.map((element) => [element.id, { ...element.rect, x: element.rect.x + display.bounds.x, y: element.rect.y + display.bounds.y }])),
     };
-    return { shots, details: JSON.stringify({ ...details, ...text }, null, 2) };
+    const hash = screenHash(image.resize({ ...HASH_SIZE, quality: "good" }).toBitmap());
+    const changedSinceLastLook = screenChanged(lastHash, hash);
+    lastHash = hash;
+    return { shots, details: JSON.stringify({ ...details, changedSinceLastLook, ...text }, null, 2) };
   });
 
   // "Area": drag over part of the screen; it's captured sharp, then the bar comes back.

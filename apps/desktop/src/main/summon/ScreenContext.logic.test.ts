@@ -90,3 +90,20 @@ test("a picked area is kept on the display, and a click isn't one", () => {
   assert.equal(parsePicked(null, display), null);
   assert.equal(parsePicked({ x: "1", y: 0, width: 100, height: 100 }, display), null);
 });
+
+test("a look's fingerprint says whether the screen changed, ignoring small things", async () => {
+  const { screenHash, screenChanged } = await import("./ScreenContext.logic.ts");
+  // 9×8 BGRA: a bright left half, then the same with a dark window opened across it.
+  const bitmap = (dark: (x: number, y: number) => boolean) => {
+    const data = new Uint8Array(9 * 8 * 4);
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 9; x++) data.fill(dark(x, y) ? 20 : 220 - x * 20, (y * 9 + x) * 4, (y * 9 + x) * 4 + 3);
+    return data;
+  };
+  const before = screenHash(bitmap(() => false));
+  const nudged = screenHash(bitmap((x, y) => x === 8 && y === 0));
+  const after = screenHash(bitmap((x) => x >= 2 && x <= 6));
+  assert.equal(before.length, 64);
+  assert.equal(screenChanged(before, nudged), false);
+  assert.equal(screenChanged(before, after), true);
+  assert.equal(screenChanged(null, after), null);
+});

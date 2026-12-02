@@ -42,7 +42,7 @@ interface Window {
       clearPoint(): void;
       openSettings(): void;
       /** The glow along the screen's edges: on while the eye is, off when it isn't. */
-      glow(request: { state: "off" | "armed"; tint: string; name: string }): void;
+      glow(request: { state: "off" | "armed" | "watching"; tint: string; name: string }): void;
     };
     /** The page panel beside the chat: a web page in its own sandboxed view, laid over `place`. */
     pages: {

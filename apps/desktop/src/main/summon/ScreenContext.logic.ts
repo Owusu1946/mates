@@ -124,3 +124,29 @@ export function visiblePart(rect: Rect, display: Rect): Rect | null {
   const height = Math.min(rect.y + rect.height, display.y + display.height) - y;
   return width > 0 && height > 0 ? { x, y, width, height } : null;
 }
+
+/** The screen shrunk to this for its fingerprint: one comparison per row, 8 rows. */
+export const HASH_SIZE = { width: 9, height: 8 };
+
+/**
+ * A look's fingerprint (a difference hash): each pixel of the 9×8 shrunk screen, as BGRA, is
+ * compared with the one to its right, so small changes (a clock, the cursor) barely move it.
+ */
+export function screenHash(bitmap: Uint8Array): string {
+  const { width, height } = HASH_SIZE;
+  const gray = (x: number, y: number) => {
+    const at = (y * width + x) * 4;
+    return bitmap[at + 2]! * 0.299 + bitmap[at + 1]! * 0.587 + bitmap[at]! * 0.114;
+  };
+  let bits = "";
+  for (let y = 0; y < height; y++) for (let x = 0; x < width - 1; x++) bits += gray(x, y) > gray(x + 1, y) ? "1" : "0";
+  return bits;
+}
+
+/** Whether the screen changed between two looks: more than a few of their 64 bits differ. */
+export function screenChanged(before: string | null, after: string): boolean | null {
+  if (!before || before.length !== after.length) return null;
+  let different = 0;
+  for (let index = 0; index < after.length; index++) if (before[index] !== after[index]) different++;
+  return different > 5;
+}
