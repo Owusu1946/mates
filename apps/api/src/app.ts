@@ -55,6 +55,7 @@ import { renderPptx } from "./deck-pptx.js";
 import { cancelDeck, deckFilename, deckView, ownedDeck, startDeckEdit, undoDeck } from "./decks.js";
 import { cancelPage, ownedPage, pageHtmlForOwner, pageView, publicPage, sharePage, undoPage, unsharePage } from "./pages.js";
 import { appDocument, appView, docTokenValid, getState, setContext, setState, stateKeys } from "./page-apps.js";
+import { askPageMate, ownedLivePage, publicAppDocument, publicAppView, setVisitorAsk, sharedApp, sharedPagesOf, sharedStore, visitorAllowed } from "./page-apps-share.js";
 import { recordVisit, referrerHost, visitStats } from "./site-visits.js";
 import { keytermsFor, transcribe, transcriptionConfigured } from "./transcription.js";
 import { CallError, callContext, callsConfigured, callTaskSchema, endCall, endCallSchema, getCall, inviteCallMate, inviteMateSchema, startCall, startCallSchema, startCallTask, verifyCallToken } from "./calls.js";
@@ -207,7 +208,16 @@ function runEventResponse(
 const DESKTOP_ORIGIN = "mates://app";
 
 /** The landing site, wherever it is served: its origins may call the /site routes. */
-const siteOrigins = () => (process.env.SITE_ORIGINS ?? "https://agents.askorin.app,http://localhost:4321").split(",").map((origin: string) => origin.trim());
+const siteOrigins = () => (process.env.SITE_ORIGINS ?? "https://agents.askorin.app,https://pages.askorin.app,http://localhost:4321").split(",").map((origin: string) => origin.trim());
+
+/** A shared live page's visitor, only to pace them: the first address the proxy saw. Never stored. */
+const visitorOf = (c: { req: { header(name: string): string | undefined } }) => c.req.header("x-forwarded-for")?.split(",")[0]?.trim() || c.req.header("x-real-ip") || "unknown";
+
+/** A write to a live page's shared data: a value for a key (none removes it), or an item added to a list. */
+const sharedBody = z.union([
+  z.object({ key: z.string().min(1).max(200), item: z.unknown() }).refine((body) => "item" in body),
+  z.object({ key: z.string().min(1).max(200), value: z.unknown().optional() }),
+]);
 
 export function createApp(overrides: Partial<Dependencies> = {}) {
   const dependencies = { ...defaults, ...overrides };
@@ -272,6 +282,40 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
     })
     // Landing-site analytics: public, cookie-free, and open only to the site's own origins.
     .use("/site/*", cors({ origin: (origin) => (siteOrigins().includes(origin) ? origin : siteOrigins()[0]!), allowMethods: ["GET", "POST"] }))
+    // A shared live page: its sandboxed versions, the data everyone with it shares, and questions to its mate.
+    .get("/site/pages/:slug/v/:version/doc", async (c) => {
+      const version = Number(c.req.param("version"));
+      const doc = Number.isInteger(version) && version > 0 ? await publicAppDocument(c.req.param("slug"), version) : null;
+      return doc ? c.body(doc.html, 200, doc.headers) : c.text("Not found", 404);
+    })
+    .get("/site/pages/:slug/shared", async (c) => {
+      const page = await sharedApp(c.req.param("slug"));
+      if (!page) return c.json(failure("NOT_FOUND", "This page isn't available.", c.get("requestId")), 404);
+      if (!visitorAllowed(`read:${visitorOf(c)}:${page.id}`, 120, 60_000)) return c.json(failure("RATE_LIMITED", "Slow down a little.", c.get("requestId")), 429);
+      const key = c.req.query("key");
+      const store = sharedStore(page);
+      c.header("cache-control", "no-store");
+      return c.json(key ? await store.get(key) : await store.keys());
+    })
+    .post("/site/pages/:slug/shared", bodyLimit({ maxSize: 300_000 }), async (c) => {
+      const page = await sharedApp(c.req.param("slug"));
+      if (!page) return c.json(failure("NOT_FOUND", "This page isn't available.", c.get("requestId")), 404);
+      if (!visitorAllowed(`write:${visitorOf(c)}:${page.id}`, 30, 60_000)) return c.json(failure("RATE_LIMITED", "Slow down a little.", c.get("requestId")), 429);
+      const body = sharedBody.safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json(failure("INVALID_SHARED", "Send {key, value} or {key, item}.", c.get("requestId")), 400);
+      const store = sharedStore(page);
+      const result = "item" in body.data ? await store.append(body.data.key, body.data.item) : await store.set(body.data.key, body.data.value);
+      return "ok" in result ? c.json({}) : c.json(failure(result.status === 404 ? "NOT_FOUND" : "TOO_LARGE", result.error, c.get("requestId")), result.status);
+    })
+    .post("/site/pages/:slug/ask", bodyLimit({ maxSize: 10_000 }), async (c) => {
+      const page = await sharedApp(c.req.param("slug"));
+      if (!page?.visitorAsk || !page.uses?.uses.includes("ask")) return c.json(failure("NOT_FOUND", "This page doesn't take questions.", c.get("requestId")), 404);
+      if (!visitorAllowed(`ask:${visitorOf(c)}:${page.id}`, 10, 3_600_000)) return c.json(failure("RATE_LIMITED", "That's a lot of questions; try again later.", c.get("requestId")), 429);
+      const body = z.object({ prompt: z.string().trim().min(1).max(4_000) }).safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json(failure("INVALID_QUESTION", "Ask a question of up to 4,000 characters.", c.get("requestId")), 400);
+      const result = await askPageMate(page, body.data.prompt, true);
+      return "text" in result ? c.json(result) : c.json(failure("UNAVAILABLE", result.error, c.get("requestId")), result.status);
+    })
     .post("/site/visit", bodyLimit({ maxSize: 2_000 }), async (c) => {
       // Sent as text/plain by navigator.sendBeacon, which skips the CORS preflight.
       let body: { path?: unknown; referrer?: unknown } = {};
@@ -304,6 +348,12 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
     // A shared page, for the website to render at pages.askorin.app/<slug>: the document and the
     // mate's name and colour, nothing about the owner. Private pages and revoked links are 404.
     .get("/site/pages/:slug", async (c) => {
+      // A live page shows through its own document; the site only needs what frames it.
+      const live = await sharedApp(c.req.param("slug"));
+      if (live) {
+        c.header("cache-control", "public, max-age=0, s-maxage=30, stale-while-revalidate=300");
+        return c.json(await publicAppView(live));
+      }
       const page = await publicPage(c.req.param("slug"));
       if (!page) {
         c.header("cache-control", "public, max-age=0, s-maxage=30");
@@ -975,6 +1025,44 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       const result = await setState(c.get("userId"), c.req.param("id"), body.data.key, body.data.value);
       return "ok" in result ? c.json({}) : c.json(failure(result.status === 404 ? "NOT_FOUND" : "TOO_LARGE", result.error, c.get("requestId")), result.status);
     })
+    // The owner's side of a live page's shared data, its questions, and who may ask.
+    .get("/v1/pages/:id/shared", auth, async (c) => {
+      const page = await ownedLivePage(c.get("userId"), c.req.param("id"));
+      if (!page) return c.json(failure("NOT_FOUND", "Live page not found", c.get("requestId")), 404);
+      const key = c.req.query("key");
+      return c.json(key ? await sharedStore(page).get(key) : await sharedStore(page).keys());
+    })
+    .post("/v1/pages/:id/shared", auth, async (c) => {
+      const page = await ownedLivePage(c.get("userId"), c.req.param("id"));
+      if (!page) return c.json(failure("NOT_FOUND", "Live page not found", c.get("requestId")), 404);
+      const body = sharedBody.safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json(failure("INVALID_SHARED", "Send {key, value} or {key, item}.", c.get("requestId")), 400);
+      const store = sharedStore(page);
+      const result = "item" in body.data ? await store.append(body.data.key, body.data.item) : await store.set(body.data.key, body.data.value);
+      return "ok" in result ? c.json({}) : c.json(failure(result.status === 404 ? "NOT_FOUND" : "TOO_LARGE", result.error, c.get("requestId")), result.status);
+    })
+    .delete("/v1/pages/:id/shared", auth, async (c) => {
+      const page = await ownedLivePage(c.get("userId"), c.req.param("id"));
+      if (!page) return c.json(failure("NOT_FOUND", "Live page not found", c.get("requestId")), 404);
+      await sharedStore(page).clear();
+      return c.json({});
+    })
+    .post("/v1/pages/:id/ask", auth, async (c) => {
+      const page = await ownedLivePage(c.get("userId"), c.req.param("id"));
+      if (!page?.uses?.uses.includes("ask")) return c.json(failure("NOT_FOUND", "This page doesn't take questions.", c.get("requestId")), 404);
+      const body = z.object({ prompt: z.string().trim().min(1).max(4_000) }).safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json(failure("INVALID_QUESTION", "Ask a question of up to 4,000 characters.", c.get("requestId")), 400);
+      const result = await askPageMate(page, body.data.prompt, false);
+      return "text" in result ? c.json(result) : c.json(failure("UNAVAILABLE", result.error, c.get("requestId")), result.status);
+    })
+    .put("/v1/pages/:id/settings", auth, async (c) => {
+      const body = z.object({ visitorAsk: z.boolean() }).safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json(failure("INVALID_SETTINGS", "Send {visitorAsk}.", c.get("requestId")), 400);
+      const row = await setVisitorAsk(c.get("userId"), c.req.param("id"), body.data.visitorAsk);
+      return row ? c.json({ visitorAsk: row.visitorAsk }) : c.json(failure("NOT_FOUND", "Live page not found", c.get("requestId")), 404);
+    })
+    // Every page you've shared by link, newest first, for turning links off in one place.
+    .get("/v1/shared-pages", auth, async (c) => c.json({ pages: await sharedPagesOf(c.get("userId")) }))
     .put("/v1/pages/:id/context", auth, async (c) => {
       const body = z.object({ text: z.string().max(4_000) }).safeParse(await c.req.json().catch(() => null));
       if (!body.success) return c.json(failure("INVALID_CONTEXT", "Send {text}, at most 4,000 characters.", c.get("requestId")), 400);

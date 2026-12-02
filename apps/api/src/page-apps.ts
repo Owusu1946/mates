@@ -227,7 +227,7 @@ export function appView(row: PageRow, userId: string) {
 
 const STATE_PAGE_BYTES = 1024 * 1024;
 
-async function ownedApp(userId: string, pageId: string) {
+export async function ownedApp(userId: string, pageId: string) {
   const row = await ownedPage(userId, pageId);
   return row?.format === "app" ? row : null;
 }

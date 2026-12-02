@@ -1294,6 +1294,8 @@ export const pages = pgTable("pages", {
   height: integer("height"),
   /** What an app told the mate it shows (setContext), read into the chat's next turn. */
   context: text("context"),
+  /** Whether visitors to a shared live page may ask the mate questions (metered to the owner). Off until the owner turns it on. */
+  visitorAsk: boolean("visitor_ask").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [
@@ -1314,6 +1316,15 @@ export const pageVersions = pgTable("page_versions", {
   costUsd: real("cost_usd").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [primaryKey({ columns: [t.pageId, t.version] })]);
+
+/** What everyone with a live page sees (window.mates.shared): JSON per key, within the same limits as state. */
+export const pageShared = pgTable("page_shared", {
+  pageId: uuid("page_id").notNull().references(() => pages.id, { onDelete: "cascade" }),
+  key: text("key").notNull(),
+  value: jsonb("value").notNull(),
+  bytes: integer("bytes").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [primaryKey({ columns: [t.pageId, t.key] })]);
 
 /** What an app saved (window.mates.state): JSON per key, at most 64 KB a value and 1 MB a page. */
 export const pageState = pgTable("page_state", {
