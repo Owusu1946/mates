@@ -1,0 +1,1 @@
+ALTER TABLE "computer_goals" ADD COLUMN "files" jsonb DEFAULT '[]'::jsonb NOT NULL;

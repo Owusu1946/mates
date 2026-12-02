@@ -16,6 +16,12 @@ const ANALYSIS_MODEL = VISION_MODEL;
 
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 const TEXT_TYPES = ["text/plain", "text/csv", "text/markdown", "application/json"];
+/** Office files a mate made on its computer: kept to download, with no text for the model to read. */
+const OFFICE_TYPES = [
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+];
 const BY_EXTENSION: Record<string, string> = {
   jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif",
   pdf: "application/pdf", txt: "text/plain", csv: "text/csv", md: "text/markdown", json: "application/json",
@@ -62,6 +68,17 @@ export async function attachmentMeta(userId: string, id: string) {
   return row ?? null;
 }
 
+/**
+ * A file a mate made on its computer (computer-files.ts), saved as the user's own attachment in the
+ * chat that asked, and indexed in the background like an upload. Returns its id.
+ */
+export async function attachmentToChat(userId: string, chatId: string | null, file: { name: string; contentType: string; bytes: Buffer }) {
+  const saved = await saveAttachment(userId, file);
+  if (chatId) await linkAttachments(userId, chatId, [saved.id]);
+  void analyzeAttachment(saved.id).catch((error) => console.warn("attachment_analysis_failed", { id: saved.id, message: error instanceof Error ? error.message : String(error) }));
+  return saved.id;
+}
+
 /** Records which chat a file was first sent in; later sends elsewhere keep the original. */
 export async function linkAttachments(userId: string, chatId: string, ids: string[]) {
   if (!ids.length) return;
@@ -95,6 +112,7 @@ type ContentPart =
 function fullPart(meta: Pick<Meta, "name" | "contentType">, data: Buffer): ContentPart {
   const url = `data:${meta.contentType};base64,${data.toString("base64")}`;
   if (IMAGE_TYPES.includes(meta.contentType)) return { type: "image_url", image_url: { url } };
+  if (OFFICE_TYPES.includes(meta.contentType)) return { type: "text", text: `Attached file "${meta.name}" (an Office file made on the computer; its contents can't be read here).` };
   // The model reads PDFs natively, scans and charts included.
   if (meta.contentType === "application/pdf") return { type: "file", file: { filename: meta.name, file_data: url } };
   const text = data.toString("utf8");
@@ -176,6 +194,9 @@ export async function analyzeAttachment(id: string) {
   if (TEXT_TYPES.includes(row.contentType)) {
     contentText = row.data.toString("utf8").slice(0, 200_000);
     description = `Text file "${row.name}", ${contentText.split("\n").length} lines.`;
+  } else if (OFFICE_TYPES.includes(row.contentType)) {
+    contentText = "";
+    description = `Office file "${row.name}", made on the computer.`;
   } else {
     const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
       method: "POST",

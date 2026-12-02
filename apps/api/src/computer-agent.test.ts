@@ -26,7 +26,7 @@ function harness(script: (Action | Error | ((input: ThinkInput) => Action))[], o
   let goal: ComputerGoal = {
     id: "g1", clerkUserId: "u1", computerId: "c1", chatId: "chat1", mateId: null, goal: "Find the price of rice on jumia", status: "queued",
     waitingFor: null, question: null, reply: null, approvals: [], cancelRequested: false, steps: [], summary: null, evidence: [],
-    recordingPath: null, model: null, costUsd: null, error: null, createdAt: new Date(0), updatedAt: new Date(0),
+    recordingPath: null, model: null, costUsd: null, error: null, files: [], createdAt: new Date(0), updatedAt: new Date(0),
   };
   const computer = { id: "c1", lastViewedAt: options.watching ? new Date(clock) : null, controller: options.controller ?? "mate" } as Computer;
   const touched: Partial<Computer>[] = [];
@@ -249,6 +249,42 @@ describe("executeComputerGoal", () => {
     expect(h.actions.filter((action) => action.startsWith("click"))).toHaveLength(0);
     expect(handedOver).toBe(true);
     expect(h.goal.status).toBe("done");
+  });
+
+  it("brings the files it made back to the chat when it's done, and none when it's stopped", async () => {
+    const withFiles = (h: ReturnType<typeof harness>) => {
+      const deps = h.deps as AgentDeps;
+      const ensure = deps.ensure;
+      deps.ensure = async (userId) => {
+        const got = await ensure(userId);
+        const exec = got.desktop.exec;
+        return {
+          ...got,
+          desktop: {
+            ...got.desktop,
+            exec: async (command: string, timeout?: number) =>
+              command.startsWith("find") ? { code: 0, output: "8\t/home/user/Shared/rice.csv" }
+              : command.startsWith("realpath") ? { code: 0, output: "/home/user/Shared/rice.csv" }
+              : exec(command, timeout),
+            readFile: async () => new TextEncoder().encode("item,GH₵\nrice,450"),
+          },
+        };
+      };
+      const saved: string[] = [];
+      deps.saveFile = async (goal, file) => { saved.push(`${goal.chatId}:${file.name}:${file.contentType}`); return "att-1"; };
+      return saved;
+    };
+    const finished = harness([done()]);
+    const saved = withFiles(finished);
+    await executeComputerGoal("g1", signal(), finished.deps);
+    expect(saved).toEqual(["chat1:rice.csv:text/csv"]);
+    expect(finished.goal.files).toEqual([{ name: "rice.csv", size: 19, id: "att-1", contentType: "text/csv" }]);
+
+    const stopped = harness([done()], { onSleep: () => {} });
+    stopped.goal = { ...stopped.goal, cancelRequested: true };
+    const none = withFiles(stopped);
+    await executeComputerGoal("g1", signal(), stopped.deps);
+    expect(none).toEqual([]);
   });
 
   it("says where a waiting task is in line", () => {

@@ -70,6 +70,7 @@ export function computerCard(goal: ComputerGoal, ahead = 0): WorkflowCard {
       steps: goal.steps.slice(-12),
       ...(goal.summary ? { summary: goal.summary } : {}),
       ...(goal.evidence.length ? { evidence: goal.evidence } : {}),
+      ...(goal.files.length ? { files: goal.files } : {}),
       ...(goal.error ? { error: goal.error } : {}),
     },
   };

@@ -27,6 +27,8 @@ export interface Desktop {
   hotkey(keys: string): Promise<void>;
   /** A shell command inside the desktop, never on our servers. Output is trimmed. */
   exec(command: string, timeoutSeconds?: number): Promise<{ code: number; output: string }>;
+  /** A file's bytes, for bringing what a mate made back to the chat (computer-files.ts checks the path first). */
+  readFile?(path: string): Promise<Uint8Array>;
   /** The strip across the top of the screen that says what the mate is doing; null hides it. */
   caption(text: string | null): Promise<void>;
   startRecording(label: string): Promise<string | null>;
