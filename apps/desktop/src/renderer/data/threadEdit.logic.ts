@@ -12,9 +12,9 @@ export type Thread = { items: StoredItem[]; headId: string | null; hasMore: bool
 export const emptyThread = (): Thread => ({ items: [], headId: null, hasMore: false, live: [] });
 
 /** Your message, shown at once under the one it follows; the chat reads on to it. */
-export function withSent(thread: Thread, message: { id: string; text: string; createdAt: string }, parentId: string | null): Thread {
+export function withSent(thread: Thread, message: { id: string; text: string; createdAt: string; attachments?: { id: string }[] }, parentId: string | null): Thread {
   if (thread.items.some((item) => item.message.id === message.id)) return thread;
-  const stored: StoredMessage = { id: message.id, role: "user", createdAt: message.createdAt, content: [{ type: "text", text: message.text }] };
+  const stored: StoredMessage = { id: message.id, role: "user", createdAt: message.createdAt, content: [{ type: "text", text: message.text }], ...(message.attachments?.length ? { attachments: message.attachments } : {}) };
   return { ...thread, items: [...thread.items, { message: stored, parentId }], headId: message.id };
 }
 
