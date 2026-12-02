@@ -12,6 +12,7 @@ import { installWebLinkGuards } from "./app/DesktopWebLinks.ts";
 import { shortcutLabel } from "./summon/SummonWindow.logic.ts";
 import { installNotch } from "./notch/NotchWindow.ts";
 import { installHandoffs, installSummon } from "./summon/SummonWindow.ts";
+import { installScreenCapture } from "./summon/ScreenCapture.ts";
 import { installApplicationMenu } from "./window/DesktopApplicationMenu.ts";
 import { createMainWindow, followAppearance } from "./window/DesktopWindow.ts";
 import { installPageView, isPageContents } from "./window/DesktopPageView.ts";
@@ -40,6 +41,8 @@ const primary = startLifecycle({
     const handoffs = installHandoffs();
     const openInMates = (handoff: Parameters<typeof handoffs.deliver>[1]) => handoffs.deliver(showMain(), handoff);
     // On a MacBook with a notch, the shortcut opens the notch on that screen; elsewhere, the pill.
+    // "Look at my screen" from the bar or the notch: their pages, on the app's own origins, only.
+    installScreenCapture([...new Set([APP_ORIGIN, url].map((origin) => { const parsed = new URL(origin); return `${parsed.protocol}//${parsed.host}`; }))]);
     const notch = installNotch({ preload, url }, { openInMates });
     const summon = installSummon({ preload, url }, { openInMates, intercept: notch.toggle });
     installTray({ showMain, summon: summon.toggle, summonLabel: summon.shortcut && shortcutLabel(summon.shortcut, process.platform) });

@@ -21,6 +21,8 @@ export function installSummon(
   { openInMates, intercept }: { openInMates: (handoff: SummonHandoff) => void; /** Takes the shortcut first, like the notch on its screen. */ intercept?: () => boolean },
 ): Summon {
   const window = new Electron.BrowserWindow(summonOptions(sources.preload));
+  // Left out of screen captures, so asking about your screen shows the screen, not the bar.
+  window.setContentProtection(true);
   if (process.platform === "darwin") {
     // Over full-screen apps and on every Space, like Spotlight.
     window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });

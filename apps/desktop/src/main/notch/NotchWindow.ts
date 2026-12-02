@@ -53,6 +53,8 @@ export function installNotch(sources: NotchSources, { openInMates }: { openInMat
 
   const create = () => {
     const created = new Electron.BrowserWindow(notchOptions(sources.preload, process.platform));
+    // Left out of screen captures, so asking about your screen shows the screen, not the notch.
+    created.setContentProtection(true);
     created.setAlwaysOnTop(true, "screen-saver");
     // A panel already joins every Space; this adds full-screen Spaces. Skipping the process-type
     // flip keeps the Dock and the main window from blinking (and windows from being re-placed).
