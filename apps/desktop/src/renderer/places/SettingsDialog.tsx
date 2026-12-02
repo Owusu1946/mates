@@ -10,6 +10,7 @@ import { cn } from "../lib/utils.ts";
 import { AboutSettings } from "../settings/AboutSettings.tsx";
 import { AccountSettings } from "../settings/AccountSettings.tsx";
 import { AppsSettings } from "../settings/AppsSettings.tsx";
+import { SharedPagesSettings } from "../settings/SharedPagesSettings.tsx";
 import { CODING_CHOICES } from "../settings/coding.logic.ts";
 import { ComputerSettings } from "../settings/ComputerSettings.tsx";
 import { MatesSettings } from "../settings/MatesSettings.tsx";
@@ -96,6 +97,7 @@ const SECTION_GROUPS = [
     { id: "mates", label: "Mates", icon: "users" },
     { id: "memory", label: "Memory", icon: "brain" },
     { id: "apps", label: "Apps", icon: "grid" },
+    { id: "shared", label: "Shared pages", icon: "share" },
     { id: "notifications", label: "Notifications", icon: "bell" },
   ],
   [
@@ -149,6 +151,9 @@ export function SettingsDialog({ open, onOpenChange, you, onSignOut, mates, acti
               </Tabs.Panel>
               <Tabs.Panel value="apps" className={PANEL}>
                 <AppsSettings />
+              </Tabs.Panel>
+              <Tabs.Panel value="shared" className={PANEL}>
+                <SharedPagesSettings />
               </Tabs.Panel>
               <Tabs.Panel value="notifications" className={PANEL}>
                 <NotificationsSettings />
