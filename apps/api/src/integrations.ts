@@ -92,6 +92,8 @@ export type WorkflowCard = {
     steps: { at: string; label: string }[];
     summary?: string;
     evidence?: { label: string; url?: string }[];
+    /** Files it made: an attachment id to download, or why it stayed on the computer. */
+    files?: { name: string; size: number; id?: string; contentType?: string; skipped?: "too_big" | "type" | "limit" }[];
     error?: string;
   };
   /** A page a mate made: building progress, its sections, and whether it's shared. */

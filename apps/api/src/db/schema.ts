@@ -794,6 +794,8 @@ export const computerGoals = pgTable("computer_goals", {
   steps: jsonb("steps").$type<ComputerStep[]>().notNull().default([]),
   summary: text("summary"),
   evidence: jsonb("evidence").$type<ComputerEvidence[]>().notNull().default([]),
+  /** Files it made, brought back to the chat as attachments (computer-files.ts), or named with why not. */
+  files: jsonb("files").$type<{ name: string; size: number; id?: string; contentType?: string; skipped?: "too_big" | "type" | "limit" }[]>().notNull().default([]),
   recordingPath: text("recording_path"),
   model: text("model"),
   costUsd: real("cost_usd"),

@@ -811,8 +811,13 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
     .get("/v1/attachments/:id", auth, async (c) => {
       const row = await getAttachment(c.get("userId"), c.req.param("id"));
       if (!row) return c.json(failure("NOT_FOUND", "Attachment not found", c.get("requestId")), 404);
-      // Ids are immutable, so a device can cache the bytes forever.
-      return c.body(new Uint8Array(row.data), 200, { "content-type": row.contentType, "cache-control": "private, max-age=31536000, immutable", "content-length": String(row.size) });
+      // Ids are immutable, so a device can cache the bytes forever. Never sniffed, and anything but a
+      // picture downloads rather than opening in place (a file can come from the mates' computer).
+      const picture = row.contentType.startsWith("image/");
+      return c.body(new Uint8Array(row.data), 200, {
+        "content-type": row.contentType, "cache-control": "private, max-age=31536000, immutable", "content-length": String(row.size), "x-content-type-options": "nosniff",
+        ...(picture ? {} : { "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(row.name)}` }),
+      });
     })
     .get("/v1/github", auth, async (c) => {
       if (!githubConfigured()) return c.json({ configured: false as const, installations: [], repos: [] });

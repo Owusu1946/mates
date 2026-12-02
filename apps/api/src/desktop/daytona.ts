@@ -203,6 +203,9 @@ function wrap(sandbox: Sandbox): Desktop {
       const output = result.result ?? "";
       return { code: result.exitCode, output: output.length > OUTPUT_CHARS ? `…${output.slice(-OUTPUT_CHARS)}` : output };
     },
+    async readFile(path) {
+      return new Uint8Array(await sandbox.fs.downloadFile(path, 60));
+    },
     async caption(text) {
       // Base64 so nothing in the text can break out of the shell command.
       const command = text === null ? "rm -f /tmp/mates-caption" : `echo ${b64(text.slice(0, 120))} | base64 -d > /tmp/mates-caption`;

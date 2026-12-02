@@ -170,3 +170,9 @@ test("a task on the computer is its own card, following its last step; a stopped
   // An older card without the task's id still says what it was.
   assert.equal(toCard(card("computer", { computer: { goal: "Old task", status: "done" } }), live)?.type, "summary");
 });
+
+test("a finished task on the computer carries the files it brought back", () => {
+  const files = [{ name: "flights.xlsx", size: 9000, id: "a1", contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }, { name: "video.mp4", size: 9_000_000, skipped: "type" as const }];
+  const done = toCard(card("computer", { computer: { goalId: "g1", goal: "Flights", status: "done", summary: "Saved 3 flights.", files } }), live);
+  assert.deepEqual(done?.type === "computer" && done.files, files);
+});

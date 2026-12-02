@@ -11,6 +11,7 @@ import { useComputer, type ComputerStatus } from "../computer/use-computer";
 import { haptic } from "../haptics";
 import { useTheme } from "../theme/provider";
 import { runRequest } from "./background-chat";
+import { shareAttachment } from "./attachments";
 import { CardButton } from "./card-button";
 import { computerOutcome } from "./task-outcome";
 import { ShimmerText } from "./shimmer-text";
@@ -150,6 +151,19 @@ export function ComputerCard({ state, preview = false }: { state: WorkflowCard; 
           {goal.evidence?.map((item) => (
             <Pressable key={item.label + (item.url ?? "")} disabled={!item.url} accessibilityRole={item.url ? "link" : "text"} onPress={() => item.url && void WebBrowser.openBrowserAsync(item.url)}>
               <Text numberOfLines={2} style={{ color: item.url ? colors.textSecondary : colors.textMuted, fontFamily: "DMSans_400Regular", fontSize: 13, lineHeight: 18, textDecorationLine: item.url ? "underline" : "none" }}>{item.label}</Text>
+            </Pressable>
+          ))}
+          {goal.files?.map((file) => (
+            <Pressable
+              key={file.name + (file.id ?? "")}
+              disabled={!file.id}
+              accessibilityRole={file.id ? "button" : "text"}
+              accessibilityLabel={file.id ? `Open ${file.name}` : file.name}
+              onPress={() => file.id && void shareAttachment(getToken, { id: file.id, name: file.name, contentType: file.contentType }).catch((error) => Alert.alert("Couldn’t open the file", error instanceof Error ? error.message : "Try again."))}
+            >
+              <Text numberOfLines={2} style={{ color: file.id ? colors.textSecondary : colors.textMuted, fontFamily: "DMSans_500Medium", fontSize: 13, lineHeight: 18, textDecorationLine: file.id ? "underline" : "none" }}>
+                {file.id ? file.name : `${file.name}: ${file.skipped === "too_big" ? "too big to bring back; open the computer" : file.skipped === "limit" ? "left on the computer" : "not a file type that comes back"}`}
+              </Text>
             </Pressable>
           ))}
         </Animated.View>

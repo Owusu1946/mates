@@ -1,13 +1,63 @@
 import { use, useState } from "react";
+import { useAuth } from "../../auth/account.ts";
+import { apiFetch } from "../../lib/api.ts";
 import { Button } from "../../components/ui/Button.tsx";
 import { Icon } from "../../components/ui/Icon.tsx";
-import type { Card } from "../../data/sampleCrew.ts";
+import type { Card, ComputerFile } from "../../data/sampleCrew.ts";
 import { WAITING_TITLE } from "../../computer/computer.logic.ts";
 import { useComputer } from "../../remote/computer.ts";
 import { OpenComputerContext } from "../openComputer.ts";
 import { CardGlyph, CardSurface } from "./CardParts.tsx";
 
 type ComputerCardData = Extract<Card, { type: "computer" }>;
+
+const SKIPPED = { too_big: "too big to bring back; open the computer", limit: "left on the computer", type: "not a file type that comes back" } as const;
+
+/**
+ * What the task made, brought back as your attachments: each downloads with its own name. Files
+ * that stayed on the computer are named, with why.
+ */
+function TaskFiles({ files }: { files: ComputerFile[] }) {
+  const { getToken } = useAuth();
+  const [failed, setFailed] = useState<string | null>(null);
+  const download = async (file: ComputerFile) => {
+    setFailed(null);
+    try {
+      const response = await apiFetch(() => getToken(), `/v1/attachments/${encodeURIComponent(file.id!)}`);
+      if (!response.ok) throw new Error();
+      const url = URL.createObjectURL(await response.blob());
+      const link = Object.assign(document.createElement("a"), { href: url, download: file.name });
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 30_000);
+    } catch {
+      setFailed(file.name);
+    }
+  };
+  return (
+    <div className="mt-2.5 flex flex-col gap-1.5">
+      <div className="flex flex-wrap gap-1.5">
+        {files.filter((file) => file.id).map((file) => (
+          <button
+            key={file.id}
+            type="button"
+            onClick={() => void download(file)}
+            title={`Download ${file.name}`}
+            className="flex h-8 max-w-60 items-center gap-1.5 rounded-lg border border-line bg-raised px-2.5 text-xs outline-none transition-colors hover:bg-hover-fill focus-visible:ring-2 focus-visible:ring-brand"
+          >
+            <Icon name="download" size={14} className="shrink-0 text-ink-soft" />
+            <span className="truncate">{file.name}</span>
+          </button>
+        ))}
+      </div>
+      {files.filter((file) => file.skipped).map((file) => (
+        <p key={file.name} className="text-2xs text-ink-soft">
+          {file.name}: {SKIPPED[file.skipped!]}
+        </p>
+      ))}
+      {failed && <p className="text-2xs text-danger-ink">Couldn’t download {failed}. Try again.</p>}
+    </div>
+  );
+}
 
 /**
  * A task on your computer, in the chat that asked for it: what it's doing now, and anything it
@@ -124,6 +174,7 @@ export function ComputerCard({ card }: { card: ComputerCardData }) {
               </Button>
             </div>
           )}
+          {!!card.files?.length && <TaskFiles files={card.files} />}
           {error && <p className="mt-1.5 text-xs text-danger-ink">{error}</p>}
         </div>
       </div>

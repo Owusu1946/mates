@@ -33,6 +33,8 @@ export type CardMate = { id: string; name: string; gradient: [string, string, st
 /** A mate pointing at your screen (cooper_point_screen): rings by control id, or by a box (0 to 1000) in one of the pictures it saw. */
 export type ScreenMark = { label: string; element?: string; box?: { image: "Front window.jpg" | "Whole screen.jpg" | "Selected area.jpg"; x: number; y: number; width: number; height: number } };
 export type ScreenPoint = { marks: ScreenMark[]; steps: { text: string; marks: ScreenMark[] }[] };
+/** A file a mate made on its computer: an attachment to download, or named with why it stayed there. */
+export type ComputerFile = { name: string; size: number; id?: string; contentType?: string; skipped?: "too_big" | "type" | "limit" };
 export type HandoffStatus = "queued" | "working" | "review" | "changes" | "done" | "waiting" | "failed";
 export type DeckStatus = "queued" | "outlining" | "writing" | "ready" | "editing" | "failed" | "cancelled";
 
@@ -45,7 +47,7 @@ export type Card =
   | { type: "newMate"; mate: CardMate & { role: string; description: string; chatId: string } }
   | { type: "consult"; mate: CardMate; question: string; found: number }
   /** A task on your computer, as it was when the reply was written; the card follows it live while it's on. */
-  | { type: "computer"; goalId: string; goal: string; status: "queued" | "running" | "waiting" | "done" | "failed" | "cancelled"; waitingFor?: "approval" | "login" | "question" | "user_control"; question?: string; step?: string; summary?: string; error?: string }
+  | { type: "computer"; goalId: string; goal: string; status: "queued" | "running" | "waiting" | "done" | "failed" | "cancelled"; waitingFor?: "approval" | "login" | "question" | "user_control"; question?: string; step?: string; summary?: string; error?: string; files?: ComputerFile[] }
   /** Rings a mate drew over your screen from the summon bar; the chat just says so. */
   | { type: "screenMarks"; label: string; point: ScreenPoint }
   | { type: "activity"; label: string; steps: { label: string; done: boolean; app?: string }[]; startedAt?: string; finishedAt?: string; state: "running" | "done" | "stopped" | "error" }

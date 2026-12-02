@@ -428,6 +428,13 @@
       "when": 1796226966576,
       "tag": "0060_computer_charged_until",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1796230847972,
+      "tag": "0061_computer_goal_files",
+      "breakpoints": true
     }
   ]
 }

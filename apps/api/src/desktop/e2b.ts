@@ -308,7 +308,7 @@ export const SESSION = String.raw`export DBUS_SESSION_BUS_ADDRESS="$(tr '\0' '\n
 /** A safe file name from a recording's label. */
 const recordingName = (label: string) => `${label.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "recording"}-${Date.now().toString(36)}`;
 
-export function wrap(sandbox: Pick<Sandbox, "sandboxId" | "commands">): Desktop {
+export function wrap(sandbox: Pick<Sandbox, "sandboxId" | "commands"> & Partial<Pick<Sandbox, "files">>): Desktop {
   const sh = (command: string, timeoutSeconds?: number) => run(sandbox, command, timeoutSeconds);
   /** An action that must have happened: a failure is an error, never quietly ignored. Never retried. */
   const act = async (command: string) => {
@@ -368,6 +368,7 @@ export function wrap(sandbox: Pick<Sandbox, "sandboxId" | "commands">): Desktop 
       const output = [result.stdout, result.stderr].filter(Boolean).join("\n");
       return { code: result.code, output: output.length > OUTPUT_CHARS ? `…${output.slice(-OUTPUT_CHARS)}` : output };
     },
+    ...(sandbox.files ? { readFile: (path: string) => sandbox.files!.read(path, { format: "bytes" }) } : {}),
     async caption(text) {
       // Base64 so nothing in the text can break out of the shell command.
       const command = text === null ? "rm -f /tmp/mates-caption" : `echo ${Buffer.from(text.slice(0, 120), "utf8").toString("base64")} | base64 -d > /tmp/mates-caption`;
