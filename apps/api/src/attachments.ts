@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getDb } from "./db/client.js";
 import { attachments } from "./db/schema.js";
 import { memorySettings } from "./memory.js";
+import { VISION_MODEL } from "./models.js";
 import { linkRecallAttachments, recordAttachment } from "./recall.js";
 import { meterOpenRouter, type OpenRouterUsage } from "./usage/openrouter.js";
 
@@ -11,7 +12,7 @@ export const MAX_ATTACHMENT_BYTES = 4 * 1024 * 1024;
 const MAX_TEXT_CHARS = 60_000;
 /** How much of an earlier file's text rides along in every later turn. */
 const RECALL_TEXT_CHARS = 3_000;
-const ANALYSIS_MODEL = process.env.OPENROUTER_VISION_MODEL ?? "openai/gpt-5.6-luna";
+const ANALYSIS_MODEL = VISION_MODEL;
 
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 const TEXT_TYPES = ["text/plain", "text/csv", "text/markdown", "application/json"];
