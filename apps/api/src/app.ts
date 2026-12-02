@@ -54,6 +54,7 @@ import { cancelCodeRun, codeCard, ownedCodeRun } from "./code-runs.js";
 import { renderPptx } from "./deck-pptx.js";
 import { cancelDeck, deckFilename, deckView, ownedDeck, startDeckEdit, undoDeck } from "./decks.js";
 import { cancelPage, ownedPage, pageHtmlForOwner, pageView, publicPage, sharePage, undoPage, unsharePage } from "./pages.js";
+import { appDocument, appView, docTokenValid, getState, setContext, setState, stateKeys } from "./page-apps.js";
 import { recordVisit, referrerHost, visitStats } from "./site-visits.js";
 import { keytermsFor, transcribe, transcriptionConfigured } from "./transcription.js";
 import { CallError, callContext, callsConfigured, callTaskSchema, endCall, endCallSchema, getCall, inviteCallMate, inviteMateSchema, startCall, startCallSchema, startCallTask, verifyCallToken } from "./calls.js";
@@ -948,6 +949,36 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       const result = await undoPage(c.get("userId"), c.req.param("id"));
       if (!result.row) return c.json(failure(result.status === 404 ? "NOT_FOUND" : "CONFLICT", result.error ?? "There's nothing to undo.", c.get("requestId")), result.status ?? 409);
       return c.json(pageView(result.row));
+    })
+    // A live page: its current version's signed address and how it starts (page-apps.ts).
+    .get("/v1/pages/:id/app", auth, async (c) => {
+      const row = await ownedPage(c.get("userId"), c.req.param("id"));
+      if (row?.format !== "app") return c.json(failure("NOT_FOUND", "Live page not found", c.get("requestId")), 404);
+      return c.json(appView(row, c.get("userId")));
+    })
+    // A live page's version, sandboxed. No sign-in header reaches it: the address is signed instead.
+    .get("/v1/pages/:id/v/:version/doc", async (c) => {
+      const pageId = c.req.param("id");
+      const version = Number(c.req.param("version"));
+      if (!Number.isInteger(version) || version < 1 || !docTokenValid(pageId, version, c.req.query("t") ?? "")) return c.text("Not found", 404);
+      const doc = await appDocument(pageId, version);
+      return doc ? c.body(doc.html, 200, doc.headers) : c.text("Not found", 404);
+    })
+    .get("/v1/pages/:id/state", auth, async (c) => {
+      const key = c.req.query("key");
+      const result = key ? await getState(c.get("userId"), c.req.param("id"), key) : await stateKeys(c.get("userId"), c.req.param("id"));
+      return result ? c.json(result) : c.json(failure("NOT_FOUND", "Live page not found", c.get("requestId")), 404);
+    })
+    .put("/v1/pages/:id/state", auth, async (c) => {
+      const body = z.object({ key: z.string().min(1).max(200), value: z.unknown().optional() }).safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json(failure("INVALID_STATE", "Send {key, value}.", c.get("requestId")), 400);
+      const result = await setState(c.get("userId"), c.req.param("id"), body.data.key, body.data.value);
+      return "ok" in result ? c.json({}) : c.json(failure(result.status === 404 ? "NOT_FOUND" : "TOO_LARGE", result.error, c.get("requestId")), result.status);
+    })
+    .put("/v1/pages/:id/context", auth, async (c) => {
+      const body = z.object({ text: z.string().max(4_000) }).safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json(failure("INVALID_CONTEXT", "Send {text}, at most 4,000 characters.", c.get("requestId")), 400);
+      return (await setContext(c.get("userId"), c.req.param("id"), body.data.text)) ? c.json({}) : c.json(failure("NOT_FOUND", "Live page not found", c.get("requestId")), 404);
     })
     .post("/v1/pages/:id/cancel", auth, async (c) => {
       const row = await cancelPage(c.get("userId"), c.req.param("id"));

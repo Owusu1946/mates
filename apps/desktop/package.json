@@ -23,6 +23,7 @@
     "@muse-clone/client-core": "workspace:*",
     "@muse-clone/decks": "workspace:*",
     "@muse-clone/mascot": "workspace:*",
+    "@muse-clone/pages": "workspace:*",
     "@pierre/diffs": "1.7.1",
     "@tailwindcss/vite": "~4.3.5",
     "@tanstack/query-async-storage-persister": "5.104.1",

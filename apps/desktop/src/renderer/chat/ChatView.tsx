@@ -12,6 +12,7 @@ import { mentionChoices, type MentionPicks } from "./mentions.logic.ts";
 import { PinnedBar } from "./PinnedBar.tsx";
 import { stableRows } from "./stableRows.ts";
 import { ComposeContext } from "./cards/CardParts.tsx";
+import { AppSendContext } from "./appPages.ts";
 import { useAuth } from "../auth/account.ts";
 import { cardKey, useCardActions } from "../remote/cardActions.ts";
 import { useFeedback } from "../remote/feedback.ts";
@@ -149,6 +150,7 @@ export function ChatView({ chat, mates, timelineMates, flow, dispatch, composerR
           dispatch({ type: "draft", chatId: chat.id, text });
           focusComposer();
         }}>
+        <AppSendContext value={(text) => sendDraft(text)}>
         <MessagesTimeline
           chatId={chat.id}
           messages={messages}
@@ -185,9 +187,10 @@ export function ChatView({ chat, mates, timelineMates, flow, dispatch, composerR
             />
           )}
         />
+        </AppSendContext>
         </ComposeContext>
       </div>
-      <RightPanel open={side !== null} tabs={side === "call" ? [{ id: "call", label: "Call", icon: "phone" }] : side === "page" ? [{ id: "page", label: "Page", icon: "globe" }] : [{ id: "computer", label: "Computer", icon: "monitor" }]} active={side ?? "computer"} onClose={() => onSide(null)}>
+      <RightPanel open={side !== null} tabs={side === "call" ? [{ id: "call", label: "Call", icon: "phone" }] : side === "page" ? [{ id: "page", label: "Page", icon: "globe" }] : side === "app" ? [{ id: "app", label: "Page", icon: "grid" }] : [{ id: "computer", label: "Computer", icon: "monitor" }]} active={side ?? "computer"} onClose={() => onSide(null)}>
         {sidePanel}
       </RightPanel>
     </div>

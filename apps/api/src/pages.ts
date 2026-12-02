@@ -108,6 +108,7 @@ export function pageCard(row: PageRow): WorkflowCard {
       total: row.total,
       version: row.version,
       sections: row.doc?.sections.map((s) => s.heading) ?? [],
+      ...(row.format === "app" ? { format: "app" as const, ...(row.height ? { height: row.height } : {}) } : {}),
       shared: row.visibility === "link",
       ...(row.visibility === "link" ? { url: pageLink(row.slug) } : {}),
       ...(row.summary ? { summary: row.summary } : {}),
@@ -408,8 +409,10 @@ function watchCancel(id: string, signal: AbortSignal) {
   return { signal: controller.signal, dispose: () => clearInterval(timer) };
 }
 
-async function saveVersion(pageId: string, version: number, doc: PageDoc, summary: string | null, instruction: string | null, costUsd: number) {
-  await getDb().insert(pageVersions).values({ pageId, version, doc, summary, instruction, costUsd });
+/** A new version kept, the oldest past KEEP_VERSIONS let go. A doc keeps its blocks; an app (page-apps.ts) its html. */
+export async function saveVersion(pageId: string, version: number, content: PageDoc | { html: string }, summary: string | null, instruction: string | null, costUsd: number) {
+  const kept = "html" in content ? { doc: null, html: content.html } : { doc: content, html: null };
+  await getDb().insert(pageVersions).values({ pageId, version, ...kept, summary, instruction, costUsd });
   await getDb().delete(pageVersions).where(and(eq(pageVersions.pageId, pageId), lt(pageVersions.version, version - KEEP_VERSIONS + 1)));
 }
 
@@ -619,13 +622,19 @@ export async function undoPage(userId: string, pageId: string) {
   const [latest] = await getDb().select().from(pageVersions).where(and(eq(pageVersions.pageId, pageId), eq(pageVersions.version, row.version)));
   const restoredFrom = latest?.instruction?.startsWith("undo:") ? Number(latest.instruction.slice(5)) : row.version;
   const [target] = await getDb().select().from(pageVersions).where(and(eq(pageVersions.pageId, pageId), lt(pageVersions.version, restoredFrom))).orderBy(desc(pageVersions.version)).limit(1);
-  if (!target) return { error: "There's nothing to undo.", status: 409 as const };
+  if (!target || !(target.doc || target.html)) return { error: "There's nothing to undo.", status: 409 as const };
   const version = row.version + 1;
   const summary = "Undid the last change";
-  await saveVersion(pageId, version, target.doc, summary, `undo:${target.version}`, 0);
+  if (target.html !== null) {
+    await saveVersion(pageId, version, { html: target.html }, summary, `undo:${target.version}`, 0);
+    const [next] = await getDb().update(pages).set({ html: target.html, version, summary, error: null, updatedAt: new Date() }).where(eq(pages.id, pageId)).returning();
+    return { row: next! };
+  }
+  const doc = target.doc!;
+  await saveVersion(pageId, version, doc, summary, `undo:${target.version}`, 0);
   const [next] = await getDb()
     .update(pages)
-    .set({ title: target.doc.title, doc: target.doc, built: target.doc.sections.length, total: target.doc.sections.length, version, summary, error: null, updatedAt: new Date() })
+    .set({ title: doc.title, doc, built: doc.sections.length, total: doc.sections.length, version, summary, error: null, updatedAt: new Date() })
     .where(eq(pages.id, pageId))
     .returning();
   return { row: next! };
@@ -683,7 +692,7 @@ async function warnIfNewPersonal(row: PageRow, before: PageDoc, after: PageDoc) 
 
 // ── Reading ───────────────────────────────────────────────────────────────────────────────
 
-async function mateOf(mateId: string | null) {
+export async function mateOf(mateId: string | null) {
   if (!mateId) return { name: "Your mate", color: gradientOf("amber")[1] };
   const [mate] = await getDb().select({ name: mates.name, color: mates.color }).from(mates).where(eq(mates.id, mateId));
   return { name: mate?.name ?? "Your mate", color: gradientOf(mate?.color ?? "amber")[1] };

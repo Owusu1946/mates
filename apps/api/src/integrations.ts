@@ -103,6 +103,10 @@ export type WorkflowCard = {
     total: number;
     version: number;
     sections: string[];
+    /** "app": a live page the mate wrote, shown inline (GET /v1/pages/:id/app); absent: a document. */
+    format?: "app";
+    /** A live page's height in the chat until it reports its own. */
+    height?: number;
     shared: boolean;
     url?: string;
     /** The latest change in a line. */

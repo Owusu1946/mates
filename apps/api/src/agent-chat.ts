@@ -35,6 +35,7 @@ import { computerUseTool, startComputerGoal } from "./computer-goals.js";
 import { computerAvailableFor } from "./computers.js";
 import { deckContext, deckTool, decksEnabled, editDeckTool, startDeck, startDeckEditFromChat } from "./decks.js";
 import { createPageTool, pageContext, pageInstructions, pagesEnabled, pagesOffInstructions, startPage, startPageUpdateFromChat, updatePageTool } from "./pages.js";
+import { appContext, pageAppInstructions, pageAppsEnabled, readApp, readHtmlTool, showApp, showHtmlTool, updateApp, updateHtmlTool } from "./page-apps.js";
 import { createGroupTool, createMateTool, mateCard, runCreateGroup, runCreateMate } from "./crew-tools.js";
 import { assembleTeam, assembleTeamTool, liveMission, type AssembledTeam, missionContext, missionNoteTool, runMissionNote, teamCard } from "./missions.js";
 import { gradientOf, type PersonaMate } from "./mates.js";
@@ -192,6 +193,7 @@ export async function createAgentResponse(
     { name: "browser", text: browserInstructions },
     ...(computerOn ? [{ name: "computer", text: computerInstructions }] : []),
     { name: "pages", text: pagesEnabled() ? pageInstructions : pagesOffInstructions },
+    ...(pageAppsEnabled() ? [{ name: "page-apps", text: pageAppInstructions }] : []),
     ...(webOn ? [{ name: "web", text: webSearchInstructions }] : []),
     { name: "shopping", text: shoppingInstructions },
     { name: "schedule", text: scheduleInstructions },
@@ -404,7 +406,7 @@ export async function createAgentResponse(
   }
   const query = await queryVector;
   // Resolve independent setup together so none of these waits on another service call.
-  const [memory, mission, composioTools, connectedApps, shared, deck, page] = await Promise.all([
+  const [memory, mission, composioTools, connectedApps, shared, deck, page, liveApp] = await Promise.all([
     memoryContext(userId, query, execution?.speaker ?? null, { live: execution?.live ?? false }).catch(() => ({ enabled: false as const, context: null, settings: null, crew: 0 })),
     execution?.boardTask ? null : liveMission(userId, execution?.chatId).catch(() => null),
     trivialMessage ? [] : getIntegrationTools(userId, session).catch(() => []),
@@ -412,6 +414,7 @@ export async function createAgentResponse(
     execution?.chatId ? chatAttachmentsContext(userId, execution.chatId).catch(() => null) : null,
     deckContext(userId, execution?.chatId ?? null).catch(() => null),
     pageContext(userId, execution?.chatId ?? null).catch(() => null),
+    appContext(userId, execution?.chatId ?? null).catch(() => null),
   ]);
   const recallOn = memory.enabled && memory.settings.historyRecall;
   // A group on a mission shares its goal and notes with every mate who speaks in it.
@@ -448,6 +451,7 @@ export async function createAgentResponse(
     ...(computerOn ? [computerUseTool] : []),
     ...(decksEnabled() ? [deckTool, editDeckTool] : []),
     ...(pagesEnabled() ? [createPageTool, updatePageTool] : []),
+    ...(pageAppsEnabled() ? [showHtmlTool, updateHtmlTool, readHtmlTool] : []),
     ...(mission ? [missionNoteTool] : []),
     ...(memory.enabled ? [memoryTool] : []),
     ...(memory.enabled && memory.crew > 1 && execution?.speaker ? [checkWithMateTool] : []),
@@ -467,6 +471,7 @@ export async function createAgentResponse(
   if (mission) messages.push({ role: "system", content: await missionContext(mission) });
   if (deck) messages.push({ role: "system", content: deck });
   if (page) messages.push({ role: "system", content: page });
+  if (liveApp) messages.push({ role: "system", content: liveApp });
   if (nudge) messages.push({ role: "system", content: nudgeContext(nudge) });
   messages.push({ role: "system", content: scheduleContext(execution?.timezone) });
   console.info("agent_prompt_size", {
@@ -971,6 +976,20 @@ export async function createAgentResponse(
                 card(`page_${result.pageId}_${call.id}`, result.card);
                 messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ started: true, pageId: result.pageId, next: making ? "The page is being made in the background and appears in the chat as it's built. Tell the user in one short sentence; don't describe its contents." : "The change is being checked and made; the page card updates when it's done (if nothing needed changing, nothing changes). Tell the user in one short sentence." }) });
               } else messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
+            } else if (call.function.name === "cooper_show_html" || call.function.name === "cooper_update_html") {
+              const showing = call.function.name === "cooper_show_html";
+              activity(showing ? "Building the page" : "Updating the page");
+              const result = await (showing ? showApp(userId, execution?.chatId ?? null, execution?.speaker?.id ?? null, args) : updateApp(userId, execution?.chatId ?? null, args)).catch((error: unknown) => {
+                console.error("page_app_failed", { message: error instanceof Error ? error.message : String(error) });
+                return { error: "The page couldn’t be saved. Try again in a moment." };
+              });
+              if ("card" in result) {
+                // One card per page in a reply: a change replaces the card the page already has.
+                card(`page_${result.pageId}`, result.card);
+                messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ shown: true, pageId: result.pageId, next: "It's in the chat now. Say in one short sentence what it does; don't paste its code." }) });
+              } else messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
+            } else if (call.function.name === "cooper_read_html") {
+              messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(await readApp(userId, execution?.chatId ?? null, args).catch(() => ({ error: "Couldn’t read the page." }))) });
             } else if (call.function.name === "cooper_mission_note") {
               activity(activityLabel("cooper_mission_note"));
               const result = mission ? await runMissionNote(mission.id, execution?.speaker?.id, args).catch(() => ({ error: "Notes are unavailable right now." })) : { error: "There is no live mission in this chat." };

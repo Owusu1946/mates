@@ -18,7 +18,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 import type { DeckMeta, Slide, Source, ThemeInput } from "@muse-clone/decks";
-import type { PageDoc, PageKind } from "@muse-clone/pages";
+import type { AppAppUse, AppUse, PageDoc, PageKind } from "@muse-clone/pages";
 import type { PlanId } from "../usage/plans.js";
 import type { BriefSection } from "../morning-brief.js";
 import type { BriefLine } from "../morning-brief-sources.js";
@@ -1284,6 +1284,16 @@ export const pages = pgTable("pages", {
   cancelRequested: boolean("cancel_requested").notNull().default(false),
   error: text("error"),
   sharedAt: timestamp("shared_at", { withTimezone: true }),
+  /** "doc": blocks our renderer draws. "app": a live page the mate wrote itself (page-apps.ts), served sandboxed. */
+  format: text("format").$type<"doc" | "app">().notNull().default("doc"),
+  /** An app's page, as the mate wrote it; null for a doc. */
+  html: text("html"),
+  /** What an app asked to use: saved state, and which tools of which connected apps. */
+  uses: jsonb("uses").$type<{ uses: AppUse[]; apps: AppAppUse[] }>(),
+  /** An app's height in the chat until it reports its own. */
+  height: integer("height"),
+  /** What an app told the mate it shows (setContext), read into the chat's next turn. */
+  context: text("context"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [
@@ -1295,10 +1305,21 @@ export const pages = pgTable("pages", {
 export const pageVersions = pgTable("page_versions", {
   pageId: uuid("page_id").notNull().references(() => pages.id, { onDelete: "cascade" }),
   version: integer("version").notNull(),
-  doc: jsonb("doc").$type<PageDoc>().notNull(),
+  /** A doc's blocks; null for an app's version, which keeps its page in `html`. */
+  doc: jsonb("doc").$type<PageDoc>(),
+  html: text("html"),
   summary: text("summary"),
   /** The change that made this version; null for the first build, "undo:N" for an undo. */
   instruction: text("instruction"),
   costUsd: real("cost_usd").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [primaryKey({ columns: [t.pageId, t.version] })]);
+
+/** What an app saved (window.mates.state): JSON per key, at most 64 KB a value and 1 MB a page. */
+export const pageState = pgTable("page_state", {
+  pageId: uuid("page_id").notNull().references(() => pages.id, { onDelete: "cascade" }),
+  key: text("key").notNull(),
+  value: jsonb("value").notNull(),
+  bytes: integer("bytes").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [primaryKey({ columns: [t.pageId, t.key] })]);
