@@ -50,6 +50,7 @@ function AppPageView({ view, fill }: { view: AppView; fill?: boolean }) {
   const { isDark, colors } = useTheme();
   const webview = useRef<WebView>(null);
   const bridge = useRef<AppBridge | null>(null);
+  const engagedUntil = useRef(0);
   const [height, setHeight] = useState(heights.get(view.pageId) ?? view.height ?? 160);
   const base = resolveApiUrl();
   const uri = base ? `${base}${view.doc}` : null;
@@ -83,15 +84,14 @@ function AppPageView({ view, fill }: { view: AppView; fill?: boolean }) {
           append: async (key, item) => void (await runRequest(getToken, `${page}/shared`, { key, item })),
         },
         ask: async (prompt) => (await runRequest<{ text: string }>(getToken, `${page}/ask`, { prompt })).text,
-        callApp: async () => {
-          throw new Error("Pages can’t use your apps yet.");
-        },
+        data: async (name) => (await runRequest<{ value?: unknown }>(getToken, `${page}/data?name=${encodeURIComponent(name)}`)).value,
+        callApp: async (app, tool, args) => (await runRequest<{ result: unknown }>(getToken, `${page}/apps/call`, { app, tool, arguments: args })).result,
         resize: (next) => {
           heights.set(view.pageId, next);
           if (!fill) setHeight(next);
         },
-        // Apps aren't callable from pages yet, so there's nothing to unlock.
-        engaged: () => false,
+        // A touch on the page, seen by this view rather than claimed by the page, unlocks its apps for a while.
+        engaged: () => Date.now() < engagedUntil.current,
         now: () => Date.now(),
       },
     });
@@ -101,7 +101,10 @@ function AppPageView({ view, fill }: { view: AppView; fill?: boolean }) {
 
   if (!uri) return null;
   return (
-    <View style={fill ? { flex: 1 } : { height, borderRadius: 14, overflow: "hidden", borderWidth: 1, borderColor: colors.border }}>
+    <View
+      style={fill ? { flex: 1 } : { height, borderRadius: 14, overflow: "hidden", borderWidth: 1, borderColor: colors.border }}
+      onTouchStart={() => (engagedUntil.current = Date.now() + 10_000)}
+    >
       <WebView
         ref={webview}
         source={{ uri }}

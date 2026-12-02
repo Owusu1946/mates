@@ -4,7 +4,7 @@
 export const prerender = false;
 
 const API = import.meta.env.PUBLIC_API_URL ?? "https://mates-production.up.railway.app";
-type LivePage = { format: "app"; title: string; version: number; height: number | null; mate: { name: string; color: string }; uses: { state: boolean; shared: boolean; ask: boolean }; doc: string };
+type LivePage = { format: "app"; title: string; version: number; height: number | null; mate: { name: string; color: string }; uses: { state: boolean; shared: boolean; ask: boolean; data?: boolean }; doc: string };
 
 const slug = Astro.params.slug ?? "";
 let page: LivePage | null = null;
@@ -17,7 +17,7 @@ try {
 }
 if (!page) return Astro.redirect(`/${slug}`);
 
-const uses = [page.uses.state && "state", page.uses.shared && "shared", page.uses.ask && "ask"].filter(Boolean).join(",");
+const uses = [page.uses.state && "state", page.uses.shared && "shared", page.uses.ask && "ask", page.uses.data && "data"].filter(Boolean).join(",");
 Astro.response.headers.set("cache-control", "public, max-age=0, s-maxage=60, stale-while-revalidate=86400");
 Astro.response.headers.set("x-robots-tag", "noindex, nofollow");
 ---

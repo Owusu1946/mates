@@ -41,6 +41,9 @@ export function pageCalls(getToken: GetToken, pageId: string) {
       set: async (key: string, value: unknown) => void (await ensureOk(await apiFetch(getToken, `${pagePath(pageId)}/shared`, post(value === undefined ? { key } : { key, value })), "Couldn’t save that.")),
       append: async (key: string, item: unknown) => void (await ensureOk(await apiFetch(getToken, `${pagePath(pageId)}/shared`, post({ key, item })), "Couldn’t add that.")),
     },
+    data: async (name: string) => (await read<{ value?: unknown }>(await apiFetch(getToken, `${pagePath(pageId)}/data?name=${encodeURIComponent(name)}`), "Couldn’t read that.")).value,
+    callApp: async (app: string, tool: string, args: Record<string, unknown>) =>
+      (await read<{ result: unknown }>(await apiFetch(getToken, `${pagePath(pageId)}/apps/call`, post({ app, tool, arguments: args })), `${app} didn’t answer.`)).result,
     ask: async (prompt: string) => (await read<{ text: string }>(await apiFetch(getToken, `${pagePath(pageId)}/ask`, post({ prompt })), "The mate couldn’t answer.")).text,
   };
 }
