@@ -30,6 +30,8 @@ interface Window {
       permission(): Promise<"granted" | "denied" | "not-determined" | "restricted" | "unknown">;
       capture(): Promise<{ data: Uint8Array; width: number; height: number } | { error: "permission" | "failed" }>;
       openSettings(): void;
+      /** The glow along the screen's edges: on while the eye is, off when it isn't. */
+      glow(request: { state: "off" | "armed"; tint: string; name: string }): void;
     };
     /** The page panel beside the chat: a web page in its own sandboxed view, laid over `place`. */
     pages: {
