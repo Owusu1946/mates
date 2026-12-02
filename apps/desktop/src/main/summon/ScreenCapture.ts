@@ -1,5 +1,7 @@
 import * as Electron from "electron";
 import { CAPTURE_MAX_BYTES, captureSize, JPEG_QUALITIES, mayCapture, SHRINK_STEPS } from "./ScreenCapture.logic.ts";
+import { createScreenGlow } from "./ScreenGlow.ts";
+import { parseGlow } from "./ScreenGlow.logic.ts";
 
 /**
  * "Look at my screen" from the summon bar or the notch: the display the bar is on, captured the
@@ -26,6 +28,13 @@ function jpegUnderLimit(image: Electron.NativeImage): { data: Buffer; size: Elec
 
 export function installScreenCapture(appOrigins: string[]) {
   const allowed = (event: Electron.IpcMainInvokeEvent | Electron.IpcMainEvent) => mayCapture(event.senderFrame?.url, appOrigins);
+  const glow = createScreenGlow();
+
+  // While the eye is on, your screen's edges glow in the mate's colour, so you know it can look.
+  Electron.ipcMain.on("mates:screen-glow", (event, value: unknown) => {
+    const request = allowed(event) ? parseGlow(value) : null;
+    if (request) glow.set(request.state, Electron.BrowserWindow.fromWebContents(event.sender), request.tint, request.name);
+  });
 
   /** On a Mac: granted, denied or not asked yet; elsewhere always granted. */
   Electron.ipcMain.handle("mates:screen-permission", (event) => {
@@ -44,6 +53,8 @@ export function installScreenCapture(appOrigins: string[]) {
       const source = sources.find((candidate) => candidate.display_id === String(display.id)) ?? sources[0];
       if (!source || source.thumbnail.isEmpty()) return { error: process.platform === "darwin" ? "permission" : "failed" };
       const jpeg = jpegUnderLimit(source.thumbnail);
+      // The edges brighten for a moment: it looked.
+      if (jpeg) glow.captured();
       return jpeg ? { data: new Uint8Array(jpeg.data), width: jpeg.size.width, height: jpeg.size.height } : { error: "failed" };
     } catch {
       return { error: "failed" };

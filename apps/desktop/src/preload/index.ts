@@ -38,6 +38,7 @@ contextBridge.exposeInMainWorld("mates", {
     permission: () => ipcRenderer.invoke("mates:screen-permission"),
     capture: () => ipcRenderer.invoke("mates:screen-capture"),
     openSettings: () => ipcRenderer.send("mates:screen-settings"),
+    glow: (request: unknown) => ipcRenderer.send("mates:screen-glow", request),
   },
   /** The page panel: a web page beside the chat (main/window/DesktopPageView.ts). */
   pages: {

@@ -8,6 +8,7 @@ import { Icon } from "../components/ui/Icon.tsx";
 import { Kbd, MOD } from "../components/ui/Kbd.tsx";
 import type { Crew } from "../data/toDesktop.logic.ts";
 import { cn } from "../lib/utils.ts";
+import { MATE_PALETTE } from "../theme/matePalette.ts";
 import { uploadImage } from "../remote/attachments.ts";
 import { useCrew } from "../remote/crew.ts";
 import { useRunWatch } from "../remote/runWatch.ts";
@@ -92,6 +93,21 @@ function Asker({ crew, onReset, onHide, onOpenInMates, focusSignal }: SummonPane
   useEffect(() => {
     input.current?.focus();
   }, [focusSignal]);
+
+  // While the eye is on and the bar is up, the screen's edges glow in the mate's colour: it can look.
+  const tint = mate ? MATE_PALETTE[mate.color][1] : "#0a84ff";
+  const name = mate?.name ?? "";
+  useEffect(() => {
+    const update = () => window.mates.screen.glow({ state: look && document.hasFocus() ? "armed" : "off", tint, name });
+    update();
+    window.addEventListener("blur", update);
+    window.addEventListener("focus", update);
+    return () => {
+      window.removeEventListener("blur", update);
+      window.removeEventListener("focus", update);
+      window.mates.screen.glow({ state: "off", tint, name });
+    };
+  }, [look, tint, name]);
 
   const mention = mentionQuery(draft);
   const choices = mention === null ? [] : matchMates(crew.mates, mention);
