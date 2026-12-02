@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useState } from "react";
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { getDevicePushToken, requestNotificationPermission } from "../data/notifications";
+import { ChatUiPreview } from "./chat-ui-preview";
 
 type PushTicket = { status?: string; id?: string; message?: string; details?: { error?: string } };
 type PushResponse = { data?: PushTicket | PushTicket[]; errors?: { message?: string }[] };
@@ -20,6 +21,7 @@ export function DevPanel() {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const [open, setOpen] = useState(false);
+  const [chatPreview, setChatPreview] = useState(false);
   const [busy, setBusy] = useState(false);
   const [expoToken, setExpoToken] = useState<string | null>(null);
   const [message, setMessage] = useState("Choose a sample to preview a task or test a notification.");
@@ -105,6 +107,9 @@ export function DevPanel() {
             <View style={styles.row}>
               <Action label="Push notification" onPress={() => sendExpoPush("ready")} disabled={busy} compact />
             </View>
+            <View style={styles.row}>
+              <Action label="Preview chat context menu" onPress={() => setChatPreview(true)} disabled={busy} compact />
+            </View>
           </View>
 
           <View style={styles.feedback}>
@@ -125,6 +130,7 @@ export function DevPanel() {
           <Text style={styles.fabText}>DEV</Text>
         </Pressable>
       )}
+      <ChatUiPreview visible={chatPreview} onClose={() => setChatPreview(false)} />
     </View>
   );
 }
