@@ -107,6 +107,8 @@ export type WorkflowCard = {
     format?: "app";
     /** A live page's height in the chat until it reports its own. */
     height?: number;
+    /** While a live page is being written: its draft, drawn in the chat as it grows (GET /v1/page-drafts/:id). */
+    draftId?: string;
     shared: boolean;
     url?: string;
     /** The latest change in a line. */

@@ -56,6 +56,7 @@ import { cancelDeck, deckFilename, deckView, ownedDeck, startDeckEdit, undoDeck 
 import { cancelPage, ownedPage, pageHtmlForOwner, pageView, publicPage, sharePage, undoPage, unsharePage } from "./pages.js";
 import { appDocument, appView, docTokenValid, getState, setContext, setState, stateKeys } from "./page-apps.js";
 import { callAppForPage, pageData } from "./page-apps-data.js";
+import { readDraft } from "./page-drafts.js";
 import { askPageMate, ownedLivePage, publicAppDocument, publicAppView, setVisitorAsk, sharedApp, sharedPagesOf, sharedStore, visitorAllowed } from "./page-apps-share.js";
 import { recordVisit, referrerHost, visitStats } from "./site-visits.js";
 import { keytermsFor, transcribe, transcriptionConfigured } from "./transcription.js";
@@ -1080,6 +1081,12 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       if (!body.success) return c.json(failure("INVALID_SETTINGS", "Send {visitorAsk}.", c.get("requestId")), 400);
       const row = await setVisitorAsk(c.get("userId"), c.req.param("id"), body.data.visitorAsk);
       return row ? c.json({ visitorAsk: row.visitorAsk }) : c.json(failure("NOT_FOUND", "Live page not found", c.get("requestId")), 404);
+    })
+    // A live page as it's written, for the chat to draw before it's done; gone once it's saved.
+    .get("/v1/page-drafts/:id", auth, async (c) => {
+      c.header("cache-control", "no-store");
+      const draft = await readDraft(c.get("userId"), c.req.param("id"));
+      return draft ? c.json(draft) : c.json(failure("NOT_FOUND", "That page is done or gone.", c.get("requestId")), 404);
     })
     // Every page you've shared by link, newest first, for turning links off in one place.
     .get("/v1/shared-pages", auth, async (c) => c.json({ pages: await sharedPagesOf(c.get("userId")) }))

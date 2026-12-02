@@ -1317,6 +1317,15 @@ export const pageVersions = pgTable("page_versions", {
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [primaryKey({ columns: [t.pageId, t.version] })]);
 
+/** A live page as the mate writes it, drawn in the chat before it's done (page-drafts.ts): one row a page, gone once it's saved. */
+export const pageDrafts = pgTable("page_drafts", {
+  id: text("id").primaryKey(),
+  clerkUserId: text("clerk_user_id").notNull(),
+  title: text("title").notNull().default(""),
+  html: text("html").notNull().default(""),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [index("page_drafts_updated_idx").on(t.updatedAt)]);
+
 /**
  * Data the mate saved from your apps for a live page (window.mates.data), by name: what a shared page
  * shows of your calendar or sheet, refreshed by a routine, never live access to the app itself.

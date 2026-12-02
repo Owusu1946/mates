@@ -34,9 +34,10 @@ import { codingAvailable, shipCodeTool, startCodeRun } from "./code-runs.js";
 import { computerUseTool, startComputerGoal } from "./computer-goals.js";
 import { computerAvailableFor } from "./computers.js";
 import { deckContext, deckTool, decksEnabled, editDeckTool, startDeck, startDeckEditFromChat } from "./decks.js";
-import { createPageTool, pageContext, pageInstructions, pagesEnabled, pagesOffInstructions, startPage, startPageUpdateFromChat, updatePageTool } from "./pages.js";
+import { createPageTool, pageCard, pageContext, pageInstructions, pagesEnabled, pagesOffInstructions, startPage, startPageUpdateFromChat, updatePageTool } from "./pages.js";
 import { savePageData, savePageDataTool } from "./page-apps-data.js";
-import { appContext, PAGE_APP_TOOLS, pageAppInstructions, pageAppsEnabled, readApp, readHtmlTool, showApp, showHtmlTool, updateApp, updateHtmlTool } from "./page-apps.js";
+import { dropDraft, partialField, saveDraft } from "./page-drafts.js";
+import { appContext, ownedApp, PAGE_APP_TOOLS, pageAppInstructions, pageAppsEnabled, readApp, readHtmlTool, showApp, showHtmlTool, updateApp, updateHtmlTool } from "./page-apps.js";
 import { createGroupTool, createMateTool, mateCard, runCreateGroup, runCreateMate } from "./crew-tools.js";
 import { assembleTeam, assembleTeamTool, liveMission, type AssembledTeam, missionContext, missionNoteTool, runMissionNote, teamCard } from "./missions.js";
 import { gradientOf, type PersonaMate } from "./mates.js";
@@ -560,6 +561,40 @@ export async function createAgentResponse(
         if (id === progressId) hasProgress = true;
         send({ cooper: { type: "tool", id, state } });
       };
+      // A live page drawn in the chat as it's written (page-drafts.ts): about every 700ms its draft is
+      // saved and its card says "writing"; once saved, the same card becomes the page. A change to a
+      // page marks its card "updating" as soon as the page is named.
+      const pageCards = new Map<string, string>();
+      const drafts = new Map<string, { at: number; saving: Promise<void> }>();
+      const draftIdOf = (callId: string) => `${runId}_${callId}`;
+      const editing = new Set<string>();
+      const draftPage = (call: ToolCall) => {
+        if (!call.id || !pageAppsEnabled()) return;
+        if (call.function.name === "cooper_update_html") {
+          const pageId = partialField(call.function.arguments, "pageId");
+          if (!pageId || !/^[0-9a-f-]{36}$/.test(pageId) || editing.has(pageId)) return;
+          editing.add(pageId);
+          void ownedApp(userId, pageId).then((row) => {
+            if (row) card(pageCards.get(pageId) ?? `page_${pageId}`, { ...pageCard(row), phase: "running", page: { ...pageCard(row).page!, status: "editing" } });
+          }, () => undefined);
+          return;
+        }
+        if (call.function.name !== "cooper_show_html") return;
+        const state = drafts.get(call.id) ?? { at: 0, saving: Promise.resolve() };
+        if (Date.now() - state.at < 700) return;
+        const html = partialField(call.function.arguments, "html");
+        if (!html) return;
+        state.at = Date.now();
+        drafts.set(call.id, state);
+        const title = partialField(call.function.arguments, "title")?.slice(0, 80) || "New page";
+        const draftId = draftIdOf(call.id);
+        state.saving = state.saving
+          .then(() => saveDraft(draftId, userId, title, html))
+          .then(
+            () => card(`page_call_${call.id}`, { kind: "page", phase: "running", label: title, page: { pageId: "", title, emoji: null, status: "writing", built: html.length, total: 0, version: 0, sections: [], shared: false, format: "app", draftId, updatedAt: new Date().toISOString() } }),
+            () => undefined,
+          );
+      };
       // One status line while working ("Checking your calendar…"), "Worked for 12s" after.
       const activitySteps: NonNullable<WorkflowCard["activity"]> = [];
       const startedAt = new Date().toISOString();
@@ -756,6 +791,7 @@ export async function createAgentResponse(
                     if (fragment.function?.arguments)
                       call.function.arguments += fragment.function.arguments;
                     calls.set(fragment.index, call);
+                    if (fragment.function?.arguments) draftPage(call);
                   }
                   if (delta?.content) answer.push(delta.content, calls.size > 0);
                 }
@@ -987,7 +1023,13 @@ export async function createAgentResponse(
               });
               if ("card" in result) {
                 // One card per page in a reply: a change replaces the card the page already has.
-                card(`page_${result.pageId}`, result.card);
+                // A new page takes over the card it was drawn in; a change replaces its page's card in this reply.
+                const draft = drafts.get(call.id);
+                if (draft) await draft.saving;
+                const cardId = showing ? `page_call_${call.id}` : (pageCards.get(result.pageId) ?? `page_${result.pageId}`);
+                pageCards.set(result.pageId, cardId);
+                card(cardId, result.card);
+                if (draft) void dropDraft(draftIdOf(call.id));
                 messages.push({
                   role: "tool",
                   tool_call_id: call.id,
@@ -997,7 +1039,16 @@ export async function createAgentResponse(
                       : { shown: true, pageId: result.pageId, next: "It's in the chat now. Say in one short sentence what it does; don't paste its code." },
                   ),
                 });
-              } else messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
+              } else {
+                // A page drawn as it was written but not saved says so, instead of drawing forever.
+                const draft = drafts.get(call.id);
+                if (draft) {
+                  await draft.saving;
+                  card(`page_call_${call.id}`, { kind: "page", phase: "error", label: "The page couldn’t be made", page: { pageId: "", title: "The page couldn’t be made", emoji: null, status: "failed", built: 0, total: 0, version: 0, sections: [], shared: false, format: "app", updatedAt: new Date().toISOString(), error: result.error } });
+                  void dropDraft(draftIdOf(call.id));
+                }
+                messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
+              }
             } else if (call.function.name === "cooper_save_page_data") {
               activity("Updating the page's data");
               const result = await savePageData(userId, execution?.chatId ?? null, args).catch(() => ({ error: "Couldn’t save the page's data." }));
