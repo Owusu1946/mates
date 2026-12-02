@@ -8,6 +8,7 @@ import { APP_LIMITS, utf8Bytes, type AppAppUse, type AppUse } from "./input.js";
  * adapter for the rest, so the same rules hold everywhere and are tested once.
  *
  * Read-only (a shared link): send and setContext resolve and do nothing, and apps are never called.
+ * Shared data and questions to the mate still work there, when the page asked for them.
  */
 
 export const BRIDGE_LIMITS = {
@@ -17,11 +18,15 @@ export const BRIDGE_LIMITS = {
   linkChars: 2_048,
   stateKey: 200,
   stateValueBytes: 64 * 1024,
+  /** A question to the mate, and what a selection or a pick may carry. */
+  askChars: 4_000,
+  quoteChars: 1_000,
   /** [window ms, max calls]: every window must have room. */
   rates: {
     message: [[3_000, 1], [600_000, 10]],
     openLink: [[2_000, 1]],
     rpc: [[10_000, 10], [600_000, 120]],
+    ask: [[10_000, 1], [3_600_000, 30]],
   },
 } as const;
 
@@ -37,7 +42,15 @@ export type BridgeAdapter = {
   open(url: string): Promise<void> | void;
   setContext(text: string): Promise<void> | void;
   state: { get(key: string): Promise<unknown>; set(key: string, value: unknown): Promise<void>; keys(): Promise<string[]> };
+  /** The same data for everyone with the page; append adds to a list without overwriting anyone. */
+  shared: { get(key: string): Promise<unknown>; set(key: string, value: unknown): Promise<void>; keys(): Promise<string[]>; append(key: string, item: unknown): Promise<void> };
+  /** A question to the mate; its short answer. */
+  ask(prompt: string): Promise<string>;
   callApp(app: string, tool: string, args: Json): Promise<unknown>;
+  /** Text the person selected in the page (empty when they let go), and a part they picked in Point mode. */
+  selected?(text: string): void;
+  pointed?(part: { tag: string; text: string; selector: string }): void;
+  pointEnded?(): void;
   resize(height: number): void;
   /** The host's own word that the person clicked or typed in the frame just now; never the page's. */
   engaged(): boolean;
@@ -57,6 +70,8 @@ export type BridgeOptions = {
 export type AppBridge = {
   handle(data: unknown): void;
   setTheme(theme: "light" | "dark"): void;
+  /** Point mode: the person picks parts of the page to talk about. */
+  point(on: boolean): void;
   readonly initialized: boolean;
 };
 
@@ -82,7 +97,7 @@ function jsonBytes(value: unknown): number | null {
 
 export function createAppBridge(options: BridgeOptions): AppBridge {
   const { adapter } = options;
-  const calls: Record<Rate, number[]> = { message: [], openLink: [], rpc: [] };
+  const calls: Record<Rate, number[]> = { message: [], openLink: [], rpc: [], ask: [] };
   let theme = options.theme;
   let initialized = false;
 
@@ -154,6 +169,32 @@ export function createAppBridge(options: BridgeOptions): AppBridge {
         if (bytes === null || bytes > BRIDGE_LIMITS.stateValueBytes) return refuse(id, RPC.invalidParams, `A value is JSON, at most ${BRIDGE_LIMITS.stateValueBytes} bytes.`);
         return settle(id, async () => (await adapter.state.set(key, params.value), {}));
       }
+      case "mates/shared/get":
+      case "mates/shared/set":
+      case "mates/shared/keys":
+      case "mates/shared/append": {
+        if (!options.uses.includes("shared")) return refuse(id, RPC.refused, "This page didn’t ask to share data.");
+        if (!allowed("rpc")) return refuse(id, RPC.refused, "Too many calls; slow down.");
+        if (method === "mates/shared/keys") return settle(id, async () => ({ keys: await adapter.shared.keys() }));
+        const key = typeof params.key === "string" ? params.key : "";
+        if (!key || key.length > BRIDGE_LIMITS.stateKey) return refuse(id, RPC.invalidParams, `A key is 1 to ${BRIDGE_LIMITS.stateKey} characters.`);
+        if (method === "mates/shared/get") return settle(id, async () => ({ value: await adapter.shared.get(key) }));
+        const field = method === "mates/shared/append" ? "item" : "value";
+        const bytes = field in params ? jsonBytes(params[field]) : 0;
+        if (bytes === null || bytes > BRIDGE_LIMITS.stateValueBytes) return refuse(id, RPC.invalidParams, `A value is JSON, at most ${BRIDGE_LIMITS.stateValueBytes} bytes.`);
+        if (method === "mates/shared/append") {
+          if (!("item" in params)) return refuse(id, RPC.invalidParams, "Send the item to add.");
+          return settle(id, async () => (await adapter.shared.append(key, params.item), {}));
+        }
+        return settle(id, async () => (await adapter.shared.set(key, params.value), {}));
+      }
+      case "mates/ask": {
+        if (!options.uses.includes("ask")) return refuse(id, RPC.refused, "This page didn’t ask to talk to the mate.");
+        const prompt = typeof params.prompt === "string" ? params.prompt.trim() : "";
+        if (!prompt || prompt.length > BRIDGE_LIMITS.askChars) return refuse(id, RPC.invalidParams, `A question is 1 to ${BRIDGE_LIMITS.askChars} characters.`);
+        if (!allowed("ask")) return refuse(id, RPC.refused, "One question at a time; try again in a moment.");
+        return settle(id, async () => ({ text: await adapter.ask(prompt) }));
+      }
       case "mates/apps/call": {
         if (options.readOnly) return refuse(id, RPC.refused, "Shared pages can’t use your apps.");
         const app = typeof params.app === "string" ? params.app : "";
@@ -178,6 +219,14 @@ export function createAppBridge(options: BridgeOptions): AppBridge {
     if (method === "ui/notifications/size-changed" && typeof params.height === "number" && Number.isFinite(params.height)) {
       adapter.resize(Math.round(Math.min(options.maxHeight ?? BRIDGE_LIMITS.maxHeight, Math.max(BRIDGE_LIMITS.minHeight, params.height))));
     }
+    // What the page says the person selected or picked is the page's word: clipped, and only ever quoted.
+    const clip = (value: unknown, max: number) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "");
+    if (method === "mates/notifications/selection") adapter.selected?.(clip(params.text, BRIDGE_LIMITS.quoteChars));
+    if (method === "mates/pointed") {
+      const text = clip(params.text, BRIDGE_LIMITS.quoteChars);
+      if (text) adapter.pointed?.({ tag: clip(params.tag, 20).toLowerCase(), text, selector: clip(params.selector, 300) });
+    }
+    if (method === "mates/point-ended") adapter.pointEnded?.();
   }
 
   return {
@@ -189,6 +238,9 @@ export function createAppBridge(options: BridgeOptions): AppBridge {
       const id = data.id;
       if (typeof id === "string" || (typeof id === "number" && Number.isFinite(id))) request(id, data.method, params);
       else notification(data.method, params);
+    },
+    point(on) {
+      if (initialized) adapter.post({ jsonrpc: "2.0", method: "mates/point", params: { on } });
     },
     setTheme(next) {
       theme = next;

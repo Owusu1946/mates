@@ -32,13 +32,14 @@ export const APP_CSP = [
 ].join("; ");
 
 /** Headers for an app document. A version never changes, so it's cached for good. */
-export function appDocumentHeaders(options: { frameAncestors: string[]; cache: "immutable" | "none" }): Record<string, string> {
+export function appDocumentHeaders(options: { frameAncestors: string[]; cache: "immutable" | "public" | "none" }): Record<string, string> {
   return {
     "content-type": "text/html; charset=utf-8",
     "content-security-policy": `${APP_CSP}; frame-ancestors ${options.frameAncestors.join(" ") || "'none'"}`,
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
     "cross-origin-resource-policy": "cross-origin",
-    "cache-control": options.cache === "immutable" ? "private, max-age=31536000, immutable" : "no-store",
+    // A version never changes: kept for good, by the viewer only (signed) or by anyone (a shared link).
+    "cache-control": options.cache === "immutable" ? "private, max-age=31536000, immutable" : options.cache === "public" ? "public, max-age=31536000, immutable" : "no-store",
   };
 }

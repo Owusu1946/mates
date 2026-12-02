@@ -63,7 +63,7 @@ describe("the served document", () => {
   });
 
   it("keeps the client small", () => {
-    expect(APP_HELPER.length).toBeLessThan(4_000);
+    expect(APP_HELPER.length).toBeLessThan(6_000);
   });
 });
 
@@ -72,6 +72,8 @@ describe("the host bridge", () => {
     const posted: Record<string, unknown>[] = [];
     const sent: string[] = [];
     const store = new Map<string, unknown>();
+    const shared = new Map<string, unknown>();
+    const picks: string[] = [];
     let now = 0;
     let engaged = false;
     const adapter: BridgeAdapter = {
@@ -80,18 +82,21 @@ describe("the host bridge", () => {
       open: () => {},
       setContext: () => {},
       state: { get: async (key) => store.get(key), set: async (key, value) => void store.set(key, value), keys: async () => [...store.keys()] },
+      shared: { get: async (key) => shared.get(key), set: async (key, value) => void shared.set(key, value), keys: async () => [...shared.keys()], append: async (key, item) => void shared.set(key, [...((shared.get(key) as unknown[]) ?? []), item]) },
+      ask: async (prompt) => `answer to ${prompt}`,
+      pointed: (part) => void picks.push(part.text),
       callApp: async (_app, tool) => ({ ran: tool }),
       resize: () => {},
       engaged: () => engaged,
       now: () => now,
     };
-    const bridge = createAppBridge({ adapter, theme: "dark", platform: "desktop", readOnly: false, uses: ["state", "apps"], apps: [{ app: "gmail", tools: ["GMAIL_FETCH_EMAILS"] }], ...overrides });
+    const bridge = createAppBridge({ adapter, theme: "dark", platform: "desktop", readOnly: false, uses: ["state", "shared", "ask", "apps"], apps: [{ app: "gmail", tools: ["GMAIL_FETCH_EMAILS"] }], ...overrides });
     const rpc = async (id: string, method: string, params: Record<string, unknown> = {}) => {
       bridge.handle({ jsonrpc: "2.0", id, method, params });
       await new Promise((resolve) => setTimeout(resolve, 0));
       return [...posted].reverse().find((message) => message.id === id);
     };
-    return { bridge, rpc, posted, sent, store, tick: (ms: number) => (now += ms), engage: () => (engaged = true) };
+    return { bridge, rpc, posted, sent, store, shared, picks, tick: (ms: number) => (now += ms), engage: () => (engaged = true) };
   }
 
   it("answers initialize with the theme and what the host does", async () => {
@@ -133,6 +138,27 @@ describe("the host bridge", () => {
     expect(await rpc("1", "ui/message", { content: [{ type: "text", text: "hi" }] })).toMatchObject({ result: {} });
     expect(sent).toEqual([]);
     expect(await rpc("2", "mates/apps/call", { app: "gmail", tool: "GMAIL_FETCH_EMAILS" })).toMatchObject({ error: { code: RPC.refused } });
+  });
+
+  it("on a shared link, everyone adds to the same list, and the mate answers questions", async () => {
+    const { rpc, shared, tick } = host({ readOnly: true });
+    await rpc("1", "mates/shared/append", { key: "rsvp", item: { name: "Ama" } });
+    await rpc("2", "mates/shared/append", { key: "rsvp", item: { name: "Kofi" } });
+    expect(shared.get("rsvp")).toEqual([{ name: "Ama" }, { name: "Kofi" }]);
+    expect(await rpc("3", "mates/ask", { prompt: "Is 9pm fine?" })).toMatchObject({ result: { text: "answer to Is 9pm fine?" } });
+    expect(await rpc("4", "mates/ask", { prompt: "again" })).toMatchObject({ error: { code: RPC.refused } });
+    tick(10_000);
+    expect(await rpc("5", "mates/ask", { prompt: "again" })).toMatchObject({ result: {} });
+    const quiet = host({ uses: [] });
+    expect(await quiet.rpc("6", "mates/shared/get", { key: "rsvp" })).toMatchObject({ error: { code: RPC.refused } });
+    expect(await quiet.rpc("7", "mates/ask", { prompt: "hi" })).toMatchObject({ error: { code: RPC.refused } });
+  });
+
+  it("a part picked in Point mode is clipped and passed on; an empty pick is dropped", () => {
+    const { bridge, picks } = host();
+    bridge.handle({ jsonrpc: "2.0", method: "mates/pointed", params: { tag: "H2", text: "  Total:   GH¢120  ", selector: "main>h2" } });
+    bridge.handle({ jsonrpc: "2.0", method: "mates/pointed", params: { tag: "DIV", text: "   " } });
+    expect(picks).toEqual(["Total: GH¢120"]);
   });
 
   it("clamps the height, ignores what isn't JSON-RPC, and says what it doesn't do", async () => {

@@ -16,7 +16,12 @@ export const APP_LIMITS = {
   messageText: 4_000,
 } as const;
 
-export const APP_USES = ["state", "apps"] as const;
+/**
+ * What a page may use. state: saved for whoever is looking (you in the app, each visitor in their
+ * own browser on a shared link). shared: the same data for everyone with the link (an RSVP list, a
+ * poll). ask: questions to the mate. apps: your connected apps, in the app only.
+ */
+export const APP_USES = ["state", "shared", "ask", "apps"] as const;
 export type AppUse = (typeof APP_USES)[number];
 export type AppAppUse = { app: string; tools: string[] };
 
