@@ -37,6 +37,7 @@ contextBridge.exposeInMainWorld("mates", {
   screen: {
     permission: () => ipcRenderer.invoke("mates:screen-permission"),
     capture: () => ipcRenderer.invoke("mates:screen-capture"),
+    area: () => ipcRenderer.invoke("mates:screen-area"),
     openSettings: () => ipcRenderer.send("mates:screen-settings"),
     glow: (request: unknown) => ipcRenderer.send("mates:screen-glow", request),
   },
