@@ -1,9 +1,9 @@
 import { plainPreview } from "../components/rich-text/markdown-text";
+import { MaterialIcons } from "@expo/vector-icons";
 import { useAui } from "@assistant-ui/react-native";
 import { useEffect, useState } from "react";
 import { useRouter } from "expo-router";
 import { ActionSheetIOS, Alert, FlatList, Keyboard, Platform, Pressable, RefreshControl, Text, View } from "react-native";
-import Svg, { Circle, Path } from "react-native-svg";
 import { haptic } from "../haptics";
 import { useChats, useMateActions, useMates, type ChatSummary } from "../mates/data";
 import { GroupAvatar, MateAvatar } from "../mates/mate-avatar";
@@ -135,12 +135,8 @@ function ChatRow({ chat, isLeadMate, colors, onPress, onLongPress }: { chat: Cha
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 4 }}>
             <Text numberOfLines={1} style={{ flexShrink: 1, color: colors.foreground, fontFamily: "DMSans_600SemiBold", fontSize: 16 }}>{name}</Text>
-            {isLeadMate && (
-              <Svg width={17} height={17} viewBox="0 0 20 20" accessibilityLabel="Lead mate">
-                <Circle cx="10" cy="10" r="9" fill="#D4A64A" />
-                <Path d="m5.5 10.2 2.9 2.9 6.1-6.2" fill="none" stroke="#fff" strokeWidth={2.1} strokeLinecap="round" strokeLinejoin="round" />
-              </Svg>
-            )}
+            {isLeadMate && <MaterialIcons name="verified" size={16} color="#D4A64A" accessibilityLabel="Lead mate" />}
+
           </View>
           {chat.preview && <Text style={{ color: colors.mutedForeground, fontFamily: "DMSans_400Regular", fontSize: 12 }}>{shortTime(chat.preview.at)}</Text>}
         </View>

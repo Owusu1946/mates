@@ -20,6 +20,7 @@
     "@expo-google-fonts/dm-sans": "0.4.2",
     "@expo/metro-runtime": "~57.0.19",
     "@expo/ui": "~57.0.26",
+    "@expo/vector-icons": "^15.1.1",
     "@expojet/api-contract": "workspace:*",
     "@hugeicons/core-free-icons": "^4.3.4",
     "@hugeicons/react-native": "^1.0.16",

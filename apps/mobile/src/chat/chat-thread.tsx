@@ -2512,26 +2512,29 @@ function ChatInbox({ drawerOpen, onOpenMenu, onNewChat, onSelectChat }: { drawer
     if (drawerOpen) setQuery("");
   }, [drawerOpen]);
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background, paddingTop: nativeSearch ? 0 : insets.top + 8, paddingBottom: nativeSearch ? 0 : insets.bottom + 8 }}>
+    <View style={{ flex: 1, backgroundColor: colors.background, paddingTop: nativeSearch ? insets.top + 44 : insets.top + 8, paddingBottom: nativeSearch ? 0 : insets.bottom + 8 }}>
       {nativeSearch ? (
         <>
           <Stack.Screen options={{
             headerShown: !drawerOpen,
-            title: "Chats",
+            title: "",
+            headerTransparent: true,
+            headerStyle: { backgroundColor: "transparent" },
             headerShadowVisible: false,
-            headerLeft: () => (
-              <LiquidGlassButton accessibilityLabel="Open menu" onPress={onOpenMenu}>
-                <ChatIcon name="menu" color={colors.foreground} size={24} />
-              </LiquidGlassButton>
-            ),
-            headerRight: () => (
-              <LiquidGlassButton accessibilityLabel="New mate or group" onPress={onNewChat}>
-                <ChatIcon name="addUser" color={colors.foreground} size={22} />
-              </LiquidGlassButton>
-            ),
+            headerLeft: () => null,
+            headerRight: () => null,
           }} />
           {!drawerOpen && (
             <>
+              <View style={{ position: "absolute", top: insets.top, left: 0, right: 0, height: 44, zIndex: 2, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16 }}>
+                <Pressable accessibilityRole="button" accessibilityLabel="Open menu" onPress={onOpenMenu} hitSlop={8} style={{ width: 40, height: 40, alignItems: "center", justifyContent: "center" }}>
+                  <ChatIcon name="menu" color={colors.foreground} size={24} />
+                </Pressable>
+                <Text accessibilityRole="header" style={{ color: colors.foreground, fontFamily: "DMSans_700Bold", fontSize: 17 }}>Chats</Text>
+                <Pressable accessibilityRole="button" accessibilityLabel="New mate or group" onPress={onNewChat} hitSlop={8} style={{ width: 40, height: 40, alignItems: "center", justifyContent: "center" }}>
+                  <ChatIcon name="addUser" color={colors.foreground} size={22} />
+                </Pressable>
+              </View>
               <Stack.Toolbar placement="bottom">
                 <Stack.Toolbar.SearchBarSlot />
               </Stack.Toolbar>
