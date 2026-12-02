@@ -1,4 +1,4 @@
-import type { BriefRow, Card, CardMate, DeckStatus, HandoffStatus, ScreenPoint } from "./sampleCrew.ts";
+import type { BriefRow, Card, CardMate, ComputerFile, DeckStatus, HandoffStatus, ScreenPoint } from "./sampleCrew.ts";
 
 /**
  * The cards in a mate's reply (the API's WorkflowCard, apps/api/src/integrations.ts) as the cards
@@ -50,7 +50,7 @@ type ApiCard = {
   note?: { title: string; author: string };
   consult?: { mate: ApiMate; question: string; found: number };
   screen?: ScreenPoint;
-  computer?: { goalId?: string; goal: string; status: string; waitingFor?: string; question?: string; summary?: string; error?: string; steps?: { label: string }[] };
+  computer?: { goalId?: string; goal: string; status: string; waitingFor?: string; question?: string; summary?: string; error?: string; steps?: { label: string }[]; files?: ComputerFile[] };
   call?: { durationSec: number; summary: string };
   deck?: { deckId: string; title: string; status: DeckStatus; built: number; total: number; slides: { id: string; title: string }[]; error?: string };
   page?: { pageId: string; title: string; status: string; format?: "app"; height?: number; draftId?: string; error?: string };
@@ -197,6 +197,7 @@ export function toCard(api: ApiCard, context: CardContext): Card | null {
         type: "computer", goalId: computer.goalId, goal: computer.goal, status,
         ...(waitingFor ? { waitingFor } : {}), ...(computer.question ? { question: computer.question } : {}), ...(step ? { step } : {}),
         ...(computer.summary ? { summary: computer.summary } : {}), ...(computer.error ? { error: computer.error } : {}),
+        ...(computer.files?.length ? { files: computer.files } : {}),
       };
     }
     case "browser":
