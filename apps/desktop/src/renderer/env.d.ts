@@ -6,7 +6,7 @@ interface ImportMetaEnv {
 }
 
 /** One picture of your screen, named for what it shows ("Front window.jpg", "Whole screen.jpg", "Selected area.jpg"). */
-type ScreenShot = { name: string; data: Uint8Array; width: number; height: number };
+type ScreenShot = { name: string; data: Uint8Array<ArrayBuffer>; width: number; height: number };
 
 /** What the preload puts on window (src/preload/index.ts). */
 interface Window {
