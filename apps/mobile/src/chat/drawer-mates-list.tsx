@@ -8,6 +8,7 @@ import { haptic } from "../haptics";
 import { useChats, useMateActions, useMates, type ChatSummary } from "../mates/data";
 import { GroupAvatar, MateAvatar } from "../mates/mate-avatar";
 import { ChatIcon } from "./chat-icon";
+import { ChatContextMenu, type ChatContextAction } from "./chat-context-menu";
 import { sortInboxChats } from "./inbox-order";
 
 type Colors = { foreground: string; mutedForeground: string; muted: string; border: string };
@@ -37,9 +38,8 @@ function previewLine(chat: ChatSummary) {
 }
 
 /**
- * Long-press menu for a mate or group: rename, edit details, or delete. Native on each platform:
- * an action sheet and text prompt on iOS; Android's dialog holds three buttons and has no text
- * prompt, so "Edit" there opens the profile, where the name is edited too.
+ * iOS actions feed the native preview menu; Android keeps its native alert dialog. Android's
+ * dialog has no text prompt, so "Edit" opens the profile where the name can be changed.
  */
 function useRowMenu(onNavigate: () => void) {
   const aui = useAui();
@@ -52,7 +52,7 @@ function useRowMenu(onNavigate: () => void) {
     const cooper = mates.data?.mates.find((m) => m.isDefault);
     if (cooper && aui.threadListItem.getState().remoteId === deletedChatId) void aui.threads.switchToThread(cooper.chatId);
   };
-  return (chat: ChatSummary) => {
+  const actionsFor = (chat: ChatSummary): ChatContextAction[] => {
     const group = chat.kind === "group";
     const isMate = chat.kind === "mate";
     const mateId = chat.mate?.id;
@@ -100,58 +100,75 @@ function useRowMenu(onNavigate: () => void) {
         ],
       );
     const togglePin = () => actions.setChatPinned.mutate({ chatId: chat.id, pinned: !chat.pinnedAt }, { onError: fail });
-    haptic.medium();
-    if (Platform.OS === "ios") {
-      const menu: { label: string; action: () => void; destructive?: boolean }[] = [
-        ...(isMate ? [{ label: chat.pinnedAt ? "Unpin from top" : "Pin to top", action: togglePin }] : []),
-        { label: "Rename", action: rename },
-        { label: "Edit details", action: edit },
-        ...(!isDefault ? [{ label: group ? "Delete group" : "Remove mate", action: remove, destructive: true }] : []),
-      ];
-      const labels = [...menu.map((item) => item.label), "Cancel"];
-      const destructiveButtonIndex = menu.findIndex((item) => item.destructive);
-      ActionSheetIOS.showActionSheetWithOptions(
-        { title: name, options: labels, cancelButtonIndex: labels.length - 1, ...(destructiveButtonIndex >= 0 ? { destructiveButtonIndex } : {}) },
-        (index) => menu[index]?.action(),
-      );
-    } else {
-      Alert.alert(name, undefined, [
-        ...(isMate ? [{ text: chat.pinnedAt ? "Unpin from top" : "Pin to top", onPress: togglePin }] : []),
-        { text: "Edit", onPress: edit },
-        ...(isDefault ? [] : [{ text: group ? "Delete" : "Remove", style: "destructive" as const, onPress: remove }]),
-        { text: "Cancel", style: "cancel" as const },
-      ]);
-    }
+    return [
+      ...(isMate ? [{ title: chat.pinnedAt ? "Unpin from top" : "Pin to top", icon: chat.pinnedAt ? "pin.slash" as const : "pin" as const, onPress: togglePin }] : []),
+      { title: "Rename", icon: "pencil", onPress: rename },
+      { title: "Edit details", icon: "info.circle", onPress: edit },
+      ...(!isDefault ? [{ title: group ? "Delete group" : "Remove mate", icon: "trash" as const, onPress: remove, destructive: true }] : []),
+    ];
   };
+  const openMenu = (chat: ChatSummary) => {
+    if (Platform.OS === "ios") return;
+    const menu = actionsFor(chat);
+    haptic.medium();
+    Alert.alert(nameOf(chat), undefined, [
+      ...(chat.kind === "mate" ? [{ text: chat.pinnedAt ? "Unpin from top" : "Pin to top", onPress: menu[0]?.onPress }] : []),
+      { text: "Edit", onPress: menu.find((item) => item.title === "Edit details")?.onPress },
+      ...(!mates.data?.mates.find((mate) => mate.id === chat.mate?.id)?.isDefault ? [{ text: chat.kind === "group" ? "Delete" : "Remove", style: "destructive" as const, onPress: menu.find((item) => item.destructive)?.onPress }] : []),
+      { text: "Cancel", style: "cancel" as const },
+    ]);
+  };
+  return { actionsFor, openMenu };
 }
 
-function ChatRow({ chat, isLeadMate, colors, onPress, onLongPress }: { chat: ChatSummary; isLeadMate: boolean; colors: Colors; onPress: () => void; onLongPress: () => void }) {
+function ChatRow({ chat, isLeadMate, colors, onPress, onLongPress, actions }: { chat: ChatSummary; isLeadMate: boolean; colors: Colors; onPress: () => void; onLongPress: () => void; actions: ChatContextAction[] }) {
   const name = nameOf(chat);
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`Open chat with ${name}${isLeadMate ? ", lead mate" : ""}`}
-      accessibilityHint="Long press to pin or manage this chat"
-      accessibilityActions={[{ name: "longpress", label: "Pin or manage chat" }]}
-      onAccessibilityAction={(event) => event.nativeEvent.actionName === "longpress" && onLongPress()}
-      onPress={onPress}
-      onLongPress={onLongPress}
-      delayLongPress={350}
-      style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 8, paddingHorizontal: 6, borderRadius: 16, backgroundColor: pressed ? colors.muted : "transparent" })}
-    >
-      {chat.kind === "group" ? <GroupAvatar gradients={chat.members.map((m) => m.gradient)} shapes={chat.members.map((m) => m.shape)} size={46} /> : <MateAvatar gradient={chat.mate?.gradient} shape={chat.mate?.shape} size={46} still />}
-      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 4 }}>
-            <Text numberOfLines={1} style={{ flexShrink: 1, color: colors.foreground, fontFamily: "DMSans_600SemiBold", fontSize: 16 }}>{name}</Text>
-            {isLeadMate && <MaterialIcons name="verified" size={16} color="#D4A64A" accessibilityLabel="Lead mate" />}
-
+    <ChatContextMenu
+      preview={
+        <View style={{ width: 310, padding: 18, gap: 16, borderRadius: 24, backgroundColor: colors.muted }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+            {chat.kind === "group" ? <GroupAvatar gradients={chat.members.map((m) => m.gradient)} shapes={chat.members.map((m) => m.shape)} size={54} /> : <MateAvatar gradient={chat.mate?.gradient} shape={chat.mate?.shape} size={54} still />}
+            <View style={{ flex: 1, gap: 3 }}>
+              <Text numberOfLines={1} style={{ color: colors.foreground, fontFamily: "DMSans_600SemiBold", fontSize: 18 }}>{name}</Text>
+              {chat.preview && <Text style={{ color: colors.mutedForeground, fontFamily: "DMSans_400Regular", fontSize: 12 }}>{shortTime(chat.preview.at)}</Text>}
+            </View>
+            {isLeadMate && <MaterialIcons name="verified" size={17} color="#D4A64A" accessibilityLabel="Lead mate" />}
           </View>
-          {chat.preview && <Text style={{ color: colors.mutedForeground, fontFamily: "DMSans_400Regular", fontSize: 12 }}>{shortTime(chat.preview.at)}</Text>}
+          <View style={{ padding: 14, borderRadius: 18, backgroundColor: colors.border }}>
+            <Text selectable style={{ color: colors.foreground, fontFamily: "DMSans_400Regular", fontSize: 15, lineHeight: 21 }}>{previewLine(chat)}</Text>
+          </View>
         </View>
-        <Text numberOfLines={1} style={{ color: colors.mutedForeground, fontFamily: "DMSans_400Regular", fontSize: 14 }}>{previewLine(chat)}</Text>
-      </View>
-    </Pressable>
+      }
+      actions={actions}
+      onLongPress={onLongPress}
+    >
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Open chat with ${name}${isLeadMate ? ", lead mate" : ""}`}
+        accessibilityHint="Long press to preview and manage this chat"
+        {...(Platform.OS === "ios" ? {} : {
+          accessibilityActions: [{ name: "longpress" as const, label: "Pin or manage chat" }],
+          onAccessibilityAction: (event: { nativeEvent: { actionName: string } }) => event.nativeEvent.actionName === "longpress" && onLongPress(),
+        })}
+        onPress={onPress}
+        onLongPress={Platform.OS === "ios" ? undefined : onLongPress}
+        delayLongPress={350}
+        style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 8, paddingHorizontal: 6, borderRadius: 16, backgroundColor: pressed ? colors.muted : "transparent" })}
+      >
+        {chat.kind === "group" ? <GroupAvatar gradients={chat.members.map((m) => m.gradient)} shapes={chat.members.map((m) => m.shape)} size={46} /> : <MateAvatar gradient={chat.mate?.gradient} shape={chat.mate?.shape} size={46} still />}
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 4 }}>
+              <Text numberOfLines={1} style={{ flexShrink: 1, color: colors.foreground, fontFamily: "DMSans_600SemiBold", fontSize: 16 }}>{name}</Text>
+              {isLeadMate && <MaterialIcons name="verified" size={16} color="#D4A64A" accessibilityLabel="Lead mate" />}
+            </View>
+            {chat.preview && <Text style={{ color: colors.mutedForeground, fontFamily: "DMSans_400Regular", fontSize: 12 }}>{shortTime(chat.preview.at)}</Text>}
+          </View>
+          <Text numberOfLines={1} style={{ color: colors.mutedForeground, fontFamily: "DMSans_400Regular", fontSize: 14 }}>{previewLine(chat)}</Text>
+        </View>
+      </Pressable>
+    </ChatContextMenu>
   );
 }
 
@@ -207,7 +224,7 @@ export function MatesList({ open, query, colors, onSelect }: { open: boolean; qu
     ...(earlier.length ? [{ type: "earlier" as const, count: earlier.length }] : []),
     ...(expanded ? earlier.map((chat) => ({ type: "chat" as const, chat })) : []),
   ];
-  const openMenu = useRowMenu(onSelect);
+  const { actionsFor, openMenu } = useRowMenu(onSelect);
   const openChat = (id: string) => {
     Keyboard.dismiss();
     void aui.threads.switchToThread(id);
@@ -261,7 +278,7 @@ export function MatesList({ open, query, colors, onSelect }: { open: boolean; qu
             </View>
           </Pressable>
         ) : isPeople(item.chat) ? (
-          <ChatRow chat={item.chat} isLeadMate={item.chat.kind === "mate" && item.chat.mate?.id === leadMateId} colors={colors} onPress={() => openChat(item.chat.id)} onLongPress={() => openMenu(item.chat)} />
+          <ChatRow chat={item.chat} isLeadMate={item.chat.kind === "mate" && item.chat.mate?.id === leadMateId} colors={colors} onPress={() => openChat(item.chat.id)} onLongPress={() => openMenu(item.chat)} actions={actionsFor(item.chat)} />
         ) : (
           <EarlierRow chat={item.chat} colors={colors} onPress={() => openChat(item.chat.id)} />
         )
