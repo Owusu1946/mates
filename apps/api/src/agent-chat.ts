@@ -24,6 +24,7 @@ import { describeStep } from "./step-labels.js";
 import { citeLinks, executeWebTool, forcedSearch, READ_LIMIT, SEARCH_LIMIT, SourceLedger, sourcesCard, webReadTool, webSearchConfigured, webSearchInstructions, webSearchTool, type WebSource } from "./web-search.js";
 import { CHAT_MODEL, FALLBACK_MODEL } from "./models.js";
 import { isScreenShare, SCREEN_CONTEXT, seeingModel } from "./vision.js";
+import { parsePointScreen, pointLabel, pointScreenTool } from "./screen-point.js";
 import { recoverLeakedCalls } from "./tool-recovery.js";
 import { AnswerStream } from "./answer-stream.js";
 import { stripSpeakerPrefix } from "./groups.js";
@@ -444,6 +445,7 @@ export async function createAgentResponse(
     watchTriggersTool,
     ...(nudge ? [habitReplyTool] : []),
     viewAttachmentTool,
+    ...(screenShared ? [pointScreenTool] : []),
     reminderTool,
     askFriendTool,
     findTimeTool,
@@ -1111,6 +1113,13 @@ export async function createAgentResponse(
                 card(call.id, { kind: "consult", phase: "done", label: `Checked with ${checked.mate.name}`, consult: { mate: { id: checked.mate.id, name: checked.mate.name, color: checked.mate.color, shape: checked.mate.shape, gradient: gradientOf(checked.mate.color) }, question: checked.question, found: checked.notes.length } });
                 messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ mate: checked.mate.name, knows: checked.notes.length ? checked.notes : "Nothing on this yet.", shared: checked.shared, note: `These are ${checked.mate.name}'s own notes about the user. Say you checked with ${checked.mate.name} when you use them.` }) });
               } else messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ error: checked.error }) });
+            } else if (call.function.name === "cooper_point_screen") {
+              const point = parsePointScreen(args);
+              if ("error" in point) messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(point) });
+              else {
+                card(call.id, { kind: "screen_marks", phase: "done", label: pointLabel(point), screen: point });
+                messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ shown: true, note: point.steps.length ? "The steps are on the user's screen; they walk them with Next. List the same steps briefly in your answer." : "The rings are on the user's screen now. Say in a few words what you marked; never mention ids or coordinates." }) });
+              }
             } else if (call.function.name === "cooper_view_attachment") {
               const meta = await attachmentMeta(userId, String(args.id ?? "")).catch(() => null);
               if (meta) viewed.push(meta.id);
