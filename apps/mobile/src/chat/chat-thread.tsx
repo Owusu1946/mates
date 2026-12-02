@@ -2515,15 +2515,23 @@ function ChatInbox({ drawerOpen, onOpenMenu, onNewChat, onSelectChat }: { drawer
     <View style={{ flex: 1, backgroundColor: colors.background, paddingTop: nativeSearch ? 0 : insets.top + 8, paddingBottom: nativeSearch ? 0 : insets.bottom + 8 }}>
       {nativeSearch ? (
         <>
-          <Stack.Screen options={{ headerShown: !drawerOpen, title: "Chats", headerShadowVisible: false }} />
+          <Stack.Screen options={{
+            headerShown: !drawerOpen,
+            title: "Chats",
+            headerShadowVisible: false,
+            headerLeft: () => (
+              <LiquidGlassButton accessibilityLabel="Open menu" onPress={onOpenMenu}>
+                <ChatIcon name="menu" color={colors.foreground} size={24} />
+              </LiquidGlassButton>
+            ),
+            headerRight: () => (
+              <LiquidGlassButton accessibilityLabel="New mate or group" onPress={onNewChat}>
+                <ChatIcon name="addUser" color={colors.foreground} size={22} />
+              </LiquidGlassButton>
+            ),
+          }} />
           {!drawerOpen && (
             <>
-              <Stack.Toolbar placement="left">
-                <Stack.Toolbar.Button icon="line.3.horizontal" accessibilityLabel="Open menu" onPress={onOpenMenu} />
-              </Stack.Toolbar>
-              <Stack.Toolbar placement="right">
-                <Stack.Toolbar.Button icon="person.badge.plus" accessibilityLabel="New mate or group" onPress={onNewChat} />
-              </Stack.Toolbar>
               <Stack.Toolbar placement="bottom">
                 <Stack.Toolbar.SearchBarSlot />
               </Stack.Toolbar>
