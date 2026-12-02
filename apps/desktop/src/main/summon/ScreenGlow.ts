@@ -20,6 +20,8 @@ export function createScreenGlow(): ScreenGlow {
   let last: { window: Electron.BrowserWindow | null; tint: string; name: string } = { window: null, tint: "#0a84ff", name: "" };
   let hideTimer: ReturnType<typeof setTimeout> | undefined;
   let flashUntil = 0;
+  // What the glow returns to after a capture's flash.
+  let state: GlowState = "off";
 
   const make = () => {
     const created = new Electron.BrowserWindow({
@@ -66,20 +68,26 @@ export function createScreenGlow(): ScreenGlow {
   };
 
   return {
-    set(state, window, tint, name) {
+    set(next, window, tint, name) {
       last = { window, tint, name };
-      if (state === "off") {
+      state = next;
+      if (next === "off") {
         // A capture's flash finishes before the glow lets go.
         hideSoon(Math.max(0, flashUntil - Date.now()));
         return;
       }
       clearTimeout(hideTimer);
-      void show(state);
+      void show(next);
     },
     captured() {
       flashUntil = Date.now() + FLASH_MS;
       clearTimeout(hideTimer);
-      void show("captured").then(() => hideSoon(FLASH_MS));
+      void show("captured").then(() => {
+        // Still watching: the glow goes back to it rather than away.
+        if (state === "off") return hideSoon(FLASH_MS);
+        clearTimeout(hideTimer);
+        hideTimer = setTimeout(() => void show(state), FLASH_MS);
+      });
     },
   };
 }

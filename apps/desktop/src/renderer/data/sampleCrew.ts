@@ -30,6 +30,9 @@ type Resumable = { resumeRunId?: string };
 
 /** A mate as a card names it, in its own look: it may not be in your crew list yet (a mate just made, a friend's). */
 export type CardMate = { id: string; name: string; gradient: [string, string, string]; shape?: string };
+/** A mate pointing at your screen (cooper_point_screen): rings by control id, or by a box (0 to 1000) in one of the pictures it saw. */
+export type ScreenMark = { label: string; element?: string; box?: { image: "Front window.jpg" | "Whole screen.jpg" | "Selected area.jpg"; x: number; y: number; width: number; height: number } };
+export type ScreenPoint = { marks: ScreenMark[]; steps: { text: string; marks: ScreenMark[] }[] };
 export type HandoffStatus = "queued" | "working" | "review" | "changes" | "done" | "waiting" | "failed";
 export type DeckStatus = "queued" | "outlining" | "writing" | "ready" | "editing" | "failed" | "cancelled";
 
@@ -41,6 +44,8 @@ export type Card =
   | { type: "deck"; deckId: string; title: string; status: DeckStatus; built: number; total: number; slides: { id: string; title: string }[]; error?: string }
   | { type: "newMate"; mate: CardMate & { role: string; description: string; chatId: string } }
   | { type: "consult"; mate: CardMate; question: string; found: number }
+  /** Rings a mate drew over your screen from the summon bar; the chat just says so. */
+  | { type: "screenMarks"; label: string; point: ScreenPoint }
   | { type: "activity"; label: string; steps: { label: string; done: boolean; app?: string }[]; startedAt?: string; finishedAt?: string; state: "running" | "done" | "stopped" | "error" }
   /** `always`: the API offers Always allow (never for money); `fields`/`targets`: what it will send, and to whom. */
   | ({ type: "approval"; title: string; detail: string; meta: string; allow: string; state: "open" | "allowed" | "skipped"; canAlways?: boolean; fields?: BriefRow[]; targets?: string[] } & Resumable)

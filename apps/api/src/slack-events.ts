@@ -114,7 +114,7 @@ async function saveFiles(token: string, userId: string, files: SlackFile[] = [])
     const bytes = Buffer.from(await response.arrayBuffer());
     if (bytes.length > MAX_ATTACHMENT_BYTES) continue;
     const attachment = await saveAttachment(userId, { name, contentType: type, bytes });
-    void analyzeAttachment(attachment.id).catch(() => console.warn("attachment_analysis_failed", { id: attachment.id }));
+    void analyzeAttachment(attachment.id).catch((error) => console.warn("attachment_analysis_failed", { id: attachment.id, message: error instanceof Error ? error.message : String(error) }));
     saved.push({ id: attachment.id });
   }
   return saved;

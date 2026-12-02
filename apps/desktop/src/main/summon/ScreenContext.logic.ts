@@ -5,7 +5,7 @@
  */
 
 export type Rect = { x: number; y: number; width: number; height: number };
-export type FrontWindow = { app: string; process: string; title: string; bounds: Rect };
+export type FrontWindow = { app: string; process: string; title: string; bounds: Rect; handle: string };
 
 /** The front window, sharp enough to read small text, still a quick upload. */
 export const WINDOW_MAX_SIDE = 2048;
@@ -29,7 +29,8 @@ export function parseFrontWindow(line: string | null): FrontWindow | null {
   const [x, y, width, height] = [number("x"), number("y"), number("width"), number("height")];
   if (x === null || y === null || !width || !height || width <= 0 || height <= 0) return null;
   const text = (key: string) => (typeof value[key] === "string" ? (value[key] as string).trim().slice(0, 300) : "");
-  return { app: text("app") || text("process"), process: text("process"), title: text("title"), bounds: { x, y, width, height } };
+  const handle = /^\d{1,20}$/.test(text("handle")) ? text("handle") : "";
+  return { app: text("app") || text("process"), process: text("process"), title: text("title"), bounds: { x, y, width, height }, handle };
 }
 
 const PRIVATE_APPS: [RegExp, string][] = [
@@ -113,4 +114,39 @@ export function screenDetails(input: { window: FrontWindow | null; display: Rect
     images: input.images,
     capturedAt: input.at.toISOString(),
   };
+}
+
+/** The part of a rectangle on a display, in points: what "Front window.jpg" shows of the window. */
+export function visiblePart(rect: Rect, display: Rect): Rect | null {
+  const x = Math.max(rect.x, display.x);
+  const y = Math.max(rect.y, display.y);
+  const width = Math.min(rect.x + rect.width, display.x + display.width) - x;
+  const height = Math.min(rect.y + rect.height, display.y + display.height) - y;
+  return width > 0 && height > 0 ? { x, y, width, height } : null;
+}
+
+/** The screen shrunk to this for its fingerprint: one comparison per row, 8 rows. */
+export const HASH_SIZE = { width: 9, height: 8 };
+
+/**
+ * A look's fingerprint (a difference hash): each pixel of the 9×8 shrunk screen, as BGRA, is
+ * compared with the one to its right, so small changes (a clock, the cursor) barely move it.
+ */
+export function screenHash(bitmap: Uint8Array): string {
+  const { width, height } = HASH_SIZE;
+  const gray = (x: number, y: number) => {
+    const at = (y * width + x) * 4;
+    return bitmap[at + 2]! * 0.299 + bitmap[at + 1]! * 0.587 + bitmap[at]! * 0.114;
+  };
+  let bits = "";
+  for (let y = 0; y < height; y++) for (let x = 0; x < width - 1; x++) bits += gray(x, y) > gray(x + 1, y) ? "1" : "0";
+  return bits;
+}
+
+/** Whether the screen changed between two looks: more than a few of their 64 bits differ. */
+export function screenChanged(before: string | null, after: string): boolean | null {
+  if (!before || before.length !== after.length) return null;
+  let different = 0;
+  for (let index = 0; index < after.length; index++) if (before[index] !== after[index]) different++;
+  return different > 5;
 }
