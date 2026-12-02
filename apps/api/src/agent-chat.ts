@@ -1631,11 +1631,13 @@ export async function createAgentResponse(
           handoffRequested = true;
           send({ handoff: { reason: error.reason } });
         } else {
-          if (!signal.aborted) console.error("agent_run_failed", { runId, message: error instanceof Error ? error.message : String(error) });
+          const reason = error instanceof Error ? error.message : String(error);
+          if (!signal.aborted) console.error("agent_run_failed", { runId, message: reason });
+          // TEMPORARY while pages are debugged: the real reason shows in the chat. Take it out once they work.
           card(progressId, {
             kind: "step",
             phase: "error",
-            label: signal.aborted ? "Stopped" : "Couldn’t finish this request",
+            label: signal.aborted ? "Stopped" : `Couldn’t finish this request: ${reason.slice(0, 300)}`,
           });
           if (!signal.aborted)
             send({
