@@ -4,11 +4,12 @@ import { parsePicked } from "./AreaPicker.logic.ts";
 import { cropOf, fillsDisplay, fitWithin, FULL_MAX_WIDTH, fullSize, parseFrontWindow, privateWindow, screenDetails } from "./ScreenContext.logic.ts";
 
 test("the helper's answer becomes the front window, or nothing", () => {
-  assert.deepEqual(parseFrontWindow('{"app":"Google Chrome","process":"chrome","title":"Inbox - Gmail","x":10,"y":20,"width":800,"height":600}'), {
+  assert.deepEqual(parseFrontWindow('{"app":"Google Chrome","process":"chrome","handle":"197536","title":"Inbox - Gmail","x":10,"y":20,"width":800,"height":600}'), {
     app: "Google Chrome",
     process: "chrome",
     title: "Inbox - Gmail",
     bounds: { x: 10, y: 20, width: 800, height: 600 },
+    handle: "197536",
   });
   // No friendly name: the process will do.
   assert.equal(parseFrontWindow('{"app":"","process":"Code","title":"","x":0,"y":0,"width":900,"height":700}')?.app, "Code");
@@ -64,7 +65,7 @@ test("a maximised window is the whole screen", () => {
 
 test("the details say what's in front, relative to its display", () => {
   const details = screenDetails({
-    window: { app: "Figma", process: "Figma", title: "Onboarding", bounds: { x: 2020, y: 100, width: 800.4, height: 600 } },
+    window: { app: "Figma", process: "Figma", title: "Onboarding", bounds: { x: 2020, y: 100, width: 800.4, height: 600 }, handle: "42" },
     display: { x: 1920, y: 0, width: 1707, height: 960 },
     scale: 1.5,
     images: [{ name: "Front window.jpg", shows: "the front window", width: 1200, height: 900 }],
@@ -88,4 +89,21 @@ test("a picked area is kept on the display, and a click isn't one", () => {
   assert.equal(parsePicked({ x: 10, y: 10, width: 4, height: 4 }, display), null);
   assert.equal(parsePicked(null, display), null);
   assert.equal(parsePicked({ x: "1", y: 0, width: 100, height: 100 }, display), null);
+});
+
+test("a look's fingerprint says whether the screen changed, ignoring small things", async () => {
+  const { screenHash, screenChanged } = await import("./ScreenContext.logic.ts");
+  // 9×8 BGRA: a bright left half, then the same with a dark window opened across it.
+  const bitmap = (dark: (x: number, y: number) => boolean) => {
+    const data = new Uint8Array(9 * 8 * 4);
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 9; x++) data.fill(dark(x, y) ? 20 : 220 - x * 20, (y * 9 + x) * 4, (y * 9 + x) * 4 + 3);
+    return data;
+  };
+  const before = screenHash(bitmap(() => false));
+  const nudged = screenHash(bitmap((x, y) => x === 8 && y === 0));
+  const after = screenHash(bitmap((x) => x >= 2 && x <= 6));
+  assert.equal(before.length, 64);
+  assert.equal(screenChanged(before, nudged), false);
+  assert.equal(screenChanged(before, after), true);
+  assert.equal(screenChanged(null, after), null);
 });

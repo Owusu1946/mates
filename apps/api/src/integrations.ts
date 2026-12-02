@@ -5,6 +5,7 @@ import { getDb } from "./db/client.js";
 import { integrationSessions } from "./db/schema.js";
 import type { RideSummary } from "./mcp/ride-conversation.js";
 import type { RideHandoff } from "./mcp/ride-links.js";
+import type { ScreenPoint } from "./screen-point.js";
 
 export type AppConnection = {
   slug: string;
@@ -15,7 +16,7 @@ export type AppConnection = {
   status: string;
 };
 export type WorkflowCard = {
-  kind: "step" | "connection" | "choice" | "results" | "browser" | "schedule" | "approval" | "memory" | "plan" | "speaker" | "team" | "handoff" | "comparison" | "note" | "code" | "sources" | "call" | "deck" | "watch" | "prep" | "consult" | "memories" | "mate" | "github" | "rides" | "ride_location" | "computer" | "friend_request" | "page";
+  kind: "step" | "connection" | "choice" | "results" | "browser" | "schedule" | "approval" | "memory" | "plan" | "speaker" | "team" | "handoff" | "comparison" | "note" | "code" | "sources" | "call" | "deck" | "watch" | "prep" | "consult" | "memories" | "mate" | "github" | "rides" | "ride_location" | "computer" | "friend_request" | "page" | "screen_marks";
   phase: "running" | "done" | "error" | "waiting";
   label: string;
   detail?: string;
@@ -173,6 +174,8 @@ export type WorkflowCard = {
   /** Several memories saved at once (from "About you"): a quiet "Memory updated" chip. */
   memories?: { count: number };
   /** A mate checked what another mate knows about the user ("Checked with Esi"). */
+  /** Rings over the user's own screen (screen-point.ts), drawn by the desktop app's summon bar. */
+  screen?: ScreenPoint;
   consult?: { mate: { id: string; name: string; color: string; shape?: string; gradient: [string, string, string] }; question: string; found: number };
   /** A brief before a calendar meeting with other people. */
   prep?: {

@@ -43,6 +43,8 @@ export function MessageCard({ card, authorId, onAnswer, onChange, onAction, stat
       return <NewMateCard card={card} />;
     case "consult":
       return <ConsultLine card={card} />;
+    case "screenMarks":
+      return <SummaryCard card={{ type: "summary", icon: "monitor", title: card.label, state: "done" }} />;
     case "deck":
       return <DeckCard card={card} />;
     case "appPage":

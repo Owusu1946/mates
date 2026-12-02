@@ -3,14 +3,19 @@ import { pickArea } from "./AreaPicker.ts";
 import { MIN_AREA } from "./AreaPicker.logic.ts";
 import { frontWindow, warmFrontWindow } from "./FrontWindow.ts";
 import { CAPTURE_MAX_BYTES, JPEG_QUALITIES, mayCapture, SHRINK_STEPS } from "./ScreenCapture.logic.ts";
-import { cropOf, fillsDisplay, fitWithin, fullSize, OVERVIEW_WIDTH, privateWindow, type Rect, screenDetails, WINDOW_MAX_SIDE } from "./ScreenContext.logic.ts";
+import { cropOf, fillsDisplay, fitWithin, fullSize, OVERVIEW_WIDTH, privateWindow, type Rect, screenChanged, screenDetails, screenHash, HASH_SIZE, visiblePart, WINDOW_MAX_SIDE } from "./ScreenContext.logic.ts";
 import { createScreenGlow } from "./ScreenGlow.ts";
+import { createScreenMarks, type PointResult } from "./ScreenMarks.ts";
+import { type Look, parsePoint } from "./ScreenMarks.logic.ts";
+import { readScreenText } from "./ScreenText.ts";
+import { screenElements, screenTextDetails } from "./ScreenText.logic.ts";
 import { parseGlow } from "./ScreenGlow.logic.ts";
 
 /**
  * "Look at my screen" from the summon bar or the notch, the moment you send with the eye on:
  * the window you were working in, sharp, the whole display it's on, small, and what they are
- * ("Screen details.json": the app, the window's title and where it sits). A password manager or
+ * ("Screen details.json": the app, the window's title and where it sits, plus its exact text, what
+ * you've selected and its controls, read through the system's accessibility). A password manager or
  * a private browser window in front is never captured. "Area" captures just a part you drag over.
  * The bars themselves are left out of every capture (setContentProtection in their windows), so
  * the mate sees your screen, not the bar. Only those two pages may ask; on a Mac, only once Screen
@@ -64,7 +69,13 @@ function cropped(image: Electron.NativeImage, rect: Rect, display: Electron.Disp
 export function installScreenCapture(appOrigins: string[]) {
   const allowed = (event: Electron.IpcMainInvokeEvent | Electron.IpcMainEvent) => mayCapture(event.senderFrame?.url, appOrigins);
   const glow = createScreenGlow();
+  const marks = createScreenMarks();
   let tint = "#0a84ff";
+  // What the last look saw and the last area picked, for placing a mate's marks on them.
+  let lastLook: Look | null = null;
+  let lastArea: { display: Rect; rect: Rect } | null = null;
+  // The last look's fingerprint, so the next can say whether anything changed.
+  let lastHash: string | null = null;
 
   // While the eye is on, your screen's edges glow in the mate's colour, so you know it can look.
   Electron.ipcMain.on("mates:screen-glow", (event, value: unknown) => {
@@ -90,7 +101,8 @@ export function installScreenCapture(appOrigins: string[]) {
     const secret = front && privateWindow(front);
     if (secret) return { error: "private", app: secret };
     const display = front ? Electron.screen.getDisplayMatching(front.bounds) : bar ? Electron.screen.getDisplayMatching(bar.getBounds()) : Electron.screen.getPrimaryDisplay();
-    const image = await displayImage(display);
+    // The window's exact text is read while the screen is captured.
+    const [image, read] = await Promise.all([displayImage(display), front ? readScreenText(front) : null]);
     if ("error" in image) return image;
     // The window alone when it's only part of the screen, and the screen around it, smaller.
     const window = front && !fillsDisplay(front.bounds, display.bounds) ? cropped(image, front.bounds, display) : null;
@@ -105,7 +117,20 @@ export function installScreenCapture(appOrigins: string[]) {
       images: shots.map((one) => ({ name: one.name, shows: one.name === "Front window.jpg" ? "the front window" : "the whole display", width: one.width, height: one.height })),
       at: new Date(),
     });
-    return { shots, details: JSON.stringify(details, null, 2) };
+    const text = front && read ? screenTextDetails(read, front.bounds, display.bounds) : null;
+    const elements = front && read && !("unavailable" in read) ? screenElements(read.items, front.bounds, display.bounds) : [];
+    const seen = front && window ? visiblePart(front.bounds, display.bounds) : null;
+    lastLook = {
+      display: display.bounds,
+      window: front?.bounds ?? null,
+      handle: front?.handle ?? "",
+      images: { "Whole screen.jpg": display.bounds, ...(seen ? { "Front window.jpg": seen } : {}) },
+      elements: Object.fromEntries(elements.map((element) => [element.id, { ...element.rect, x: element.rect.x + display.bounds.x, y: element.rect.y + display.bounds.y }])),
+    };
+    const hash = screenHash(image.resize({ ...HASH_SIZE, quality: "good" }).toBitmap());
+    const changedSinceLastLook = screenChanged(lastHash, hash);
+    lastHash = hash;
+    return { shots, details: JSON.stringify({ ...details, changedSinceLastLook, ...text }, null, 2) };
   });
 
   // "Area": drag over part of the screen; it's captured sharp, then the bar comes back.
@@ -123,6 +148,7 @@ export function installScreenCapture(appOrigins: string[]) {
       const picture = part && shot("Selected area.jpg", part, WINDOW_MAX_SIDE);
       if (!picture) return { error: "failed" };
       glow.captured();
+      lastArea = { display: display.bounds, rect: area };
       return { shot: picture };
     } finally {
       if (bar && !bar.isDestroyed()) {
@@ -130,6 +156,18 @@ export function installScreenCapture(appOrigins: string[]) {
         bar.focus();
       }
     }
+  });
+
+  // A mate pointing at your screen: its card's marks, placed on what it looked at.
+  Electron.ipcMain.handle("mates:screen-point", async (event, value: unknown): Promise<PointResult> => {
+    const point = allowed(event) ? parsePoint(value) : null;
+    const base = lastLook ?? (lastArea && { display: lastArea.display, window: null, handle: "", images: {}, elements: {} });
+    if (!point || !base) return { error: "none" };
+    const look: Look = lastArea ? { ...base, images: { ...base.images, "Selected area.jpg": lastArea.rect } } : base;
+    return marks.show(point, look, tint);
+  });
+  Electron.ipcMain.on("mates:screen-point-clear", (event) => {
+    if (allowed(event)) marks.clear();
   });
 
   Electron.ipcMain.on("mates:screen-settings", (event) => {

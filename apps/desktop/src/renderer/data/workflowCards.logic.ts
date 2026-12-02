@@ -1,4 +1,4 @@
-import type { BriefRow, Card, CardMate, DeckStatus, HandoffStatus } from "./sampleCrew.ts";
+import type { BriefRow, Card, CardMate, DeckStatus, HandoffStatus, ScreenPoint } from "./sampleCrew.ts";
 
 /**
  * The cards in a mate's reply (the API's WorkflowCard, apps/api/src/integrations.ts) as the cards
@@ -49,6 +49,7 @@ type ApiCard = {
   mate?: ApiMate & { role: string; roleDescription: string; chatId: string };
   note?: { title: string; author: string };
   consult?: { mate: ApiMate; question: string; found: number };
+  screen?: ScreenPoint;
   computer?: { goal: string; status: string; waitingFor?: string; question?: string; summary?: string };
   call?: { durationSec: number; summary: string };
   deck?: { deckId: string; title: string; status: DeckStatus; built: number; total: number; slides: { id: string; title: string }[]; error?: string };
@@ -167,6 +168,8 @@ export function toCard(api: ApiCard, context: CardContext): Card | null {
       return api.mate ? { type: "newMate", mate: { ...cardMate(api.mate), role: api.mate.role, description: api.mate.roleDescription, chatId: api.mate.chatId } } : null;
     case "note":
       return { type: "summary", icon: "file", title: api.note?.title ?? api.label, detail: api.note ? `Note by ${api.note.author}` : api.detail, state: phase };
+    case "screen_marks":
+      return api.screen ? { type: "screenMarks", label: api.label, point: api.screen } : null;
     case "consult":
       return api.consult ? { type: "consult", mate: cardMate(api.consult.mate), question: api.consult.question, found: api.consult.found } : null;
     case "page":

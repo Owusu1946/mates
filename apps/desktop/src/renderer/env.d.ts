@@ -37,9 +37,12 @@ interface Window {
       capture(): Promise<{ shots: ScreenShot[]; details: string } | { error: "permission" | "failed" } | { error: "private"; app: string }>;
       /** Drag over part of the screen; it comes back captured sharp, or cancelled. */
       area(): Promise<{ shot: ScreenShot } | { cancelled: true } | { error: "permission" | "failed" }>;
+      /** A mate's marks (its screen card) drawn over what it looked at; "moved" when that window isn't in front any more. */
+      point(point: import("./data/sampleCrew.ts").ScreenPoint): Promise<{ shown: number; steps: number } | { error: "moved" | "none" }>;
+      clearPoint(): void;
       openSettings(): void;
       /** The glow along the screen's edges: on while the eye is, off when it isn't. */
-      glow(request: { state: "off" | "armed"; tint: string; name: string }): void;
+      glow(request: { state: "off" | "armed" | "watching"; tint: string; name: string }): void;
     };
     /** The page panel beside the chat: a web page in its own sandboxed view, laid over `place`. */
     pages: {

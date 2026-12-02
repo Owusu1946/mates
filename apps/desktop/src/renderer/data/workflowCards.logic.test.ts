@@ -155,3 +155,9 @@ test("web results don't also show as a list when the reply has its sources", () 
   // Without sources, the results are all there is: they show.
   assert.deepEqual(cardsOf([web], live).map((one) => one.type), ["results"]);
 });
+
+test("a mate's marks on your screen carry what to point at; without them there's no card", () => {
+  const point = { marks: [{ label: "Save", element: "e3" }], steps: [] };
+  assert.deepEqual(toCard(card("screen_marks", { label: "Pointed at Save on your screen", screen: point }), live), { type: "screenMarks", label: "Pointed at Save on your screen", point });
+  assert.equal(toCard(card("screen_marks"), live), null);
+});
