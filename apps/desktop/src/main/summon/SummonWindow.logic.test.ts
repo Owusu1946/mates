@@ -36,9 +36,9 @@ test("the window floats: no frame, see-through, out of the taskbar, sandboxed", 
 });
 
 test("a hand-off is checked before the app acts on it", () => {
-  assert.deepEqual(parseHandoff({ mateId: "esi", question: "Hostels?", answer: "Found 3." }), { mateId: "esi", question: "Hostels?", answer: "Found 3." });
-  assert.equal(parseHandoff({ mateId: "../x", question: "a", answer: "" }), null);
-  assert.equal(parseHandoff({ mateId: "esi", question: "  ", answer: "" }), null);
+  assert.deepEqual(parseHandoff({ mateId: "esi" }), { mateId: "esi" });
+  assert.deepEqual(parseHandoff({ mateId: null }), { mateId: null });
+  assert.equal(parseHandoff({ mateId: "../x" }), null);
   assert.equal(parseHandoff("esi"), null);
   assert.equal(parseHandoff(null), null);
 });

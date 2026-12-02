@@ -47,7 +47,8 @@ const ForgetContext = createContext<Forget>(async () => undefined);
  * Writes are throttled (one save a second at most). Each account has its own cache, and signing
  * out deletes it.
  */
-export function DataProvider({ userId, children }: { userId: string; children: ReactNode }) {
+/** `surface`: a window other than the main one (the summon bar, the notch) keeps its own saved copy, so it never overwrites the main window's. */
+export function DataProvider({ userId, surface, children }: { userId: string; surface?: string; children: ReactNode }) {
   const [client] = useState(
     () =>
       new QueryClient({
@@ -60,7 +61,7 @@ export function DataProvider({ userId, children }: { userId: string; children: R
   );
   const [persister] = useState(() =>
     createAsyncStoragePersister({
-      key: `mates.cache.${userId}`,
+      key: surface ? `mates.cache.${surface}.${userId}` : `mates.cache.${userId}`,
       storage: { getItem: (key) => get<string>(key).then((value) => value ?? null), setItem: (key, value) => set(key, value), removeItem: (key) => del(key) },
       throttleTime: 1000,
     }),

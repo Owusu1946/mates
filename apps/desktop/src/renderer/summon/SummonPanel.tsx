@@ -1,25 +1,22 @@
 import { useEffect, useRef, useState } from "react";
-import { cannedReply, initialFlow, shownText } from "../chat/chatFlow.logic.ts";
+import { useAuth } from "../auth/account.ts";
+import { sourcesOf } from "../chat/citations.logic.ts";
+import { MarkdownText } from "../chat/MarkdownText.tsx";
 import { MateAvatar } from "../chat/MateAvatar.tsx";
-import { useChatFlowFrom } from "../chat/useChatFlow.ts";
 import { Button } from "../components/ui/Button.tsx";
-import { Kbd, MOD } from "../components/ui/Kbd.tsx";
-import { crewFor, LEAD_ID, REPLIES, VOICE_LINES } from "../data/sampleCrew.ts";
-import { cn } from "../lib/utils.ts";
 import { Icon } from "../components/ui/Icon.tsx";
-import { joinDictation } from "../voice/dictation.logic.ts";
-import { DictationMeter, DictationText } from "../voice/DictationParts.tsx";
-import { ListeningBar } from "../voice/ListeningBar.tsx";
-import { MicButton } from "../voice/MicButton.tsx";
-import { useDictation } from "../voice/useDictation.ts";
-import { useHoldToTalk } from "../voice/useHoldToTalk.ts";
-import { matchMates, mentionQuery, withoutMention } from "./summonInput.logic.ts";
+import { Kbd, MOD } from "../components/ui/Kbd.tsx";
+import type { Crew } from "../data/toDesktop.logic.ts";
+import { cn } from "../lib/utils.ts";
+import { uploadImage } from "../remote/attachments.ts";
+import { useCrew } from "../remote/crew.ts";
+import { useRunWatch } from "../remote/runWatch.ts";
+import { useChatActions } from "../remote/send.ts";
+import { useThread } from "../remote/thread.ts";
+import { chatOfMate, defaultMate, latestExchange, matchMates, mentionQuery, withoutMention } from "./summonInput.logic.ts";
 
-// UI only: the bar asks the sample crew, as the main window does before the API is wired up.
-const { mates } = crewFor("Ama");
-const CHAT = "summon";
-
-export type SummonHandoff = { mateId: string; question: string; answer: string };
+/** Open Mates on this mate's chat (what you asked here is already in it); null just brings Mates forward. */
+export type SummonHandoff = { mateId: string | null };
 
 type SummonPanelProps = {
   /** Starts a fresh conversation (Escape after an answer, or after Open in Mates). */
@@ -31,215 +28,307 @@ type SummonPanelProps = {
   focusSignal: number;
 };
 
+const REMEMBERED = "mates:summon-mate";
+const remembered = () => {
+  try {
+    return localStorage.getItem(REMEMBERED);
+  } catch {
+    return null;
+  }
+};
+const remember = (mateId: string) => {
+  try {
+    localStorage.setItem(REMEMBERED, mateId);
+  } catch {
+    // Not remembered; the lead is asked next time.
+  }
+};
+
+const MAX_IMAGES = 4;
+
 /**
  * What the summon bar holds, wherever it's shown: the floating pill (SummonBar) or the MacBook
- * notch. Type, `@` a mate, press Enter, hold Space and speak, or click the mic to talk hands-free;
- * the reply streams in underneath, and Open in Mates carries it into the full app.
+ * notch. Ask the mate you asked last (or `@` another); what you ask goes into that mate's own chat
+ * and the answer streams in underneath, from that chat, so Open in Mates is just that chat. Paste
+ * an image to ask about it.
  */
-export function SummonPanel({ onReset, onHide, onOpenInMates, focusSignal }: SummonPanelProps) {
-  const [flow, dispatch] = useChatFlowFrom(() => initialFlow({}, {}));
-  const [mateId, setMateId] = useState(LEAD_ID);
+export function SummonPanel(props: SummonPanelProps) {
+  const live = useCrew();
+  if (!live.crew) {
+    return (
+      <div className="flex h-14 items-center gap-3 px-4 text-sm text-ink-soft">
+        {live.error ? (
+          <>
+            <span className="flex-1">{live.error}</span>
+            <Button size="sm" variant="ghost" onClick={live.refresh}>
+              Try again
+            </Button>
+          </>
+        ) : (
+          <span className="shimmer">Getting your mates…</span>
+        )}
+      </div>
+    );
+  }
+  return <Asker crew={live.crew} {...props} />;
+}
+
+type Image = { file: File; url: string };
+
+function Asker({ crew, onReset, onHide, onOpenInMates, focusSignal }: SummonPanelProps & { crew: Crew }) {
+  const [mateId, setMateId] = useState(() => defaultMate(crew.mates.map((mate) => mate.id), remembered(), crew.leadId));
+  const [draft, setDraft] = useState("");
   const [picked, setPicked] = useState(0);
+  const [images, setImages] = useState<Image[]>([]);
+  const [asked, setAsked] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
-
-  const mate = mates.find((candidate) => candidate.id === mateId) ?? mates[0]!;
-  const draft = flow.drafts[CHAT] ?? "";
-  const messages = flow.messages[CHAT] ?? [];
-  const reply = flow.replies[CHAT];
-  const mention = mentionQuery(draft);
-  const choices = mention === null ? [] : matchMates(mates, mention);
-  const choice = Math.min(picked, Math.max(0, choices.length - 1));
-
-  // Only the latest exchange shows: what you asked and what the mate said, or is saying.
-  const askedAt = messages.findLastIndex((message) => message.author === "me");
-  const question = askedAt >= 0 ? messages[askedAt]!.text : null;
-  const answer = reply?.phase === "streaming" ? shownText(reply) : (messages.slice(askedAt + 1).find((message) => message.author !== "me")?.text ?? "");
-  const done = question !== null && !reply;
-
-  // Hold to talk: what you said goes in as your question and is sent when you let go.
-  const voiceLine = VOICE_LINES[mateId] ?? "What's on my calendar today";
-  const voice = useHoldToTalk({
-    transcript: voiceLine,
-    onSend: (text) => {
-      dispatch({ type: "draft", chatId: CHAT, text });
-      dispatch({ type: "send", chatId: CHAT, mateId, reply: cannedReply(REPLIES, mateId, flow.sent) });
-      input.current?.focus();
-    },
-  });
-  // The mic is hands-free: talk, pause if you like, then send. Nothing goes until you do.
-  const dictation = useDictation(voiceLine);
-  const sendDictation = () => {
-    const text = joinDictation(draft, dictation.stop());
-    if (!text.trim()) return;
-    dispatch({ type: "draft", chatId: CHAT, text });
-    dispatch({ type: "send", chatId: CHAT, mateId, reply: cannedReply(REPLIES, mateId, flow.sent) });
-    input.current?.focus();
-  };
-  const startDictation = () => {
-    dictation.start();
-    input.current?.focus();
-  };
-  // Clicking away hides the bar; a hold or dictation in progress is dropped, not sent.
-  useEffect(() => {
-    const drop = () => {
-      voice.cancel();
-      dictation.cancel();
-    };
-    window.addEventListener("blur", drop);
-    return () => window.removeEventListener("blur", drop);
-  }, [voice.cancel, dictation.cancel]);
+  const mate = crew.mates.find((candidate) => candidate.id === mateId);
+  const chat = mateId ? chatOfMate(crew.chats, mateId) : undefined;
 
   // Each time the bar opens, the cursor is ready in the field.
   useEffect(() => {
     input.current?.focus();
   }, [focusSignal]);
 
+  const mention = mentionQuery(draft);
+  const choices = mention === null ? [] : matchMates(crew.mates, mention);
+  const choice = Math.min(picked, Math.max(0, choices.length - 1));
   const pickMate = (id: string) => {
     setMateId(id);
     setPicked(0);
-    dispatch({ type: "draft", chatId: CHAT, text: withoutMention(draft) });
+    setAsked(null);
+    setDraft(withoutMention(draft));
   };
-  const send = () => {
-    if (!draft.trim() || reply) return;
-    dispatch({ type: "send", chatId: CHAT, mateId, reply: cannedReply(REPLIES, mateId, flow.sent) });
+  const clearImages = () => {
+    for (const image of images) URL.revokeObjectURL(image.url);
+    setImages([]);
   };
-  const openInMates = () => {
-    if (!done || question === null) return;
-    onOpenInMates({ mateId, question, answer });
+  const reset = () => {
+    setAsked(null);
+    setDraft("");
+    clearImages();
     onReset();
+  };
+
+  if (!mate || !chat) {
+    return <p className="flex h-14 items-center px-4 text-sm text-ink-soft">Make a mate in Mates first, then ask them from here.</p>;
+  }
+
+  return (
+    <Conversation
+      key={chat.id}
+      chatId={chat.id}
+      mate={mate}
+      draft={draft}
+      setDraft={(text) => {
+        setDraft(text);
+        setPicked(0);
+      }}
+      images={images}
+      addImages={(files) => setImages((current) => [...current, ...files.map((file) => ({ file, url: URL.createObjectURL(file) }))].slice(0, MAX_IMAGES))}
+      removeImage={(url) => {
+        URL.revokeObjectURL(url);
+        setImages((current) => current.filter((image) => image.url !== url));
+      }}
+      asked={asked}
+      onAsked={(question) => {
+        setAsked(question);
+        setDraft("");
+        clearImages();
+        remember(mate.id);
+      }}
+      mentions={{ choices, choice, setPicked, pickMate }}
+      input={input}
+      onReset={reset}
+      onHide={onHide}
+      onOpenInMates={() => onOpenInMates({ mateId: mate.id })}
+    />
+  );
+}
+
+type ConversationProps = {
+  chatId: string;
+  mate: Crew["mates"][number];
+  draft: string;
+  setDraft: (text: string) => void;
+  images: Image[];
+  addImages: (files: File[]) => void;
+  removeImage: (url: string) => void;
+  asked: string | null;
+  onAsked: (question: string) => void;
+  mentions: { choices: Crew["mates"]; choice: number; setPicked: (index: number) => void; pickMate: (id: string) => void };
+  input: React.RefObject<HTMLInputElement | null>;
+  onReset: () => void;
+  onHide: () => void;
+  onOpenInMates: () => void;
+};
+
+function Conversation({ chatId, mate, draft, setDraft, images, addImages, removeImage, asked, onAsked, mentions, input, onReset, onHide, onOpenInMates }: ConversationProps) {
+  const { getToken } = useAuth();
+  const thread = useThread(chatId, mate.id);
+  const actions = useChatActions(chatId);
+  useRunWatch(chatId);
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  const exchange = latestExchange(thread.rows, asked);
+  const replies = exchange?.replies ?? [];
+  const working = uploading || (asked !== null && !exchange?.question.failed && (replies.length === 0 || replies.some((row) => row.live)));
+  const answer = replies.map((row) => row.text).filter(Boolean).join("\n\n");
+  const cards = replies.flatMap((row) => row.cards ?? []);
+  const sources = sourcesOf(cards);
+  // Cards in the reply (an approval, a page) are better in the app; the bar says there's something.
+  const extras = cards.filter((card) => card.type !== "activity" && card.type !== "sources" && card.type !== "consult").length;
+  const step = replies.find((row) => row.live)?.step;
+  const { choices, choice, setPicked, pickMate } = mentions;
+
+  const send = async () => {
+    const text = draft.trim();
+    if ((!text && !images.length) || working) return;
+    setError(null);
+    let attachments: { id: string }[] = [];
+    if (images.length) {
+      setUploading(true);
+      try {
+        attachments = (await Promise.all(images.map((image) => uploadImage(() => getToken(), image.file, image.file.name || "image.png")))).map((uploaded) => ({ id: uploaded.id }));
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : "Couldn’t attach that image.");
+        setUploading(false);
+        return;
+      }
+      setUploading(false);
+    }
+    const question = text || "What's in this image?";
+    onAsked(question);
+    await actions.send(question, { attachments });
+  };
+
+  const copy = async () => {
+    await navigator.clipboard.writeText(answer).catch(() => undefined);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
   };
 
   return (
     <>
-        <div className="flex h-14 items-center gap-3 px-4">
-          <MateAvatar mate={{ ...mate, status: voice.listening || dictation.active ? "listening" : reply ? (reply.phase === "thinking" ? "thinking" : "working") : "idle" }} size={28} />
-          {voice.listening && voice.startedAt !== null && <ListeningBar startedAt={voice.startedAt} transcript={voiceLine} />}
-          {dictation.clock && (
-            <div className="flex min-w-0 flex-1 items-center gap-3">
-              <DictationMeter clock={dictation.clock} />
-              <span className="flex-1 truncate text-sm text-ink-soft">{dictation.paused ? "Paused" : "Listening… Enter to send"}</span>
-            </div>
-          )}
-          <input
-            ref={input}
-            value={draft}
-            placeholder={`Ask ${mate.name}…  @ for another mate, hold Space to talk`}
-            aria-label={`Ask ${mate.name}`}
-            // Kept focused while you speak, so letting go of Space reaches it.
-            className={cn("min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-ink-soft", (voice.listening || dictation.active) && "sr-only")}
-            onChange={(event) => {
-              dispatch({ type: "draft", chatId: CHAT, text: event.target.value });
-              setPicked(0);
-            }}
-            onKeyUp={(event) => {
-              if (event.key === " " && voice.listening) voice.release();
-            }}
-            onKeyDown={(event) => {
-              if (voice.listening) {
-                event.preventDefault();
-                if (event.key === "Escape") voice.cancel();
-                return;
-              }
-              if (dictation.active) {
-                // Hands-free: Enter sends, Escape cancels, Space pauses; typing waits until you stop.
-                event.preventDefault();
-                if (event.key === "Escape") dictation.cancel();
-                else if (event.key === "Enter") sendDictation();
-                else if (event.key === " " && !event.repeat) dictation.togglePause();
-                return;
-              }
-              if (event.key === " " && !draft && !reply) {
-                // Space in an empty field holds to talk; there's nothing to type a space after.
-                event.preventDefault();
-                if (!event.repeat) voice.start();
-              } else if (choices.length && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
-                event.preventDefault();
-                setPicked((choice + (event.key === "ArrowDown" ? 1 : choices.length - 1)) % choices.length);
-              } else if (choices.length && (event.key === "Enter" || event.key === "Tab")) {
-                event.preventDefault();
-                pickMate(choices[choice]!.id);
-              } else if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-                event.preventDefault();
-                openInMates();
-              } else if (event.key === "Enter" && !event.nativeEvent.isComposing) {
-                event.preventDefault();
-                send();
-              } else if (event.key === "Escape") {
-                event.preventDefault();
-                if (reply) dispatch({ type: "stop", chatId: CHAT });
-                else if (question !== null || draft) onReset();
-                else onHide();
-              }
-            }}
-          />
-          {dictation.active ? (
-            <div className="flex shrink-0 items-center gap-1">
-              <Button size="icon-sm" variant="ghost-muted" aria-label="Cancel" title="Cancel (Esc)" onClick={dictation.cancel}>
-                <Icon name="x" />
-              </Button>
-              <Button size="icon-sm" variant="ghost-muted" aria-label={dictation.paused ? "Resume" : "Pause"} title={dictation.paused ? "Resume (Space)" : "Pause (Space)"} onClick={dictation.togglePause}>
-                <Icon name={dictation.paused ? "mic" : "pause"} />
-              </Button>
-              <Button size="icon-sm" aria-label="Send" title="Send (Enter)" onClick={sendDictation}>
-                <Icon name="arrowUp" />
-              </Button>
-            </div>
-          ) : reply ? (
-            <Kbd>Esc</Kbd>
-          ) : voice.listening ? null : !draft ? (
-            <MicButton onStart={startDictation} />
-          ) : (
-            <Kbd>↵</Kbd>
-          )}
-        </div>
+      <div className="flex h-14 items-center gap-3 px-4">
+        <MateAvatar mate={{ ...mate, status: working ? "working" : "idle" }} size={28} />
+        <input
+          ref={input}
+          value={draft}
+          placeholder={`Ask ${mate.name}…  @ for another mate, paste an image`}
+          aria-label={`Ask ${mate.name}`}
+          className="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-ink-soft"
+          onChange={(event) => setDraft(event.target.value)}
+          onPaste={(event) => {
+            const files = [...event.clipboardData.files].filter((file) => file.type.startsWith("image/"));
+            if (!files.length) return;
+            event.preventDefault();
+            addImages(files);
+          }}
+          onKeyDown={(event) => {
+            if (choices.length && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+              event.preventDefault();
+              setPicked((choice + (event.key === "ArrowDown" ? 1 : choices.length - 1)) % choices.length);
+            } else if (choices.length && (event.key === "Enter" || event.key === "Tab")) {
+              event.preventDefault();
+              pickMate(choices[choice]!.id);
+            } else if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+              event.preventDefault();
+              onOpenInMates();
+            } else if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              void send();
+            } else if (event.key === "Escape") {
+              event.preventDefault();
+              if (working && !uploading) void actions.stop();
+              else if (asked !== null || draft || images.length) onReset();
+              else onHide();
+            }
+          }}
+        />
+        {working ? <Kbd>Esc</Kbd> : draft || images.length ? <Kbd>↵</Kbd> : null}
+      </div>
 
-        {voice.hint && <p className="animate-fade border-t border-line px-5 py-2 text-xs text-ink-soft">Hold Space while you speak, and let go to send. Or click the mic to talk hands-free.</p>}
-
-        {dictation.clock && <DictationText clock={dictation.clock} transcript={voiceLine} before={draft} className="max-h-40 overflow-y-auto border-t border-line px-5 py-3 text-[15px] leading-relaxed" />}
-
-        {choices.length > 0 && (
-          <div role="listbox" aria-label="Mates" className="border-t border-line p-1.5">
-            {choices.map((candidate, index) => (
-              <div
-                key={candidate.id}
-                role="option"
-                aria-selected={index === choice}
-                onMouseMove={() => setPicked(index)}
-                onMouseDown={(event) => {
-                  event.preventDefault();
-                  pickMate(candidate.id);
-                }}
-                className={cn("flex h-9 cursor-default items-center gap-2.5 rounded-xl px-2.5 text-sm", index === choice && "bg-hover-fill")}
+      {images.length > 0 && (
+        <div className="flex gap-2 border-t border-line px-4 py-2.5">
+          {images.map((image) => (
+            <span key={image.url} className="group relative">
+              <img src={image.url} alt="" className="size-12 rounded-lg border border-line object-cover" />
+              <button
+                type="button"
+                aria-label="Remove image"
+                onClick={() => removeImage(image.url)}
+                className="absolute -top-1.5 -right-1.5 hidden size-5 place-items-center rounded-full bg-ink text-canvas group-hover:grid focus-visible:grid"
               >
-                <MateAvatar mate={{ ...candidate, status: "idle" }} size={18} />
-                <span className="flex-1">{candidate.name}</span>
-                <span className="text-xs text-ink-soft">{candidate.role}</span>
-              </div>
-            ))}
-          </div>
-        )}
+                <Icon name="x" size={11} />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
 
-        {question !== null && (
-          <>
-            <div className="max-h-80 overflow-y-auto border-t border-line px-5 py-4">
-              <p className="truncate text-xs text-ink-soft">{question}</p>
-              {reply?.phase === "thinking" ? (
-                <p className="shimmer mt-2 text-sm">{mate.name} is thinking…</p>
-              ) : (
-                <p className="mt-2 leading-relaxed whitespace-pre-wrap select-text">{answer}</p>
-              )}
+      {choices.length > 0 && (
+        <div role="listbox" aria-label="Mates" className="border-t border-line p-1.5">
+          {choices.map((candidate, index) => (
+            <div
+              key={candidate.id}
+              role="option"
+              aria-selected={index === choice}
+              onMouseMove={() => setPicked(index)}
+              onMouseDown={(event) => {
+                event.preventDefault();
+                pickMate(candidate.id);
+              }}
+              className={cn("flex h-9 cursor-default items-center gap-2.5 rounded-xl px-2.5 text-sm", index === choice && "bg-hover-fill")}
+            >
+              <MateAvatar mate={{ ...candidate, status: "idle" }} size={18} />
+              <span className="flex-1">{candidate.name}</span>
+              <span className="text-xs text-ink-soft">{candidate.role}</span>
             </div>
-            <div className="flex items-center justify-between gap-3 border-t border-line px-3 py-2">
-              <span className="ps-2 text-2xs text-ink-soft">{reply ? "Esc to stop" : "Esc to clear"}</span>
-              <Button size="sm" variant="secondary" disabled={!done} onClick={openInMates}>
+          ))}
+        </div>
+      )}
+
+      {(asked !== null || error) && (
+        <>
+          <div className="max-h-80 overflow-y-auto border-t border-line px-5 py-4">
+            {asked !== null && <p className="truncate text-xs text-ink-soft">{asked}</p>}
+            {error ? (
+              <p className="mt-2 text-sm text-danger-ink">{error}</p>
+            ) : exchange?.question.failed ? (
+              <p className="mt-2 flex items-center gap-3 text-sm text-danger-ink">
+                {exchange.question.failedReason ?? "That didn’t go."}
+                <Button size="xs" variant="outline" onClick={() => void actions.retry(exchange.question.id)}>
+                  Try again
+                </Button>
+              </p>
+            ) : answer ? (
+              <div className="mt-2 text-[15px] leading-relaxed select-text">
+                <MarkdownText text={answer} sources={sources} />
+              </div>
+            ) : (
+              <p className="shimmer mt-2 text-sm">{uploading ? "Attaching…" : step ? `${mate.name}: ${step}` : `${mate.name} is thinking…`}</p>
+            )}
+            {extras > 0 && !working && <p className="mt-3 text-xs text-ink-soft">{mate.name} made something you can open in Mates.</p>}
+          </div>
+          <div className="flex items-center justify-between gap-3 border-t border-line px-3 py-2">
+            <span className="ps-2 text-2xs text-ink-soft">{working ? "Esc to stop" : "Esc to clear"}</span>
+            <div className="flex items-center gap-1">
+              {answer && !working && (
+                <Button size="sm" variant="ghost" icon={copied ? "check" : "copy"} onClick={() => void copy()}>
+                  {copied ? "Copied" : "Copy"}
+                </Button>
+              )}
+              <Button size="sm" variant="secondary" onClick={onOpenInMates}>
                 Open in Mates
-                <Kbd>
-                  {MOD} ↵
-                </Kbd>
+                <Kbd>{MOD} ↵</Kbd>
               </Button>
             </div>
-          </>
-        )}
+          </div>
+        </>
+      )}
     </>
   );
 }
