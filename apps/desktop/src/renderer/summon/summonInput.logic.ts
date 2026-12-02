@@ -66,3 +66,12 @@ export function latestExchange<R extends { author: string; text: string }>(rows:
 export function wantsScreen(text: string): boolean {
   return /\b(on|of|at) (my|the) screen\b|\bmy screen\b|\bthis (page|screen|window|error|tab|site|code|chart|email|doc|document|form)\b|\bwhat am i (looking at|seeing)\b|\bwhat'?s this\b|\bscreenshot\b/i.test(text);
 }
+
+/**
+ * A look at your screen as files to send: its pictures, then "Screen details.json". With room for
+ * fewer, the whole screen is left out and the front window kept.
+ */
+export function screenFiles(look: { shots: { name: string; data: Uint8Array<ArrayBuffer> }[]; details: string }, room: number): File[] {
+  const shots = look.shots.length + 1 > room && look.shots.length > 1 ? look.shots.filter((shot) => shot.name !== "Whole screen.jpg") : look.shots;
+  return [...shots.map((shot) => new File([shot.data], shot.name, { type: "image/jpeg" })), new File([look.details], "Screen details.json", { type: "application/json" })];
+}

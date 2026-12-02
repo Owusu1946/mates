@@ -4,18 +4,8 @@
  * the eye on.
  */
 
-/** Wide enough to read a page's text, small enough to upload in a moment. */
-export const CAPTURE_MAX_WIDTH = 1920;
 /** The API's limit for an attachment. */
 export const CAPTURE_MAX_BYTES = 4 * 1024 * 1024;
-
-/** The capture's size: the display at its real pixels, scaled down to at most CAPTURE_MAX_WIDTH wide. */
-export function captureSize(display: { width: number; height: number }, scaleFactor: number): { width: number; height: number } {
-  const width = Math.max(1, Math.round(display.width * (scaleFactor || 1)));
-  const height = Math.max(1, Math.round(display.height * (scaleFactor || 1)));
-  if (width <= CAPTURE_MAX_WIDTH) return { width, height };
-  return { width: CAPTURE_MAX_WIDTH, height: Math.round((height * CAPTURE_MAX_WIDTH) / width) };
-}
 
 /** JPEG qualities to try in turn, then smaller sizes, until the image fits the limit. */
 export const JPEG_QUALITIES = [82, 70, 58] as const;

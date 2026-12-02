@@ -18,7 +18,7 @@ import { joinDictation } from "../voice/dictation.logic.ts";
 import { LiveDictationText, LiveMeter } from "../voice/LiveDictationParts.tsx";
 import { MicButton } from "../voice/MicButton.tsx";
 import { useLiveDictation } from "../voice/useLiveDictation.ts";
-import { chatOfMate, defaultMate, latestExchange, matchMates, mentionQuery, wantsScreen, withoutMention } from "./summonInput.logic.ts";
+import { chatOfMate, defaultMate, latestExchange, matchMates, mentionQuery, screenFiles, wantsScreen, withoutMention } from "./summonInput.logic.ts";
 
 /** Open Mates on this mate's chat (what you asked here is already in it); null just brings Mates forward. */
 export type SummonHandoff = { mateId: string | null };
@@ -244,16 +244,26 @@ function Conversation({ chatId, mate, draft, setDraft, look, setLook, images, ad
     setError(null);
     const files = images.map((image) => image.file);
     let seen: string | null = null;
+    if (look && files.length > MAX_IMAGES - 2) {
+      setError({ message: "With the eye on, add up to two pictures." });
+      return;
+    }
     if (look) {
-      // Captured now, of the display the bar is on; the bar itself is never in it.
+      // Captured now: the window you were in, the screen around it, and what they are. The bar is never in it.
       const capture = await window.mates.screen.capture();
       if ("error" in capture) {
-        setError(capture.error === "permission" ? { message: "Mates needs Screen Recording access to see your screen.", screenAccess: true } : { message: "Couldn’t see your screen. Try again." });
+        setError(
+          capture.error === "permission"
+            ? { message: "Mates needs Screen Recording access to see your screen.", screenAccess: true }
+            : capture.error === "private"
+              ? { message: `Mates doesn’t look while ${capture.app} is in front. Use Area to share part of the screen.` }
+              : { message: "Couldn’t see your screen. Try again." },
+        );
         return;
       }
-      const screen = new File([capture.data], "Screenshot of my screen.jpg", { type: "image/jpeg" });
-      files.push(screen);
-      seen = URL.createObjectURL(screen);
+      const screen = screenFiles(capture, MAX_IMAGES - files.length);
+      files.push(...screen);
+      seen = URL.createObjectURL(screen[0]!);
     }
     let attachments: { id: string }[] = [];
     if (files.length) {
@@ -272,6 +282,15 @@ function Conversation({ chatId, mate, draft, setDraft, look, setLook, images, ad
     const question = text || (look ? "What's on my screen?" : "What's in this image?");
     onAsked(question);
     await actions.send(question, { attachments });
+  };
+
+  // Area: drag over part of the screen, and it's added like a pasted picture.
+  const pickArea = async () => {
+    setError(null);
+    const picked = await window.mates.screen.area();
+    input.current?.focus();
+    if ("shot" in picked) addImages([new File([picked.shot.data], picked.shot.name, { type: "image/jpeg" })]);
+    else if ("error" in picked) setError(picked.error === "permission" ? { message: "Mates needs Screen Recording access to see your screen.", screenAccess: true } : { message: "Couldn’t capture that area. Try again." });
   };
 
   const copy = async () => {
@@ -357,6 +376,7 @@ function Conversation({ chatId, mate, draft, setDraft, look, setLook, images, ad
           className={cn(look && "text-brand")}
           onClick={() => setLook(!look)}
         />
+        <Button size="icon-xs" variant="ghost-muted" icon="area" aria-label="Ask about part of the screen" title="Area: drag over part of the screen" disabled={working || images.length >= MAX_IMAGES} onClick={() => void pickArea()} />
         {dictation.active ? (
           <Kbd>{holding.current ? "Space" : "↵"}</Kbd>
         ) : working ? (
@@ -373,7 +393,7 @@ function Conversation({ chatId, mate, draft, setDraft, look, setLook, images, ad
         )}
       </div>
       {dictation.error && !dictation.active && <p className="border-t border-line px-5 py-2 text-xs text-danger-ink">{dictation.error}</p>}
-      {look && !working && <p className="animate-fade border-t border-line px-5 py-2 text-xs text-ink-soft">{mate.name} will see this screen when you send. The bar isn’t in it.</p>}
+      {look && !working && <p className="animate-fade border-t border-line px-5 py-2 text-xs text-ink-soft">{mate.name} will see the window you’re in and the screen around it when you send. The bar isn’t in it.</p>}
 
       {images.length > 0 && (
         <div className="flex gap-2 border-t border-line px-4 py-2.5">

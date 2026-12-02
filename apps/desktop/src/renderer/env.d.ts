@@ -5,6 +5,9 @@ interface ImportMetaEnv {
   readonly VITE_API_URL?: string;
 }
 
+/** One picture of your screen, named for what it shows ("Front window.jpg", "Whole screen.jpg", "Selected area.jpg"). */
+type ScreenShot = { name: string; data: Uint8Array; width: number; height: number };
+
 /** What the preload puts on window (src/preload/index.ts). */
 interface Window {
   mates: {
@@ -25,10 +28,15 @@ interface Window {
       openInMates(handoff: { mateId: string | null }): void;
       onToggle(listener: () => void): () => void;
     };
-    /** The summon bar's and the notch's look at your screen: the display they're on, as a JPEG under 4 MB. */
+    /**
+     * The summon bar's and the notch's look at your screen (main/summon/ScreenCapture.ts): the window
+     * you were in, sharp, the whole screen, small, and "Screen details.json"; JPEGs under 4 MB each.
+     */
     screen: {
       permission(): Promise<"granted" | "denied" | "not-determined" | "restricted" | "unknown">;
-      capture(): Promise<{ data: Uint8Array; width: number; height: number } | { error: "permission" | "failed" }>;
+      capture(): Promise<{ shots: ScreenShot[]; details: string } | { error: "permission" | "failed" } | { error: "private"; app: string }>;
+      /** Drag over part of the screen; it comes back captured sharp, or cancelled. */
+      area(): Promise<{ shot: ScreenShot } | { cancelled: true } | { error: "permission" | "failed" }>;
       openSettings(): void;
       /** The glow along the screen's edges: on while the eye is, off when it isn't. */
       glow(request: { state: "off" | "armed"; tint: string; name: string }): void;

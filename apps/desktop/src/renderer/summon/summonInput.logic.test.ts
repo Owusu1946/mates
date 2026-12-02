@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chatOfMate, defaultMate, latestExchange, matchMates, mentionQuery, wantsScreen, withoutMention } from "./summonInput.logic.ts";
+import { chatOfMate, defaultMate, latestExchange, matchMates, mentionQuery, screenFiles, wantsScreen, withoutMention } from "./summonInput.logic.ts";
 
 test("a mention is the @word at the end of what you're typing", () => {
   assert.equal(mentionQuery("@"), "");
@@ -57,4 +57,12 @@ test("the bar shows your latest question from it and what the mate has said sinc
 test("questions about the screen switch the eye on; others don't", () => {
   for (const ask of ["what's wrong on my screen?", "Summarise this page", "what am I looking at", "fix this error", "What's this?", "explain the chart on the screen"]) assert.equal(wantsScreen(ask), true, ask);
   for (const ask of ["What's on my calendar?", "Write an email to Ama", "this is great", "screens for the office?"]) assert.equal(wantsScreen(ask), false, ask);
+});
+
+test("a look at the screen is its pictures then its details, dropping the whole screen when short of room", () => {
+  const look = { shots: [{ name: "Front window.jpg", data: new Uint8Array([1]) }, { name: "Whole screen.jpg", data: new Uint8Array([2]) }], details: "{}" };
+  assert.deepEqual(screenFiles(look, 4).map((file) => [file.name, file.type]), [["Front window.jpg", "image/jpeg"], ["Whole screen.jpg", "image/jpeg"], ["Screen details.json", "application/json"]]);
+  assert.deepEqual(screenFiles(look, 2).map((file) => file.name), ["Front window.jpg", "Screen details.json"]);
+  // A single picture is always kept.
+  assert.deepEqual(screenFiles({ shots: [look.shots[1]!], details: "{}" }, 2).map((file) => file.name), ["Whole screen.jpg", "Screen details.json"]);
 });

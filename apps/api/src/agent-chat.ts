@@ -23,6 +23,7 @@ import { looksLikeSecret } from "./code-plan.js";
 import { describeStep } from "./step-labels.js";
 import { citeLinks, executeWebTool, forcedSearch, READ_LIMIT, SEARCH_LIMIT, SourceLedger, sourcesCard, webReadTool, webSearchConfigured, webSearchInstructions, webSearchTool, type WebSource } from "./web-search.js";
 import { CHAT_MODEL, FALLBACK_MODEL } from "./models.js";
+import { isScreenShare, SCREEN_CONTEXT, seeingModel } from "./vision.js";
 import { recoverLeakedCalls } from "./tool-recovery.js";
 import { AnswerStream } from "./answer-stream.js";
 import { stripSpeakerPrefix } from "./groups.js";
@@ -408,7 +409,7 @@ export async function createAgentResponse(
   }
   const query = await queryVector;
   // Resolve independent setup together so none of these waits on another service call.
-  const [memory, mission, composioTools, connectedApps, shared, deck, page, liveApp] = await Promise.all([
+  const [memory, mission, composioTools, connectedApps, shared, deck, page, liveApp, screenShared] = await Promise.all([
     memoryContext(userId, query, execution?.speaker ?? null, { live: execution?.live ?? false }).catch(() => ({ enabled: false as const, context: null, settings: null, crew: 0 })),
     execution?.boardTask ? null : liveMission(userId, execution?.chatId).catch(() => null),
     trivialMessage ? [] : getIntegrationTools(userId, session).catch(() => []),
@@ -417,6 +418,9 @@ export async function createAgentResponse(
     deckContext(userId, execution?.chatId ?? null).catch(() => null),
     pageContext(userId, execution?.chatId ?? null).catch(() => null),
     appContext(userId, execution?.chatId ?? null).catch(() => null),
+    // Asked with the summon bar's eye on: the mate is told what the screen files are.
+    Promise.all((lastUserTurn?.attachments ?? []).map((ref) => attachmentMeta(userId, ref.id).catch(() => null)))
+      .then((metas) => isScreenShare(metas.flatMap((meta) => meta?.name ?? []))),
   ]);
   const recallOn = memory.enabled && memory.settings.historyRecall;
   // A group on a mission shares its goal and notes with every mate who speaks in it.
@@ -474,6 +478,7 @@ export async function createAgentResponse(
   if (deck) messages.push({ role: "system", content: deck });
   if (page) messages.push({ role: "system", content: page });
   if (liveApp) messages.push({ role: "system", content: liveApp });
+  if (screenShared) messages.push({ role: "system", content: SCREEN_CONTEXT });
   if (nudge) messages.push({ role: "system", content: nudgeContext(nudge) });
   messages.push({ role: "system", content: scheduleContext(execution?.timezone) });
   console.info("agent_prompt_size", {
@@ -692,6 +697,8 @@ export async function createAgentResponse(
             messages.push({ role: "system", content: "The user has just reached their usage limit. Don't call any more tools. Reply now with what you've found or done so far, and say in one short sentence that you paused here because their usage limit was reached and they can pick this up after it resets." });
           }
           const provider = await expandAttachments(messages, userId, attachmentCache);
+          // A step with a picture goes to a model that can see it.
+          const stepModel = await seeingModel(model, provider);
           if (!modelStartObserved) {
             modelStartObserved = true;
             execution?.onModelStart?.();
@@ -706,7 +713,7 @@ export async function createAgentResponse(
                 "content-type": "application/json",
               },
               body: JSON.stringify(metered({
-                model,
+                model: stepModel,
                 stream: true,
                 prompt_cache_key: createHash("sha256").update(userId).digest("hex"),
                 session_id: createHash("sha256").update(`${userId}\0${execution?.chatId ?? runId}`).digest("hex"),
@@ -802,7 +809,7 @@ export async function createAgentResponse(
           } finally {
             reader.releaseLock();
             // Charged for whatever was generated, even if the step was cut short.
-            void meterOpenRouter({ userId, source: execution?.usageSource ?? "chat", ref: execution?.runId ?? runId }, model, stepUsage);
+            void meterOpenRouter({ userId, source: execution?.usageSource ?? "chat", ref: execution?.runId ?? runId }, stepModel, stepUsage);
           }
           const leaked = recoverLeakedCalls(text, toolNames);
           if (leaked.found) {
