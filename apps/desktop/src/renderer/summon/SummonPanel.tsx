@@ -14,6 +14,10 @@ import { useCrew } from "../remote/crew.ts";
 import { useRunWatch } from "../remote/runWatch.ts";
 import { useChatActions } from "../remote/send.ts";
 import { useThread } from "../remote/thread.ts";
+import { joinDictation } from "../voice/dictation.logic.ts";
+import { LiveDictationText, LiveMeter } from "../voice/LiveDictationParts.tsx";
+import { MicButton } from "../voice/MicButton.tsx";
+import { useLiveDictation } from "../voice/useLiveDictation.ts";
 import { chatOfMate, defaultMate, latestExchange, matchMates, mentionQuery, wantsScreen, withoutMention } from "./summonInput.logic.ts";
 
 /** Open Mates on this mate's chat (what you asked here is already in it); null just brings Mates forward. */
@@ -217,8 +221,25 @@ function Conversation({ chatId, mate, draft, setDraft, look, setLook, images, ad
   const step = replies.find((row) => row.live)?.step;
   const { choices, choice, setPicked, pickMate } = mentions;
 
-  const send = async () => {
-    const text = draft.trim();
+  // Your voice: hold Space to talk and let go to send, or the mic to talk hands-free and Enter to send.
+  const dictation = useLiveDictation();
+  const holding = useRef(false);
+  useEffect(() => {
+    const drop = () => {
+      if (!holding.current) return;
+      holding.current = false;
+      dictation.cancel();
+    };
+    window.addEventListener("blur", drop);
+    return () => window.removeEventListener("blur", drop);
+  });
+  const sendSpoken = (said: string) => {
+    const text = joinDictation(draft, said);
+    if (text.trim()) void send(text);
+  };
+
+  const send = async (spoken?: string) => {
+    const text = (spoken ?? draft).trim();
     if ((!text && !images.length && !look) || working) return;
     setError(null);
     const files = images.map((image) => image.file);
@@ -262,13 +283,20 @@ function Conversation({ chatId, mate, draft, setDraft, look, setLook, images, ad
   return (
     <>
       <div className="flex h-14 items-center gap-3 px-4">
-        <MateAvatar mate={{ ...mate, status: working ? "working" : "idle" }} size={28} />
+        <MateAvatar mate={{ ...mate, status: dictation.active ? "listening" : working ? "working" : "idle" }} size={28} />
+        {dictation.active && (
+          <>
+            <LiveMeter dictation={dictation} />
+            <LiveDictationText dictation={dictation} before={draft} className="min-w-0 flex-1 truncate text-[15px]" />
+          </>
+        )}
         <input
           ref={input}
           value={draft}
-          placeholder={`Ask ${mate.name}…  @ for another mate, paste an image`}
+          placeholder={`Ask ${mate.name}…  @ for another mate, hold Space to talk`}
           aria-label={`Ask ${mate.name}`}
-          className="min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-ink-soft"
+          // Kept focused while you talk, so letting go of Space and Enter reach it.
+          className={cn("min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-ink-soft", dictation.active && "sr-only")}
           onChange={(event) => setDraft(event.target.value)}
           onPaste={(event) => {
             const files = [...event.clipboardData.files].filter((file) => file.type.startsWith("image/"));
@@ -276,7 +304,29 @@ function Conversation({ chatId, mate, draft, setDraft, look, setLook, images, ad
             event.preventDefault();
             addImages(files);
           }}
+          onKeyUp={(event) => {
+            if (event.key === " " && holding.current) {
+              holding.current = false;
+              void dictation.stop().then(sendSpoken);
+            }
+          }}
           onKeyDown={(event) => {
+            if (dictation.active) {
+              // Talking: Escape drops it, Enter sends what you said (hands-free); everything else waits.
+              event.preventDefault();
+              if (event.key === "Escape") {
+                holding.current = false;
+                dictation.cancel();
+              } else if (event.key === "Enter" && !holding.current) void dictation.stop().then(sendSpoken);
+              return;
+            }
+            if (event.key === " " && !draft && !working && !event.repeat) {
+              // Space in an empty field holds to talk; there's nothing to type a space after.
+              event.preventDefault();
+              holding.current = true;
+              dictation.start();
+              return;
+            }
             if (choices.length && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
               event.preventDefault();
               setPicked((choice + (event.key === "ArrowDown" ? 1 : choices.length - 1)) % choices.length);
@@ -307,8 +357,22 @@ function Conversation({ chatId, mate, draft, setDraft, look, setLook, images, ad
           className={cn(look && "text-brand")}
           onClick={() => setLook(!look)}
         />
-        {working ? <Kbd>Esc</Kbd> : draft || images.length ? <Kbd>↵</Kbd> : null}
+        {dictation.active ? (
+          <Kbd>{holding.current ? "Space" : "↵"}</Kbd>
+        ) : working ? (
+          <Kbd>Esc</Kbd>
+        ) : draft || images.length ? (
+          <Kbd>↵</Kbd>
+        ) : (
+          <MicButton
+            onStart={() => {
+              dictation.start();
+              input.current?.focus();
+            }}
+          />
+        )}
       </div>
+      {dictation.error && !dictation.active && <p className="border-t border-line px-5 py-2 text-xs text-danger-ink">{dictation.error}</p>}
       {look && !working && <p className="animate-fade border-t border-line px-5 py-2 text-xs text-ink-soft">{mate.name} will see this screen when you send. The bar isn’t in it.</p>}
 
       {images.length > 0 && (
