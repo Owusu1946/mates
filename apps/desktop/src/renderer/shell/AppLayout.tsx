@@ -6,6 +6,7 @@ import { ChatView } from "../chat/ChatView.tsx";
 import { MateAvatar } from "../chat/MateAvatar.tsx";
 import { OpenRunContext } from "../chat/openRun.ts";
 import { OpenPageContext } from "../chat/openPage.ts";
+import { OpenComputerContext } from "../chat/openComputer.ts";
 import { OpenChatContext } from "../chat/openChat.ts";
 import { PagePanel } from "../chat/PagePanel.tsx";
 import { OpenAppContext } from "../chat/appPages.ts";
@@ -16,9 +17,9 @@ import { useCall } from "../call/useCall.ts";
 import type { SidePanel } from "../chat/ChatHeader.tsx";
 import { useChatFlowFrom } from "../chat/useChatFlow.ts";
 import { initialFlow } from "../chat/chatFlow.logic.ts";
-import { liveGoal } from "../computer/computer.logic.ts";
+import { isBusy, needsYou } from "../computer/computer.logic.ts";
 import { ComputerPanel } from "../computer/ComputerPanel.tsx";
-import { useComputer } from "../computer/useComputers.ts";
+import { useComputer } from "../remote/computer.ts";
 import { useMateMoods } from "../chat/useMateMoods.ts";
 import type { Reply } from "../chat/chatFlow.logic.ts";
 import { useLiveChats } from "../remote/liveRuns.ts";
@@ -88,10 +89,10 @@ export function AppLayout({ you, email, crew, unread, onSeen, profile, hasProjec
   // Call and Computer: one call for the whole app, so switching chats doesn't drop it, and your
   // one computer, shared by your mates. The panel beside the chat shows one or the other.
   const [call, callDispatch] = useCall();
-  const [computer, computerDispatch] = useComputer();
+  const computer = useComputer();
   const queryClient = useQueryClient();
   const [side, setSide] = useState<SidePanel>(null);
-  const computerGoal = computer.power === "on" ? liveGoal(computer) : null;
+  const computerGoal = computer.view?.state === "on" && (computer.view.goal?.status === "running" || computer.view.goal?.status === "waiting") ? computer.view.goal : null;
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -149,8 +150,7 @@ export function AppLayout({ you, email, crew, unread, onSeen, profile, hasProjec
       if (status) return [mate.id, { ...mate, status, ...(now?.step ? { step: now.step } : {}) }];
       // The mate using the computer shows it: working on its current step, or needing you.
       if (computerGoal?.mateId === mate.id) {
-        const step = computerGoal.steps[computerGoal.shown - 1]?.label;
-        return [mate.id, { ...mate, status: computerGoal.status === "waiting" && computerGoal.waitingFor !== "user_control" ? "waiting" : "working", step: step ?? "Using your computer" }];
+        return [mate.id, { ...mate, status: needsYou(computerGoal) ? "waiting" : "working", step: computerGoal.step ?? "Using your computer" }];
       }
       return [mate.id, mate];
     }),
@@ -417,6 +417,7 @@ export function AppLayout({ you, email, crew, unread, onSeen, profile, hasProjec
           {chat && (
             <OpenRunContext value={openRun}>
             <OpenPageContext value={openPage}>
+            <OpenComputerContext value={chat ? () => openSide("computer", chat) : null}>
             <OpenAppContext value={openApp}>
             <OpenChatContext value={openChat}>
               <ChatView
@@ -430,14 +431,14 @@ export function AppLayout({ you, email, crew, unread, onSeen, profile, hasProjec
                 quiet={activityMode === "quiet"}
                 side={side}
                 inCall={inCall}
-                computerBusy={computer.power === "on" && liveGoal(computer) !== null}
+                computerBusy={isBusy(computer.view)}
                 onSide={(next) => (next ? openSide(next, chat) : closeSide())}
                 onEdit={() => setEditing(chat.id)}
                 sidePanel={
                   side === "call" && call ? (
                     <CallPanel call={call} mates={liveMates} you={you} dispatch={callDispatch} onEnd={endCall} onClose={closeSide} />
                   ) : side === "computer" ? (
-                    <ComputerPanel state={computer} dispatch={computerDispatch} mates={liveMates} chatMate={liveMates[chat.leadId]!} />
+                    <ComputerPanel computer={computer} mates={liveMates} />
                   ) : side === "page" && page ? (
                     <PagePanel url={page} />
                   ) : side === "app" && appPage ? (
@@ -447,6 +448,7 @@ export function AppLayout({ you, email, crew, unread, onSeen, profile, hasProjec
               />
             </OpenChatContext>
             </OpenAppContext>
+            </OpenComputerContext>
             </OpenPageContext>
             </OpenRunContext>
           )}

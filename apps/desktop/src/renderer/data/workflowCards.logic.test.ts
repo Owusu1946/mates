@@ -161,3 +161,12 @@ test("a mate's marks on your screen carry what to point at; without them there's
   assert.deepEqual(toCard(card("screen_marks", { label: "Pointed at Save on your screen", screen: point }), live), { type: "screenMarks", label: "Pointed at Save on your screen", point });
   assert.equal(toCard(card("screen_marks"), live), null);
 });
+
+test("a task on the computer is its own card, following its last step; a stopped reply stops it", () => {
+  const computer = { goalId: "g1", goal: "Find flights to Malé", status: "waiting", waitingFor: "approval", question: "Pay $12?", steps: [{ label: "Opening the site" }, { label: "Choosing a seat" }] };
+  assert.deepEqual(toCard(card("computer", { phase: "waiting", computer }), live), { type: "computer", goalId: "g1", goal: "Find flights to Malé", status: "waiting", waitingFor: "approval", question: "Pay $12?", step: "Choosing a seat" });
+  const running = toCard(card("computer", { phase: "running", computer: { ...computer, status: "running", waitingFor: undefined } }), { stopped: true });
+  assert.equal(running?.type === "computer" && running.status, "cancelled");
+  // An older card without the task's id still says what it was.
+  assert.equal(toCard(card("computer", { computer: { goal: "Old task", status: "done" } }), live)?.type, "summary");
+});
