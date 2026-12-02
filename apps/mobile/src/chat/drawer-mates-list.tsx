@@ -3,7 +3,7 @@ import { MaterialIcons } from "@expo/vector-icons";
 import { useAui } from "@assistant-ui/react-native";
 import { useEffect, useState } from "react";
 import { useRouter } from "expo-router";
-import { ActionSheetIOS, Alert, FlatList, Keyboard, Platform, Pressable, RefreshControl, Text, View } from "react-native";
+import { Alert, FlatList, Keyboard, Platform, Pressable, RefreshControl, Text, View } from "react-native";
 import { haptic } from "../haptics";
 import { useChats, useMateActions, useMates, type ChatSummary } from "../mates/data";
 import { GroupAvatar, MateAvatar } from "../mates/mate-avatar";
@@ -125,7 +125,7 @@ function useRowMenu(onNavigate: () => void, onSelectMate: (mateId: string) => vo
   return { actionsFor, openMenu };
 }
 
-function ChatRow({ chat, isLeadMate, colors, onPress, onLongPress, actions, selecting = false, selected = false }: { chat: ChatSummary; isLeadMate: boolean; colors: Colors; onPress: () => void; onLongPress: () => void; actions: ChatContextAction[]; selecting?: boolean; selected?: boolean }) {
+function ChatRow({ chat, isLeadMate, colors, rowWidth, onPress, onLongPress, actions, selecting = false, selected = false }: { chat: ChatSummary; isLeadMate: boolean; colors: Colors; rowWidth: number; onPress: () => void; onLongPress: () => void; actions: ChatContextAction[]; selecting?: boolean; selected?: boolean }) {
   const name = nameOf(chat);
   return (
     <ChatContextMenu
@@ -133,11 +133,13 @@ function ChatRow({ chat, isLeadMate, colors, onPress, onLongPress, actions, sele
         <View style={{ width: 310, padding: 18, gap: 16, borderRadius: 24, backgroundColor: colors.muted }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
             {chat.kind === "group" ? <GroupAvatar gradients={chat.members.map((m) => m.gradient)} shapes={chat.members.map((m) => m.shape)} size={54} /> : <MateAvatar gradient={chat.mate?.gradient} shape={chat.mate?.shape} size={54} still />}
-            <View style={{ flex: 1, gap: 3 }}>
-              <Text numberOfLines={1} style={{ color: colors.foreground, fontFamily: "DMSans_600SemiBold", fontSize: 18 }}>{name}</Text>
+            <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+              <View style={{ minWidth: 0, flexDirection: "row", alignItems: "center", gap: 4 }}>
+                <Text numberOfLines={1} style={{ flexShrink: 1, color: colors.foreground, fontFamily: "DMSans_600SemiBold", fontSize: 18 }}>{name}</Text>
+                {isLeadMate && <MaterialIcons name="verified" size={17} color="#D4A64A" accessibilityLabel="Lead mate" />}
+              </View>
               {chat.preview && <Text style={{ color: colors.mutedForeground, fontFamily: "DMSans_400Regular", fontSize: 12 }}>{shortTime(chat.preview.at)}</Text>}
             </View>
-            {isLeadMate && <MaterialIcons name="verified" size={17} color="#D4A64A" accessibilityLabel="Lead mate" />}
           </View>
           <View style={{ padding: 14, borderRadius: 18, backgroundColor: colors.border }}>
             <Text selectable style={{ color: colors.foreground, fontFamily: "DMSans_400Regular", fontSize: 15, lineHeight: 21 }}>{previewLine(chat)}</Text>
@@ -160,7 +162,7 @@ function ChatRow({ chat, isLeadMate, colors, onPress, onLongPress, actions, sele
         disabled={selecting && chat.kind === "group"}
         onLongPress={Platform.OS === "ios" || selecting ? undefined : onLongPress}
         delayLongPress={350}
-        style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 8, paddingHorizontal: 6, borderRadius: 16, backgroundColor: selected || pressed ? colors.muted : "transparent", opacity: selecting && chat.kind === "group" ? 0.58 : 1 })}
+        style={({ pressed }) => ({ width: rowWidth || "100%", alignSelf: "stretch", flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 8, paddingHorizontal: 6, borderRadius: 16, backgroundColor: selected || pressed ? colors.muted : "transparent", opacity: selecting && chat.kind === "group" ? 0.58 : 1 })}
       >
         {selecting && chat.kind === "mate" && (
           <View accessibilityElementsHidden style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: selected ? colors.foreground : colors.border, backgroundColor: selected ? colors.foreground : "transparent", alignItems: "center", justifyContent: "center" }}>
@@ -169,12 +171,12 @@ function ChatRow({ chat, isLeadMate, colors, onPress, onLongPress, actions, sele
         )}
         {chat.kind === "group" ? <GroupAvatar gradients={chat.members.map((m) => m.gradient)} shapes={chat.members.map((m) => m.shape)} size={46} /> : <MateAvatar gradient={chat.mate?.gradient} shape={chat.mate?.shape} size={46} still />}
         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <View style={{ width: "100%", minWidth: 0, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
             <View style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 4 }}>
               <Text numberOfLines={1} style={{ flexShrink: 1, color: colors.foreground, fontFamily: "DMSans_600SemiBold", fontSize: 16 }}>{name}</Text>
               {isLeadMate && <MaterialIcons name="verified" size={16} color="#D4A64A" accessibilityLabel="Lead mate" />}
             </View>
-            {chat.preview && <Text style={{ color: colors.mutedForeground, fontFamily: "DMSans_400Regular", fontSize: 12 }}>{shortTime(chat.preview.at)}</Text>}
+            {chat.preview && <Text numberOfLines={1} style={{ flexShrink: 0, marginLeft: 8, color: colors.mutedForeground, fontFamily: "DMSans_400Regular", fontSize: 12, textAlign: "right" }}>{shortTime(chat.preview.at)}</Text>}
           </View>
           <Text numberOfLines={1} style={{ color: colors.mutedForeground, fontFamily: "DMSans_400Regular", fontSize: 14 }}>{previewLine(chat)}</Text>
         </View>
@@ -209,6 +211,7 @@ export function MatesList({ open, query, colors, onSelect }: { open: boolean; qu
   const [showEarlier, setShowEarlier] = useState(false);
   const [selectedMateIds, setSelectedMateIds] = useState<string[]>([]);
   const [pullRefreshing, setPullRefreshing] = useState(false);
+  const [rowWidth, setRowWidth] = useState(0);
   const { refetch } = chats;
   useEffect(() => {
     if (open) void refetch();
@@ -278,8 +281,9 @@ export function MatesList({ open, query, colors, onSelect }: { open: boolean; qu
     <FlatList
       data={rows}
       keyExtractor={(row) => row.type === "chat" ? row.chat.id : row.type === "section" ? `section:${row.title}` : "earlier"}
-      style={{ flex: 1 }}
-      contentContainerStyle={{ paddingBottom: 14, gap: 2 }}
+      style={{ flex: 1, width: "100%" }}
+      contentContainerStyle={{ width: "100%", alignItems: "stretch", paddingBottom: 14, gap: 2 }}
+      onLayout={(event) => setRowWidth(Math.round(event.nativeEvent.layout.width))}
       showsVerticalScrollIndicator={false}
       keyboardShouldPersistTaps="handled"
       ListHeaderComponent={selecting ? (
@@ -324,6 +328,7 @@ export function MatesList({ open, query, colors, onSelect }: { open: boolean; qu
             chat={item.chat}
             isLeadMate={item.chat.kind === "mate" && item.chat.mate?.id === leadMateId}
             colors={colors}
+            rowWidth={rowWidth}
             selecting={selecting}
             selected={item.chat.kind === "mate" && !!item.chat.mate?.id && selectedMateIds.includes(item.chat.mate.id)}
             onPress={() => selecting

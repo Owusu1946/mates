@@ -39,6 +39,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Drawer, useDrawerProgress } from "react-native-drawer-layout";
 import Animated, {
   Easing,
+  FadeIn,
   interpolate,
   runOnJS,
   useAnimatedStyle,
@@ -2233,19 +2234,23 @@ function ChatTitle({ maxWidth = 230 }: { maxWidth?: number }) {
  */
 function TopFade({ height, solid }: { height: number; solid: number }) {
   const colors = useChatColors();
-  const stop = Math.min(0.9, solid / height);
+  const fadeHeight = Math.max(0, height - solid);
   return (
-    <Svg pointerEvents="none" width="100%" height={height} style={{ position: "absolute", top: 0, left: 0, right: 0 }}>
-      <Defs>
-        <SvgGradient id="chat-top-fade" x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor={colors.background} stopOpacity={1} />
-          <Stop offset={stop} stopColor={colors.background} stopOpacity={0.94} />
-          <Stop offset={(stop + 1) / 2} stopColor={colors.background} stopOpacity={0.6} />
-          <Stop offset="1" stopColor={colors.background} stopOpacity={0} />
-        </SvgGradient>
-      </Defs>
-      <Rect width="100%" height={height} fill="url(#chat-top-fade)" />
-    </Svg>
+    <>
+      <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, height: solid, backgroundColor: colors.background }} />
+      {fadeHeight > 0 && (
+        <Svg pointerEvents="none" width="100%" height={fadeHeight} style={{ position: "absolute", top: solid, left: 0, right: 0 }}>
+          <Defs>
+            <SvgGradient id="chat-top-fade" x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor={colors.background} stopOpacity={1} />
+              <Stop offset="0.45" stopColor={colors.background} stopOpacity={0.72} />
+              <Stop offset="1" stopColor={colors.background} stopOpacity={0} />
+            </SvgGradient>
+          </Defs>
+          <Rect width="100%" height={fadeHeight} fill="url(#chat-top-fade)" />
+        </Svg>
+      )}
+    </>
   );
 }
 
@@ -2264,7 +2269,7 @@ function BottomFade() {
             <Stop offset="0" stopColor={colors.background} stopOpacity={0} />
             <Stop offset="0.35" stopColor={colors.background} stopOpacity={0.72} />
             <Stop offset="0.7" stopColor={colors.background} stopOpacity={0.9} />
-            <Stop offset="1" stopColor={colors.background} stopOpacity={0.96} />
+            <Stop offset="1" stopColor={colors.background} stopOpacity={1} />
           </SvgGradient>
         </Defs>
         <Rect width="100%" height="100%" fill="url(#chat-bottom-fade)" />
@@ -2570,6 +2575,11 @@ function ChatInbox({ drawerOpen, onOpenMenu, onNewChat, onSelectChat }: { drawer
 function ChatScreen({ onBackToInbox }: { onBackToInbox: () => void }) {
   const colors = useChatColors();
   const insets = useSafeAreaInsets();
+  const reducedMotion = useReducedMotion();
+  const activeThreadId = useAuiState((state) => state.threadListItem.remoteId);
+  const messageCount = useAuiState((state) => state.thread.messages.length);
+  const threadLoading = useAuiState((state) => state.thread.isLoading);
+  const params = useLocalSearchParams<{ notificationRunId?: string; notificationMessageId?: string; notificationDeckId?: string; notificationComputerGoalId?: string }>();
   const [keyboardVisible, setKeyboardVisible] = useState(false);
   const [headerHeight, setHeaderHeight] = useState(insets.top + 64);
   const [composerHeight, setComposerHeight] = useState(insets.bottom + 72);
@@ -2580,6 +2590,8 @@ function ChatScreen({ onBackToInbox }: { onBackToInbox: () => void }) {
   // change the real height. For a moment after the tap, follow the content to its true end, unless
   // the user starts scrolling themselves.
   const settleUntil = useRef(0);
+  const initialSettleUntil = useRef(Date.now() + 5000);
+  const initialScrollThread = useRef<string | null>(null);
   const scrollToBottom = useCallback(() => {
     settleUntil.current = Date.now() + 1500;
     listRef.current?.scrollToEnd({ animated: true });
@@ -2589,10 +2601,22 @@ function ChatScreen({ onBackToInbox }: { onBackToInbox: () => void }) {
   }, []);
   const followToEnd = useCallback(() => {
     if (Date.now() < settleUntil.current) listRef.current?.scrollToEnd({ animated: false });
+    else if (Date.now() < initialSettleUntil.current) listRef.current?.scrollToEnd({ animated: false });
   }, []);
   const stopFollowing = useCallback(() => {
     settleUntil.current = 0;
+    initialSettleUntil.current = 0;
   }, []);
+
+  useEffect(() => {
+    const hasTarget = params.notificationRunId || params.notificationMessageId || params.notificationDeckId || params.notificationComputerGoalId;
+    if (!activeThreadId || !messageCount || threadLoading || hasTarget || initialScrollThread.current === activeThreadId) return;
+    initialScrollThread.current = activeThreadId;
+    const timers = [0, 120, 420].map((delay) => setTimeout(() => {
+      if (Date.now() < initialSettleUntil.current) listRef.current?.scrollToEnd({ animated: false });
+    }, delay));
+    return () => timers.forEach(clearTimeout);
+  }, [activeThreadId, messageCount, params.notificationComputerGoalId, params.notificationDeckId, params.notificationMessageId, params.notificationRunId, threadLoading]);
 
   useEffect(() => {
     const show = Keyboard.addListener(
@@ -2610,11 +2634,12 @@ function ChatScreen({ onBackToInbox }: { onBackToInbox: () => void }) {
   }, []);
 
   return (
-    <KeyboardAvoidingView
-      testID="chat-screen"
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-      style={{ flex: 1, backgroundColor: colors.background }}
-    >
+    <Animated.View entering={reducedMotion ? undefined : FadeIn.duration(140)} style={{ flex: 1 }}>
+      <KeyboardAvoidingView
+        testID="chat-screen"
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        style={{ flex: 1, backgroundColor: colors.background }}
+      >
       <Stack.Screen options={{ headerShown: false }} />
       <ThreadPrimitive.Root style={{ flex: 1, minHeight: 0 }}>
         {/* Messages run up under the header; the list's top padding follows the header's height. */}
@@ -2623,9 +2648,9 @@ function ChatScreen({ onBackToInbox }: { onBackToInbox: () => void }) {
           <View
             pointerEvents="box-none"
             onLayout={(event) => setHeaderHeight(Math.round(event.nativeEvent.layout.height))}
-            style={{ position: "absolute", top: 0, left: 0, right: 0 }}
+            style={{ position: "absolute", top: 0, left: 0, right: 0, zIndex: 2, backgroundColor: colors.background }}
           >
-            <TopFade height={insets.top + 64 + 20} solid={insets.top} />
+            <TopFade height={headerHeight + 24} solid={headerHeight} />
             <ChatHeader onBackToInbox={onBackToInbox} />
             <GroupMissionBanner />
             <ChatSyncNotice />
@@ -2634,7 +2659,7 @@ function ChatScreen({ onBackToInbox }: { onBackToInbox: () => void }) {
           <View
             pointerEvents="box-none"
             onLayout={(event) => setComposerHeight(Math.round(event.nativeEvent.layout.height))}
-            style={{ position: "absolute", bottom: 0, left: 0, right: 0 }}
+            style={{ position: "absolute", bottom: 0, left: 0, right: 0, zIndex: 2 }}
           >
             <BottomFade />
             <ScrollToBottom visible={away} onPress={scrollToBottom} />
@@ -2646,6 +2671,7 @@ function ChatScreen({ onBackToInbox }: { onBackToInbox: () => void }) {
           </View>
         </View>
       </ThreadPrimitive.Root>
-    </KeyboardAvoidingView>
+      </KeyboardAvoidingView>
+    </Animated.View>
   );
 }
