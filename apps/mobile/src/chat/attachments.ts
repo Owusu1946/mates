@@ -1,4 +1,5 @@
-import { File } from "expo-file-system";
+import { File, Paths } from "expo-file-system";
+import * as Sharing from "expo-sharing";
 import { fetch } from "expo/fetch";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { resolveApiUrl } from "./chat-model";
@@ -21,6 +22,21 @@ export const localPreview = (id: string) => previews.get(id);
 export function attachmentUrl(id: string) {
   const base = resolveApiUrl();
   return base ? `${base}/v1/attachments/${id}` : null;
+}
+
+/**
+ * Downloads an attachment (a file a mate made on its computer) and opens the share sheet: Files,
+ * AirDrop, Mail, or the app that opens it. Kept in the cache, so a second tap doesn't download again.
+ */
+export async function shareAttachment(getToken: () => Promise<string | null>, file: { id: string; name: string; contentType?: string }) {
+  const url = attachmentUrl(file.id);
+  const token = await getToken();
+  if (!url || !token) throw new Error("Sign in and reconnect to continue.");
+  const name = file.name.replace(/[^\p{L}\p{N} ._-]+/gu, "").trim().slice(0, 80) || "File";
+  const local = new File(Paths.cache, `${file.id.slice(0, 8)}-${name}`);
+  if (!local.exists) await File.downloadFileAsync(url, local, { headers: { authorization: `Bearer ${token}` }, idempotent: true });
+  if (!(await Sharing.isAvailableAsync())) throw new Error("Sharing isn’t available on this device.");
+  await Sharing.shareAsync(local.uri, { ...(file.contentType ? { mimeType: file.contentType } : {}), dialogTitle: file.name });
 }
 
 /** Downscales and re-encodes as JPEG: shrinks camera photos ~10x and turns HEIC into a type models read. */
