@@ -13,7 +13,7 @@ import { useCrew } from "../remote/crew.ts";
 import { useRunWatch } from "../remote/runWatch.ts";
 import { useChatActions } from "../remote/send.ts";
 import { useThread } from "../remote/thread.ts";
-import { chatOfMate, defaultMate, latestExchange, matchMates, mentionQuery, withoutMention } from "./summonInput.logic.ts";
+import { chatOfMate, defaultMate, latestExchange, matchMates, mentionQuery, wantsScreen, withoutMention } from "./summonInput.logic.ts";
 
 /** Open Mates on this mate's chat (what you asked here is already in it); null just brings Mates forward. */
 export type SummonHandoff = { mateId: string | null };
@@ -81,6 +81,9 @@ function Asker({ crew, onReset, onHide, onOpenInMates, focusSignal }: SummonPane
   const [picked, setPicked] = useState(0);
   const [images, setImages] = useState<Image[]>([]);
   const [asked, setAsked] = useState<string | null>(null);
+  // The eye: look at your screen when you send. A question about the screen turns it on, unless you've set it yourself.
+  const [look, setLook] = useState(false);
+  const [lookSet, setLookSet] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const mate = crew.mates.find((candidate) => candidate.id === mateId);
   const chat = mateId ? chatOfMate(crew.chats, mateId) : undefined;
@@ -107,6 +110,8 @@ function Asker({ crew, onReset, onHide, onOpenInMates, focusSignal }: SummonPane
     setAsked(null);
     setDraft("");
     clearImages();
+    setLook(false);
+    setLookSet(false);
     onReset();
   };
 
@@ -123,6 +128,12 @@ function Asker({ crew, onReset, onHide, onOpenInMates, focusSignal }: SummonPane
       setDraft={(text) => {
         setDraft(text);
         setPicked(0);
+        if (!lookSet && wantsScreen(text)) setLook(true);
+      }}
+      look={look}
+      setLook={(on) => {
+        setLook(on);
+        setLookSet(true);
       }}
       images={images}
       addImages={(files) => setImages((current) => [...current, ...files.map((file) => ({ file, url: URL.createObjectURL(file) }))].slice(0, MAX_IMAGES))}
@@ -135,6 +146,8 @@ function Asker({ crew, onReset, onHide, onOpenInMates, focusSignal }: SummonPane
         setAsked(question);
         setDraft("");
         clearImages();
+        setLook(false);
+        setLookSet(false);
         remember(mate.id);
       }}
       mentions={{ choices, choice, setPicked, pickMate }}
@@ -151,6 +164,8 @@ type ConversationProps = {
   mate: Crew["mates"][number];
   draft: string;
   setDraft: (text: string) => void;
+  look: boolean;
+  setLook: (on: boolean) => void;
   images: Image[];
   addImages: (files: File[]) => void;
   removeImage: (url: string) => void;
@@ -163,13 +178,16 @@ type ConversationProps = {
   onOpenInMates: () => void;
 };
 
-function Conversation({ chatId, mate, draft, setDraft, images, addImages, removeImage, asked, onAsked, mentions, input, onReset, onHide, onOpenInMates }: ConversationProps) {
+function Conversation({ chatId, mate, draft, setDraft, look, setLook, images, addImages, removeImage, asked, onAsked, mentions, input, onReset, onHide, onOpenInMates }: ConversationProps) {
   const { getToken } = useAuth();
   const thread = useThread(chatId, mate.id);
   const actions = useChatActions(chatId);
   useRunWatch(chatId);
   const [uploading, setUploading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ message: string; screenAccess?: boolean } | null>(null);
+  // What the mate saw of your screen for the latest question, shown small above its answer.
+  const [shot, setShot] = useState<string | null>(null);
+  useEffect(() => () => void (shot && URL.revokeObjectURL(shot)), [shot]);
   const [copied, setCopied] = useState(false);
 
   const exchange = latestExchange(thread.rows, asked);
@@ -185,21 +203,36 @@ function Conversation({ chatId, mate, draft, setDraft, images, addImages, remove
 
   const send = async () => {
     const text = draft.trim();
-    if ((!text && !images.length) || working) return;
+    if ((!text && !images.length && !look) || working) return;
     setError(null);
+    const files = images.map((image) => image.file);
+    let seen: string | null = null;
+    if (look) {
+      // Captured now, of the display the bar is on; the bar itself is never in it.
+      const capture = await window.mates.screen.capture();
+      if ("error" in capture) {
+        setError(capture.error === "permission" ? { message: "Mates needs Screen Recording access to see your screen.", screenAccess: true } : { message: "Couldn’t see your screen. Try again." });
+        return;
+      }
+      const screen = new File([capture.data], "Screenshot of my screen.jpg", { type: "image/jpeg" });
+      files.push(screen);
+      seen = URL.createObjectURL(screen);
+    }
     let attachments: { id: string }[] = [];
-    if (images.length) {
+    if (files.length) {
       setUploading(true);
       try {
-        attachments = (await Promise.all(images.map((image) => uploadImage(() => getToken(), image.file, image.file.name || "image.png")))).map((uploaded) => ({ id: uploaded.id }));
+        attachments = (await Promise.all(files.map((file) => uploadImage(() => getToken(), file, file.name || "image.png")))).map((uploaded) => ({ id: uploaded.id }));
       } catch (cause) {
-        setError(cause instanceof Error ? cause.message : "Couldn’t attach that image.");
+        setError({ message: cause instanceof Error ? cause.message : "Couldn’t attach that image." });
         setUploading(false);
+        if (seen) URL.revokeObjectURL(seen);
         return;
       }
       setUploading(false);
     }
-    const question = text || "What's in this image?";
+    setShot(seen);
+    const question = text || (look ? "What's on my screen?" : "What's in this image?");
     onAsked(question);
     await actions.send(question, { attachments });
   };
@@ -248,8 +281,19 @@ function Conversation({ chatId, mate, draft, setDraft, images, addImages, remove
             }
           }}
         />
+        <Button
+          size="icon-xs"
+          variant={look ? "secondary" : "ghost-muted"}
+          icon="eye"
+          aria-pressed={look}
+          aria-label={look ? "Don’t look at my screen" : "Look at my screen"}
+          title={look ? "Mates will see your screen when you send" : "Look at my screen"}
+          className={cn(look && "text-brand")}
+          onClick={() => setLook(!look)}
+        />
         {working ? <Kbd>Esc</Kbd> : draft || images.length ? <Kbd>↵</Kbd> : null}
       </div>
+      {look && !working && <p className="animate-fade border-t border-line px-5 py-2 text-xs text-ink-soft">{mate.name} will see this screen when you send. The bar isn’t in it.</p>}
 
       {images.length > 0 && (
         <div className="flex gap-2 border-t border-line px-4 py-2.5">
@@ -294,9 +338,21 @@ function Conversation({ chatId, mate, draft, setDraft, images, addImages, remove
       {(asked !== null || error) && (
         <>
           <div className="max-h-80 overflow-y-auto border-t border-line px-5 py-4">
-            {asked !== null && <p className="truncate text-xs text-ink-soft">{asked}</p>}
+            {asked !== null && (
+              <p className="flex items-center gap-2 text-xs text-ink-soft">
+                {shot && <img src={shot} alt="Your screen, as the mate saw it" className="h-7 rounded border border-line" />}
+                <span className="truncate">{asked}</span>
+              </p>
+            )}
             {error ? (
-              <p className="mt-2 text-sm text-danger-ink">{error}</p>
+              <p className="mt-2 flex items-center gap-3 text-sm text-danger-ink">
+                {error.message}
+                {error.screenAccess && (
+                  <Button size="xs" variant="outline" onClick={() => window.mates.screen.openSettings()}>
+                    Allow screen access
+                  </Button>
+                )}
+              </p>
             ) : exchange?.question.failed ? (
               <p className="mt-2 flex items-center gap-3 text-sm text-danger-ink">
                 {exchange.question.failedReason ?? "That didn’t go."}
