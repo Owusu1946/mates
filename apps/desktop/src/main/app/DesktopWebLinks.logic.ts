@@ -13,7 +13,8 @@ export function isAppUrl(url: string, appEntry: string): boolean {
  * prompt). Electron routes clipboard writes through the permission handlers, so refusing
  * everything would break Copy. Anything else, or any other page, is refused.
  */
-const ALLOWED_PERMISSIONS = new Set(["clipboard-sanitized-write"]);
+// "media" is the microphone for dictation; the camera is refused (DesktopWebLinks.ts checks what's asked for).
+const ALLOWED_PERMISSIONS = new Set(["clipboard-sanitized-write", "media"]);
 
 export function isAllowedPermission(permission: string, pageUrl: string, appEntry: string): boolean {
   return ALLOWED_PERMISSIONS.has(permission) && isAppUrl(pageUrl, appEntry);

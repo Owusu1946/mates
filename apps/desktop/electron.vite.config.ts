@@ -37,7 +37,8 @@ function contentSecurityPolicy(): Plugin {
         // Site icons for web citations and sources come from the app itself (mates://app/favicon/…).
         "img-src 'self' data: blob: mates: https://img.clerk.com",
         "font-src 'self'",
-        `connect-src 'self' ${clerk} ${api} https://*.protect.clerk.com https://clerk-telemetry.com`,
+        // The API, and its WebSocket for live dictation.
+        `connect-src 'self' ${clerk} ${api} ${api.replace(/^http/, "ws")} https://*.protect.clerk.com https://clerk-telemetry.com`,
         "worker-src 'self' blob:",
         // Live pages mates write: served by the API, each sandboxed by its own policy (apps/api/src/page-apps.ts).
         `frame-src ${challenges} ${api}`,

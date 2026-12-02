@@ -3,9 +3,9 @@ import { Button } from "../components/ui/Button.tsx";
 import { Icon } from "../components/ui/Icon.tsx";
 import { cn } from "../lib/utils.ts";
 import { joinDictation } from "../voice/dictation.logic.ts";
-import { DictationControls, DictationText } from "../voice/DictationParts.tsx";
+import { LiveDictationControls, LiveDictationText } from "../voice/LiveDictationParts.tsx";
 import { MicButton } from "../voice/MicButton.tsx";
-import { useDictation } from "../voice/useDictation.ts";
+import { useLiveDictation } from "../voice/useLiveDictation.ts";
 import type { Mate, Quote } from "../data/sampleCrew.ts";
 import { admitFiles, formatBytes, kindOf, type Attachment, type SentFile } from "./attachments.logic.ts";
 import { MentionChips, MentionMenu, type MentionLookups } from "./MentionMenu.tsx";
@@ -29,7 +29,8 @@ type ChatComposerProps = {
   /** Files can be added: picked, dropped or pasted. */
   attachments?: boolean;
   /** Dictation: click the mic, talk, and the words land here. Without it, there's no mic. */
-  voice?: { line: string; onSend: (text: string, files: SentFile[], picks: MentionPicks) => void };
+  /** Dictation: your words appear as you speak (voice/useLiveDictation.ts), and Send sends them. */
+  voice?: { onSend: (text: string, files: SentFile[], picks: MentionPicks) => void };
   /** In a group, the message you're answering: shown above the box until you send or let it go. */
   replyingTo?: { quote: Quote; mate?: Mate; onCancel: () => void };
   /** The @ menu: what it offers for a word, how to show mates and apps, and a line on what a pick does. */
@@ -53,7 +54,7 @@ export const ChatComposer = memo(function ChatComposer({ ref, draft, placeholder
   const [dragging, setDragging] = useState(0);
   const picker = useRef<HTMLInputElement>(null);
   const surface = useRef<HTMLDivElement>(null);
-  const dictation = useDictation(voice?.line ?? "");
+  const dictation = useLiveDictation();
   const dictating = dictation.active;
   const [picks, setPicks] = useState<MentionPicks>(NO_PICKS);
   const [caret, setCaret] = useState(0);
@@ -117,7 +118,10 @@ export const ChatComposer = memo(function ChatComposer({ ref, draft, placeholder
 
   const send = () => {
     if (dictating) {
-      voice?.onSend(joinDictation(draft, dictation.stop()), sent(), picks);
+      // The last words settle first, then it all goes.
+      const files = sent();
+      const chosen = picks;
+      void dictation.stop().then((text) => voice?.onSend(joinDictation(draft, text), files, chosen));
       clearFiles();
       setPicks(NO_PICKS);
       return;
@@ -135,8 +139,10 @@ export const ChatComposer = memo(function ChatComposer({ ref, draft, placeholder
       textarea?.setSelectionRange(textarea.value.length, textarea.value.length);
     });
   const finishDictation = () => {
-    onDraft(joinDictation(draft, dictation.stop()));
-    focusField();
+    void dictation.stop().then((text) => {
+      onDraft(joinDictation(draft, text));
+      focusField();
+    });
   };
   const cancelDictation = () => {
     dictation.cancel();
@@ -215,8 +221,8 @@ export const ChatComposer = memo(function ChatComposer({ ref, draft, placeholder
           </ul>
         )}
 
-        {dictating && dictation.clock ? (
-          <DictationText clock={dictation.clock} transcript={voice?.line ?? ""} before={draft} className="max-h-50 min-h-8 overflow-y-auto px-4 pt-3 pb-1 leading-5 text-ink-soft" />
+        {dictating ? (
+          <LiveDictationText dictation={dictation} before={draft} className="max-h-50 min-h-8 overflow-y-auto px-4 pt-3 pb-1 leading-5 text-ink-soft" />
         ) : (
           <textarea
             ref={ref}
@@ -273,7 +279,7 @@ export const ChatComposer = memo(function ChatComposer({ ref, draft, placeholder
         <div className="flex items-center gap-1 p-2 pt-1">
           {dictating ? (
             <>
-              <DictationControls dictation={dictation} onCancel={cancelDictation} />
+              <LiveDictationControls dictation={dictation} onCancel={cancelDictation} />
               <Button size="sm" variant="secondary" onClick={finishDictation} title="Put the words in the box (Enter)">
                 <Icon name="check" />
                 Done
@@ -301,6 +307,11 @@ export const ChatComposer = memo(function ChatComposer({ ref, draft, placeholder
               {notice && (
                 <span role="status" className="animate-fade min-w-0 truncate px-1 text-xs text-ink-soft">
                   {notice}
+                </span>
+              )}
+              {dictation.error && (
+                <span role="alert" className="animate-fade min-w-0 truncate px-1 text-xs text-danger-ink">
+                  {dictation.error}
                 </span>
               )}
               <span className="flex-1" />
