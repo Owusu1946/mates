@@ -217,7 +217,19 @@ function Conversation({ chatId, mate, draft, setDraft, look, setLook, images, ad
   const cards = replies.flatMap((row) => row.cards ?? []);
   const sources = sourcesOf(cards);
   // Cards in the reply (an approval, a page) are better in the app; the bar says there's something.
-  const extras = cards.filter((card) => card.type !== "activity" && card.type !== "sources" && card.type !== "consult").length;
+  const extras = cards.filter((card) => card.type !== "activity" && card.type !== "sources" && card.type !== "consult" && card.type !== "screenMarks").length;
+  // The mate's marks on your screen, drawn once as its reply brings them.
+  const pointing = cards.find((card) => card.type === "screenMarks");
+  const pointKey = pointing ? `${exchange?.question.id}:${JSON.stringify(pointing.point)}` : null;
+  const [pointed, setPointed] = useState<{ key: string; result: Awaited<ReturnType<typeof window.mates.screen.point>> | null } | null>(null);
+  useEffect(() => {
+    if (!pointing || !pointKey || pointed?.key === pointKey) return;
+    setPointed({ key: pointKey, result: null });
+    void window.mates.screen.point(pointing.point).then((result) => setPointed({ key: pointKey, result }));
+  }, [pointKey, pointing, pointed]);
+  const pointNote = !pointed?.result || pointed.key !== pointKey ? null : "error" in pointed.result
+    ? pointed.result.error === "moved" ? "That window isn’t in front any more, so the marks would be in the wrong place. Ask again to see it." : null
+    : pointed.result.steps ? "The steps are on your screen. Next walks them." : "Marked on your screen.";
   const step = replies.find((row) => row.live)?.step;
   const { choices, choice, setPicked, pickMate } = mentions;
 
@@ -361,8 +373,10 @@ function Conversation({ chatId, mate, draft, setDraft, look, setLook, images, ad
             } else if (event.key === "Escape") {
               event.preventDefault();
               if (working && !uploading) void actions.stop();
-              else if (asked !== null || draft || images.length) onReset();
-              else onHide();
+              else if (asked !== null || draft || images.length) {
+                window.mates.screen.clearPoint();
+                onReset();
+              } else onHide();
             }
           }}
         />
@@ -467,6 +481,7 @@ function Conversation({ chatId, mate, draft, setDraft, look, setLook, images, ad
             ) : (
               <p className="shimmer mt-2 text-sm">{uploading ? "Attaching…" : step ? `${mate.name}: ${step}` : `${mate.name} is thinking…`}</p>
             )}
+            {pointNote && !working && <p className="mt-3 text-xs text-ink-soft">{pointNote}</p>}
             {extras > 0 && !working && <p className="mt-3 text-xs text-ink-soft">{mate.name} made something you can open in Mates.</p>}
           </div>
           <div className="flex items-center justify-between gap-3 border-t border-line px-3 py-2">

@@ -115,3 +115,12 @@ export function screenDetails(input: { window: FrontWindow | null; display: Rect
     capturedAt: input.at.toISOString(),
   };
 }
+
+/** The part of a rectangle on a display, in points: what "Front window.jpg" shows of the window. */
+export function visiblePart(rect: Rect, display: Rect): Rect | null {
+  const x = Math.max(rect.x, display.x);
+  const y = Math.max(rect.y, display.y);
+  const width = Math.min(rect.x + rect.width, display.x + display.width) - x;
+  const height = Math.min(rect.y + rect.height, display.y + display.height) - y;
+  return width > 0 && height > 0 ? { x, y, width, height } : null;
+}

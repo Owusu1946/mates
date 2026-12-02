@@ -3,10 +3,12 @@ import { pickArea } from "./AreaPicker.ts";
 import { MIN_AREA } from "./AreaPicker.logic.ts";
 import { frontWindow, warmFrontWindow } from "./FrontWindow.ts";
 import { CAPTURE_MAX_BYTES, JPEG_QUALITIES, mayCapture, SHRINK_STEPS } from "./ScreenCapture.logic.ts";
-import { cropOf, fillsDisplay, fitWithin, fullSize, OVERVIEW_WIDTH, privateWindow, type Rect, screenDetails, WINDOW_MAX_SIDE } from "./ScreenContext.logic.ts";
+import { cropOf, fillsDisplay, fitWithin, fullSize, OVERVIEW_WIDTH, privateWindow, type Rect, screenDetails, visiblePart, WINDOW_MAX_SIDE } from "./ScreenContext.logic.ts";
 import { createScreenGlow } from "./ScreenGlow.ts";
+import { createScreenMarks, type PointResult } from "./ScreenMarks.ts";
+import { type Look, parsePoint } from "./ScreenMarks.logic.ts";
 import { readScreenText } from "./ScreenText.ts";
-import { screenTextDetails } from "./ScreenText.logic.ts";
+import { screenElements, screenTextDetails } from "./ScreenText.logic.ts";
 import { parseGlow } from "./ScreenGlow.logic.ts";
 
 /**
@@ -67,7 +69,11 @@ function cropped(image: Electron.NativeImage, rect: Rect, display: Electron.Disp
 export function installScreenCapture(appOrigins: string[]) {
   const allowed = (event: Electron.IpcMainInvokeEvent | Electron.IpcMainEvent) => mayCapture(event.senderFrame?.url, appOrigins);
   const glow = createScreenGlow();
+  const marks = createScreenMarks();
   let tint = "#0a84ff";
+  // What the last look saw and the last area picked, for placing a mate's marks on them.
+  let lastLook: Look | null = null;
+  let lastArea: { display: Rect; rect: Rect } | null = null;
 
   // While the eye is on, your screen's edges glow in the mate's colour, so you know it can look.
   Electron.ipcMain.on("mates:screen-glow", (event, value: unknown) => {
@@ -110,6 +116,15 @@ export function installScreenCapture(appOrigins: string[]) {
       at: new Date(),
     });
     const text = front && read ? screenTextDetails(read, front.bounds, display.bounds) : null;
+    const elements = front && read && !("unavailable" in read) ? screenElements(read.items, front.bounds, display.bounds) : [];
+    const seen = front && window ? visiblePart(front.bounds, display.bounds) : null;
+    lastLook = {
+      display: display.bounds,
+      window: front?.bounds ?? null,
+      handle: front?.handle ?? "",
+      images: { "Whole screen.jpg": display.bounds, ...(seen ? { "Front window.jpg": seen } : {}) },
+      elements: Object.fromEntries(elements.map((element) => [element.id, { ...element.rect, x: element.rect.x + display.bounds.x, y: element.rect.y + display.bounds.y }])),
+    };
     return { shots, details: JSON.stringify({ ...details, ...text }, null, 2) };
   });
 
@@ -128,6 +143,7 @@ export function installScreenCapture(appOrigins: string[]) {
       const picture = part && shot("Selected area.jpg", part, WINDOW_MAX_SIDE);
       if (!picture) return { error: "failed" };
       glow.captured();
+      lastArea = { display: display.bounds, rect: area };
       return { shot: picture };
     } finally {
       if (bar && !bar.isDestroyed()) {
@@ -135,6 +151,18 @@ export function installScreenCapture(appOrigins: string[]) {
         bar.focus();
       }
     }
+  });
+
+  // A mate pointing at your screen: its card's marks, placed on what it looked at.
+  Electron.ipcMain.handle("mates:screen-point", async (event, value: unknown): Promise<PointResult> => {
+    const point = allowed(event) ? parsePoint(value) : null;
+    const base = lastLook ?? (lastArea && { display: lastArea.display, window: null, handle: "", images: {}, elements: {} });
+    if (!point || !base) return { error: "none" };
+    const look: Look = lastArea ? { ...base, images: { ...base.images, "Selected area.jpg": lastArea.rect } } : base;
+    return marks.show(point, look, tint);
+  });
+  Electron.ipcMain.on("mates:screen-point-clear", (event) => {
+    if (allowed(event)) marks.clear();
   });
 
   Electron.ipcMain.on("mates:screen-settings", (event) => {
