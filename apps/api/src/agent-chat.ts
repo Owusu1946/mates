@@ -988,7 +988,15 @@ export async function createAgentResponse(
               if ("card" in result) {
                 // One card per page in a reply: a change replaces the card the page already has.
                 card(`page_${result.pageId}`, result.card);
-                messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ shown: true, pageId: result.pageId, next: "It's in the chat now. Say in one short sentence what it does; don't paste its code." }) });
+                messages.push({
+                  role: "tool",
+                  tool_call_id: call.id,
+                  content: JSON.stringify(
+                    result.designWarnings.length
+                      ? { shown: true, pageId: result.pageId, designWarnings: result.designWarnings, next: "It's in the chat, but it reads as default design. Fix each warning now with cooper_update_html edits (read it first with cooper_read_html), unless the user asked for that look; then say in one short sentence what it does." }
+                      : { shown: true, pageId: result.pageId, next: "It's in the chat now. Say in one short sentence what it does; don't paste its code." },
+                  ),
+                });
               } else messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
             } else if (call.function.name === "cooper_save_page_data") {
               activity("Updating the page's data");

@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import {
-  accentFor, APP_LIMITS, appDocumentHeaders, applyEdits, buildAppDocument, parseShowHtml, parseUpdateHtml, THEME_TOKENS, utf8Bytes,
+  accentFor, APP_LIMITS, appDocumentHeaders, appStyleWarnings, applyEdits, buildAppDocument, parseShowHtml, parseUpdateHtml, THEME_TOKENS, utf8Bytes,
 } from "@muse-clone/pages";
 import { getDb } from "./db/client.js";
 import { pages, pageState, pageVersions } from "./db/schema.js";
@@ -82,14 +82,23 @@ export const PAGE_APP_TOOLS: ReadonlySet<string> = new Set(["cooper_show_html", 
 
 export const pageAppInstructions = `Live pages: when the user wants something to use rather than read (a calculator, converter, quiz, game, form, planner with inputs, interactive chart, small tool), write it yourself with cooper_show_html; it shows in the chat at once. Documents to read or share (a trip plan, guide, comparison) stay cooper_create_page. If the user says which, do that.
 Write one self-contained HTML file: CSS and JS inline; libraries only from cdnjs.cloudflare.com, cdn.jsdelivr.net or unpkg.com with an exact version; fonts only from Google Fonts. Nothing else loads: no other images (draw with CSS or SVG, or data: URLs), no calls to other sites, no forms posting anywhere.
-Design: use the theme variables (--mates-bg, --mates-ink, --mates-muted, --mates-soft, --mates-line, --mates-accent, --mates-font) so it fits light and dark; give body that background and font; work at phone width with no sideways scroll; calm motion only, no bouncing or springs; a clear heading first.
+Design with the Mates UI kit, already in every page; don't restyle what it gives. It's iOS-standard: system font (SF), Dynamic Type, light and dark, tinted with your colour.
+- Structure: <main class="m-screen"> (m-wide for dashboards); <header class="m-nav"><h1 class="m-large-title">…</h1><p>subtitle</p></header>; <section class="m-section"><h2 class="m-section-header">…</h2><ul class="m-list"><li class="m-row"><svg class="m-icon">…</svg><span class="m-row-main">Label<small>detail</small></span><span class="m-row-value">value</span></li></ul><p class="m-section-footer">…</p></section>. Rows can be <button class="m-row">.
+- Pieces: m-card, m-grid, m-stack, m-hstack, m-stat (m-stat-value, m-stat-label), m-btn (+ m-btn-lg, m-btn-sm, m-btn-tinted, m-btn-gray, m-btn-plain, m-btn-destructive), m-field (<label class="m-field"><span>Label</span><input></label>), m-segmented (buttons with aria-pressed), m-switch (<input type="checkbox" class="m-switch">), m-stepper, m-slider, m-chip, m-badge, m-progress (<div class="m-progress"><i style="width:40%"></i></div>), m-empty, m-divider, m-tabbar, m-sheet (<dialog>). Text: m-title, m-title-2, m-title-3, m-headline, m-subhead, m-footnote, m-caption, m-secondary, m-positive, m-negative, m-num.
+- Icons: <svg class="m-icon"><use href="#i-NAME"/></svg>, NAME one of plus, minus, x, check, chevron-right, chevron-left, chevron-down, search, trash, edit, calendar, clock, star, heart, refresh, arrow-up, arrow-down, wallet, cart, bell, info, alert, user, home, list, chart, share, copy, sliders. Never emoji as icons or bullets.
+- Your own CSS only for what the kit lacks, with its tokens: --m-label, --m-label-2, --m-label-3, --m-bg, --m-surface, --m-surface-2, --m-fill, --m-fill-2, --m-separator, --m-tint, --m-green, --m-red, --m-orange, --m-blue, --m-radius, --m-font.
+- Fit the page to what it is: tools, forms and calculators as grouped lists with large controls; trackers and dashboards as stats over grouped lists, charts in inline SVG with the tokens; games full-bleed with their own colours; things to read in one readable column.
+- One accent (the tint); hierarchy from size, weight and space, not colour. Write empty, loading and error states in plain words. Phone width first, no sideways scroll; motion quick and calm, never bouncy.
+- Never: purple, violet or blue-to-purple gradients, gradient text, frosted glass everywhere, cards inside cards, thick coloured borders down one side, a centred hero on a tool, placeholder people or lorem ipsum, decorative blobs, Inter or Poppins. Real content only: the user's, this chat's, or what you found.
+- If cooper_show_html or cooper_update_html answers with designWarnings, fix them now with cooper_update_html edits in this same reply, unless the user asked for that look.
 In the page: window.mates.send(text) says something in this chat as the user; window.mates.setContext(text) tells you what the page shows now; window.mates.state.get/set/keys saves (declare uses ["state"]); window.mates.shared.get/set/keys/append is data everyone with the link shares, like an RSVP list (declare "shared"); window.mates.ask(question) gets your short answer (declare "ask"); to show the user's app data (their week, a sheet), fetch it, save it with cooper_save_page_data and read it with window.mates.data.get(name), which also works once the page is shared, and set a routine to refresh it if it should stay current; window.mates.apps.call(app, tool, args) runs a connected app's read tool live after the user clicks, in the app only, never on a shared link (declare it in apps; changes go through this chat, where the user approves them); links open in the user's browser. Every figure on it comes from the user, this chat or your research, never invented.
 To change a page, read it with cooper_read_html, then cooper_update_html with edits (each find copied exactly, once); send the whole html only to rewrite it. Never paste the page's code into your reply; say in a sentence what it does.
 Never say you're making, building or adding a page unless you call cooper_show_html or cooper_update_html in that same reply. When a page needs the user's data (their email, calendar, a sheet), gather it and build the page in one reply: look it up, then call cooper_show_html with it, without stopping in between to say what you'll do.`;
 
 // ── Showing and changing ─────────────────────────────────────────────────────────────────
 
-type Shown = { pageId: string; card: ReturnType<typeof pageCard> } | { error: string };
+/** A saved page, and what in it reads as default design (packages/pages app/lint.ts), for the mate to fix. */
+type Shown = { pageId: string; card: ReturnType<typeof pageCard>; designWarnings: string[] } | { error: string };
 
 /** A new app page from the mate's tool call: saved as version 1 and shown at once. */
 export async function showApp(userId: string, chatId: string | null, mateId: string | null, raw: unknown): Promise<Shown> {
@@ -116,7 +125,7 @@ export async function showApp(userId: string, chatId: string | null, mateId: str
     })
     .returning();
   await saveVersion(row!.id, 1, { html: clean }, null, null, 0);
-  return { pageId: row!.id, card: pageCard(row!) };
+  return { pageId: row!.id, card: pageCard(row!), designWarnings: appStyleWarnings(clean) };
 }
 
 /** The latest app page in this chat, for a change asked for without naming it. */
@@ -158,7 +167,7 @@ export async function updateApp(userId: string, chatId: string | null, raw: unkn
     })
     .where(eq(pages.id, row.id))
     .returning();
-  return { pageId: row.id, card: pageCard(next!) };
+  return { pageId: row.id, card: pageCard(next!), designWarnings: appStyleWarnings(html) };
 }
 
 export async function readApp(userId: string, chatId: string | null, raw: unknown) {
