@@ -727,8 +727,11 @@ export async function createAgentResponse(
               })),
             },
           );
-          if (!response.ok || !response.body)
-            throw new Error("The model is unavailable.");
+          if (!response.ok || !response.body) {
+            // The provider's reason, so a failed reply can be traced in the logs.
+            const reason = await response.text().catch(() => "");
+            throw new Error(`The model is unavailable (${stepModel}, HTTP ${response.status}): ${reason.slice(0, 500)}`);
+          }
           let stepUsage: OpenRouterUsage | undefined;
           const reader = response.body.getReader();
           const decoder = new TextDecoder();
@@ -780,7 +783,7 @@ export async function createAgentResponse(
                   };
                   if (chunk.usage) stepUsage = chunk.usage;
                   if (chunk.error)
-                    throw new Error("The model could not finish this request.");
+                    throw new Error(`The model could not finish this request (${stepModel}): ${JSON.stringify(chunk.error).slice(0, 500)}`);
                   const delta = chunk.choices?.[0]?.delta;
                   if (!firstTokenObserved && (delta?.content || delta?.tool_calls?.length)) {
                     firstTokenObserved = true;
@@ -1628,6 +1631,7 @@ export async function createAgentResponse(
           handoffRequested = true;
           send({ handoff: { reason: error.reason } });
         } else {
+          if (!signal.aborted) console.error("agent_run_failed", { runId, message: error instanceof Error ? error.message : String(error) });
           card(progressId, {
             kind: "step",
             phase: "error",
