@@ -52,7 +52,7 @@ type ApiCard = {
   computer?: { goal: string; status: string; waitingFor?: string; question?: string; summary?: string };
   call?: { durationSec: number; summary: string };
   deck?: { deckId: string; title: string; status: DeckStatus; built: number; total: number; slides: { id: string; title: string }[]; error?: string };
-  page?: { pageId: string; title: string; status: string; format?: "app"; height?: number };
+  page?: { pageId: string; title: string; status: string; format?: "app"; height?: number; draftId?: string; error?: string };
   prep?: { title: string };
   friendRequest?: { friendName: string; text: string; status: string };
 };
@@ -171,7 +171,12 @@ export function toCard(api: ApiCard, context: CardContext): Card | null {
       return api.consult ? { type: "consult", mate: cardMate(api.consult.mate), question: api.consult.question, found: api.consult.found } : null;
     case "page":
       // A live page the mate wrote shows itself; a document page still says what it is.
-      if (api.page?.format === "app") return { type: "appPage", pageId: api.page.pageId, title: api.page.title, ...(api.page.height ? { height: api.page.height } : {}) };
+      if (api.page?.format === "app") {
+        const { pageId, title, height, draftId, error } = api.page;
+        // A page cut off by Stop while it was being written won't finish: it reads as not made.
+        const status = api.page.status === "writing" ? (stopped ? "failed" : "writing") : api.page.status === "editing" && !stopped ? "editing" : api.page.status === "failed" ? "failed" : undefined;
+        return { type: "appPage", pageId, title, ...(height ? { height } : {}), ...(status ? { status } : {}), ...(draftId && status === "writing" ? { draftId } : {}), ...(error ? { error } : {}) };
+      }
       return { type: "summary", icon: "file", title: label, detail: api.detail, state: phase, onPhone: phase === "waiting" };
     case "call":
       return { type: "summary", icon: "phone", title: api.label, detail: api.call?.summary ?? api.detail, state: phase };
