@@ -22,6 +22,23 @@ export function useAppPage(pageId: string) {
   });
 }
 
+/**
+ * A live page as the mate writes it (GET /v1/page-drafts/:id), asked for every 700ms while its card
+ * says it's being written. Gone (404) once it's saved, when the card turns into the page anyway.
+ */
+export function usePageDraft(draftId: string | undefined) {
+  const { userId, getToken } = useAuth();
+  return useQuery({
+    queryKey: ["page-draft", userId, draftId],
+    queryFn: async ({ signal }) => read<{ title: string; html: string }>(await apiFetch(() => getToken(), `/v1/page-drafts/${encodeURIComponent(draftId!)}`, { signal }), "The page isn’t there yet."),
+    enabled: Boolean(userId && draftId),
+    refetchInterval: 700,
+    retry: false,
+    // Never kept: a draft is only worth seeing while it grows.
+    gcTime: 0,
+  });
+}
+
 /** The page's full address: the API's origin and its signed path. */
 export const docUrl = (view: AppPageView) => new URL(view.doc, import.meta.env.VITE_API_URL).href;
 

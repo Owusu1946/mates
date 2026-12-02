@@ -1,7 +1,7 @@
 import { useAui } from "@assistant-ui/react-native";
 import { useAuth } from "@clerk/expo";
 import type { WorkflowCard } from "@expojet/api-contract";
-import { createAppBridge, type AppBridge, type AppUse } from "@muse-clone/pages";
+import { buildAppDocument, createAppBridge, type AppBridge, type AppUse } from "@muse-clone/pages";
 import { useQuery } from "@tanstack/react-query";
 import { fetch } from "expo/fetch";
 import { useEffect, useRef, useState } from "react";
@@ -10,6 +10,7 @@ import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { runRequest } from "../chat/background-chat";
 import { resolveApiUrl } from "../chat/chat-model";
+import { ShimmerText } from "../chat/shimmer-text";
 import { useTheme } from "../theme/provider";
 import { usePageActions } from "./use-page";
 
@@ -131,15 +132,59 @@ function AppPageView({ view, fill }: { view: AppView; fill?: boolean }) {
   );
 }
 
+/** A neutral tint while drawing; the finished page brings the mate's own. */
+const DRAFT_ACCENT = { light: "#007aff", dark: "#0a84ff" };
+
+/**
+ * A live page drawing itself as the mate writes it: its draft so far, asked for every 700ms, in the
+ * same kit and theme as the finished page, with scripts off so nothing in it runs. The card turns
+ * into the working page once it's saved.
+ */
+function DraftView({ draftId, title }: { draftId: string; title: string }) {
+  const { getToken, userId } = useAuth();
+  const { colors } = useTheme();
+  const draft = useQuery({
+    queryKey: ["page-draft", userId, draftId],
+    queryFn: () => runRequest<{ html: string }>(getToken, `page-drafts/${encodeURIComponent(draftId)}`, undefined, undefined, { quietNotFound: true }),
+    refetchInterval: 700,
+    retry: false,
+    gcTime: 0,
+  }).data;
+  return (
+    <View style={{ gap: 6 }}>
+      <View style={{ height: 380, borderRadius: 14, overflow: "hidden", borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface }}>
+        {draft?.html ? (
+          <WebView
+            source={{ html: buildAppDocument(draft.html, { accent: DRAFT_ACCENT }) }}
+            javaScriptEnabled={false}
+            scrollEnabled={false}
+            originWhitelist={["about:*"]}
+            onShouldStartLoadWithRequest={(request) => request.url.startsWith("about:")}
+            style={{ flex: 1, backgroundColor: "transparent" }}
+          />
+        ) : (
+          <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+            <ActivityIndicator color={colors.textMuted} />
+          </View>
+        )}
+      </View>
+      <ShimmerText text={`Building ${title}…`} active style={{ fontFamily: "DMSans_500Medium", fontSize: 13, color: colors.textMuted }} />
+    </View>
+  );
+}
+
 export function AppPageCard({ state }: { state: WorkflowCard }) {
   const { colors } = useTheme();
   const page = state.page;
-  const view = useAppView(page?.pageId).data;
+  const view = useAppView(page?.pageId || undefined).data;
   const actions = usePageActions(page?.pageId);
   const [full, setFull] = useState(false);
   if (!page) return null;
+  if (page.status === "writing" && page.draftId) return <DraftView draftId={page.draftId} title={page.title} />;
+  if (page.status === "failed" || !page.pageId)
+    return <Text style={{ fontFamily: "DMSans_500Medium", fontSize: 14, color: colors.textMuted }}>{page.error ?? "The page couldn’t be made."}</Text>;
   return (
-    <View style={{ gap: 6 }}>
+    <View style={{ gap: 6, opacity: page.status === "editing" ? 0.6 : 1 }}>
       {view ? (
         <AppPageView key={view.version} view={view} />
       ) : (

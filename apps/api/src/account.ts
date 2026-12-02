@@ -13,6 +13,7 @@ import {
   computers,
   decks,
   pages,
+  pageDrafts,
   delegations,
   deviceTokens,
   findings,
@@ -70,9 +71,10 @@ export const ACCOUNT_TABLES = [
   // Goals before the computer they ran on; the desktop itself is deleted at Daytona first.
   computerGoals,
   computers,
-  // Their versions cascade.
+  // Their versions, state, shared data and snapshots cascade.
   decks,
   pages,
+  pageDrafts,
   routines,
   morningBriefSettings,
   morningBriefs,

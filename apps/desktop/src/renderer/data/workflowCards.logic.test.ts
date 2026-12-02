@@ -126,6 +126,16 @@ test("a live page shows itself; a document page says what it is", () => {
   assert.equal(toCard(card("page", { page: { pageId: "p2", title: "Trip", status: "ready" } }), live)?.type, "summary");
 });
 
+test("a live page being written carries its draft; stopped, it reads as not made", () => {
+  const writing = card("page", { phase: "running", page: { pageId: "", title: "Tips", status: "writing", format: "app", draftId: "run_call" } });
+  assert.deepEqual(toCard(writing, live), { type: "appPage", pageId: "", title: "Tips", status: "writing", draftId: "run_call" });
+  const cut = toCard(writing, { stopped: true });
+  assert.equal(cut?.type === "appPage" && cut.status, "failed");
+  const editing = card("page", { phase: "running", page: { pageId: "p1", title: "Tips", status: "editing", format: "app" } });
+  const updating = toCard(editing, live);
+  assert.equal(updating?.type === "appPage" && updating.status, "editing");
+});
+
 test("a step done in an app carries the app, for its logo", () => {
   const activity = toCard(card("step", { activity: [{ label: "Checking your inbox", state: "done", app: "gmail" }] }), live);
   assert.deepEqual(activity?.type === "activity" && activity.steps, [{ label: "Checking your inbox", done: true, app: "gmail" }]);

@@ -6,7 +6,9 @@ import type { Card } from "../../data/sampleCrew.ts";
 import { cn } from "../../lib/utils.ts";
 import { sharePage } from "../../remote/pages.ts";
 import { AppQuoteContext, OpenAppContext } from "../appPages.ts";
+import { Icon } from "../../components/ui/Icon.tsx";
 import { AppFrame } from "./AppFrame.tsx";
+import { PageDraft } from "./PageDraft.tsx";
 
 type Sharing = { state: "idle" } | { state: "busy" } | { state: "confirm"; message: string } | { state: "shared"; url: string } | { state: "error"; message: string };
 
@@ -38,8 +40,23 @@ export function AppPageCard({ card }: { card: Extract<Card, { type: "appPage" }>
   };
   const quoteText = (text: string) => quote?.({ page: card.title, text });
 
+  // Being written: the page draws itself from its draft, then this card becomes the page.
+  if (card.status === "writing" && card.draftId) return <PageDraft draftId={card.draftId} title={card.title} height={card.height} />;
+  if (card.status === "failed" || !card.pageId)
+    return (
+      <p className="flex items-center gap-2 rounded-xl border border-line px-3.5 py-3 text-sm text-ink-soft">
+        <Icon name="alert" size={15} className="shrink-0 text-danger-ink" />
+        {card.error ?? "The page couldn’t be made."}
+      </p>
+    );
+
   return (
-    <div className="group/app relative w-full">
+    <div className={cn("group/app relative w-full animate-fade", card.status === "editing" && "[&_iframe]:opacity-60")}>
+      {card.status === "editing" && (
+        <div className="absolute inset-x-0 top-0 z-10 flex h-0.5 overflow-hidden rounded-t-xl">
+          <span className="absolute inset-y-0 w-1/3 animate-[page-load_1.1s_ease-in-out_infinite] bg-brand" />
+        </div>
+      )}
       <AppFrame
         pageId={card.pageId}
         title={card.title}
@@ -68,6 +85,7 @@ export function AppPageCard({ card }: { card: Extract<Card, { type: "appPage" }>
         </Button>
       )}
       {pointing && <p className="mt-1.5 px-0.5 text-xs text-ink-soft">Click a part of the page to ask about it. Esc when you’re done.</p>}
+      {card.status === "editing" && <p className="mt-1.5 px-0.5 text-xs text-ink-soft"><span className="live-shine">Updating {card.title}…</span></p>}
       {sharing.state === "shared" && (
         <p className="mt-1.5 flex min-w-0 items-center gap-1.5 px-0.5 text-xs text-ink-soft">
           Link copied:
