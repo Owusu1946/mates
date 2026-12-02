@@ -23,6 +23,10 @@ export function installWebLinkGuards(appEntry: string, exempt: (contents: Electr
     });
   });
 
-  Electron.session.defaultSession.setPermissionRequestHandler((contents, permission, callback) => callback(isAllowedPermission(permission, contents.getURL(), appEntry)));
+  Electron.session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) => {
+    // The microphone for dictation, never the camera.
+    const camera = permission === "media" && "mediaTypes" in details && (details.mediaTypes ?? []).includes("video");
+    callback(!camera && isAllowedPermission(permission, contents.getURL(), appEntry));
+  });
   Electron.session.defaultSession.setPermissionCheckHandler((contents, permission) => (contents ? isAllowedPermission(permission, contents.getURL(), appEntry) : false));
 }

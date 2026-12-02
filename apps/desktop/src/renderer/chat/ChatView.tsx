@@ -1,7 +1,6 @@
 import type { Dispatch, ReactNode, Ref } from "react";
 import { RightPanel } from "../code/RightPanel.tsx";
 import type { Chat, Mate, Message } from "../data/sampleCrew.ts";
-import { VOICE_LINES } from "../data/sampleCrew.ts";
 import type { ChatAction, ChatFlow } from "./chatFlow.logic.ts";
 import { ChatComposer } from "./ChatComposer.tsx";
 import { ChatHeader, type SidePanel } from "./ChatHeader.tsx";
@@ -187,10 +186,7 @@ export function ChatView({ chat, mates, timelineMates, flow, dispatch, composerR
               mentions={mentions}
               replyingTo={replying && { quote: replying, mate: mates[replying.author], onCancel: () => dispatch({ type: "reply", chatId: chat.id, quote: null }) }}
               onStop={() => void actions.stop()}
-              voice={{
-                line: VOICE_LINES[chat.leadId] ?? "What's on my calendar today",
-                onSend: (text) => sendDraft(text),
-              }}
+              voice={{ onSend: (text) => sendDraft(text) }}
             />
           )}
         />
