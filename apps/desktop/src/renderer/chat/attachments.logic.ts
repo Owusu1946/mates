@@ -7,8 +7,8 @@ export type AttachmentKind = "image" | "pdf" | "file";
 
 export type Attachment = { id: string; name: string; size: number; kind: AttachmentKind; /** An object URL, for an image's thumbnail. */ preview?: string };
 
-/** What a sent message keeps of its files. */
-export type SentFile = { name: string; kind: AttachmentKind };
+/** What a sent message keeps of its files; `id`: stored with the API, shown from it (images as pictures). */
+export type SentFile = { name: string; kind: AttachmentKind; id?: string };
 
 export const MAX_FILES = 10;
 export const MAX_FILE_BYTES = 20 * 1024 * 1024;

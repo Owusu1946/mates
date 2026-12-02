@@ -134,3 +134,9 @@ test("rows with the same cards are kept as the same rows", () => {
   const again = keepUnchanged(first, toRows(items, "a1", options));
   assert.equal(again, first);
 });
+
+test("what you sent with a message (a pasted image, your screen) comes with its row, by id", () => {
+  const items: StoredItem[] = [{ message: { ...message("u1", "user", [text("what's on my screen?")]), attachments: [{ id: "a1" }, { nope: true }] }, parentId: null }];
+  assert.deepEqual(toRows(items, "u1", options)[0]?.files, [{ name: "Attachment", kind: "file", id: "a1" }]);
+  assert.equal(toRows([{ message: message("u2", "user", [text("hi")]), parentId: null }], "u2", options)[0]?.files, undefined);
+});

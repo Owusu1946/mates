@@ -7,6 +7,7 @@ import type { Card } from "../data/sampleCrew.ts";
 import type { CardAction } from "./cards/cardAnswers.logic.ts";
 import { MessageCard } from "./cards/MessageCard.tsx";
 import { sourcesOf } from "./citations.logic.ts";
+import { SentAttachment } from "./SentAttachment.tsx";
 import { MarkdownText } from "./MarkdownText.tsx";
 import { MateAvatar } from "./MateAvatar.tsx";
 import { MessageActions, type RowActions } from "./MessageActions.tsx";
@@ -98,12 +99,18 @@ export const MessageRow = memo(function MessageRow({ message, mate, showAuthor, 
             )}
             {message.files && (
               <ul className="flex max-w-[80%] flex-wrap justify-end gap-1.5" aria-label="Files">
-                {message.files.map((file, index) => (
-                  <li key={`${file.name}-${index}`} className="flex h-8 max-w-56 items-center gap-1.5 rounded-lg border border-line bg-raised px-2 text-xs">
-                    <Icon name="file" size={14} className={file.kind === "pdf" ? "text-danger-ink" : "text-ink-soft"} />
-                    <span className="truncate">{file.name}</span>
-                  </li>
-                ))}
+                {message.files.map((file, index) =>
+                  file.id ? (
+                    <li key={file.id}>
+                      <SentAttachment id={file.id} />
+                    </li>
+                  ) : (
+                    <li key={`${file.name}-${index}`} className="flex h-8 max-w-56 items-center gap-1.5 rounded-lg border border-line bg-raised px-2 text-xs">
+                      <Icon name="file" size={14} className={file.kind === "pdf" ? "text-danger-ink" : "text-ink-soft"} />
+                      <span className="truncate">{file.name}</span>
+                    </li>
+                  ),
+                )}
               </ul>
             )}
             {editing !== null ? (
