@@ -3,11 +3,11 @@ import { Fragment } from "react";
 
 export type ChatContextAction = {
   title: string;
-  icon: "pin" | "pin.slash" | "pencil" | "info.circle" | "trash";
+  icon: "checkmark.circle" | "pin" | "pin.slash" | "pencil" | "info.circle" | "trash";
   onPress: () => void;
   destructive?: boolean;
 };
 
-export function ChatContextMenu({ children }: { children: ReactNode; preview: ReactNode; actions: ChatContextAction[]; onLongPress: () => void }) {
+export function ChatContextMenu({ children }: { children: ReactNode; preview: ReactNode; actions: ChatContextAction[]; active?: boolean }) {
   return <Fragment>{children}</Fragment>;
 }

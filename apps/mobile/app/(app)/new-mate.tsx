@@ -1,6 +1,6 @@
 import { useAui } from "@assistant-ui/react-native";
 import SegmentedControl from "@expo/ui/community/segmented-control";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { ActivityIndicator, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -14,17 +14,21 @@ export default function NewMateScreen() {
   const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const params = useLocalSearchParams<{ mode?: string; mateIds?: string }>();
   const aui = useAui();
   const mates = useMates();
   const actions = useMateActions();
-  const [mode, setMode] = useState<"mate" | "group">("mate");
+  const [mode, setMode] = useState<"mate" | "group">(params.mode === "group" ? "group" : "mate");
   const [error, setError] = useState<string | null>(null);
 
   const open = (chatId: string) => {
-    router.back();
-    // An unknown id is fetched by the thread list, so the new conversation opens directly.
+    router.dismissTo({ pathname: "/(app)", params: { notificationChatId: chatId } });
     void aui.threads.switchToThread(chatId);
   };
+  const selectedMateIds = (params.mateIds ?? "")
+    .split(",")
+    .filter((id) => mates.data?.mates.some((mate) => mate.id === id))
+    .slice(0, 8);
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
@@ -68,6 +72,7 @@ export default function NewMateScreen() {
         ) : (
           <GroupForm
             mates={mates.data.mates}
+            initial={{ mateIds: selectedMateIds }}
             submitLabel="Create group"
             submitting={actions.createGroup.isPending}
             error={error}
