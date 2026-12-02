@@ -12,7 +12,7 @@ import { mentionChoices, type MentionPicks } from "./mentions.logic.ts";
 import { PinnedBar } from "./PinnedBar.tsx";
 import { stableRows } from "./stableRows.ts";
 import { ComposeContext } from "./cards/CardParts.tsx";
-import { AppSendContext } from "./appPages.ts";
+import { AppQuoteContext, AppSendContext } from "./appPages.ts";
 import { useAuth } from "../auth/account.ts";
 import { cardKey, useCardActions } from "../remote/cardActions.ts";
 import { useFeedback } from "../remote/feedback.ts";
@@ -151,6 +151,13 @@ export function ChatView({ chat, mates, timelineMates, flow, dispatch, composerR
           focusComposer();
         }}>
         <AppSendContext value={(text) => sendDraft(text)}>
+        <AppQuoteContext value={({ page, text }) => {
+          // A quote from a live page goes above what you were writing, saying which page it's from.
+          const draft = flow.drafts[chat.id] ?? "";
+          const quote = `From ${page}:\n> ${text.replace(/\s+/g, " ")}\n\n`;
+          dispatch({ type: "draft", chatId: chat.id, text: `${quote}${draft}` });
+          focusComposer();
+        }}>
         <MessagesTimeline
           chatId={chat.id}
           messages={messages}
@@ -187,6 +194,7 @@ export function ChatView({ chat, mates, timelineMates, flow, dispatch, composerR
             />
           )}
         />
+        </AppQuoteContext>
         </AppSendContext>
         </ComposeContext>
       </div>

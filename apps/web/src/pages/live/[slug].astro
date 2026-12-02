@@ -1,0 +1,62 @@
+---
+// A shared live page: a slim bar saying whose it is, and the page itself in its sandboxed frame
+// (scripts/app-shell.ts). Reached by rewrite from [slug].ts, so the address stays pages.askorin.app/<slug>.
+export const prerender = false;
+
+const API = import.meta.env.PUBLIC_API_URL ?? "https://mates-production.up.railway.app";
+type LivePage = { format: "app"; title: string; version: number; height: number | null; mate: { name: string; color: string }; uses: { state: boolean; shared: boolean; ask: boolean }; doc: string };
+
+const slug = Astro.params.slug ?? "";
+let page: LivePage | null = null;
+try {
+  const response = await fetch(`${API}/site/pages/${slug}`, { headers: { accept: "application/json" } });
+  const body = response.ok ? ((await response.json()) as Partial<LivePage>) : null;
+  if (body?.format === "app") page = body as LivePage;
+} catch {
+  // Shown as unavailable below.
+}
+if (!page) return Astro.redirect(`/${slug}`);
+
+const uses = [page.uses.state && "state", page.uses.shared && "shared", page.uses.ask && "ask"].filter(Boolean).join(",");
+Astro.response.headers.set("cache-control", "public, max-age=0, s-maxage=60, stale-while-revalidate=86400");
+Astro.response.headers.set("x-robots-tag", "noindex, nofollow");
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="light dark" />
+    <title>{page.title}</title>
+    <meta property="og:title" content={page.title} />
+    <meta property="og:description" content={`A page ${page.mate.name} made with Mates`} />
+    <meta property="og:image" content="https://agents.askorin.app/og.png" />
+    <style>
+      :root { color-scheme: light dark; --bg: #ffffff; --ink: #37352f; --muted: #787774; --line: #e9e9e7; }
+      @media (prefers-color-scheme: dark) { :root { --bg: #191919; --ink: #d4d4d4; --muted: #9b9b9b; --line: #2f2f2f; } }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: var(--bg); color: var(--ink); font: 400 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+      header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 16px; border-bottom: 1px solid var(--line); background: var(--bg); }
+      .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+      .title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+      .by { flex: none; margin-left: auto; color: var(--muted); font-size: 12.5px; }
+      .by a { color: inherit; font-weight: 600; text-decoration: none; }
+      .by a:hover { color: var(--ink); }
+      #live iframe { display: block; width: 100%; border: 0; background: transparent; }
+      @media (max-width: 420px) { .made { display: none; } }
+    </style>
+  </head>
+  <body>
+    <header>
+      <span class="dot" style={`background:${page.mate.color}`} aria-hidden="true"></span>
+      <span class="title">{page.title}</span>
+      <span class="by">Made by {page.mate.name}<span class="made"> · <a href="https://agents.askorin.app" rel="noopener">Made with Mates</a></span></span>
+    </header>
+    <main id="live" data-api={API} data-doc={page.doc} data-slug={slug} data-uses={uses} data-height={String(page.height ?? "")}></main>
+    <script>
+      import "../../scripts/app-shell.ts";
+    </script>
+  </body>
+</html>

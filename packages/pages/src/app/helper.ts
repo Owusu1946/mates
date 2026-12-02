@@ -9,13 +9,17 @@
  *     send(text): Promise<void>,         // ui/message: as if you said it in the chat
  *     open(url): Promise<void>,          // ui/open-link: in your browser (or beside the chat)
  *     setContext(text): Promise<void>,   // ui/update-model-context: what the mate should know the page shows
- *     state: { get(key), set(key, value?), keys() },   // mates/state/*: saved for this page
+ *     state: { get(key), set(key, value?), keys() },   // mates/state/*: saved for whoever is looking
+ *     shared: { get(key), set(key, value?), keys(), append(key, item) },  // mates/shared/*: the same for everyone
+ *     ask(question): Promise<string>,    // mates/ask: the mate's short answer
  *     apps: { call(app, tool, args?) },                // mates/apps/call: a connected app, after a click in the page
  *     onTheme(listener): () => void,
  *   }
  *
- * The page's height goes to the host as it changes (one message a frame at most), and plain links
- * open through the host, since the frame can't open windows itself.
+ * The page's height goes to the host as it changes (one message a frame at most), plain links
+ * open through the host, since the frame can't open windows itself, and what the person selects is
+ * offered to the host to quote. In Point mode (the host turns it on) hovering outlines a part of
+ * the page and a click picks it; Escape ends it.
  */
 
 export const APP_PROTOCOL_VERSION = "2026-01-26";
@@ -41,6 +45,7 @@ const context=c=>{if(c&&c.theme)setTheme(c.theme)};
 const receive=d=>{if(!d||d.jsonrpc!=="2.0")return;
  if(typeof d.id==="string"&&pending.has(d.id)&&!d.method){const p=pending.get(d.id);pending.delete(d.id);d.error?p.reject(Object.assign(new Error(d.error.message||"Refused"),{code:d.error.code})):p.resolve(d.result);return}
  if(d.method==="ui/notifications/host-context-changed")context(d.params);
+ else if(d.method==="mates/point")point(!!(d.params&&d.params.on));
  else if(d.method==="ui/resource-teardown"&&d.id!==undefined)post({id:d.id,result:{}})};
 window.addEventListener("message",e=>{if(e.source===parent)receive(e.data)});
 window.__matesReceive=t=>{try{receive(typeof t==="string"?JSON.parse(t):t)}catch{}};
@@ -54,6 +59,11 @@ const api={theme:matchMedia("(prefers-color-scheme: dark)").matches?"dark":"ligh
  state:{get:k=>ready.then(()=>call("mates/state/get",{key:String(k)})).then(r=>r&&r.value),
   set:(k,v)=>ready.then(()=>call("mates/state/set",v===undefined?{key:String(k)}:{key:String(k),value:v})).then(()=>{}),
   keys:()=>ready.then(()=>call("mates/state/keys")).then(r=>r&&r.keys||[])},
+ shared:{get:k=>ready.then(()=>call("mates/shared/get",{key:String(k)})).then(r=>r&&r.value),
+  set:(k,v)=>ready.then(()=>call("mates/shared/set",v===undefined?{key:String(k)}:{key:String(k),value:v})).then(()=>{}),
+  keys:()=>ready.then(()=>call("mates/shared/keys")).then(r=>r&&r.keys||[]),
+  append:(k,item)=>ready.then(()=>call("mates/shared/append",{key:String(k),item})).then(()=>{})},
+ ask:q=>ready.then(()=>call("mates/ask",{prompt:String(q)})).then(r=>r&&r.text||""),
  apps:{call:(app,tool,args)=>ready.then(()=>call("mates/apps/call",{app:String(app),tool:String(tool),arguments:args||{}})).then(r=>r&&r.result)},
  onTheme:l=>{themeListeners.add(l);return()=>themeListeners.delete(l)}};
 Object.defineProperty(window,"mates",{value:Object.freeze(api),enumerable:true});
@@ -61,6 +71,16 @@ ready=call("ui/initialize",{protocolVersion:"${APP_PROTOCOL_VERSION}",appInfo:{n
  .then(r=>{context(r&&r.hostContext);notify("ui/notifications/initialized")});
 ready.catch(()=>{});
 document.addEventListener("click",e=>{const a=e.target&&e.target.closest&&e.target.closest("a[href]");if(!a||e.defaultPrevented)return;const h=a.getAttribute("href");if(!h||h[0]==="#")return;let u;try{u=new URL(h,location.href)}catch{return}if(u.protocol!=="https:"&&u.protocol!=="http:"&&u.protocol!=="mailto:")return;e.preventDefault();api.open(u.href).catch(()=>{})},true);
+let picked="",selTimer=0;
+document.addEventListener("selectionchange",()=>{clearTimeout(selTimer);selTimer=setTimeout(()=>{const t=String(getSelection()||"").trim().slice(0,1000);if(t!==picked){picked=t;notify("mates/notifications/selection",{text:t})}},400)});
+let pointing=false,over=null;
+const mark=el=>{if(over)over.removeAttribute("data-mates-point");over=el;if(el)el.setAttribute("data-mates-point","")};
+const path=el=>{const p=[];while(el&&el.nodeType===1&&el!==document.body&&p.length<5){let s=el.tagName.toLowerCase();if(el.id){p.unshift(s+"#"+el.id);break}const sib=el.parentElement?[...el.parentElement.children].filter(c=>c.tagName===el.tagName):[];if(sib.length>1)s+=":nth-of-type("+(sib.indexOf(el)+1)+")";p.unshift(s);el=el.parentElement}return p.join(">")};
+const onOver=e=>mark(e.target&&e.target.nodeType===1?e.target:null);
+const onPick=e=>{e.preventDefault();e.stopPropagation();const el=e.target;if(!el||el.nodeType!==1)return;notify("mates/pointed",{tag:el.tagName,text:(el.innerText||el.textContent||"").slice(0,1000),selector:path(el)})};
+const onKey=e=>{if(e.key==="Escape"){point(false);notify("mates/point-ended")}};
+const point=on=>{if(on===pointing)return;pointing=on;const f=(on?addEventListener:removeEventListener).bind(window);f("mouseover",onOver,true);f("click",onPick,true);f("keydown",onKey,true);if(!on)mark(null);
+ let st=document.getElementById("mates-point-style");if(on&&!st){st=document.createElement("style");st.id="mates-point-style";st.textContent="[data-mates-point]{outline:2px solid var(--mates-accent,#d27e41)!important;outline-offset:2px;cursor:crosshair!important}";document.head.appendChild(st)}};
 addEventListener("DOMContentLoaded",()=>{new ResizeObserver(schedule).observe(document.documentElement);schedule()});
 addEventListener("load",schedule);
 })();`;

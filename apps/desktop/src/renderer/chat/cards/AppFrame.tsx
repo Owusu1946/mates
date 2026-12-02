@@ -47,9 +47,21 @@ const release = (key: symbol) => {
 /** Heights pages reported, so a page coming back, or opened again, starts at its own size. */
 const heights = new Map<string, number>();
 
-type Props = { pageId: string; title: string; height?: number; /** Full screen or beside the chat: always running, as tall as its space. */ fill?: boolean };
+type Props = {
+  pageId: string;
+  title: string;
+  height?: number;
+  /** Full screen or beside the chat: always running, as tall as its space. */
+  fill?: boolean;
+  /** Point mode: picking parts of the page; the page can end it (Escape). */
+  pointing?: boolean;
+  onPointEnded?: () => void;
+  /** A part picked in Point mode, and what the person has selected (empty once they let go). */
+  onPicked?: (text: string) => void;
+  onSelected?: (text: string) => void;
+};
 
-export function AppFrame({ pageId, title, height: start, fill = false }: Props) {
+export function AppFrame({ pageId, title, height: start, fill = false, pointing = false, onPointEnded, onPicked, onSelected }: Props) {
   const view = useAppPage(pageId).data;
   const { getToken } = useAuth();
   const send = use(AppSendContext);
@@ -58,6 +70,11 @@ export function AppFrame({ pageId, title, height: start, fill = false }: Props) 
   const box = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
   const bridge = useRef<AppBridge | null>(null);
+  // The latest handlers, read when the page reports, so the bridge needn't be made again for them.
+  const events = useRef({ onPointEnded, onPicked, onSelected });
+  useEffect(() => {
+    events.current = { onPointEnded, onPicked, onSelected };
+  });
   const [running, setRunning] = useState(fill);
   const [height, setHeight] = useState(() => heights.get(pageId) ?? view?.height ?? start ?? 160);
 
@@ -104,6 +121,11 @@ export function AppFrame({ pageId, title, height: start, fill = false }: Props) 
         open: (url) => (openPage && /^https?:/i.test(url) ? openPage(url) : void window.open(url, "_blank")),
         setContext: (text) => calls.setContext(text),
         state: { get: calls.getState, set: calls.setState, keys: calls.stateKeys },
+        shared: calls.shared,
+        ask: calls.ask,
+        selected: (text) => events.current.onSelected?.(text),
+        pointed: (part) => events.current.onPicked?.(part.text),
+        pointEnded: () => events.current.onPointEnded?.(),
         callApp: async () => {
           throw new Error("Pages can’t use your apps yet.");
         },
@@ -127,6 +149,7 @@ export function AppFrame({ pageId, title, height: start, fill = false }: Props) 
   }, [running, view?.doc, pageId, fill]);
 
   useEffect(() => bridge.current?.setTheme(dark ? "dark" : "light"), [dark]);
+  useEffect(() => bridge.current?.point(pointing), [pointing]);
 
   const shown = fill ? undefined : height;
   return (

@@ -3,7 +3,7 @@ import { tasks } from "@trigger.dev/sdk";
 import { and, desc, eq, gt, inArray, isNotNull, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
-  blockContentSchema, blockProblems, describePersonal, findPersonal, LIMITS, newPersonal, PAGE_KINDS, pageOutline, pageProblems, renderPage, THEMES,
+  blockContentSchema, blockProblems, describePersonal, findPersonal, findPersonalIn, visibleText, LIMITS, newPersonal, PAGE_KINDS, pageOutline, pageProblems, renderPage, THEMES,
   type Block, type BlockContent, type PageDoc, type PersonalFinding, type Section, type Source, type ThemeName,
 } from "@muse-clone/pages";
 import { modelSchema, sourcesOf, tableFact } from "./decks.js";
@@ -662,10 +662,12 @@ export type ShareResult =
  */
 export async function sharePage(userId: string, pageId: string, confirmed: boolean): Promise<ShareResult> {
   const row = await ownedPage(userId, pageId);
-  if (!row?.doc) return { status: "error", error: "I can't find that page.", code: 404 };
+  if (!row || !(row.doc || row.html)) return { status: "error", error: "I can't find that page.", code: 404 };
   if (row.status !== "ready" && row.status !== "editing") return { status: "error", error: "The page isn't finished yet.", code: 409 };
   if (!confirmed && row.visibility !== "link") {
-    const findings = findPersonal(row.doc, await friendNamesOf(userId));
+    // A live page is checked on the words a visitor sees, not its code.
+    const friends = await friendNamesOf(userId);
+    const findings = row.html !== null ? findPersonalIn([visibleText(row.html)], friends) : findPersonal(row.doc!, friends);
     if (findings.length) return { status: "confirm", findings, message: `This page shows ${describePersonal(findings)}. Anyone with the link can see it.` };
   }
   const [next] = await getDb().update(pages).set({ visibility: "link", sharedAt: row.sharedAt ?? new Date(), updatedAt: new Date() }).where(eq(pages.id, pageId)).returning();

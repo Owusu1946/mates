@@ -30,10 +30,15 @@ function matches(pattern: RegExp, text: string) {
 
 /** Personal details in the page; `friendNames` are the owner's friends (first names and nicknames). */
 export function findPersonal(doc: PageDoc, friendNames: string[] = []): PersonalFinding[] {
+  return findPersonalIn(pageText(doc), friendNames);
+}
+
+/** The same check on any text a person will see, like a live page's words (app/input.ts visibleText). */
+export function findPersonalIn(texts: Iterable<string>, friendNames: string[] = []): PersonalFinding[] {
   const found = new Map<string, PersonalFinding>();
   const add = (kind: PersonalKind, sample: string) => found.set(`${kind}:${sample.toLowerCase()}`, { kind, sample });
   const names = friendNames.map((n) => n.trim()).filter((n) => n.length >= 3);
-  for (const text of pageText(doc)) {
+  for (const text of texts) {
     for (const sample of matches(NUMBER, text)) add("number", sample);
     for (const sample of matches(PHONE, text)) if (sample.replace(/\D/g, "").length >= 9 && !found.has(`number:${sample.toLowerCase()}`)) add("phone", sample);
     for (const sample of matches(EMAIL, text)) add("email", sample);
