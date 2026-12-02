@@ -66,14 +66,16 @@ export function summonOptions(preload: string): Electron.BrowserWindowConstructo
   };
 }
 
-/** A conversation from the bar carried into the full app: which mate, what you asked, what it said. */
-export type SummonHandoff = { mateId: string; question: string; answer: string };
+/**
+ * From the bar into the full app: open this mate's chat, where what you asked from the bar already
+ * is (it's sent to that chat); null just brings Mates forward (to sign in, say).
+ */
+export type SummonHandoff = { mateId: string | null };
 
 /** A hand-off from the page, or null when it isn't one; the page is never trusted. */
 export function parseHandoff(value: unknown): SummonHandoff | null {
   if (typeof value !== "object" || value === null) return null;
-  const { mateId, question, answer } = value as Record<string, unknown>;
-  if (typeof mateId !== "string" || typeof question !== "string" || typeof answer !== "string") return null;
-  if (!/^[\w-]{1,64}$/.test(mateId) || !question.trim()) return null;
-  return { mateId, question: question.slice(0, 4000), answer: answer.slice(0, 8000) };
+  const { mateId } = value as Record<string, unknown>;
+  if (mateId === null || mateId === undefined) return { mateId: null };
+  return typeof mateId === "string" && /^[\w-]{1,64}$/.test(mateId) ? { mateId } : null;
 }

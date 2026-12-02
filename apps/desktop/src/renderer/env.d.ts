@@ -14,7 +14,7 @@ interface Window {
     summon: {
       resize(height: number): void;
       hide(): void;
-      openInMates(handoff: { mateId: string; question: string; answer: string }): void;
+      openInMates(handoff: { mateId: string | null }): void;
       onShown(listener: () => void): () => void;
     };
     /** The notch's page only: take the pointer over the shape, the keyboard while open, and hand-offs. */
@@ -22,7 +22,7 @@ interface Window {
       setInteractive(interactive: boolean): void;
       focus(): void;
       blur(): void;
-      openInMates(handoff: { mateId: string; question: string; answer: string }): void;
+      openInMates(handoff: { mateId: string | null }): void;
       onToggle(listener: () => void): () => void;
     };
     /** The page panel beside the chat: a web page in its own sandboxed view, laid over `place`. */
@@ -38,7 +38,7 @@ interface Window {
     setDesktopPrefs(prefs: { openAtLogin: boolean; keepRunning: boolean; summonShortcut: string; notch: boolean }): void;
     appInfo(): Promise<{ version: string; shortcut: string | null; shortcutChoices: string[] }>;
     /** A conversation handed over from the summon bar, if one is waiting. */
-    takeHandoff(): Promise<{ mateId: string; question: string; answer: string } | null>;
+    takeHandoff(): Promise<{ mateId: string | null } | null>;
     onHandoff(listener: () => void): () => void;
     /** Whether the main window is full screen (on a Mac, the traffic lights are hidden then). */
     onFullScreen(listener: (fullScreen: boolean) => void): () => void;
