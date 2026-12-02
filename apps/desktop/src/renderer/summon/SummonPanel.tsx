@@ -50,6 +50,8 @@ const remember = (mateId: string) => {
 };
 
 const MAX_IMAGES = 4;
+/** Keep watching ends on its own after this long without a question. */
+const WATCH_IDLE_MS = 5 * 60_000;
 
 /**
  * What the summon bar holds, wherever it's shown: the floating pill (SummonBar) or the MacBook
@@ -89,6 +91,19 @@ function Asker({ crew, onReset, onHide, onOpenInMates, focusSignal }: SummonPane
   // The eye: look at your screen when you send. A question about the screen turns it on, unless you've set it yourself.
   const [look, setLook] = useState(false);
   const [lookSet, setLookSet] = useState(false);
+  // Keep watching: the eye stays on from one question to the next, glowing even while the bar is hidden.
+  const [watching, setWatching] = useState(false);
+  const [lastAsk, setLastAsk] = useState(0);
+  const stopWatching = () => {
+    setWatching(false);
+    setLook(false);
+    setLookSet(false);
+  };
+  useEffect(() => {
+    if (!watching) return;
+    const timer = setTimeout(stopWatching, WATCH_IDLE_MS);
+    return () => clearTimeout(timer);
+  }, [watching, lastAsk]);
   const input = useRef<HTMLInputElement>(null);
   const mate = crew.mates.find((candidate) => candidate.id === mateId);
   const chat = mateId ? chatOfMate(crew.chats, mateId) : undefined;
@@ -102,7 +117,7 @@ function Asker({ crew, onReset, onHide, onOpenInMates, focusSignal }: SummonPane
   const tint = mate ? MATE_PALETTE[mate.color][1] : "#0a84ff";
   const name = mate?.name ?? "";
   useEffect(() => {
-    const update = () => window.mates.screen.glow({ state: look && document.hasFocus() ? "armed" : "off", tint, name });
+    const update = () => window.mates.screen.glow({ state: watching ? "watching" : look && document.hasFocus() ? "armed" : "off", tint, name });
     update();
     window.addEventListener("blur", update);
     window.addEventListener("focus", update);
@@ -111,7 +126,7 @@ function Asker({ crew, onReset, onHide, onOpenInMates, focusSignal }: SummonPane
       window.removeEventListener("focus", update);
       window.mates.screen.glow({ state: "off", tint, name });
     };
-  }, [look, tint, name]);
+  }, [look, watching, tint, name]);
 
   const mention = mentionQuery(draft);
   const choices = mention === null ? [] : matchMates(crew.mates, mention);
@@ -130,8 +145,7 @@ function Asker({ crew, onReset, onHide, onOpenInMates, focusSignal }: SummonPane
     setAsked(null);
     setDraft("");
     clearImages();
-    setLook(false);
-    setLookSet(false);
+    stopWatching();
     onReset();
   };
 
@@ -154,6 +168,15 @@ function Asker({ crew, onReset, onHide, onOpenInMates, focusSignal }: SummonPane
       setLook={(on) => {
         setLook(on);
         setLookSet(true);
+        if (!on) setWatching(false);
+      }}
+      watching={watching}
+      setWatching={(on) => {
+        if (!on) return stopWatching();
+        setWatching(true);
+        setLook(true);
+        setLookSet(true);
+        setLastAsk(Date.now());
       }}
       images={images}
       addImages={(files) => setImages((current) => [...current, ...files.map((file) => ({ file, url: URL.createObjectURL(file) }))].slice(0, MAX_IMAGES))}
@@ -166,8 +189,12 @@ function Asker({ crew, onReset, onHide, onOpenInMates, focusSignal }: SummonPane
         setAsked(question);
         setDraft("");
         clearImages();
-        setLook(false);
-        setLookSet(false);
+        setLastAsk(Date.now());
+        // While watching, the next question looks again too.
+        if (!watching) {
+          setLook(false);
+          setLookSet(false);
+        }
         remember(mate.id);
       }}
       mentions={{ choices, choice, setPicked, pickMate }}
@@ -186,6 +213,8 @@ type ConversationProps = {
   setDraft: (text: string) => void;
   look: boolean;
   setLook: (on: boolean) => void;
+  watching: boolean;
+  setWatching: (on: boolean) => void;
   images: Image[];
   addImages: (files: File[]) => void;
   removeImage: (url: string) => void;
@@ -198,7 +227,7 @@ type ConversationProps = {
   onOpenInMates: () => void;
 };
 
-function Conversation({ chatId, mate, draft, setDraft, look, setLook, images, addImages, removeImage, asked, onAsked, mentions, input, onReset, onHide, onOpenInMates }: ConversationProps) {
+function Conversation({ chatId, mate, draft, setDraft, look, setLook, watching, setWatching, images, addImages, removeImage, asked, onAsked, mentions, input, onReset, onHide, onOpenInMates }: ConversationProps) {
   const { getToken } = useAuth();
   const thread = useThread(chatId, mate.id);
   const actions = useChatActions(chatId);
@@ -373,6 +402,7 @@ function Conversation({ chatId, mate, draft, setDraft, look, setLook, images, ad
             } else if (event.key === "Escape") {
               event.preventDefault();
               if (working && !uploading) void actions.stop();
+              else if (watching) setWatching(false);
               else if (asked !== null || draft || images.length) {
                 window.mates.screen.clearPoint();
                 onReset();
@@ -407,7 +437,16 @@ function Conversation({ chatId, mate, draft, setDraft, look, setLook, images, ad
         )}
       </div>
       {dictation.error && !dictation.active && <p className="border-t border-line px-5 py-2 text-xs text-danger-ink">{dictation.error}</p>}
-      {look && !working && <p className="animate-fade border-t border-line px-5 py-2 text-xs text-ink-soft">{mate.name} will see the window you’re in and the screen around it when you send. The bar isn’t in it.</p>}
+      {look && !working && (
+        <div className="flex animate-fade items-center gap-3 border-t border-line py-1.5 ps-5 pe-3">
+          <p className="min-w-0 flex-1 text-xs text-ink-soft">
+            {watching ? `${mate.name} looks again each time you ask, until you stop or 5 minutes pass without a question.` : `${mate.name} will see the window you’re in and the screen around it when you send. The bar isn’t in it.`}
+          </p>
+          <Button size="xs" variant={watching ? "secondary" : "ghost-muted"} aria-pressed={watching} className={cn("shrink-0", watching && "text-brand")} onClick={() => setWatching(!watching)}>
+            {watching ? "Stop watching" : "Keep watching"}
+          </Button>
+        </div>
+      )}
 
       {images.length > 0 && (
         <div className="flex gap-2 border-t border-line px-4 py-2.5">
