@@ -48,7 +48,7 @@ describe("the served document", () => {
     expect(doc.indexOf("<script>")).toBeLessThan(doc.indexOf("<title>"));
     expect(doc).toContain("--mates-accent:#123456");
     expect(doc).not.toMatch(/<base|http-equiv="refresh"|http-equiv="Content-Security-Policy"/i);
-    expect(buildAppDocument("<p>bare</p>", { accent: { light: "#000", dark: "#fff" } })).toMatch(/^<!doctype html><html><head>.*<\/head><body><p>bare<\/p><\/body><\/html>$/s);
+    expect(buildAppDocument("<p>bare</p>", { accent: { light: "#000", dark: "#fff" } })).toMatch(/^<!doctype html><html><head>.*<\/head><body><svg[^>]*>.*<\/svg><p>bare<\/p><\/body><\/html>$/s);
   });
 
   it("is sandboxed, calls out only to the CDNs, and never posts forms or frames anything", () => {
