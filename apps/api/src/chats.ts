@@ -13,6 +13,7 @@ export const chatMetadataSchema = z.object({
   title: z.string().min(1).max(200).optional(),
   status: z.enum(["regular", "archived"]).optional(),
 });
+export const chatPinInputSchema = z.object({ pinned: z.boolean() }).strict();
 export const chatCollaboratorsSchema = z.object({
   mateIds: z.array(z.string().uuid()).max(19),
 });
@@ -142,6 +143,14 @@ export function createChatStore() {
           await getDb().select().from(chats).where(owned(userId, id)).limit(1)
         )[0] ?? null
       );
+    },
+    async setPinned(userId: string, id: string, pinned: boolean) {
+      const [row] = await getDb()
+        .update(chats)
+        .set({ pinnedAt: pinned ? new Date() : null })
+        .where(and(owned(userId, id), eq(chats.kind, "mate")))
+        .returning({ pinnedAt: chats.pinnedAt });
+      return row ? { pinnedAt: row.pinnedAt?.toISOString() ?? null } : null;
     },
     async initialize(
       userId: string,
