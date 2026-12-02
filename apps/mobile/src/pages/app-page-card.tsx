@@ -1,7 +1,7 @@
 import { useAui } from "@assistant-ui/react-native";
 import { useAuth } from "@clerk/expo";
 import type { WorkflowCard } from "@expojet/api-contract";
-import { createAppBridge, type AppBridge } from "@muse-clone/pages";
+import { createAppBridge, type AppBridge, type AppUse } from "@muse-clone/pages";
 import { useQuery } from "@tanstack/react-query";
 import { fetch } from "expo/fetch";
 import { useEffect, useRef, useState } from "react";
@@ -11,6 +11,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { runRequest } from "../chat/background-chat";
 import { resolveApiUrl } from "../chat/chat-model";
 import { useTheme } from "../theme/provider";
+import { usePageActions } from "./use-page";
 
 /**
  * A live page a mate wrote, in its reply: the page itself in a web view, sized to its content
@@ -20,7 +21,7 @@ import { useTheme } from "../theme/provider";
  * shows, and state saved through the API. Links open in the browser.
  */
 
-type AppView = { pageId: string; version: number; title: string; height: number | null; uses: { uses: ("state" | "apps")[]; apps: { app: string; tools: string[] }[] }; doc: string };
+type AppView = { pageId: string; version: number; title: string; height: number | null; uses: { uses: AppUse[]; apps: { app: string; tools: string[] }[] }; doc: string };
 
 function useAppView(pageId: string | undefined) {
   const { getToken, userId } = useAuth();
@@ -75,6 +76,13 @@ function AppPageView({ view, fill }: { view: AppView; fill?: boolean }) {
           set: (key, value) => put(getToken, `${page}/state`, value === undefined ? { key } : { key, value }),
           keys: async () => (await runRequest<{ keys: string[] }>(getToken, `${page}/state`)).keys,
         },
+        shared: {
+          get: async (key) => (await runRequest<{ value?: unknown }>(getToken, `${page}/shared?key=${encodeURIComponent(key)}`)).value,
+          keys: async () => (await runRequest<{ keys: string[] }>(getToken, `${page}/shared`)).keys,
+          set: async (key, value) => void (await runRequest(getToken, `${page}/shared`, value === undefined ? { key } : { key, value })),
+          append: async (key, item) => void (await runRequest(getToken, `${page}/shared`, { key, item })),
+        },
+        ask: async (prompt) => (await runRequest<{ text: string }>(getToken, `${page}/ask`, { prompt })).text,
         callApp: async () => {
           throw new Error("Pages can’t use your apps yet.");
         },
@@ -124,6 +132,7 @@ export function AppPageCard({ state }: { state: WorkflowCard }) {
   const { colors } = useTheme();
   const page = state.page;
   const view = useAppView(page?.pageId).data;
+  const actions = usePageActions(page?.pageId);
   const [full, setFull] = useState(false);
   if (!page) return null;
   return (
@@ -136,9 +145,15 @@ export function AppPageCard({ state }: { state: WorkflowCard }) {
         </View>
       )}
       {view && (
-        <Pressable accessibilityRole="button" onPress={() => setFull(true)} hitSlop={8} style={{ alignSelf: "flex-start", paddingVertical: 4 }}>
-          <Text style={{ fontFamily: "DMSans_500Medium", fontSize: 13, color: colors.textMuted }}>Open full screen</Text>
-        </Pressable>
+        <View style={{ flexDirection: "row", gap: 18 }}>
+          <Pressable accessibilityRole="button" onPress={() => setFull(true)} hitSlop={8} style={{ paddingVertical: 4 }}>
+            <Text style={{ fontFamily: "DMSans_500Medium", fontSize: 13, color: colors.textMuted }}>Open full screen</Text>
+          </Pressable>
+          {/* The same share as a block page: personal details on it are confirmed first. */}
+          <Pressable accessibilityRole="button" onPress={() => void actions.share(page.title)} hitSlop={8} style={{ paddingVertical: 4 }}>
+            <Text style={{ fontFamily: "DMSans_500Medium", fontSize: 13, color: colors.textMuted }}>Share</Text>
+          </Pressable>
+        </View>
       )}
       {full && view && (
         <Modal animationType="fade" presentationStyle="fullScreen" onRequestClose={() => setFull(false)}>
