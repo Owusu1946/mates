@@ -80,7 +80,12 @@ export function toRows(items: StoredItem[], headId: string | null, options: RowO
     const firstOfDay = day !== lastDay;
     const live = options.live.has(message.id);
     if (message.role === "user") {
-      rows.push({ id: message.id, sourceId: message.id, author: "me", text: textOf(message), ...(firstOfDay ? { day } : {}) });
+      // What you sent with it (a pasted image, your screen): kept by the API by id, shown from there.
+      const files = (message.attachments ?? []).flatMap((attachment) => {
+        const id = (attachment as { id?: unknown })?.id;
+        return typeof id === "string" ? [{ name: "Attachment", kind: "file" as const, id }] : [];
+      });
+      rows.push({ id: message.id, sourceId: message.id, author: "me", text: textOf(message), ...(files.length ? { files } : {}), ...(firstOfDay ? { day } : {}) });
       lastDay = day;
       continue;
     }
