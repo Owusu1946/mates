@@ -4,7 +4,7 @@ import { computerGoals, computers, type ComputerGoalStatus } from "./db/schema.j
 import * as daytona from "./desktop/daytona.js";
 import * as e2b from "./desktop/e2b.js";
 import type { Desktop } from "./desktop/types.js";
-import { userPlan } from "./usage/gate.js";
+import { computerUsageLeft, userPlan } from "./usage/gate.js";
 import { canUseComputer, type PlanId } from "./usage/plans.js";
 import { perMinute } from "./usage/prices.js";
 import { recordUsage } from "./usage/record.js";
@@ -20,8 +20,17 @@ export type ComputerGoal = typeof computerGoals.$inferSelect;
 
 /** How long a desktop nobody uses or watches stays on before the sweeper stops it. */
 export const IDLE_STOP_MS = 5 * 60_000;
-/** The longest a desktop stays on without a task, even with the live view open (a phone left on a desk). */
-export const MAX_ON_MS = 3 * 60 * 60_000;
+/**
+ * The longest a desktop stays on without a task, even with the live view open (a phone left on a
+ * desk). An hour by default, E2B Hobby's own limit; COMPUTER_MAX_ON_MS raises it on a bigger plan.
+ */
+export const MAX_ON_MS = Number(process.env.COMPUTER_MAX_ON_MS) > 0 ? Number(process.env.COMPUTER_MAX_ON_MS) : 60 * 60_000;
+/** After a task ends, the desktop stays on this long for a follow-up, unless someone is using or watching it. */
+export const AFTER_GOAL_MS = 2 * 60_000;
+/** The lastActiveAt a finished task leaves, so the idle sweep stops the desktop AFTER_GOAL_MS later. */
+export const afterGoalActivity = (now: number) => new Date(now - (IDLE_STOP_MS - AFTER_GOAL_MS));
+/** The sweep charges a running desktop once at least this much time has built up. */
+const CHARGE_EVERY_MS = 60_000;
 /** A poll this recent means someone has the live view open. */
 export const WATCHING_MS = 10_000;
 const STOPPING_WAIT_MS = 90_000;
@@ -37,7 +46,7 @@ export const LIVE_GOAL: ComputerGoalStatus[] = ["running", "waiting"];
  * A computer on the other service moves on its next start (see bringUp).
  */
 export type ProviderName = "daytona" | "e2b";
-export const activeProviderName = (): ProviderName => (process.env.COMPUTER_PROVIDER === "e2b" ? "e2b" : "daytona");
+export const activeProviderName = (): ProviderName => (process.env.COMPUTER_PROVIDER === "daytona" ? "daytona" : "e2b");
 
 export const computerConfigured = () => desktopProviders[activeProviderName()].configured();
 export const computerAvailable = (plan: PlanId) => computerConfigured() && canUseComputer(plan);
@@ -53,6 +62,8 @@ export type ComputerStore = {
   updateGoal(id: string, values: Partial<ComputerGoal>, expect?: Partial<Pick<ComputerGoal, "status" | "waitingFor">>): Promise<ComputerGoal | null>;
   /** Computers on with no live goal that nobody has used or watched since `before`, or on since `onBefore`. */
   idleSince(before: Date, onBefore: Date): Promise<Computer[]>;
+  /** Every computer that's on, for charging its time as it goes. */
+  running(): Promise<Computer[]>;
 };
 
 export type DesktopProvider = {
@@ -74,7 +85,11 @@ export type DesktopProvider = {
   configured(): boolean;
 };
 
-export type ComputerDeps = { store: ComputerStore; providers: Record<ProviderName, DesktopProvider>; active: ProviderName; record: typeof recordUsage; now(): number };
+export type ComputerDeps = {
+  store: ComputerStore; providers: Record<ProviderName, DesktopProvider>; active: ProviderName; record: typeof recordUsage; now(): number;
+  /** Whether the owner may keep a desktop on (the computer's own usage check); missing means yes. */
+  usageLeft?(userId: string): Promise<boolean>;
+};
 
 /** The service a computer's desktop lives on. */
 const providerOf = (computer: Pick<Computer, "provider">, deps: ComputerDeps) => deps.providers[computer.provider as ProviderName] ?? deps.providers.daytona;
@@ -91,7 +106,7 @@ export const dbComputerStore: ComputerStore = {
     if (expect?.controller) where.push(eq(computers.controller, expect.controller));
     // Activity stamps (polls, a mate's steps) aren't changes of state: updatedAt is "since" for
     // the app's boot timer and the stale-start check, so they mustn't move it.
-    const activityOnly = Object.keys(values).every((key) => key === "lastViewedAt" || key === "lastActiveAt");
+    const activityOnly = Object.keys(values).every((key) => key === "lastViewedAt" || key === "lastActiveAt" || key === "chargedUntil");
     const [row] = await getDb().update(computers).set(activityOnly ? values : { ...values, updatedAt: new Date() }).where(and(...where)).returning();
     return row ?? null;
   },
@@ -113,6 +128,7 @@ export const dbComputerStore: ComputerStore = {
       ),
       sql`NOT EXISTS (SELECT 1 FROM ${computerGoals} WHERE ${computerGoals.computerId} = ${computers.id} AND ${computerGoals.status} IN ('running','waiting'))`,
     )),
+  running: () => getDb().select().from(computers).where(eq(computers.state, "on")),
 };
 
 export const desktopProviders: Record<ProviderName, DesktopProvider> = {
@@ -146,7 +162,7 @@ export const desktopProviders: Record<ProviderName, DesktopProvider> = {
   },
 };
 
-export const realComputerDeps = (): ComputerDeps => ({ store: dbComputerStore, providers: desktopProviders, active: activeProviderName(), record: recordUsage, now: () => Date.now() });
+export const realComputerDeps = (): ComputerDeps => ({ store: dbComputerStore, providers: desktopProviders, active: activeProviderName(), record: recordUsage, now: () => Date.now(), usageLeft: computerUsageLeft });
 
 export class ComputerError extends Error {}
 
@@ -244,7 +260,26 @@ export async function startFromApp(userId: string, deps = realComputerDeps()) {
   return computerView(userId, deps, { watching: true });
 }
 
-/** Stops the desktop and charges the time it was on, once. Safe to call twice. */
+/**
+ * Charges the time a desktop has been on since it was last charged, and records how far that is.
+ * Each span is keyed by where it starts, so a sweep and a stop racing over one span charge it once.
+ * The first span charges at least a minute, as a stop always did.
+ */
+async function chargeTime(computer: Computer, deps: ComputerDeps, atLeastMs = 0): Promise<Computer> {
+  if (!computer.onSince) return computer;
+  const onSince = computer.onSince.getTime();
+  const from = Math.max(onSince, computer.chargedUntil?.getTime() ?? 0);
+  const until = deps.now();
+  if (until - from <= 0 || until - from < atLeastMs) return computer;
+  const seconds = Math.round((until - from) / 1000);
+  void deps.record({
+    userId: computer.clerkUserId, source: "computer", provider: computer.provider as ProviderName, ref: computer.id, seconds,
+    costMicros: perMinute("COMPUTER_MINUTE", seconds, from === onSince ? 60 : 0), estimated: true, key: `computer:${computer.id}:${from}`,
+  });
+  return (await deps.store.update(computer.id, { chargedUntil: new Date(until) })) ?? computer;
+}
+
+/** Stops the desktop and charges the rest of the time it was on, once. Safe to call twice. */
 export async function stopComputer(computer: Computer, deps = realComputerDeps()) {
   const claimed = await deps.store.update(computer.id, { state: "stopping" }, { state: "on" })
     ?? await deps.store.update(computer.id, { state: "stopping" }, { state: "error" });
@@ -256,27 +291,33 @@ export async function stopComputer(computer: Computer, deps = realComputerDeps()
   } catch {
     stopped = false;
   }
-  const onSince = claimed.onSince;
-  if (onSince) {
-    const seconds = Math.max(0, Math.round((deps.now() - onSince.getTime()) / 1000));
-    void deps.record({
-      userId: claimed.clerkUserId, source: "computer", provider: claimed.provider as ProviderName, ref: claimed.id, seconds,
-      costMicros: perMinute("COMPUTER_MINUTE", seconds, 60), estimated: true, key: `computer:${claimed.id}:${onSince.getTime()}`,
-    });
-  }
+  await chargeTime(claimed, deps);
   // A failed stop leaves it marked error, and the provider's own auto-stop (or pause) is the backstop.
   await deps.store.update(claimed.id, stopped
-    ? { state: "off", onSince: null, controller: "mate", error: null }
-    : { state: "error", onSince: null, controller: "mate", error: "The computer didn't stop cleanly; it will stop on its own." });
+    ? { state: "off", onSince: null, chargedUntil: null, controller: "mate", error: null }
+    : { state: "error", onSince: null, chargedUntil: null, controller: "mate", error: "The computer didn't stop cleanly; it will stop on its own." });
 }
 
 /**
- * Stops every desktop nobody has used or watched for IDLE_STOP_MS, and any on past MAX_ON_MS with
- * no task. Run by the dispatcher every minute.
+ * Run by the dispatcher every minute. Stops every desktop nobody has used or watched for
+ * IDLE_STOP_MS (a finished task leaves AFTER_GOAL_MS), and any on past MAX_ON_MS with no task.
+ * Charges the others for their time so far, so a desktop that never stops cleanly is still paid
+ * for, and turns off one whose owner is out of usage with no task on it (a task stops itself).
+ * Returns how many idle desktops it stopped.
  */
 export async function sweepComputers(deps = realComputerDeps()) {
   const idle = await deps.store.idleSince(new Date(deps.now() - IDLE_STOP_MS), new Date(deps.now() - MAX_ON_MS));
   for (const computer of idle) await stopComputer(computer, deps).catch(() => console.warn("computer_stop_failed", { id: computer.id }));
+  const stopped = new Set(idle.map((computer) => computer.id));
+  for (const computer of await deps.store.running()) {
+    if (stopped.has(computer.id)) continue;
+    try {
+      const charged = await chargeTime(computer, deps, CHARGE_EVERY_MS);
+      if (deps.usageLeft && !(await deps.store.liveGoal(computer.id)) && !(await deps.usageLeft(computer.clerkUserId))) await stopComputer(charged, deps);
+    } catch {
+      console.warn("computer_charge_failed", { id: computer.id });
+    }
+  }
   return idle.length;
 }
 

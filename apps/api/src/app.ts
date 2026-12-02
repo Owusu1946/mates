@@ -79,7 +79,7 @@ import {
 import { adminAuthorized, setPlan, upgradeUrl } from "./usage/billing.js";
 import { BillingUnavailable, revenueCatAuthorized, revenueCatWebhookSchema, storeEvent, syncFromRevenueCat } from "./usage/revenuecat.js";
 import { financeCosts, financeLatency, financeSummary, financeUser, GROUPS, type CostGroup } from "./usage/finance.js";
-import { assertUsage, enforcement, UsageLimitError, usageState } from "./usage/gate.js";
+import { assertComputerUsage, assertUsage, enforcement, UsageLimitError, usageState } from "./usage/gate.js";
 import { PLAN_IDS } from "./usage/plans.js";
 import { perMinute } from "./usage/prices.js";
 import { recordUsage } from "./usage/record.js";
@@ -1546,7 +1546,7 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
     .post("/v1/computer/start", auth, async (c) => {
       const userId = c.get("userId");
       if (!(await computerAvailableFor(userId))) return c.json(failure("COMPUTER_PLAN", "The computer comes with Pro and Max.", c.get("requestId")), 403);
-      await assertUsage(userId, "computer");
+      await assertComputerUsage(userId);
       try { return c.json(await startFromApp(userId)); }
       catch (error) { return c.json(failure("COMPUTER_UNAVAILABLE", error instanceof ComputerError ? error.message : "The computer couldn't be reached.", c.get("requestId")), 409); }
     })

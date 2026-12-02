@@ -756,13 +756,15 @@ export type ComputerEvidence = { label: string; url?: string };
 export const computers = pgTable("computers", {
   id: uuid("id").defaultRandom().primaryKey(),
   clerkUserId: text("clerk_user_id").notNull().unique(),
-  provider: text("provider").notNull().default("daytona"),
+  provider: text("provider").notNull().default("e2b"),
   /** The provider's sandbox id; null until the first start creates it. */
   providerId: text("provider_id"),
   snapshot: text("snapshot"),
   state: text("state").$type<ComputerState>().notNull().default("off"),
   /** When it last turned on, so the stop can meter exactly that span (and only once). */
   onSince: timestamp("on_since", { withTimezone: true }),
+  /** How far its time on has been charged; the rest of the span is charged each minute and at the stop. */
+  chargedUntil: timestamp("charged_until", { withTimezone: true }),
   lastActiveAt: timestamp("last_active_at", { withTimezone: true }),
   /** The live view's last poll: someone watching means the mate works at a pace people can follow. */
   lastViewedAt: timestamp("last_viewed_at", { withTimezone: true }),

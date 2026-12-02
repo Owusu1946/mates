@@ -95,8 +95,7 @@ export class UsageLimitError extends Error {
  * Stops new work when someone is out of usage. Fails open: if usage can't be read, the work goes
  * ahead, since a metering outage shouldn't take the product down. Returns the state it checked.
  */
-export async function assertUsage(userId: string, what = "work"): Promise<UsageState | null> {
-  const mode = enforcement();
+export async function assertUsage(userId: string, what = "work", mode = enforcement()): Promise<UsageState | null> {
   if (mode === "off") return null;
   let state: UsageState;
   try {
@@ -113,16 +112,31 @@ export async function assertUsage(userId: string, what = "work"): Promise<UsageS
   throw new UsageLimitError(state.blocked.reason, state.blocked.resetsAt, state.plan.id, limitMessage(state.blocked));
 }
 
+/**
+ * The computer's own enforcement: on, whatever chat's is, since a desktop costs by the minute
+ * whether or not anyone is looking. COMPUTER_USAGE_ENFORCE=shadow or off relaxes it.
+ */
+export function computerEnforcement(): "off" | "shadow" | "on" {
+  const mode = process.env.COMPUTER_USAGE_ENFORCE;
+  return mode === "shadow" || mode === "off" ? mode : "on";
+}
+
+/** Before the computer starts work (a goal, or the app turning it on). Throws UsageLimitError. */
+export const assertComputerUsage = (userId: string) => assertUsage(userId, "computer", computerEnforcement());
+
 /** True when someone may keep going, for checks between steps of long work. Never throws. */
-export async function hasUsageLeft(userId: string): Promise<boolean> {
+export async function hasUsageLeft(userId: string, mode = enforcement()): Promise<boolean> {
   try {
-    await assertUsage(userId, "step");
+    await assertUsage(userId, "step", mode);
     return true;
   } catch (error) {
     if (error instanceof UsageLimitError) return false;
     return true;
   }
 }
+
+/** Whether the computer may keep going (its own enforcement). Never throws. */
+export const computerUsageLeft = (userId: string) => hasUsageLeft(userId, computerEnforcement());
 
 /** The budget still free, for capping long work up front; null when limits aren't enforced. */
 export async function remainingBudget(userId: string): Promise<number | null> {
