@@ -20,8 +20,8 @@ function missing(title: string, body: string) {
 const notFound = () => missing("Page not found", "There’s nothing at this address.");
 const unavailable = () => missing("This page isn’t available", "Its owner may have stopped sharing it.");
 
-export const GET: APIRoute = async ({ params }) => {
-  const slug = params.slug ?? "";
+export const GET: APIRoute = async (context) => {
+  const slug = context.params.slug ?? "";
   // Page links are 12 characters from an unambiguous alphabet; anything else is just a missing page.
   if (!/^[a-hjkmnp-z2-9]{12}$/.test(slug)) return notFound();
   let page: PublicPage | null = null;
@@ -29,7 +29,10 @@ export const GET: APIRoute = async ({ params }) => {
     const response = await fetch(`${API}/site/pages/${slug}`, { headers: { accept: "application/json" } });
     if (response.status === 404) return unavailable();
     if (!response.ok) throw new Error(`api ${response.status}`);
-    page = (await response.json()) as PublicPage;
+    const body = (await response.json()) as PublicPage | { format: "app" };
+    // A live page has its own shell, with the page sandboxed inside it; the address stays the same.
+    if ("format" in body && body.format === "app") return context.rewrite(`/live/${slug}`);
+    page = body as PublicPage;
   } catch {
     return new Response("<!doctype html><title>Try again</title><p>This page couldn’t load. Refresh in a moment.</p>", { status: 503, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "retry-after": "10" } });
   }
