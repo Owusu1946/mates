@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { executeComputerGoal, gate, MAX_STEPS, type Action, type AgentDeps, type ThinkInput } from "./computer-agent.js";
+import { executeComputerGoal, gate, MAX_STEPS, repeats, type Action, type AgentDeps, type ThinkInput } from "./computer-agent.js";
+import { queueLabel } from "./computer-goals.js";
 import type { Computer, ComputerGoal } from "./computers.js";
 import type { Desktop, ScreenElement } from "./desktop/types.js";
 import { COMPUTER_HARD_MODEL, COMPUTER_MODEL } from "./models.js";
@@ -14,7 +15,9 @@ const button = (name: string): ScreenElement => ({ id: name, role: "push button"
 type Harness = { goal: ComputerGoal; actions: string[] };
 
 /** A fake desktop, a scripted model and an in-memory goal, so a whole run can be driven in a test. */
-function harness(script: (Action | Error | ((input: ThinkInput) => Action))[], options: { elements?: ScreenElement[]; watching?: boolean; controller?: Computer["controller"]; onSleep?: (h: Harness) => void } = {}) {
+function harness(script: (Action | Error | ((input: ThinkInput) => Action))[], options: { elements?: ScreenElement[]; watching?: boolean; controller?: Computer["controller"]; onSleep?: (h: Harness) => void; busy?: number } = {}) {
+  // Claims refused this many times first, as when another task holds the computer.
+  let busy = options.busy ?? 0;
   let clock = 1_000_000;
   const actions: string[] = [];
   const models: string[] = [];
@@ -53,6 +56,7 @@ function harness(script: (Action | Error | ((input: ThinkInput) => Action))[], o
         load: async () => goal,
         update: async (_id, values, expect) => {
           if (expect?.status && goal.status !== expect.status) return null;
+          if (values.status === "running" && expect?.status === "queued" && busy > 0) { busy--; return null; }
           goal = { ...goal, ...values };
           return goal;
         },
@@ -219,10 +223,69 @@ describe("executeComputerGoal", () => {
   });
 
   it("gives up after the step budget", async () => {
-    const h = harness(Array.from({ length: MAX_STEPS + 5 }, () => ({ name: "scroll", args: { label: "Scrolling", direction: "down" } })));
+    // Different actions each step, so it's the step budget that stops it, not the loop guard.
+    const h = harness(Array.from({ length: MAX_STEPS + 5 }, (_, i) => ({ name: "scroll", args: { label: "Scrolling", direction: i % 2 ? "up" : "down" } })));
     await executeComputerGoal("g1", signal(), h.deps);
     expect(h.goal.status).toBe("failed");
     expect(h.goal.error).toMatch(/steps/);
+  });
+
+  it("drops an action decided while the user took the mouse, and looks again after", async () => {
+    let handedOver = false;
+    let current!: Harness;
+    const h = harness([
+      () => {
+        // The user takes over while the model is thinking.
+        current.goal = { ...current.goal, status: "waiting", waitingFor: "user_control" };
+        return { name: "click", args: { label: "Click", element: 2, intent: "search" } };
+      },
+      (input) => {
+        handedOver = input.history.some((line) => line.includes("NOT performed"));
+        return done();
+      },
+    ], { onSleep: (harnessed) => { if (harnessed.goal.status === "waiting") harnessed.goal = { ...harnessed.goal, status: "running", waitingFor: null }; } });
+    current = h;
+    await executeComputerGoal("g1", signal(), h.deps);
+    expect(h.actions.filter((action) => action.startsWith("click"))).toHaveLength(0);
+    expect(handedOver).toBe(true);
+    expect(h.goal.status).toBe("done");
+  });
+
+  it("says where a waiting task is in line", () => {
+    expect(queueLabel(1)).toBe("2nd in line: starts when the task before it ends");
+    expect(queueLabel(2)).toMatch(/^3rd in line/);
+    expect(queueLabel(10)).toMatch(/^11th in line/);
+  });
+
+  it("counts the same action on an unchanged screen, and starts over when either changes", () => {
+    expect(repeats(null, "click [3]", "s1")).toBe(1);
+    expect(repeats({ action: "click [3]", screen: "s1", count: 1 }, "click [3]", "s1")).toBe(2);
+    expect(repeats({ action: "click [3]", screen: "s1", count: 2 }, "click [3]", "s2")).toBe(1);
+    expect(repeats({ action: "click [3]", screen: "s1", count: 2 }, "click [4]", "s1")).toBe(1);
+  });
+
+  it("steers after three tries that change nothing, and stops at five", async () => {
+    const h = harness(Array.from({ length: 10 }, () => ({ name: "scroll", args: { label: "Scrolling", direction: "down" } })));
+    await executeComputerGoal("g1", signal(), h.deps);
+    expect(h.actions.filter((a) => a === "scroll")).toHaveLength(4);
+    expect(h.goal.status).toBe("failed");
+    expect(h.goal.error).toMatch(/stuck: "Scrolling" didn't change anything after 5 tries/);
+  });
+
+  it("waits its turn when another task has the computer, then runs", async () => {
+    const h = harness([done()], { busy: 2 });
+    await executeComputerGoal("g1", signal(), h.deps);
+    expect(h.goal.status).toBe("done");
+    expect(h.announced).toEqual(["g1"]);
+  });
+
+  it("leaves the computer to pause a couple of minutes after the task", async () => {
+    const h = harness([done()]);
+    await executeComputerGoal("g1", signal(), h.deps);
+    const last = h.touched.at(-1)!;
+    expect(last.controller).toBe("mate");
+    // Stamped so the 5-minute idle sweep stops it about 2 minutes from now.
+    expect(last.lastActiveAt!.getTime()).toBeLessThan(Date.now());
   });
 
   it("moves the mouse first and types slowly only while someone is watching", async () => {
