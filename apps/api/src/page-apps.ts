@@ -77,11 +77,15 @@ export const readHtmlTool = {
   },
 } as const;
 
+/** The live page tools, still offered once results are shown so a page built from them lands in the same reply. */
+export const PAGE_APP_TOOLS: ReadonlySet<string> = new Set(["cooper_show_html", "cooper_update_html", "cooper_read_html", "cooper_save_page_data"]);
+
 export const pageAppInstructions = `Live pages: when the user wants something to use rather than read (a calculator, converter, quiz, game, form, planner with inputs, interactive chart, small tool), write it yourself with cooper_show_html; it shows in the chat at once. Documents to read or share (a trip plan, guide, comparison) stay cooper_create_page. If the user says which, do that.
 Write one self-contained HTML file: CSS and JS inline; libraries only from cdnjs.cloudflare.com, cdn.jsdelivr.net or unpkg.com with an exact version; fonts only from Google Fonts. Nothing else loads: no other images (draw with CSS or SVG, or data: URLs), no calls to other sites, no forms posting anywhere.
 Design: use the theme variables (--mates-bg, --mates-ink, --mates-muted, --mates-soft, --mates-line, --mates-accent, --mates-font) so it fits light and dark; give body that background and font; work at phone width with no sideways scroll; calm motion only, no bouncing or springs; a clear heading first.
 In the page: window.mates.send(text) says something in this chat as the user; window.mates.setContext(text) tells you what the page shows now; window.mates.state.get/set/keys saves (declare uses ["state"]); window.mates.shared.get/set/keys/append is data everyone with the link shares, like an RSVP list (declare "shared"); window.mates.ask(question) gets your short answer (declare "ask"); to show the user's app data (their week, a sheet), fetch it, save it with cooper_save_page_data and read it with window.mates.data.get(name), which also works once the page is shared, and set a routine to refresh it if it should stay current; window.mates.apps.call(app, tool, args) runs a connected app's read tool live after the user clicks, in the app only, never on a shared link (declare it in apps; changes go through this chat, where the user approves them); links open in the user's browser. Every figure on it comes from the user, this chat or your research, never invented.
-To change a page, read it with cooper_read_html, then cooper_update_html with edits (each find copied exactly, once); send the whole html only to rewrite it. Never paste the page's code into your reply; say in a sentence what it does.`;
+To change a page, read it with cooper_read_html, then cooper_update_html with edits (each find copied exactly, once); send the whole html only to rewrite it. Never paste the page's code into your reply; say in a sentence what it does.
+Never say you're making, building or adding a page unless you call cooper_show_html or cooper_update_html in that same reply. When a page needs the user's data (their email, calendar, a sheet), gather it and build the page in one reply: look it up, then call cooper_show_html with it, without stopping in between to say what you'll do.`;
 
 // ── Showing and changing ─────────────────────────────────────────────────────────────────
 

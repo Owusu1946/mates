@@ -36,7 +36,7 @@ import { computerAvailableFor } from "./computers.js";
 import { deckContext, deckTool, decksEnabled, editDeckTool, startDeck, startDeckEditFromChat } from "./decks.js";
 import { createPageTool, pageContext, pageInstructions, pagesEnabled, pagesOffInstructions, startPage, startPageUpdateFromChat, updatePageTool } from "./pages.js";
 import { savePageData, savePageDataTool } from "./page-apps-data.js";
-import { appContext, pageAppInstructions, pageAppsEnabled, readApp, readHtmlTool, showApp, showHtmlTool, updateApp, updateHtmlTool } from "./page-apps.js";
+import { appContext, PAGE_APP_TOOLS, pageAppInstructions, pageAppsEnabled, readApp, readHtmlTool, showApp, showHtmlTool, updateApp, updateHtmlTool } from "./page-apps.js";
 import { createGroupTool, createMateTool, mateCard, runCreateGroup, runCreateMate } from "./crew-tools.js";
 import { assembleTeam, assembleTeamTool, liveMission, type AssembledTeam, missionContext, missionNoteTool, runMissionNote, teamCard } from "./missions.js";
 import { gradientOf, type PersonaMate } from "./mates.js";
@@ -676,7 +676,8 @@ export async function createAgentResponse(
                 prompt_cache_key: createHash("sha256").update(userId).digest("hex"),
                 session_id: createHash("sha256").update(`${userId}\0${execution?.chatId ?? runId}`).digest("hex"),
                 messages: provider,
-                tools: finishWithResults || rideNeedsClarification || outOfUsage || turn === 31 ? [] : tools,
+                // Once results are shown only the page tools remain, so a page asked for from that data is built in this reply.
+                tools: rideNeedsClarification || outOfUsage || turn === 31 ? [] : finishWithResults ? tools.filter((tool) => "function" in tool && PAGE_APP_TOOLS.has(tool.function.name)) : tools,
                 ...(forced.forced && webOn && turn === 0 && !resumeRunId ? { tool_choice: { type: "function", function: { name: "web_search" } } } : {}),
                 parallel_tool_calls: false,
               })),
@@ -868,7 +869,7 @@ export async function createAgentResponse(
               messages.push({ role: "tool", tool_call_id: call.id, content: "Ask the user for the missing trip information before calling more tools." });
               continue;
             }
-            if (hasResults && finishWithResults) {
+            if (hasResults && finishWithResults && !PAGE_APP_TOOLS.has(call.function.name)) {
               messages.push({
                 role: "tool",
                 tool_call_id: call.id,
@@ -1145,6 +1146,7 @@ export async function createAgentResponse(
                     displayed: true,
                     items,
                     summary: data.summary,
+                    ...(pageAppsEnabled() ? { next: "If the user asked for a page, tracker or app built from this, build it now with cooper_show_html in this same reply, using these items; otherwise answer briefly." } : {}),
                   }),
                 });
               } catch (error) {
