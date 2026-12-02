@@ -84,13 +84,14 @@ describe("the host bridge", () => {
       state: { get: async (key) => store.get(key), set: async (key, value) => void store.set(key, value), keys: async () => [...store.keys()] },
       shared: { get: async (key) => shared.get(key), set: async (key, value) => void shared.set(key, value), keys: async () => [...shared.keys()], append: async (key, item) => void shared.set(key, [...((shared.get(key) as unknown[]) ?? []), item]) },
       ask: async (prompt) => `answer to ${prompt}`,
+      data: async (name) => (name === "week" ? [{ title: "Standup" }] : undefined),
       pointed: (part) => void picks.push(part.text),
       callApp: async (_app, tool) => ({ ran: tool }),
       resize: () => {},
       engaged: () => engaged,
       now: () => now,
     };
-    const bridge = createAppBridge({ adapter, theme: "dark", platform: "desktop", readOnly: false, uses: ["state", "shared", "ask", "apps"], apps: [{ app: "gmail", tools: ["GMAIL_FETCH_EMAILS"] }], ...overrides });
+    const bridge = createAppBridge({ adapter, theme: "dark", platform: "desktop", readOnly: false, uses: ["state", "shared", "ask", "data", "apps"], apps: [{ app: "gmail", tools: ["GMAIL_FETCH_EMAILS"] }], ...overrides });
     const rpc = async (id: string, method: string, params: Record<string, unknown> = {}) => {
       bridge.handle({ jsonrpc: "2.0", id, method, params });
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -152,6 +153,14 @@ describe("the host bridge", () => {
     const quiet = host({ uses: [] });
     expect(await quiet.rpc("6", "mates/shared/get", { key: "rsvp" })).toMatchObject({ error: { code: RPC.refused } });
     expect(await quiet.rpc("7", "mates/ask", { prompt: "hi" })).toMatchObject({ error: { code: RPC.refused } });
+  });
+
+  it("reads a snapshot the mate saved, by a plain name, even on a shared link", async () => {
+    const { rpc } = host({ readOnly: true });
+    expect(await rpc("1", "mates/data/get", { name: "week" })).toMatchObject({ result: { value: [{ title: "Standup" }] } });
+    expect(await rpc("2", "mates/data/get", { name: "../secrets" })).toMatchObject({ error: { code: RPC.invalidParams } });
+    const plain = host({ uses: [] });
+    expect(await plain.rpc("3", "mates/data/get", { name: "week" })).toMatchObject({ error: { code: RPC.refused } });
   });
 
   it("a part picked in Point mode is clipped and passed on; an empty pick is dropped", () => {

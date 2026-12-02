@@ -12,6 +12,7 @@
  *     state: { get(key), set(key, value?), keys() },   // mates/state/*: saved for whoever is looking
  *     shared: { get(key), set(key, value?), keys(), append(key, item) },  // mates/shared/*: the same for everyone
  *     ask(question): Promise<string>,    // mates/ask: the mate's short answer
+ *     data: { get(name) },               // mates/data/get: a snapshot the mate saved from your apps
  *     apps: { call(app, tool, args?) },                // mates/apps/call: a connected app, after a click in the page
  *     onTheme(listener): () => void,
  *   }
@@ -64,6 +65,7 @@ const api={theme:matchMedia("(prefers-color-scheme: dark)").matches?"dark":"ligh
   keys:()=>ready.then(()=>call("mates/shared/keys")).then(r=>r&&r.keys||[]),
   append:(k,item)=>ready.then(()=>call("mates/shared/append",{key:String(k),item})).then(()=>{})},
  ask:q=>ready.then(()=>call("mates/ask",{prompt:String(q)})).then(r=>r&&r.text||""),
+ data:{get:n=>ready.then(()=>call("mates/data/get",{name:String(n)})).then(r=>r&&r.value)},
  apps:{call:(app,tool,args)=>ready.then(()=>call("mates/apps/call",{app:String(app),tool:String(tool),arguments:args||{}})).then(r=>r&&r.result)},
  onTheme:l=>{themeListeners.add(l);return()=>themeListeners.delete(l)}};
 Object.defineProperty(window,"mates",{value:Object.freeze(api),enumerable:true});

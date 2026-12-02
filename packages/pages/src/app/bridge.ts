@@ -46,6 +46,8 @@ export type BridgeAdapter = {
   shared: { get(key: string): Promise<unknown>; set(key: string, value: unknown): Promise<void>; keys(): Promise<string[]>; append(key: string, item: unknown): Promise<void> };
   /** A question to the mate; its short answer. */
   ask(prompt: string): Promise<string>;
+  /** A snapshot the mate saved for the page, by name. */
+  data(name: string): Promise<unknown>;
   callApp(app: string, tool: string, args: Json): Promise<unknown>;
   /** Text the person selected in the page (empty when they let go), and a part they picked in Point mode. */
   selected?(text: string): void;
@@ -194,6 +196,13 @@ export function createAppBridge(options: BridgeOptions): AppBridge {
         if (!prompt || prompt.length > BRIDGE_LIMITS.askChars) return refuse(id, RPC.invalidParams, `A question is 1 to ${BRIDGE_LIMITS.askChars} characters.`);
         if (!allowed("ask")) return refuse(id, RPC.refused, "One question at a time; try again in a moment.");
         return settle(id, async () => ({ text: await adapter.ask(prompt) }));
+      }
+      case "mates/data/get": {
+        if (!options.uses.includes("data")) return refuse(id, RPC.refused, "This page didn’t ask for saved data.");
+        const name = typeof params.name === "string" ? params.name : "";
+        if (!/^[a-z0-9_-]{1,60}$/i.test(name)) return refuse(id, RPC.invalidParams, "A snapshot's name is 1 to 60 letters, digits, - or _.");
+        if (!allowed("rpc")) return refuse(id, RPC.refused, "Too many calls; slow down.");
+        return settle(id, async () => ({ value: await adapter.data(name) }));
       }
       case "mates/apps/call": {
         if (options.readOnly) return refuse(id, RPC.refused, "Shared pages can’t use your apps.");
