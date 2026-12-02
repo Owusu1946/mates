@@ -1,11 +1,12 @@
+import { createHash } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { announceGoal, notifyWaiting, WAIT_LIMIT_MS } from "./computer-goals.js";
-import { ComputerError, dbComputerStore, ensureComputer, WATCHING_MS, type Computer, type ComputerGoal } from "./computers.js";
+import { afterGoalActivity, ComputerError, dbComputerStore, ensureComputer, WATCHING_MS, type Computer, type ComputerGoal } from "./computers.js";
 import { getDb } from "./db/client.js";
 import { computerGoals, mates, type ComputerEvidence, type ComputerStep, type ComputerWaitingFor } from "./db/schema.js";
 import { isSecretField, type Desktop, type ScreenElement } from "./desktop/types.js";
 import { COMPUTER_HARD_MODEL, COMPUTER_MODEL } from "./models.js";
-import { hasUsageLeft } from "./usage/gate.js";
+import { computerUsageLeft } from "./usage/gate.js";
 import { meterOpenRouter, type OpenRouterUsage } from "./usage/openrouter.js";
 
 /**
@@ -18,6 +19,11 @@ export const MAX_STEPS = 60;
 /** Time spent working, not waiting on the user. */
 export const MAX_WORK_MS = 30 * 60_000;
 const POLL_MS = 3_000;
+/** How often a task waiting its turn checks whether the computer is free. */
+const QUEUE_POLL_MS = 5_000;
+/** The same action on an unchanged screen this many times running: it isn't working. */
+const STUCK_WARN = 3;
+const STUCK_STOP = 5;
 const STEPS_KEPT = 40;
 const HISTORY_KEPT = 14;
 /** Typing speed while someone watches, so the words appear at a pace people can follow. */
@@ -132,6 +138,14 @@ export type AgentDeps = {
   now(): number;
 };
 
+/**
+ * How many times running the mate has now tried the same action on the same screen: 1 for a new
+ * action, or for one that changed what's on screen last time.
+ */
+export function repeats(previous: { action: string; screen: string; count: number } | null, action: string, screen: string): number {
+  return previous && previous.action === action && previous.screen === screen ? previous.count + 1 : 1;
+}
+
 class Cancelled extends Error {}
 class Stop extends Error {
   constructor(readonly status: "done" | "failed", readonly detail: { summary?: string; evidence?: ComputerEvidence[]; error?: string }) { super(status); }
@@ -140,12 +154,29 @@ class Stop extends Error {
 export async function executeComputerGoal(goalId: string, signal: AbortSignal, deps: AgentDeps = realAgentDeps()) {
   const loaded = await deps.store.load(goalId);
   if (!loaded || loaded.status !== "queued") return;
-  let goal = (await deps.store.update(goalId, { status: "running" }, { status: "queued" }).catch(() => null))!;
-  if (!goal) {
-    // Another live goal holds the computer (the lease index refused this one).
-    await deps.store.update(goalId, { status: "failed", error: "The computer was busy with another task. Try again in a moment." });
-    await deps.announce(goalId);
-    return;
+  const claim = () => deps.store.update(goalId, { status: "running" }, { status: "queued" }).catch(() => null);
+  let goal = (await claim())!;
+  // Another live goal holds the computer (the lease index refused this one): wait our turn, as the
+  // card's "2nd in line" says, rather than fail.
+  const queuedAt = deps.now();
+  while (!goal) {
+    try {
+      await deps.sleep(QUEUE_POLL_MS, signal);
+    } catch {
+      return;
+    }
+    const latest = await deps.store.load(goalId);
+    if (!latest || latest.status !== "queued") return;
+    if (latest.cancelRequested) {
+      await deps.store.update(goalId, { status: "cancelled" }, { status: "queued" });
+      return;
+    }
+    if (deps.now() - queuedAt > WAIT_LIMIT_MS) {
+      await deps.store.update(goalId, { status: "failed", error: "The computer was busy with another task for too long. Try again." }, { status: "queued" });
+      await deps.announce(goalId);
+      return;
+    }
+    goal = (await claim())!;
   }
   const mateName = await deps.mateName(goal.mateId);
   const steps: ComputerStep[] = [...goal.steps];
@@ -158,6 +189,7 @@ export async function executeComputerGoal(goalId: string, signal: AbortSignal, d
   let failures = 0;
   let workMs = 0;
   let noEvidenceWarned = false;
+  let last: { action: string; screen: string; count: number } | null = null;
   let outcome: Stop | null = null;
 
   const step = async (text: string) => {
@@ -216,7 +248,7 @@ export async function executeComputerGoal(goalId: string, signal: AbortSignal, d
         continue;
       }
       if (workMs > MAX_WORK_MS) throw new Stop("failed", { error: "This took longer than 30 minutes of work, so I stopped. Try a smaller goal." });
-      if (turn % 10 === 9 && !(await deps.usageLeft(goal.clerkUserId))) throw new Stop("failed", { error: "You've used this period's allowance, so I stopped." });
+      if (turn % 10 === 9 && !(await deps.usageLeft(goal.clerkUserId))) throw new Stop("failed", { error: "You've used this period's computer time, so I stopped here. It can carry on once your usage resets." });
 
       const t0 = deps.now();
       const [shot, elements] = await Promise.all([desktop.screenshot(), desktop.elements(150)]);
@@ -278,6 +310,22 @@ export async function executeComputerGoal(goalId: string, signal: AbortSignal, d
         continue;
       }
 
+      // The same action on a screen it didn't change last time: steer, then stop rather than loop.
+      const signature = `${action.name}${describe(action)}`;
+      const screen = createHash("sha1").update(shot.jpegBase64).digest("hex");
+      const tries = repeats(last, signature, screen);
+      last = { action: signature, screen, count: tries };
+      if (tries >= STUCK_STOP) throw new Stop("failed", { error: `I got stuck: "${stepLabel}" didn't change anything after ${tries} tries.` });
+      if (tries === STUCK_WARN) history.push(`You've done ${signature} ${tries} times and the screen hasn't changed. It isn't working: try another way, or ask the user.`);
+
+      // Taken over while it was thinking: the action is dropped, not held for later, and the next
+      // step starts from a fresh look once the mouse comes back.
+      const now = await checkCancel();
+      if (now.status === "waiting" && now.waitingFor === "user_control") {
+        history.push(`${signature} was NOT performed: the user took the mouse. Look at the screen again before acting.`);
+        continue;
+      }
+
       await step(stepLabel);
       try {
         const result = await act(desktop, action, elements, watching, deps, signal);
@@ -301,7 +349,8 @@ export async function executeComputerGoal(goalId: string, signal: AbortSignal, d
   } finally {
     const recordingPath = recording && desktop ? await desktop.stopRecording(recording) : null;
     await desktop?.caption(null);
-    if (computer) await deps.store.touchComputer(computer.id, { lastActiveAt: new Date(deps.now()), controller: "mate" }).catch(() => undefined);
+    // Stays on a couple of minutes for a follow-up, then the idle sweep pauses it (unless someone's watching).
+    if (computer) await deps.store.touchComputer(computer.id, { lastActiveAt: afterGoalActivity(deps.now()), controller: "mate" }).catch(() => undefined);
     await deps.store.update(goalId, {
       status: outcome ? outcome.status : "cancelled",
       waitingFor: null,
@@ -323,6 +372,7 @@ const describe = (action: Action) => {
   if (action.name === "click") return a.element ? ` [${a.element}] (${String(a.intent ?? "").slice(0, 60)})` : ` (${a.x},${a.y}) (${String(a.intent ?? "").slice(0, 60)})`;
   if (action.name === "type") return ` "${String(a.text ?? "").slice(0, 60)}"`;
   if (action.name === "key") return ` ${a.key}`;
+  if (action.name === "scroll") return ` ${a.direction ?? "down"}`;
   if (action.name === "shell") return ` \`${String(a.command ?? "").slice(0, 80)}\``;
   return "";
 };
@@ -344,13 +394,13 @@ async function act(desktop: Desktop, action: Action, elements: ScreenElement[], 
       }
       await desktop.click(point.x, point.y, { button: a.button === "right" ? "right" : "left", double: a.double === true });
       await deps.sleep(600, signal);
-      return "clicked";
+      return "click sent, not confirmed: check the screen before clicking again";
     }
     case "type":
       await desktop.type(String(a.text ?? ""), watching ? WATCHED_TYPE_DELAY_MS : 0);
       if (a.submit) await desktop.press("enter");
       await deps.sleep(400, signal);
-      return "typed";
+      return "typed, not confirmed: check the field before typing again";
     case "key":
       await desktop.press(String(a.key ?? "enter").toLowerCase(), Array.isArray(a.modifiers) ? a.modifiers.map(String) : undefined);
       await deps.sleep(300, signal);
@@ -456,7 +506,7 @@ export const realAgentDeps = (): AgentDeps => ({
   ensure: (userId) => ensureComputer(userId),
   think,
   mateName: mateNameOf,
-  usageLeft: hasUsageLeft,
+  usageLeft: computerUsageLeft,
   announce: announceGoal,
   notify: notifyWaiting,
   sleep,

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  computerInput, computerView, ensureComputer, handBack, IDLE_STOP_MS, MAX_ON_MS, START_STALE_MS, startFromApp, stopComputer, stopFromApp, sweepComputers, takeOver,
+  AFTER_GOAL_MS, afterGoalActivity, computerInput, computerView, ensureComputer, handBack, IDLE_STOP_MS, MAX_ON_MS, START_STALE_MS, startFromApp, stopComputer, stopFromApp, sweepComputers, takeOver,
   type Computer, type ComputerDeps, type ComputerGoal, type DesktopProvider,
 } from "./computers.js";
 import type { Desktop } from "./desktop/types.js";
@@ -21,7 +21,7 @@ function harness(start?: Partial<Computer>) {
   const providerState = { value: "started" as string | undefined };
   const recorded: { key?: string; seconds?: number; costMicros: number }[] = [];
   const base: Computer = {
-    id: "c1", clerkUserId: USER, provider: "daytona", providerId: null, snapshot: null, state: "off", onSince: null,
+    id: "c1", clerkUserId: USER, provider: "daytona", providerId: null, snapshot: null, state: "off", onSince: null, chargedUntil: null,
     lastActiveAt: null, lastViewedAt: null, controller: "mate", error: null, createdAt: new Date(0), updatedAt: new Date(0),
   };
   if (start) rows.set("c1", { ...base, ...start, ...(start.providerId ? { providerId: sbx } : {}) });
@@ -51,6 +51,7 @@ function harness(start?: Partial<Computer>) {
       idleSince: async (before, onBefore) => [...rows.values()].filter((r) => r.state === "on"
         && (((r.lastActiveAt ?? r.updatedAt) < before && (r.lastViewedAt ?? r.updatedAt) < before) || (!!r.onSince && r.onSince < onBefore))
         && ![...goals.values()].some((g) => g.computerId === r.id && ["running", "waiting"].includes(g.status))),
+      running: async () => [...rows.values()].filter((r) => r.state === "on"),
     },
     active: "daytona",
     providers: {
@@ -113,8 +114,12 @@ describe("ensureComputer", () => {
   it("marks the computer as errored with a plain sentence when the provider fails", async () => {
     const h = harness({ providerId: "sbx" });
     h.deps.providers.daytona.start = async () => { throw new Error("socket hang up"); };
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     await expect(ensureComputer(USER, h.deps)).rejects.toThrow("socket hang up");
     expect(h.row()).toMatchObject({ state: "error", error: "socket hang up" });
+    // The log keeps what actually went wrong, whatever the user is shown.
+    expect(logged).toHaveBeenCalledWith("computer_start_failed", expect.objectContaining({ provider: "daytona", error: expect.objectContaining({ name: "Error", message: "socket hang up" }) }));
+    logged.mockRestore();
   });
 });
 
@@ -141,6 +146,51 @@ describe("sweepComputers", () => {
     h.goals.get("g1")!.status = "done";
     expect(await sweepComputers(h.deps)).toBe(1);
     expect(h.row().state).toBe("off");
+  });
+
+  it("charges a running desktop as it goes, and the stop only the rest, each span once", async () => {
+    const h = harness({ providerId: "sbx", state: "on", onSince: new Date(1_000_000), lastActiveAt: new Date(1_000_000), lastViewedAt: new Date(1_000_000) });
+    h.addGoal("running");
+    h.tick(30_000);
+    await sweepComputers(h.deps);
+    // Under a minute built up: nothing yet.
+    expect(h.recorded).toHaveLength(0);
+    h.tick(3 * 60_000);
+    await sweepComputers(h.deps);
+    expect(h.recorded[0]).toMatchObject({ seconds: 210, key: "computer:c1:1000000" });
+    h.tick(90_000);
+    await sweepComputers(h.deps);
+    expect(h.recorded[1]).toMatchObject({ seconds: 90, key: `computer:c1:${1_000_000 + 210_000}` });
+    h.tick(20_000);
+    await stopComputer(h.row(), h.deps);
+    expect(h.recorded[2]).toMatchObject({ seconds: 20, key: `computer:c1:${1_000_000 + 300_000}` });
+    // Only the first span carries the minute's minimum.
+    expect(h.recorded[2]!.costMicros).toBe(Math.round((5_520 * 20) / 60));
+    expect(h.recorded.reduce((total, entry) => total + (entry.seconds ?? 0), 0)).toBe(320);
+    expect(h.row()).toMatchObject({ state: "off", chargedUntil: null });
+  });
+
+  it("turns off a desktop whose owner is out of usage, unless a task is on it", async () => {
+    const h = harness({ providerId: "sbx", state: "on", onSince: new Date(1_000_000), lastActiveAt: new Date(1_000_000), lastViewedAt: new Date(1_000_000) });
+    h.deps.usageLeft = async () => false;
+    h.addGoal("running");
+    h.tick(60_000);
+    await sweepComputers(h.deps);
+    expect(h.row().state).toBe("on");
+    h.goals.get("g1")!.status = "done";
+    await sweepComputers(h.deps);
+    expect(h.row().state).toBe("off");
+  });
+
+  it("pauses a desktop a couple of minutes after its task, unless someone is watching", async () => {
+    const h = harness({ providerId: "sbx", state: "on", onSince: new Date(1_000_000), lastActiveAt: afterGoalActivity(1_000_000), lastViewedAt: new Date(0) });
+    h.tick(AFTER_GOAL_MS - 1_000);
+    expect(await sweepComputers(h.deps)).toBe(0);
+    h.tick(2_000);
+    expect(await sweepComputers(h.deps)).toBe(1);
+    const watched = harness({ providerId: "sbx", state: "on", onSince: new Date(1_000_000), lastActiveAt: afterGoalActivity(1_000_000), lastViewedAt: new Date(1_000_000 + AFTER_GOAL_MS) });
+    watched.tick(AFTER_GOAL_MS + 2_000);
+    expect(await sweepComputers(watched.deps)).toBe(0);
   });
 
   it("leaves a recently active desktop on", async () => {

@@ -19,13 +19,16 @@
  */
 import { randomInt } from "node:crypto";
 import {
+  AuthenticationError,
   CommandExitError,
   GuestUnresponsiveError,
+  InvalidArgumentError,
   NotFoundError,
   RateLimitError,
   Sandbox,
   SandboxError,
   ServiceBusyError,
+  TemplateError,
   TimeoutError,
 } from "e2b";
 import { flattenElements, type RawNode } from "./elements.js";
@@ -42,20 +45,35 @@ const REQUEST_TIMEOUT_MS = 60_000;
 const PAUSE_REQUEST_TIMEOUT_MS = 180_000;
 const PAUSE_ATTEMPTS = 3;
 
-export const e2bConfigured = () => !!process.env.E2B_API_KEY && !!process.env.E2B_TEMPLATE;
-const templateName = () => process.env.E2B_TEMPLATE!;
+/** A setting as given, without the quotes or spaces a dashboard paste can add. */
+export const setting = (name: string) => process.env[name]?.trim().replace(/^(["'])(.*)\1$/, "$2").trim() || undefined;
+export const e2bConfigured = () => !!setting("E2B_API_KEY") && !!setting("E2B_TEMPLATE");
+const templateName = () => setting("E2B_TEMPLATE")!;
 /**
  * How long a desktop runs with nothing resetting it before E2B pauses it: the backstop behind our
  * own sweeper (5 idle minutes). E2B caps it at 1 hour on Hobby, 24 on Pro.
  */
-export const sandboxTimeoutMs = () => Math.min(Math.max(Number(process.env.E2B_TIMEOUT_MS) || 15 * 60_000, 60_000), 24 * 60 * 60_000);
-const api = (requestTimeoutMs = REQUEST_TIMEOUT_MS) => ({ apiKey: process.env.E2B_API_KEY, requestTimeoutMs });
+export const sandboxTimeoutMs = () => Math.min(Math.max(Number(setting("E2B_TIMEOUT_MS")) || 15 * 60_000, 60_000), 24 * 60 * 60_000);
+const api = (requestTimeoutMs = REQUEST_TIMEOUT_MS) => ({ apiKey: setting("E2B_API_KEY"), requestTimeoutMs });
+
+const SETUP_ERROR = "The computer isn't set up right on our side. We've been told; try again later.";
+
+/**
+ * Our own setup is wrong (the key, the template name, a timeout over the plan's limit): E2B answers
+ * 400, 401, 403 or 404 on create. Retrying won't help; the log says which (computer_start_failed).
+ */
+export function setupError(error: unknown) {
+  if (error instanceof AuthenticationError || error instanceof InvalidArgumentError || error instanceof TemplateError) return true;
+  const status = (error as { statusCode?: number } | null)?.statusCode;
+  return error instanceof SandboxError && !(error instanceof NotFoundError) && [400, 401, 403, 404].includes(status ?? 0);
+}
 
 /** A plain sentence for any provider failure; the SDK's own message can carry ids and URLs. */
 export function desktopError(error: unknown): string {
   if (error instanceof RateLimitError || error instanceof ServiceBusyError) return "The computer service is busy right now. Try again in a minute.";
   if (error instanceof NotFoundError) return "This computer no longer exists. A new one will be set up next time.";
   if (error instanceof TimeoutError) return "The computer took too long to answer. Try again in a minute.";
+  if (setupError(error)) return SETUP_ERROR;
   if (error instanceof SandboxError) return "The computer service had a problem. Try again in a minute.";
   return error instanceof Error && error.message.length < 200 ? error.message : "The computer couldn't be reached.";
 }

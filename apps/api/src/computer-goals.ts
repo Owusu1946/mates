@@ -6,7 +6,7 @@ import { getDb } from "./db/client.js";
 import { chatMessages, chats, computerGoals } from "./db/schema.js";
 import { pushReturnTripToUser } from "./delivery.js";
 import type { WorkflowCard } from "./integrations.js";
-import { assertUsage, userPlan } from "./usage/gate.js";
+import { assertComputerUsage, userPlan } from "./usage/gate.js";
 import { canUseComputer } from "./usage/plans.js";
 
 /**
@@ -40,11 +40,19 @@ export const computerUseTool = {
 
 export const computerToolArgs = z.object({ goal: z.string().trim().min(3).max(500) });
 
-export function computerCard(goal: ComputerGoal): WorkflowCard {
+/** "2nd in line", for a task waiting behind others on the one computer. */
+export const queueLabel = (ahead: number) => {
+  const place = ahead + 1;
+  const suffix = place % 100 >= 11 && place % 100 <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[place % 10] ?? "th";
+  return `${place}${suffix} in line: starts when the task before it ends`;
+};
+
+/** `ahead`: tasks before this one on the computer, when it's queued behind them. */
+export function computerCard(goal: ComputerGoal, ahead = 0): WorkflowCard {
   const phase: WorkflowCard["phase"] =
     goal.status === "done" ? "done" : goal.status === "failed" || goal.status === "cancelled" ? "error" : goal.status === "waiting" ? "waiting" : "running";
   const label =
-    goal.status === "queued" ? "Waiting for the computer"
+    goal.status === "queued" ? ahead > 0 ? queueLabel(ahead) : "Waiting for the computer"
       : goal.status === "running" ? goal.steps.at(-1)?.label ?? "Starting the computer"
         : goal.status === "waiting" ? goal.waitingFor === "user_control" ? "You have the mouse" : goal.waitingFor === "approval" ? "Needs your OK" : goal.waitingFor === "login" ? "Sign in to continue" : "Has a question"
           : goal.status === "done" ? "Done on the computer"
@@ -72,11 +80,13 @@ export async function startComputerGoal(userId: string, chatId: string | null, m
   if (!computerConfigured()) return { error: "The computer isn't set up on this server." };
   if (!canUseComputer(await userPlan(userId))) return { error: "The computer comes with Pro and Max.", upgrade: true };
   const { goal } = computerToolArgs.parse(raw);
-  await assertUsage(userId, "computer");
+  await assertComputerUsage(userId);
   const computer = (await dbComputerStore.byUser(userId)) ?? (await dbComputerStore.create(userId));
+  // One mouse: a task behind others waits its turn (the worker runs one per user at a time).
+  const ahead = await getDb().$count(computerGoals, and(eq(computerGoals.computerId, computer.id), inArray(computerGoals.status, ACTIVE_GOAL)));
   const [row] = await getDb().insert(computerGoals).values({ clerkUserId: userId, computerId: computer.id, chatId, mateId, goal }).returning();
   await tasks.trigger("computer-goal", { goalId: row!.id }, { concurrencyKey: userId, idempotencyKey: `computer_${row!.id}` });
-  return { started: true as const, goalId: row!.id, card: computerCard(row!) };
+  return { started: true as const, goalId: row!.id, ahead, card: computerCard(row!, ahead) };
 }
 
 export async function ownedGoal(userId: string, id: string) {

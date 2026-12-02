@@ -244,3 +244,26 @@ describe("creating a desktop", () => {
     vi.unstubAllEnvs();
   });
 });
+
+describe("setup", () => {
+  it("reads settings without the quotes or spaces a dashboard paste can add", async () => {
+    const { setting } = await import("./e2b.js");
+    process.env.E2B_TEMPLATE = ' "mates-desktop-v1" ';
+    expect(setting("E2B_TEMPLATE")).toBe("mates-desktop-v1");
+    process.env.E2B_TEMPLATE = "'mates-desktop-v1'";
+    expect(setting("E2B_TEMPLATE")).toBe("mates-desktop-v1");
+    process.env.E2B_TEMPLATE = "  ";
+    expect(setting("E2B_TEMPLATE")).toBeUndefined();
+  });
+
+  it("says when our own setup is wrong, rather than asking the user to retry", async () => {
+    const { SandboxError, AuthenticationError } = await import("e2b");
+    const status = (code: number, message: string) => Object.assign(new SandboxError(message), { statusCode: code });
+    for (const error of [status(400, "400: Timeout cannot be greater than 1 hours"), status(404, "404: template 'x' not found"), new AuthenticationError("Unauthorized")]) {
+      expect(desktopError(error)).toMatch(/isn't set up right on our side/);
+    }
+    // A desktop that's gone, and a busy service, keep their own messages.
+    expect(desktopError(new NotFoundError("sandbox not found"))).toMatch(/no longer exists/);
+    expect(desktopError(status(500, "500: internal"))).toMatch(/had a problem/);
+  });
+});
