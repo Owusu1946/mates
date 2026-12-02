@@ -1,16 +1,25 @@
 import * as Electron from "electron";
-import { CAPTURE_MAX_BYTES, captureSize, JPEG_QUALITIES, mayCapture, SHRINK_STEPS } from "./ScreenCapture.logic.ts";
+import { pickArea } from "./AreaPicker.ts";
+import { MIN_AREA } from "./AreaPicker.logic.ts";
+import { frontWindow, warmFrontWindow } from "./FrontWindow.ts";
+import { CAPTURE_MAX_BYTES, JPEG_QUALITIES, mayCapture, SHRINK_STEPS } from "./ScreenCapture.logic.ts";
+import { cropOf, fillsDisplay, fitWithin, fullSize, OVERVIEW_WIDTH, privateWindow, type Rect, screenDetails, WINDOW_MAX_SIDE } from "./ScreenContext.logic.ts";
 import { createScreenGlow } from "./ScreenGlow.ts";
 import { parseGlow } from "./ScreenGlow.logic.ts";
 
 /**
- * "Look at my screen" from the summon bar or the notch: the display the bar is on, captured the
- * moment you send with the eye on, as a JPEG under the API's 4 MB limit. The bars themselves are
- * left out of every capture (setContentProtection in their windows), so the mate sees your screen,
- * not the bar. Only those two pages may ask; on a Mac, only once Screen Recording is allowed.
+ * "Look at my screen" from the summon bar or the notch, the moment you send with the eye on:
+ * the window you were working in, sharp, the whole display it's on, small, and what they are
+ * ("Screen details.json": the app, the window's title and where it sits). A password manager or
+ * a private browser window in front is never captured. "Area" captures just a part you drag over.
+ * The bars themselves are left out of every capture (setContentProtection in their windows), so
+ * the mate sees your screen, not the bar. Only those two pages may ask; on a Mac, only once Screen
+ * Recording is allowed.
  */
 
-export type ScreenCapture = { data: Uint8Array; width: number; height: number } | { error: "permission" | "failed" };
+export type ScreenShot = { name: string; data: Uint8Array; width: number; height: number };
+export type ScreenLook = { shots: ScreenShot[]; details: string } | { error: "permission" | "failed" } | { error: "private"; app: string };
+export type ScreenArea = { shot: ScreenShot } | { cancelled: true } | { error: "permission" | "failed" };
 
 /** Where Mates gets Screen Recording on a Mac. */
 const SCREEN_SETTINGS = "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture";
@@ -26,14 +35,45 @@ function jpegUnderLimit(image: Electron.NativeImage): { data: Buffer; size: Elec
   return null;
 }
 
+function shot(name: string, image: Electron.NativeImage, maxSide: number): ScreenShot | null {
+  const size = image.getSize();
+  const fit = fitWithin(size, maxSide);
+  const jpeg = jpegUnderLimit(fit.width === size.width ? image : image.resize({ ...fit, quality: "best" }));
+  return jpeg && { name, data: new Uint8Array(jpeg.data), width: jpeg.size.width, height: jpeg.size.height };
+}
+
+const denied = () => process.platform === "darwin" && Electron.systemPreferences.getMediaAccessStatus("screen") === "denied";
+
+/** The display at its real pixels (the first ask on a Mac shows the Screen Recording prompt). */
+async function displayImage(display: Electron.Display): Promise<Electron.NativeImage | { error: "permission" | "failed" }> {
+  try {
+    const sources = await Electron.desktopCapturer.getSources({ types: ["screen"], thumbnailSize: fullSize(display.size, display.scaleFactor) });
+    const source = sources.find((candidate) => candidate.display_id === String(display.id)) ?? sources[0];
+    if (!source || source.thumbnail.isEmpty()) return { error: process.platform === "darwin" ? "permission" : "failed" };
+    return source.thumbnail;
+  } catch {
+    return { error: "failed" };
+  }
+}
+
+function cropped(image: Electron.NativeImage, rect: Rect, display: Electron.Display, min?: number) {
+  const crop = cropOf(rect, display.bounds, image.getSize(), min);
+  return crop && image.crop(crop);
+}
+
 export function installScreenCapture(appOrigins: string[]) {
   const allowed = (event: Electron.IpcMainInvokeEvent | Electron.IpcMainEvent) => mayCapture(event.senderFrame?.url, appOrigins);
   const glow = createScreenGlow();
+  let tint = "#0a84ff";
 
   // While the eye is on, your screen's edges glow in the mate's colour, so you know it can look.
   Electron.ipcMain.on("mates:screen-glow", (event, value: unknown) => {
     const request = allowed(event) ? parseGlow(value) : null;
-    if (request) glow.set(request.state, Electron.BrowserWindow.fromWebContents(event.sender), request.tint, request.name);
+    if (!request) return;
+    tint = request.tint;
+    // The eye is on: have the front window's lookup ready for when you send.
+    if (request.state === "armed") warmFrontWindow();
+    glow.set(request.state, Electron.BrowserWindow.fromWebContents(event.sender), request.tint, request.name);
   });
 
   /** On a Mac: granted, denied or not asked yet; elsewhere always granted. */
@@ -42,22 +82,53 @@ export function installScreenCapture(appOrigins: string[]) {
     return process.platform === "darwin" ? Electron.systemPreferences.getMediaAccessStatus("screen") : "granted";
   });
 
-  Electron.ipcMain.handle("mates:screen-capture", async (event): Promise<ScreenCapture> => {
+  Electron.ipcMain.handle("mates:screen-capture", async (event): Promise<ScreenLook> => {
     if (!allowed(event)) return { error: "failed" };
-    if (process.platform === "darwin" && Electron.systemPreferences.getMediaAccessStatus("screen") === "denied") return { error: "permission" };
-    const window = Electron.BrowserWindow.fromWebContents(event.sender);
-    const display = window ? Electron.screen.getDisplayMatching(window.getBounds()) : Electron.screen.getPrimaryDisplay();
+    if (denied()) return { error: "permission" };
+    const bar = Electron.BrowserWindow.fromWebContents(event.sender);
+    const front = await frontWindow();
+    const secret = front && privateWindow(front);
+    if (secret) return { error: "private", app: secret };
+    const display = front ? Electron.screen.getDisplayMatching(front.bounds) : bar ? Electron.screen.getDisplayMatching(bar.getBounds()) : Electron.screen.getPrimaryDisplay();
+    const image = await displayImage(display);
+    if ("error" in image) return image;
+    // The window alone when it's only part of the screen, and the screen around it, smaller.
+    const window = front && !fillsDisplay(front.bounds, display.bounds) ? cropped(image, front.bounds, display) : null;
+    const shots = (window ? [shot("Front window.jpg", window, WINDOW_MAX_SIDE), shot("Whole screen.jpg", image, OVERVIEW_WIDTH)] : [shot("Whole screen.jpg", image, WINDOW_MAX_SIDE)]).filter((one) => one !== null);
+    if (!shots.length) return { error: "failed" };
+    // The edges brighten for a moment: it looked.
+    glow.captured();
+    const details = screenDetails({
+      window: front,
+      display: display.bounds,
+      scale: display.scaleFactor,
+      images: shots.map((one) => ({ name: one.name, shows: one.name === "Front window.jpg" ? "the front window" : "the whole display", width: one.width, height: one.height })),
+      at: new Date(),
+    });
+    return { shots, details: JSON.stringify(details, null, 2) };
+  });
+
+  // "Area": drag over part of the screen; it's captured sharp, then the bar comes back.
+  Electron.ipcMain.handle("mates:screen-area", async (event): Promise<ScreenArea> => {
+    if (!allowed(event)) return { error: "failed" };
+    if (denied()) return { error: "permission" };
+    const bar = Electron.BrowserWindow.fromWebContents(event.sender);
+    const display = Electron.screen.getDisplayNearestPoint(Electron.screen.getCursorScreenPoint());
+    const area = await pickArea(display, tint);
     try {
-      // The first ask on a Mac shows the system's Screen Recording prompt.
-      const sources = await Electron.desktopCapturer.getSources({ types: ["screen"], thumbnailSize: captureSize(display.size, display.scaleFactor) });
-      const source = sources.find((candidate) => candidate.display_id === String(display.id)) ?? sources[0];
-      if (!source || source.thumbnail.isEmpty()) return { error: process.platform === "darwin" ? "permission" : "failed" };
-      const jpeg = jpegUnderLimit(source.thumbnail);
-      // The edges brighten for a moment: it looked.
-      if (jpeg) glow.captured();
-      return jpeg ? { data: new Uint8Array(jpeg.data), width: jpeg.size.width, height: jpeg.size.height } : { error: "failed" };
-    } catch {
-      return { error: "failed" };
+      if (!area) return { cancelled: true };
+      const image = await displayImage(display);
+      if ("error" in image) return image;
+      const part = cropped(image, area, display, MIN_AREA);
+      const picture = part && shot("Selected area.jpg", part, WINDOW_MAX_SIDE);
+      if (!picture) return { error: "failed" };
+      glow.captured();
+      return { shot: picture };
+    } finally {
+      if (bar && !bar.isDestroyed()) {
+        bar.show();
+        bar.focus();
+      }
     }
   });
 
