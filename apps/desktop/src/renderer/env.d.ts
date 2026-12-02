@@ -25,6 +25,12 @@ interface Window {
       openInMates(handoff: { mateId: string | null }): void;
       onToggle(listener: () => void): () => void;
     };
+    /** The summon bar's and the notch's look at your screen: the display they're on, as a JPEG under 4 MB. */
+    screen: {
+      permission(): Promise<"granted" | "denied" | "not-determined" | "restricted" | "unknown">;
+      capture(): Promise<{ data: Uint8Array; width: number; height: number } | { error: "permission" | "failed" }>;
+      openSettings(): void;
+    };
     /** The page panel beside the chat: a web page in its own sandboxed view, laid over `place`. */
     pages: {
       open(url: string): void;

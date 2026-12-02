@@ -33,6 +33,12 @@ contextBridge.exposeInMainWorld("mates", {
     openInMates: (handoff: unknown) => ipcRenderer.send("mates:notch-open", handoff),
     onToggle: (listener: () => void) => subscribe("mates:notch-toggle", listener),
   },
+  /** "Look at my screen" from the summon bar or the notch (main/summon/ScreenCapture.ts). */
+  screen: {
+    permission: () => ipcRenderer.invoke("mates:screen-permission"),
+    capture: () => ipcRenderer.invoke("mates:screen-capture"),
+    openSettings: () => ipcRenderer.send("mates:screen-settings"),
+  },
   /** The page panel: a web page beside the chat (main/window/DesktopPageView.ts). */
   pages: {
     open: (url: string) => ipcRenderer.send("mates:page-open", url),
