@@ -6,7 +6,7 @@ import type { Mate } from "../data/sampleCrew.ts";
 import { tickTextContent } from "../lib/tickTextContent.ts";
 import { cn } from "../lib/utils.ts";
 import type { useComputer } from "../remote/computer.ts";
-import { needsYou, statusLine, WAITING_TITLE, youHaveTheMouse, type ComputerGoalView, type ComputerPlace } from "./computer.logic.ts";
+import { bootStep, needsYou, statusLine, WAITING_TITLE, youHaveTheMouse, type ComputerGoalView, type ComputerPlace } from "./computer.logic.ts";
 import { LiveView } from "./LiveView.tsx";
 
 type Computer = ReturnType<typeof useComputer>;
@@ -14,14 +14,6 @@ type Computer = ReturnType<typeof useComputer>;
 const PLACES: { value: ComputerPlace; label: string; icon: IconName }[] = [
   { value: "cloud", label: "Cloud computer", icon: "globe" },
   { value: "thisPC", label: "This PC", icon: "monitor" },
-];
-
-/** What the phone shows while it starts (apps/mobile/app/(app)/computer.tsx). */
-const BOOT_STEPS = [
-  { at: 0, label: "Waking your computer" },
-  { at: 3, label: "Powering on" },
-  { at: 8, label: "Starting the desktop" },
-  { at: 15, label: "Almost there" },
 ];
 
 const TONES = { off: "bg-ink-soft", busy: "status-pulse bg-brand", ok: "bg-ok", needs: "status-pulse bg-caution", you: "bg-brand" } as const;
@@ -32,7 +24,7 @@ function Boot({ since, setup }: { since: string; setup: boolean }) {
   return (
     <>
       <span className="size-5 animate-spin rounded-full border-2 border-ink-soft border-r-transparent" />
-      <p className="text-sm text-ink-soft" ref={tickTextContent((now) => (setup ? "Setting up your computer for the first time" : [...BOOT_STEPS].reverse().find((step) => (now - started) / 1000 >= step.at)!.label), true)} />
+      <p className="text-sm text-ink-soft" ref={tickTextContent((now) => (setup ? "Setting up your computer for the first time" : bootStep(now - started)), true)} />
     </>
   );
 }

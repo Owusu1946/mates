@@ -33,3 +33,11 @@ test("the status line says who's using it, or what it needs", () => {
   assert.equal(statusLine(view({ goal: goal() }), "Kofi").text, "Kofi is using it");
   assert.equal(statusLine(view(), null).text, "On");
 });
+
+test("the boot step never fails, even with this PC's clock behind the server's", async () => {
+  const { bootStep } = await import("./computer.logic.ts");
+  assert.equal(bootStep(-2_000), "Waking your computer");
+  assert.equal(bootStep(0), "Waking your computer");
+  assert.equal(bootStep(4_000), "Powering on");
+  assert.equal(bootStep(60_000), "Almost there");
+});

@@ -63,5 +63,18 @@ export function statusLine(view: ComputerView | null, driver: string | null): St
   return { text: "On", tone: "ok" };
 }
 
+/** What the phone shows while it starts (apps/mobile/app/(app)/computer.tsx), by seconds since it started. */
+const BOOT_STEPS = [
+  { at: 15, label: "Almost there" },
+  { at: 8, label: "Starting the desktop" },
+  { at: 3, label: "Powering on" },
+];
+
+/**
+ * The boot step for how long it's been starting. The start time is the server's, so a clock a little
+ * behind it reads as negative: that's still the first step.
+ */
+export const bootStep = (elapsedMs: number) => BOOT_STEPS.find((step) => elapsedMs / 1000 >= step.at)?.label ?? "Waking your computer";
+
 /** What a waiting task asks of you, as a title. */
 export const WAITING_TITLE = { approval: "Your OK is needed", login: "Sign in to continue", question: "A quick question" } as const;

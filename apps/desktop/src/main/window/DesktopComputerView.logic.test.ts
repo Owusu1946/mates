@@ -16,3 +16,14 @@ test("the view stays on the live view's own site", () => {
   assert.equal(sameSite("https://evil.example/", loaded), false);
   assert.equal(sameSite("https://6080-sbx.e2b.app/", null), false);
 });
+
+test("a live view that isn't ready yet is tried again, a little slower each time, for about a minute", async () => {
+  const { notReady, retryDelay } = await import("./DesktopComputerView.logic.ts");
+  assert.equal(retryDelay(0), 1_000);
+  assert.equal(retryDelay(4), 3_000);
+  assert.equal(retryDelay(19), 5_000);
+  assert.equal(retryDelay(20), null);
+  assert.equal(notReady(502), true);
+  assert.equal(notReady(404), true);
+  assert.equal(notReady(200), false);
+});

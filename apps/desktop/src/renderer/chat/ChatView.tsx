@@ -1,5 +1,6 @@
 import type { Dispatch, ReactNode, Ref } from "react";
 import { RightPanel } from "../code/RightPanel.tsx";
+import { PanelBoundary } from "../components/PanelBoundary.tsx";
 import type { Chat, Mate, Message } from "../data/sampleCrew.ts";
 import type { ChatAction, ChatFlow } from "./chatFlow.logic.ts";
 import { ChatComposer } from "./ChatComposer.tsx";
@@ -195,7 +196,7 @@ export function ChatView({ chat, mates, timelineMates, flow, dispatch, composerR
         </ComposeContext>
       </div>
       <RightPanel open={side !== null} tabs={side === "call" ? [{ id: "call", label: "Call", icon: "phone" }] : side === "page" ? [{ id: "page", label: "Page", icon: "globe" }] : side === "app" ? [{ id: "app", label: "Page", icon: "grid" }] : [{ id: "computer", label: "Computer", icon: "monitor" }]} active={side ?? "computer"} onClose={() => onSide(null)}>
-        {sidePanel}
+        <PanelBoundary key={side ?? "none"}>{sidePanel}</PanelBoundary>
       </RightPanel>
     </div>
   );
