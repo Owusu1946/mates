@@ -23,7 +23,7 @@ import { threadKey, updateThread } from "./thread.ts";
 type Ask = {
   chatId: string;
   /** Your new message, or none when asking again for the reply to an earlier one. */
-  user: { id: string; text: string; parentId: string | null } | null;
+  user: { id: string; text: string; parentId: string | null; attachments?: { id: string }[] } | null;
   /** The message the reply answers. */
   parentId: string;
   replyId: string;
@@ -75,7 +75,7 @@ async function ask(client: QueryClient, getToken: GetToken, userId: string, requ
   const chatPath = `/v1/chats/${encodeURIComponent(request.chatId)}`;
   if (request.user) {
     const sent = request.user;
-    updateThread(client, key, (thread) => withSent(thread, { id: sent.id, text: sent.text, createdAt: new Date().toISOString() }, sent.parentId));
+    updateThread(client, key, (thread) => withSent(thread, { id: sent.id, text: sent.text, createdAt: new Date().toISOString(), ...(sent.attachments?.length ? { attachments: sent.attachments } : {}) }, sent.parentId));
   }
   // Answering a card carries on the reply it's in: what it said stays while the run picks up again.
   const before = client.getQueryData<Thread>(key)?.items.find((item) => item.message.id === request.replyId)?.message;
@@ -83,7 +83,8 @@ async function ask(client: QueryClient, getToken: GetToken, userId: string, requ
   try {
     await ensureOk(await apiFetch(getToken, chatPath, { method: "PUT" }), "Couldn’t start this chat.");
     if (request.user) {
-      const message = { id: request.user.id, role: "user", createdAt: new Date().toISOString(), content: [{ type: "text", text: request.user.text }] };
+      const attachments = request.user.attachments?.length ? { attachments: request.user.attachments } : {};
+      const message = { id: request.user.id, role: "user", createdAt: new Date().toISOString(), content: [{ type: "text", text: request.user.text }], ...attachments };
       await ensureOk(await apiFetch(getToken, `${chatPath}/messages`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ parentId: request.user.parentId, message }) }), "Couldn’t send your message.");
     }
     const thread = client.getQueryData<Thread>(key);
@@ -117,7 +118,8 @@ async function ask(client: QueryClient, getToken: GetToken, userId: string, requ
 
 export type ChatActions = {
   /** Sends your message after the one the chat reads down to. */
-  send: (text: string) => Promise<void>;
+  /** `attachments`: images already uploaded (remote/attachments.ts), sent with the message for the mate to see. */
+  send: (text: string, options?: { attachments?: { id: string }[] }) => Promise<void>;
   /** Asks again for the reply to `userMessageId` (a new version beside the old one). */
   regenerate: (userMessageId: string) => Promise<void>;
   /** Your message changed: sent as a new version of it, and the mate answers again from there. */
@@ -146,9 +148,10 @@ export function useChatActions(chatId: string): ChatActions {
   const id = () => crypto.randomUUID();
 
   return {
-    send: (text) => {
+    send: (text, options) => {
       const userMessage = id();
-      return run({ chatId, user: { id: userMessage, text, parentId: thread()?.headId ?? null }, parentId: userMessage, replyId: id() });
+      const attachments = options?.attachments?.length ? { attachments: options.attachments } : {};
+      return run({ chatId, user: { id: userMessage, text, parentId: thread()?.headId ?? null, ...attachments }, parentId: userMessage, replyId: id() });
     },
     regenerate: (userMessageId) => run({ chatId, user: null, parentId: userMessageId, replyId: id() }),
     edit: (messageId, text) => {
