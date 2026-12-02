@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import type { ChatActivityMode } from "../chat/activityModes.ts";
 import type { ChatAction } from "../chat/chatFlow.logic.ts";
 import { ChatView } from "../chat/ChatView.tsx";
@@ -88,6 +89,7 @@ export function AppLayout({ you, email, crew, unread, onSeen, profile, hasProjec
   // one computer, shared by your mates. The panel beside the chat shows one or the other.
   const [call, callDispatch] = useCall();
   const [computer, computerDispatch] = useComputer();
+  const queryClient = useQueryClient();
   const [side, setSide] = useState<SidePanel>(null);
   const computerGoal = computer.power === "on" ? liveGoal(computer) : null;
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -283,15 +285,13 @@ export function AppLayout({ you, email, crew, unread, onSeen, profile, hasProjec
   };
 
   // A conversation carried over from the summon bar opens in its mate's chat, as if it had been here.
-  const receiveHandoff = useStableCallback((handoff: { mateId: string; question: string; answer: string }) => {
-    const target = crew.chats.find((candidate) => candidate.kind === "mate" && candidate.leadId === handoff.mateId);
+  // From the summon bar or the notch: what you asked there is already in this mate's chat, so it opens
+  // that chat and loads it fresh (the bar is its own window, with its own copy of the data).
+  const receiveHandoff = useStableCallback((handoff: { mateId: string | null }) => {
+    const target = handoff.mateId && crew.chats.find((candidate) => candidate.kind === "mate" && candidate.leadId === handoff.mateId);
     if (!target) return;
-    const at = Date.now();
-    dispatch({
-      type: "append",
-      chatId: target.id,
-      messages: [{ id: `summon-q-${at}`, author: "me", text: handoff.question }, ...(handoff.answer ? [{ id: `summon-a-${at}`, author: handoff.mateId, text: handoff.answer }] : [])],
-    });
+    void queryClient.invalidateQueries({ queryKey: ["thread"] });
+    void queryClient.invalidateQueries({ queryKey: ["chats"] });
     select({ kind: "chat", id: target.id });
   });
   useEffect(() => {

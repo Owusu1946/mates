@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { matchMates, mentionQuery, withoutMention } from "./summonInput.logic.ts";
+import { chatOfMate, defaultMate, latestExchange, matchMates, mentionQuery, withoutMention } from "./summonInput.logic.ts";
 
 test("a mention is the @word at the end of what you're typing", () => {
   assert.equal(mentionQuery("@"), "");
@@ -25,4 +25,31 @@ test("mates whose names start with it come first, then names or roles that conta
   assert.deepEqual(matchMates(mates, "es").map((mate) => mate.name), ["Esi", "Kwesi"]);
   assert.deepEqual(matchMates(mates, "build").map((mate) => mate.name), ["Yaw"]);
   assert.deepEqual(matchMates(mates, "").map((mate) => mate.name), ["Esi", "Yaw", "Kwesi"]);
+});
+
+test("an ask goes to that mate's own chat", () => {
+  const chats = [{ id: "g1", kind: "group", leadId: "ama" }, { id: "c1", kind: "mate", leadId: "ama" }, { id: "c2", kind: "mate", leadId: "kofi" }];
+  assert.equal(chatOfMate(chats, "ama")?.id, "c1");
+  assert.equal(chatOfMate(chats, "esi"), undefined);
+});
+
+test("the bar asks the mate you asked last, else your lead", () => {
+  assert.equal(defaultMate(["ama", "kofi"], "kofi", "ama"), "kofi");
+  assert.equal(defaultMate(["ama", "kofi"], "gone", "ama"), "ama");
+  assert.equal(defaultMate(["kofi"], null, "ama"), "kofi");
+  assert.equal(defaultMate([], null, null), null);
+});
+
+test("the bar shows your latest question from it and what the mate has said since", () => {
+  const rows = [
+    { author: "me", text: "Hi" },
+    { author: "ama", text: "Hello" },
+    { author: "me", text: "What's due today?" },
+    { author: "ama", text: "Two things." },
+    { author: "ama", text: "Also a page." },
+  ];
+  assert.deepEqual(latestExchange(rows, "What's due today?")?.replies.map((row) => row.text), ["Two things.", "Also a page."]);
+  assert.equal(latestExchange(rows, null), null);
+  assert.equal(latestExchange(rows, "never asked"), null);
+  assert.deepEqual(latestExchange([...rows, { author: "me", text: "Thanks" }], "What's due today?")?.replies.length, 2);
 });
