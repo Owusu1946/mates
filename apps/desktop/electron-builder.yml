@@ -35,6 +35,10 @@ nsis:
 mac:
   icon: build/icon.png
   category: public.app-category.productivity
+  # The screen text reader (native/mac/ScreenText.swift), built by scripts/mac-helper.mjs.
+  extraResources:
+    - from: native/mac/bin/ScreenText
+      to: ScreenText
   target:
     - target: dmg
       arch: universal

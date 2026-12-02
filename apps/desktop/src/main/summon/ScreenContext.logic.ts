@@ -5,7 +5,7 @@
  */
 
 export type Rect = { x: number; y: number; width: number; height: number };
-export type FrontWindow = { app: string; process: string; title: string; bounds: Rect };
+export type FrontWindow = { app: string; process: string; title: string; bounds: Rect; handle: string };
 
 /** The front window, sharp enough to read small text, still a quick upload. */
 export const WINDOW_MAX_SIDE = 2048;
@@ -29,7 +29,8 @@ export function parseFrontWindow(line: string | null): FrontWindow | null {
   const [x, y, width, height] = [number("x"), number("y"), number("width"), number("height")];
   if (x === null || y === null || !width || !height || width <= 0 || height <= 0) return null;
   const text = (key: string) => (typeof value[key] === "string" ? (value[key] as string).trim().slice(0, 300) : "");
-  return { app: text("app") || text("process"), process: text("process"), title: text("title"), bounds: { x, y, width, height } };
+  const handle = /^\d{1,20}$/.test(text("handle")) ? text("handle") : "";
+  return { app: text("app") || text("process"), process: text("process"), title: text("title"), bounds: { x, y, width, height }, handle };
 }
 
 const PRIVATE_APPS: [RegExp, string][] = [

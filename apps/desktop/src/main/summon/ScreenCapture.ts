@@ -5,12 +5,15 @@ import { frontWindow, warmFrontWindow } from "./FrontWindow.ts";
 import { CAPTURE_MAX_BYTES, JPEG_QUALITIES, mayCapture, SHRINK_STEPS } from "./ScreenCapture.logic.ts";
 import { cropOf, fillsDisplay, fitWithin, fullSize, OVERVIEW_WIDTH, privateWindow, type Rect, screenDetails, WINDOW_MAX_SIDE } from "./ScreenContext.logic.ts";
 import { createScreenGlow } from "./ScreenGlow.ts";
+import { readScreenText } from "./ScreenText.ts";
+import { screenTextDetails } from "./ScreenText.logic.ts";
 import { parseGlow } from "./ScreenGlow.logic.ts";
 
 /**
  * "Look at my screen" from the summon bar or the notch, the moment you send with the eye on:
  * the window you were working in, sharp, the whole display it's on, small, and what they are
- * ("Screen details.json": the app, the window's title and where it sits). A password manager or
+ * ("Screen details.json": the app, the window's title and where it sits, plus its exact text, what
+ * you've selected and its controls, read through the system's accessibility). A password manager or
  * a private browser window in front is never captured. "Area" captures just a part you drag over.
  * The bars themselves are left out of every capture (setContentProtection in their windows), so
  * the mate sees your screen, not the bar. Only those two pages may ask; on a Mac, only once Screen
@@ -90,7 +93,8 @@ export function installScreenCapture(appOrigins: string[]) {
     const secret = front && privateWindow(front);
     if (secret) return { error: "private", app: secret };
     const display = front ? Electron.screen.getDisplayMatching(front.bounds) : bar ? Electron.screen.getDisplayMatching(bar.getBounds()) : Electron.screen.getPrimaryDisplay();
-    const image = await displayImage(display);
+    // The window's exact text is read while the screen is captured.
+    const [image, read] = await Promise.all([displayImage(display), front ? readScreenText(front) : null]);
     if ("error" in image) return image;
     // The window alone when it's only part of the screen, and the screen around it, smaller.
     const window = front && !fillsDisplay(front.bounds, display.bounds) ? cropped(image, front.bounds, display) : null;
@@ -105,7 +109,8 @@ export function installScreenCapture(appOrigins: string[]) {
       images: shots.map((one) => ({ name: one.name, shows: one.name === "Front window.jpg" ? "the front window" : "the whole display", width: one.width, height: one.height })),
       at: new Date(),
     });
-    return { shots, details: JSON.stringify(details, null, 2) };
+    const text = front && read ? screenTextDetails(read, front.bounds, display.bounds) : null;
+    return { shots, details: JSON.stringify({ ...details, ...text }, null, 2) };
   });
 
   // "Area": drag over part of the screen; it's captured sharp, then the bar comes back.
