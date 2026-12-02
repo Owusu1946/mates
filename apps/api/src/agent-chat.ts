@@ -35,6 +35,7 @@ import { computerUseTool, startComputerGoal } from "./computer-goals.js";
 import { computerAvailableFor } from "./computers.js";
 import { deckContext, deckTool, decksEnabled, editDeckTool, startDeck, startDeckEditFromChat } from "./decks.js";
 import { createPageTool, pageContext, pageInstructions, pagesEnabled, pagesOffInstructions, startPage, startPageUpdateFromChat, updatePageTool } from "./pages.js";
+import { savePageData, savePageDataTool } from "./page-apps-data.js";
 import { appContext, pageAppInstructions, pageAppsEnabled, readApp, readHtmlTool, showApp, showHtmlTool, updateApp, updateHtmlTool } from "./page-apps.js";
 import { createGroupTool, createMateTool, mateCard, runCreateGroup, runCreateMate } from "./crew-tools.js";
 import { assembleTeam, assembleTeamTool, liveMission, type AssembledTeam, missionContext, missionNoteTool, runMissionNote, teamCard } from "./missions.js";
@@ -451,7 +452,7 @@ export async function createAgentResponse(
     ...(computerOn ? [computerUseTool] : []),
     ...(decksEnabled() ? [deckTool, editDeckTool] : []),
     ...(pagesEnabled() ? [createPageTool, updatePageTool] : []),
-    ...(pageAppsEnabled() ? [showHtmlTool, updateHtmlTool, readHtmlTool] : []),
+    ...(pageAppsEnabled() ? [showHtmlTool, updateHtmlTool, readHtmlTool, savePageDataTool] : []),
     ...(mission ? [missionNoteTool] : []),
     ...(memory.enabled ? [memoryTool] : []),
     ...(memory.enabled && memory.crew > 1 && execution?.speaker ? [checkWithMateTool] : []),
@@ -988,6 +989,10 @@ export async function createAgentResponse(
                 card(`page_${result.pageId}`, result.card);
                 messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ shown: true, pageId: result.pageId, next: "It's in the chat now. Say in one short sentence what it does; don't paste its code." }) });
               } else messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
+            } else if (call.function.name === "cooper_save_page_data") {
+              activity("Updating the page's data");
+              const result = await savePageData(userId, execution?.chatId ?? null, args).catch(() => ({ error: "Couldn’t save the page's data." }));
+              messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
             } else if (call.function.name === "cooper_read_html") {
               messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(await readApp(userId, execution?.chatId ?? null, args).catch(() => ({ error: "Couldn’t read the page." }))) });
             } else if (call.function.name === "cooper_mission_note") {

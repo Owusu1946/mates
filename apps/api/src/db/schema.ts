@@ -1317,6 +1317,18 @@ export const pageVersions = pgTable("page_versions", {
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [primaryKey({ columns: [t.pageId, t.version] })]);
 
+/**
+ * Data the mate saved from your apps for a live page (window.mates.data), by name: what a shared page
+ * shows of your calendar or sheet, refreshed by a routine, never live access to the app itself.
+ */
+export const pageSnapshots = pgTable("page_snapshots", {
+  pageId: uuid("page_id").notNull().references(() => pages.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  data: jsonb("data").notNull(),
+  bytes: integer("bytes").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [primaryKey({ columns: [t.pageId, t.name] })]);
+
 /** What everyone with a live page sees (window.mates.shared): JSON per key, within the same limits as state. */
 export const pageShared = pgTable("page_shared", {
   pageId: uuid("page_id").notNull().references(() => pages.id, { onDelete: "cascade" }),

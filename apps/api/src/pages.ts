@@ -13,6 +13,7 @@ import { pushToUser } from "./delivery.js";
 import { listFriends } from "./friends.js";
 import type { WorkflowCard } from "./integrations.js";
 import { gradientOf } from "./mates.js";
+import { snapshotTexts } from "./page-apps-data.js";
 import { CHAT_MODEL } from "./models.js";
 import { assertUsage } from "./usage/gate.js";
 import { meterOpenRouter, type MeterContext, type OpenRouterUsage } from "./usage/openrouter.js";
@@ -667,7 +668,8 @@ export async function sharePage(userId: string, pageId: string, confirmed: boole
   if (!confirmed && row.visibility !== "link") {
     // A live page is checked on the words a visitor sees, not its code.
     const friends = await friendNamesOf(userId);
-    const findings = row.html !== null ? findPersonalIn([visibleText(row.html)], friends) : findPersonal(row.doc!, friends);
+    // and on the data it shows from your apps.
+    const findings = row.html !== null ? findPersonalIn([visibleText(row.html), ...(await snapshotTexts(row.id))], friends) : findPersonal(row.doc!, friends);
     if (findings.length) return { status: "confirm", findings, message: `This page shows ${describePersonal(findings)}. Anyone with the link can see it.` };
   }
   const [next] = await getDb().update(pages).set({ visibility: "link", sharedAt: row.sharedAt ?? new Date(), updatedAt: new Date() }).where(eq(pages.id, pageId)).returning();

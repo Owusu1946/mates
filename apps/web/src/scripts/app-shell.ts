@@ -76,6 +76,7 @@ const bridge = createAppBridge({
       append: async (key, item) => void (await call("shared", { key, item })),
     },
     ask: async (prompt) => (await call<{ text: string }>("ask", { prompt })).text,
+    data: async (name) => (await call<{ value?: unknown }>(`data?name=${encodeURIComponent(name)}`)).value,
     callApp: async () => {
       throw new Error("Shared pages can’t use anyone’s apps.");
     },

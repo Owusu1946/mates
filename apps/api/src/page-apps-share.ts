@@ -187,7 +187,7 @@ export async function publicAppView(page: PageRow) {
     version: page.version,
     height: page.height,
     mate: await mateOf(page.mateId),
-    uses: { state: uses.includes("state"), shared: uses.includes("shared"), ask: uses.includes("ask") && page.visitorAsk },
+    uses: { state: uses.includes("state"), shared: uses.includes("shared"), ask: uses.includes("ask") && page.visitorAsk, data: uses.includes("data") },
     doc: `/site/pages/${page.slug}/v/${page.version}/doc`,
   };
 }

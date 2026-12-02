@@ -123,12 +123,11 @@ export function AppFrame({ pageId, title, height: start, fill = false, pointing 
         state: { get: calls.getState, set: calls.setState, keys: calls.stateKeys },
         shared: calls.shared,
         ask: calls.ask,
+        data: calls.data,
         selected: (text) => events.current.onSelected?.(text),
         pointed: (part) => events.current.onPicked?.(part.text),
         pointEnded: () => events.current.onPointEnded?.(),
-        callApp: async () => {
-          throw new Error("Pages can’t use your apps yet.");
-        },
+        callApp: calls.callApp,
         resize: (next) => {
           heights.set(pageId, next);
           if (!fill) setHeight(next);
