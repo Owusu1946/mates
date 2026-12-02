@@ -121,6 +121,11 @@ test("a new mate brings its face, role and chat; a consult names who was asked",
   assert.deepEqual(consult?.type === "consult" && [consult.mate.name, consult.found], ["Esi", 0]);
 });
 
+test("a live page shows itself; a document page says what it is", () => {
+  assert.deepEqual(toCard(card("page", { page: { pageId: "p1", title: "Tip calculator", status: "ready", format: "app", height: 320 } }), live), { type: "appPage", pageId: "p1", title: "Tip calculator", height: 320 });
+  assert.equal(toCard(card("page", { page: { pageId: "p2", title: "Trip", status: "ready" } }), live)?.type, "summary");
+});
+
 test("a step done in an app carries the app, for its logo", () => {
   const activity = toCard(card("step", { activity: [{ label: "Checking your inbox", state: "done", app: "gmail" }] }), live);
   assert.deepEqual(activity?.type === "activity" && activity.steps, [{ label: "Checking your inbox", done: true, app: "gmail" }]);

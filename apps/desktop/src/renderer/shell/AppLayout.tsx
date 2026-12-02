@@ -7,6 +7,8 @@ import { OpenRunContext } from "../chat/openRun.ts";
 import { OpenPageContext } from "../chat/openPage.ts";
 import { OpenChatContext } from "../chat/openChat.ts";
 import { PagePanel } from "../chat/PagePanel.tsx";
+import { OpenAppContext } from "../chat/appPages.ts";
+import { AppFrame } from "../chat/cards/AppFrame.tsx";
 import { formatCallTime } from "../call/call.logic.ts";
 import { CallPanel } from "../call/CallPanel.tsx";
 import { useCall } from "../call/useCall.ts";
@@ -234,6 +236,13 @@ export function AppLayout({ you, email, crew, unread, onSeen, profile, hasProjec
     window.mates.pages.close();
     setPage(null);
   };
+  // A live page the mate wrote, beside the chat (chat/cards/AppFrame.tsx), in the same panel.
+  const [appPage, setAppPage] = useState<{ pageId: string; title: string } | null>(null);
+  const openApp = (next: { pageId: string; title: string }) => {
+    if (side === "page") closePage();
+    setAppPage(next);
+    setSide("app");
+  };
   // Hanging up leaves the summary in the chat the call started from.
   const endCall = () => {
     if (!call || call.phase === "ended") return;
@@ -408,6 +417,7 @@ export function AppLayout({ you, email, crew, unread, onSeen, profile, hasProjec
           {chat && (
             <OpenRunContext value={openRun}>
             <OpenPageContext value={openPage}>
+            <OpenAppContext value={openApp}>
             <OpenChatContext value={openChat}>
               <ChatView
                 key={chat.id}
@@ -430,10 +440,13 @@ export function AppLayout({ you, email, crew, unread, onSeen, profile, hasProjec
                     <ComputerPanel state={computer} dispatch={computerDispatch} mates={liveMates} chatMate={liveMates[chat.leadId]!} />
                   ) : side === "page" && page ? (
                     <PagePanel url={page} />
+                  ) : side === "app" && appPage ? (
+                    <AppFrame key={appPage.pageId} pageId={appPage.pageId} title={appPage.title} fill />
                   ) : null
                 }
               />
             </OpenChatContext>
+            </OpenAppContext>
             </OpenPageContext>
             </OpenRunContext>
           )}

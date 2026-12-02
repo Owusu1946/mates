@@ -52,7 +52,7 @@ type ApiCard = {
   computer?: { goal: string; status: string; waitingFor?: string; question?: string; summary?: string };
   call?: { durationSec: number; summary: string };
   deck?: { deckId: string; title: string; status: DeckStatus; built: number; total: number; slides: { id: string; title: string }[]; error?: string };
-  page?: { title: string; status: string };
+  page?: { pageId: string; title: string; status: string; format?: "app"; height?: number };
   prep?: { title: string };
   friendRequest?: { friendName: string; text: string; status: string };
 };
@@ -169,6 +169,10 @@ export function toCard(api: ApiCard, context: CardContext): Card | null {
       return { type: "summary", icon: "file", title: api.note?.title ?? api.label, detail: api.note ? `Note by ${api.note.author}` : api.detail, state: phase };
     case "consult":
       return api.consult ? { type: "consult", mate: cardMate(api.consult.mate), question: api.consult.question, found: api.consult.found } : null;
+    case "page":
+      // A live page the mate wrote shows itself; a document page still says what it is.
+      if (api.page?.format === "app") return { type: "appPage", pageId: api.page.pageId, title: api.page.title, ...(api.page.height ? { height: api.page.height } : {}) };
+      return { type: "summary", icon: "file", title: label, detail: api.detail, state: phase, onPhone: phase === "waiting" };
     case "call":
       return { type: "summary", icon: "phone", title: api.label, detail: api.call?.summary ?? api.detail, state: phase };
     case "computer":

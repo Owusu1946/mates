@@ -39,7 +39,8 @@ function contentSecurityPolicy(): Plugin {
         "font-src 'self'",
         `connect-src 'self' ${clerk} ${api} https://*.protect.clerk.com https://clerk-telemetry.com`,
         "worker-src 'self' blob:",
-        `frame-src ${challenges}`,
+        // Live pages mates write: served by the API, each sandboxed by its own policy (apps/api/src/page-apps.ts).
+        `frame-src ${challenges} ${api}`,
         "object-src 'none'",
         "base-uri 'none'",
         "form-action 'self'",
