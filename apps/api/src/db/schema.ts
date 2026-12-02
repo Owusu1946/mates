@@ -96,6 +96,7 @@ export const chats = pgTable(
     leaderMateId: uuid("leader_mate_id").references(() => mates.id, { onDelete: "set null" }),
     /** Refreshed only while a client is foregrounded on this chat. */
     watchedAt: timestamp("watched_at", { withTimezone: true }),
+    pinnedAt: timestamp("pinned_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),

@@ -28,6 +28,31 @@ describe("API contract", () => {
     expect(invalidSettings.status).toBe(400);
   });
 
+  it("pins and unpins an authenticated mate chat", async () => {
+    const id = "mate_00000000-0000-4000-8000-000000000001";
+    const pinnedAt = "2026-12-02T12:00:00.000Z";
+    const setPinned = vi.fn(async (_userId: string, _id: string, pinned: boolean) => ({ pinnedAt: pinned ? pinnedAt : null }));
+    const app = createApp({ ...deps, chats: { setPinned } as never });
+    const path = `/v1/chats/${id}/pin`;
+    const headers = { authorization: "Bearer test", "content-type": "application/json" };
+
+    expect((await app.request(path, { method: "PUT", headers, body: JSON.stringify({ pinned: true }) })).status).toBe(200);
+    const unpinned = await app.request(path, { method: "PUT", headers, body: JSON.stringify({ pinned: false }) });
+    expect(await unpinned.json()).toEqual({ pinnedAt: null });
+    expect(setPinned).toHaveBeenNthCalledWith(1, "user_123", id, true);
+    expect(setPinned).toHaveBeenNthCalledWith(2, "user_123", id, false);
+  });
+
+  it("requires authentication and a boolean for chat pin changes", async () => {
+    const setPinned = vi.fn();
+    const app = createApp({ ...deps, chats: { setPinned } as never });
+    const path = "/v1/chats/mate_00000000-0000-4000-8000-000000000001/pin";
+
+    expect((await app.request(path, { method: "PUT", body: JSON.stringify({ pinned: true }) })).status).toBe(401);
+    expect((await app.request(path, { method: "PUT", headers: { authorization: "Bearer test", "content-type": "application/json" }, body: JSON.stringify({ pinned: "yes" }) })).status).toBe(400);
+    expect(setPinned).not.toHaveBeenCalled();
+  });
+
   it("requires authentication and a bounded sample for first-text timing", async () => {
     const app = createApp(deps);
     const path = "/v1/runs/00000000-0000-4000-8000-000000000001/first-text";

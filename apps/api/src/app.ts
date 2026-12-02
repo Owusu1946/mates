@@ -23,6 +23,7 @@ import {
   chatIdSchema,
   chatCollaboratorsSchema,
   chatMetadataSchema,
+  chatPinInputSchema,
   createChatStore,
   deletedMessagesSchema,
   savedMessageSchema,
@@ -1264,6 +1265,16 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
     .get("/v1/chats", auth, async (c) =>
       c.json({ chats: await dependencies.chats.list(c.get("userId")) }),
     )
+    .put("/v1/chats/:id/pin", auth, validator("json", (value, c) => {
+      const parsed = chatPinInputSchema.safeParse(value);
+      if (!parsed.success) return c.json(failure("INVALID_PIN", "Send a boolean pinned value.", c.get("requestId")), 400);
+      return parsed.data;
+    }), async (c) => {
+      const id = c.req.param("id");
+      if (!chatIdSchema.safeParse(id).success) return c.json(failure("INVALID_CHAT_ID", "Invalid chat ID", c.get("requestId")), 400);
+      const result = await dependencies.chats.setPinned(c.get("userId"), id, c.req.valid("json").pinned);
+      return result ? c.json(result) : c.json(failure("NOT_FOUND", "Mate chat not found", c.get("requestId")), 404);
+    })
     .put("/v1/chats/:id", auth, async (c) => {
       const id = c.req.param("id");
       if (!chatIdSchema.safeParse(id).success)

@@ -8,14 +8,14 @@ import { haptic } from "../haptics";
 import { useChats, useMateActions, useMates, type ChatSummary } from "../mates/data";
 import { GroupAvatar, MateAvatar } from "../mates/mate-avatar";
 import { ChatIcon } from "./chat-icon";
+import { sortInboxChats } from "./inbox-order";
 
 type Colors = { foreground: string; mutedForeground: string; muted: string; border: string };
-type Row = { type: "chat"; chat: ChatSummary } | { type: "earlier"; count: number };
+type Row = { type: "chat"; chat: ChatSummary } | { type: "section"; title: string } | { type: "earlier"; count: number };
 
 const isPeople = (chat: ChatSummary) => chat.kind === "mate" || chat.kind === "group";
+const isPinnedMate = (chat: ChatSummary) => chat.kind === "mate" && !!chat.pinnedAt;
 const nameOf = (chat: ChatSummary) => (chat.kind === "mate" ? chat.mate?.name ?? chat.title : chat.title);
-// Groups with no messages should not jump above chats that the user is actively using.
-const recency = (chat: ChatSummary) => chat.preview?.at ? Date.parse(chat.preview.at) : chat.kind === "group" ? 0 : Date.parse(chat.updatedAt);
 
 /** "14:05" today, "Yesterday", a weekday this week, otherwise "12 Nov". */
 export function shortTime(iso: string) {
@@ -54,6 +54,7 @@ function useRowMenu(onNavigate: () => void) {
   };
   return (chat: ChatSummary) => {
     const group = chat.kind === "group";
+    const isMate = chat.kind === "mate";
     const mateId = chat.mate?.id;
     const isDefault = !group && !!mates.data?.mates.find((m) => m.id === mateId)?.isDefault;
     const name = nameOf(chat);
@@ -98,16 +99,24 @@ function useRowMenu(onNavigate: () => void) {
           },
         ],
       );
+    const togglePin = () => actions.setChatPinned.mutate({ chatId: chat.id, pinned: !chat.pinnedAt }, { onError: fail });
     haptic.medium();
     if (Platform.OS === "ios") {
-      const choices = [rename, edit, ...(isDefault ? [] : [remove])];
-      const labels = ["Rename", "Edit details", ...(isDefault ? [] : [group ? "Delete group" : "Remove mate"]), "Cancel"];
+      const menu: { label: string; action: () => void; destructive?: boolean }[] = [
+        ...(isMate ? [{ label: chat.pinnedAt ? "Unpin from top" : "Pin to top", action: togglePin }] : []),
+        { label: "Rename", action: rename },
+        { label: "Edit details", action: edit },
+        ...(!isDefault ? [{ label: group ? "Delete group" : "Remove mate", action: remove, destructive: true }] : []),
+      ];
+      const labels = [...menu.map((item) => item.label), "Cancel"];
+      const destructiveButtonIndex = menu.findIndex((item) => item.destructive);
       ActionSheetIOS.showActionSheetWithOptions(
-        { title: name, options: labels, cancelButtonIndex: labels.length - 1, destructiveButtonIndex: isDefault ? undefined : 2 },
-        (index) => choices[index]?.(),
+        { title: name, options: labels, cancelButtonIndex: labels.length - 1, ...(destructiveButtonIndex >= 0 ? { destructiveButtonIndex } : {}) },
+        (index) => menu[index]?.action(),
       );
     } else {
       Alert.alert(name, undefined, [
+        ...(isMate ? [{ text: chat.pinnedAt ? "Unpin from top" : "Pin to top", onPress: togglePin }] : []),
         { text: "Edit", onPress: edit },
         ...(isDefault ? [] : [{ text: group ? "Delete" : "Remove", style: "destructive" as const, onPress: remove }]),
         { text: "Cancel", style: "cancel" as const },
@@ -122,8 +131,8 @@ function ChatRow({ chat, isLeadMate, colors, onPress, onLongPress }: { chat: Cha
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`Open chat with ${name}${isLeadMate ? ", lead mate" : ""}`}
-      accessibilityHint="Long press to rename or delete"
-      accessibilityActions={[{ name: "longpress", label: "Rename or delete" }]}
+      accessibilityHint="Long press to pin or manage this chat"
+      accessibilityActions={[{ name: "longpress", label: "Pin or manage chat" }]}
       onAccessibilityAction={(event) => event.nativeEvent.actionName === "longpress" && onLongPress()}
       onPress={onPress}
       onLongPress={onLongPress}
@@ -186,12 +195,14 @@ export function MatesList({ open, query, colors, onSelect }: { open: boolean; qu
 
   const q = query.trim().toLowerCase();
   const matches = (chat: ChatSummary) => !q || `${nameOf(chat)} ${chat.preview?.text ?? ""}`.toLowerCase().includes(q);
-  const all = (chats.data ?? []).filter(matches).sort((a, b) => recency(b) - recency(a));
-  const people = all.filter(isPeople);
+  const all = sortInboxChats((chats.data ?? []).filter(matches));
+  const pinned = all.filter(isPinnedMate);
+  const people = all.filter((chat) => isPeople(chat) && !isPinnedMate(chat));
   const earlier = all.filter((chat) => !isPeople(chat));
   // A search shows every match; otherwise earlier chats stay folded away.
   const expanded = showEarlier || !!q;
   const rows: Row[] = [
+    ...(pinned.length ? [{ type: "section" as const, title: "Pinned" }, ...pinned.map((chat) => ({ type: "chat" as const, chat }))] : []),
     ...people.map((chat) => ({ type: "chat" as const, chat })),
     ...(earlier.length ? [{ type: "earlier" as const, count: earlier.length }] : []),
     ...(expanded ? earlier.map((chat) => ({ type: "chat" as const, chat })) : []),
@@ -227,7 +238,7 @@ export function MatesList({ open, query, colors, onSelect }: { open: boolean; qu
   return (
     <FlatList
       data={rows}
-      keyExtractor={(row) => (row.type === "chat" ? row.chat.id : "earlier")}
+      keyExtractor={(row) => row.type === "chat" ? row.chat.id : row.type === "section" ? `section:${row.title}` : "earlier"}
       style={{ flex: 1 }}
       contentContainerStyle={{ paddingBottom: 14, gap: 2 }}
       showsVerticalScrollIndicator={false}
@@ -235,7 +246,9 @@ export function MatesList({ open, query, colors, onSelect }: { open: boolean; qu
       refreshControl={<RefreshControl refreshing={pullRefreshing} onRefresh={() => void refreshFromPull()} />}
       ListEmptyComponent={<Text style={{ color: colors.mutedForeground, fontSize: 15, paddingTop: 6 }}>{q ? "No matches." : "No recent chats yet."}</Text>}
       renderItem={({ item }) =>
-        item.type === "earlier" ? (
+        item.type === "section" ? (
+          <Text accessibilityRole="header" style={{ color: colors.mutedForeground, fontFamily: "DMSans_600SemiBold", fontSize: 13, paddingTop: 4, paddingBottom: 6, paddingHorizontal: 6 }}>{item.title}</Text>
+        ) : item.type === "earlier" ? (
           <Pressable
             accessibilityRole="button"
             accessibilityState={{ expanded }}

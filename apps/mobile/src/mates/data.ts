@@ -18,6 +18,8 @@ export type ChatSummary = {
   title: string;
   kind: "legacy" | "mate" | "group" | "routine";
   updatedAt: string;
+  /** Set only for pinned direct mate chats; older cached entries may not have it yet. */
+  pinnedAt?: string | null;
   mate: MateSummary | null;
   members: MateSummary[];
   /** Added with direct-chat collaboration; optional for cached payloads from older app sessions. */
@@ -134,6 +136,7 @@ export function useMateName() {
 
 export function useMateActions() {
   const api = useApi();
+  const { userId } = useAuth();
   const client = useQueryClient();
   const refresh = () => Promise.all([client.invalidateQueries({ queryKey: ["mates"] }), client.invalidateQueries({ queryKey: ["chats"] })]);
   const after = <T,>(work: () => Promise<T>) => async () => {
@@ -169,6 +172,27 @@ export function useMateActions() {
     setCollaborators: useMutation({
       mutationFn: ({ chatId, mateIds }: { chatId: string; mateIds: string[] }) =>
         after(async () => read<{ mateIds: string[] }>(await api.v1.chats[":id"].collaborators.$put({ param: { id: chatId }, json: { mateIds } }), "Couldn’t update this chat."))(),
+    }),
+    setChatPinned: useMutation({
+      mutationFn: async ({ chatId, pinned }: { chatId: string; pinned: boolean }) =>
+        read<{ pinnedAt: string | null }>(await api.v1.chats[":id"].pin.$put({ param: { id: chatId }, json: { pinned } }), "Couldn’t update this pin."),
+      onMutate: async ({ chatId, pinned }) => {
+        const queryKey = ["chats", userId] as const;
+        await client.cancelQueries({ queryKey });
+        const previous = client.getQueryData<ChatSummary[]>(queryKey);
+        client.setQueryData<ChatSummary[]>(queryKey, (current) => current?.map((chat) => chat.id === chatId
+          ? { ...chat, pinnedAt: pinned ? new Date().toISOString() : null }
+          : chat));
+        return { queryKey, previous };
+      },
+      onError: (_error, _input, context) => {
+        if (context?.previous) client.setQueryData(context.queryKey, context.previous);
+      },
+      onSuccess: ({ pinnedAt }, { chatId }, context) => {
+        const queryKey = context?.queryKey ?? ["chats", userId];
+        client.setQueryData<ChatSummary[]>(queryKey, (current) => current?.map((chat) => chat.id === chatId ? { ...chat, pinnedAt } : chat));
+      },
+      onSettled: () => client.invalidateQueries({ queryKey: ["chats", userId] }),
     }),
     refresh,
   };
