@@ -768,7 +768,7 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       await assertUsage(c.get("userId"), "attachment");
       const attachment = await saveAttachment(c.get("userId"), { name: file.name || "attachment", contentType, bytes: Buffer.from(await file.arrayBuffer()) });
       // Indexed while the user is still typing; the reply never waits on it.
-      void analyzeAttachment(attachment.id).catch(() => console.warn("attachment_analysis_failed", { id: attachment.id }));
+      void analyzeAttachment(attachment.id).catch((error) => console.warn("attachment_analysis_failed", { id: attachment.id, message: error instanceof Error ? error.message : String(error) }));
       return c.json({ attachment }, 201);
     })
     // Composer dictation: a short recorded clip in, text out. Clips stay under the 1 MB /v1 limit
