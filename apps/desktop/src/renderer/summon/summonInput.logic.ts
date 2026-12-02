@@ -57,3 +57,12 @@ export function latestExchange<R extends { author: string; text: string }>(rows:
   }
   return { question: rows[at]!, replies };
 }
+
+/**
+ * Whether a question is about what's on your screen, so the bar's eye switches on by itself (you
+ * can switch it back off). Only clear asks: "my screen", "this page", "what am I looking at",
+ * "this error", "what's this".
+ */
+export function wantsScreen(text: string): boolean {
+  return /\b(on|of|at) (my|the) screen\b|\bmy screen\b|\bthis (page|screen|window|error|tab|site|code|chart|email|doc|document|form)\b|\bwhat am i (looking at|seeing)\b|\bwhat'?s this\b|\bscreenshot\b/i.test(text);
+}

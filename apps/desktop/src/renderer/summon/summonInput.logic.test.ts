@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chatOfMate, defaultMate, latestExchange, matchMates, mentionQuery, withoutMention } from "./summonInput.logic.ts";
+import { chatOfMate, defaultMate, latestExchange, matchMates, mentionQuery, wantsScreen, withoutMention } from "./summonInput.logic.ts";
 
 test("a mention is the @word at the end of what you're typing", () => {
   assert.equal(mentionQuery("@"), "");
@@ -52,4 +52,9 @@ test("the bar shows your latest question from it and what the mate has said sinc
   assert.equal(latestExchange(rows, null), null);
   assert.equal(latestExchange(rows, "never asked"), null);
   assert.deepEqual(latestExchange([...rows, { author: "me", text: "Thanks" }], "What's due today?")?.replies.length, 2);
+});
+
+test("questions about the screen switch the eye on; others don't", () => {
+  for (const ask of ["what's wrong on my screen?", "Summarise this page", "what am I looking at", "fix this error", "What's this?", "explain the chart on the screen"]) assert.equal(wantsScreen(ask), true, ask);
+  for (const ask of ["What's on my calendar?", "Write an email to Ama", "this is great", "screens for the office?"]) assert.equal(wantsScreen(ask), false, ask);
 });
