@@ -993,9 +993,11 @@ export async function createAgentResponse(
               }
             } else if (call.function.name === "computer_use") {
               activity(activityLabel("computer_use"));
-              const result = await startComputerGoal(userId, execution?.chatId ?? null, execution?.speaker?.id ?? null, args).catch((error: unknown) => ({
-                error: error instanceof Error && error.name === "UsageLimitError" ? error.message : "The computer couldn’t start. Try again in a moment.",
-              }));
+              const result = await startComputerGoal(userId, execution?.chatId ?? null, execution?.speaker?.id ?? null, args).catch((error: unknown) => {
+                if (error instanceof Error && error.name === "UsageLimitError") return { error: error.message };
+                console.error("computer_goal_start_failed", { runId, message: error instanceof Error ? error.message.slice(0, 500) : String(error) });
+                return { error: "The computer couldn’t start. Try again in a moment." };
+              });
               if ("card" in result && result.card) {
                 card(`computer_${result.goalId}`, result.card);
                 messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ started: true, goalId: result.goalId, next: "The work continues on the user's computer, which they can watch live; the result arrives as a new message. Tell the user in one short sentence; don't describe steps or claim anything is done." }) });

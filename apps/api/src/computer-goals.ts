@@ -38,7 +38,8 @@ export const computerUseTool = {
   },
 };
 
-export const computerToolArgs = z.object({ goal: z.string().trim().min(3).max(500) });
+/** A model may write a long, detailed goal: it's kept (to a sensible length), never refused for that. */
+export const computerToolArgs = z.object({ goal: z.string().trim().min(3).transform((goal) => goal.slice(0, 1_500)) });
 
 /** "2nd in line", for a task waiting behind others on the one computer. */
 export const queueLabel = (ahead: number) => {
