@@ -1,3 +1,4 @@
+import { Tooltip } from "./Tooltip.tsx";
 import { Menu as BaseMenu } from "@base-ui/react/menu";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { cn } from "../../lib/utils.ts";
@@ -82,16 +83,16 @@ export function MenuSegmented<T extends string>({ value, onChange, options }: { 
   return (
     <BaseMenu.RadioGroup value={value} onValueChange={(next) => onChange(next as T)} className="flex gap-0.5 rounded-lg bg-soft p-0.5">
       {options.map((option) => (
-        <BaseMenu.RadioItem
-          key={option.value}
-          value={option.value}
-          closeOnClick={false}
-          aria-label={option.label}
-          title={option.label}
-          className="flex h-7 flex-1 cursor-default items-center justify-center rounded-md text-ink-soft outline-none transition-colors duration-100 select-none data-checked:bg-raised data-checked:text-ink data-checked:shadow-xs data-highlighted:text-ink [&_svg]:size-4"
-        >
-          <Icon name={option.icon} />
-        </BaseMenu.RadioItem>
+        <Tooltip key={option.value} content={option.label} side="top">
+          <BaseMenu.RadioItem
+            value={option.value}
+            closeOnClick={false}
+            aria-label={option.label}
+            className="flex h-7 flex-1 cursor-default items-center justify-center rounded-md text-ink-soft outline-none transition-colors duration-100 select-none data-checked:bg-raised data-checked:text-ink data-checked:shadow-xs data-highlighted:text-ink [&_svg]:size-4"
+          >
+            <Icon name={option.icon} />
+          </BaseMenu.RadioItem>
+        </Tooltip>
       ))}
     </BaseMenu.RadioGroup>
   );

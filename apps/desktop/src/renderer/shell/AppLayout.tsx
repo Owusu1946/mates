@@ -30,7 +30,6 @@ import { RunView, type CodePanels } from "../code/RunView.tsx";
 import { useRunPlayer } from "../code/useRunPlayer.ts";
 import { Icon } from "../components/ui/Icon.tsx";
 import { MOD } from "../components/ui/Kbd.tsx";
-import { TooltipProvider } from "../components/ui/Tooltip.tsx";
 import { REPOS, type Chat, type Mate, type SampleProfile } from "../data/sampleCrew.ts";
 import type { Crew, CrewChat } from "../data/toDesktop.logic.ts";
 import { useCrewActions } from "../remote/crew.ts";
@@ -382,7 +381,7 @@ export function AppLayout({ you, email, crew, unread, onSeen, profile, hasProjec
   const repo = codingOn && selection.kind === "repo" ? REPOS.find((candidate) => candidate.id === selection.id) : undefined;
 
   return (
-    <TooltipProvider>
+    <>
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} items={paletteItems} />
       <div className="workspace-shell relative flex min-h-0 flex-1" data-sidebar-open={sidebarOpen} data-platform={window.mates.platform}>
         <TitleBar sidebarOpen={sidebarOpen} onToggleSidebar={() => setSidebarOpen((open) => !open)} />
@@ -520,6 +519,6 @@ export function AppLayout({ you, email, crew, unread, onSeen, profile, hasProjec
       <NewMateDialog open={creating === "mate"} onOpenChange={(open) => setCreating(open ? "mate" : null)} onCreate={createMate} />
       <NewGroupDialog open={creating === "group"} onOpenChange={(open) => setCreating(open ? "group" : null)} mates={allMates} onCreate={createGroup} />
       <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} activityMode={activityMode} onActivityMode={changeActivityMode} you={you} onSignOut={onSignOut} mates={Object.values(liveMates)} profile={profile} codingShown={codingOn} section={settingsSection} />
-    </TooltipProvider>
+    </>
   );
 }

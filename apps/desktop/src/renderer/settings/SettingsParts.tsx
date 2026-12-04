@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { cn } from "../lib/utils.ts";
 
+export { Select } from "../components/ui/Select.tsx";
+
 /**
  * The pieces every Settings page is made of, so they all read the same and stay quiet: a page with
  * a title and one line on what it's for, groups of rows, and rows with a label, an optional hint
@@ -42,23 +44,5 @@ export function Row({ label, hint, children }: { label: ReactNode; hint?: ReactN
       </div>
       {children && <div className="flex shrink-0 items-center gap-2">{children}</div>}
     </div>
-  );
-}
-
-/** A compact choice for a row, like a shortcut or a time. */
-export function Select<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: string }[]; onChange: (value: T) => void; label: string }) {
-  return (
-    <select
-      aria-label={label}
-      value={value}
-      onChange={(event) => onChange(event.target.value as T)}
-      className="h-8 cursor-pointer rounded-control border border-field-line bg-raised px-2 text-sm outline-none focus:border-brand"
-    >
-      {options.map((option) => (
-        <option key={option.value} value={option.value}>
-          {option.label}
-        </option>
-      ))}
-    </select>
   );
 }

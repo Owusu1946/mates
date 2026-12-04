@@ -1,3 +1,4 @@
+import { TooltipProvider } from "./components/ui/Tooltip.tsx";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { SummonBar } from "./summon/SummonBar.tsx";
@@ -10,6 +11,8 @@ startAppearance();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <SummonBar />
+    <TooltipProvider>
+      <SummonBar />
+    </TooltipProvider>
   </StrictMode>,
 );

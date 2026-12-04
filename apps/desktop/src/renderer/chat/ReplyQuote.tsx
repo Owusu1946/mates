@@ -1,3 +1,4 @@
+import { Tooltip } from "../components/ui/Tooltip.tsx";
 import type { CSSProperties } from "react";
 import type { Mate, Quote } from "../data/sampleCrew.ts";
 import { cn } from "../lib/utils.ts";
@@ -20,9 +21,11 @@ export function ReplyQuote({ quote, mate, name, onClick, className }: { quote: Q
   );
   const shape = cn("flex min-w-0 items-center gap-1.5 text-xs leading-5", className);
   return onClick ? (
-    <button type="button" style={tint} onClick={onClick} title={quote.text} className={cn(shape, "w-full cursor-pointer rounded-md text-left outline-none hover:[&>span:last-child]:text-ink focus-visible:ring-2 focus-visible:ring-brand")}>
+    <Tooltip content={quote.text} side="top">
+      <button type="button" style={tint} onClick={onClick} className={cn(shape, "w-full cursor-pointer rounded-md text-left outline-none hover:[&>span:last-child]:text-ink focus-visible:ring-2 focus-visible:ring-brand")}>
       {body}
-    </button>
+      </button>
+    </Tooltip>
   ) : (
     <span style={tint} className={shape}>
       {body}

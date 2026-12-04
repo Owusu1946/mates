@@ -1,3 +1,4 @@
+import { Checkbox } from "../components/ui/Checkbox.tsx";
 import { useState } from "react";
 import { gradientOf } from "../theme/matePalette.ts";
 import { Button } from "../components/ui/Button.tsx";
@@ -143,12 +144,11 @@ function ImportFlow({ leader, source: sourceId, api, onBack, onDone }: { leader:
             {items.map((item, index) => (
               <li key={item.key}>
                 <label className="flex cursor-pointer items-start gap-2.5 rounded-lg px-2 py-2 text-sm select-text hover:bg-hover-fill">
-                  <input
-                    type="checkbox"
-                    className="mt-0.5 accent-brand"
+                  <Checkbox
+                    className="mt-0.5"
                     checked={item.on}
                     disabled={busy}
-                    onChange={() => setItems(items.map((other, i) => (i === index ? { ...other, on: !other.on } : other)))}
+                    onCheckedChange={(on) => setItems(items.map((other, i) => (i === index ? { ...other, on } : other)))}
                   />
                   <span>
                     {item.text}

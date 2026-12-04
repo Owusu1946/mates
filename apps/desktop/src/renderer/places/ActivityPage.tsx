@@ -1,3 +1,4 @@
+import { Checkbox } from "../components/ui/Checkbox.tsx";
 import { useState } from "react";
 import { MateAvatar } from "../chat/MateAvatar.tsx";
 import { Button } from "../components/ui/Button.tsx";
@@ -68,7 +69,7 @@ export function ActivityPage({ mates, onOpenChat }: { mates: Record<string, Mate
           <p className="text-2xs text-ink-soft">{needsYou ? `${needsYou} need${needsYou === 1 ? "s" : ""} your input` : "All caught up"}</p>
         </div>
         <label className="flex cursor-pointer items-center gap-2 text-xs text-ink-soft">
-          <input type="checkbox" checked={notify} onChange={(event) => setNotify(event.target.checked)} className="size-3.5 accent-(--brand)" />
+          <Checkbox checked={notify} onCheckedChange={setNotify} />
           Notify me when a mate is done
         </label>
       </header>
