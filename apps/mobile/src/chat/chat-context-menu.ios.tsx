@@ -2,6 +2,7 @@ import { Host } from "@expo/ui";
 import { Button, ContextMenu, RNHostView } from "@expo/ui/swift-ui";
 import type { ReactElement, ReactNode } from "react";
 import { Fragment } from "react";
+import { View } from "react-native";
 
 export type ChatContextAction = {
   title: string;
@@ -24,14 +25,15 @@ export function ChatContextMenu({
   /**
    * The row's own size. A row sizes itself from its parent (full width, text that flexes), so a
    * host that sizes itself from the row ends up with no size at all and every row collapses onto
-   * the first; with a size given, the host takes it and the row fills it.
+   * the first. With a size, a plain view holds that space in the list's layout (the native host
+   * doesn't report its height back), and the host and the row fill it.
    */
   size?: { width: number; height: number };
 }) {
   if (!active) return <Fragment>{children}</Fragment>;
 
-  return (
-    <Host {...(size ? { style: size } : { matchContents: true })}>
+  const menu = (
+    <Host {...(size ? { style: { width: size.width, height: size.height } } : { matchContents: true })}>
       <ContextMenu>
         <ContextMenu.Items>
           {actions.map((action) => (
@@ -53,4 +55,5 @@ export function ChatContextMenu({
       </ContextMenu>
     </Host>
   );
+  return size ? <View style={{ width: size.width, height: size.height }}>{menu}</View> : menu;
 }
