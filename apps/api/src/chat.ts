@@ -1,3 +1,5 @@
+import { PLAIN_CHAT_MODEL } from "./models.js";
+import { seeingModel } from "./vision.js";
 import { plainChatInstructions } from "./chat-instructions.js";
 import { z } from "zod";
 import { createAgentResponse } from "./agent-chat.js";
@@ -69,7 +71,7 @@ export async function requestChatCompletion(
   const query = userId && lastUser.trim() ? await embedOne(lastUser).catch(() => null) : null;
   const memory = userId ? await memoryContext(userId, query).catch(() => null) : null;
   const recalled = userId && memory?.enabled && memory.settings.historyRecall ? await recallContext(userId, query).catch(() => null) : null;
-  const model = "openai/gpt-5.6-luna";
+  const model = await seeingModel(PLAIN_CHAT_MODEL, expanded);
   onModelStart?.();
   const modelStartedAt = performance.now();
   const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {

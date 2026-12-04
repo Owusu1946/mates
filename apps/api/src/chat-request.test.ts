@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const deps = vi.hoisted(() => ({
-  agent: vi.fn(), expand: vi.fn(), memory: vi.fn(), recall: vi.fn(), embed: vi.fn(), meter: vi.fn(),
+  agent: vi.fn(), expand: vi.fn(), memory: vi.fn(), recall: vi.fn(), embed: vi.fn(), meter: vi.fn(), seeing: vi.fn(),
 }));
 vi.mock("./agent-chat.js", () => ({ createAgentResponse: deps.agent }));
 vi.mock("./attachments.js", async () => ({ attachmentRefSchema: (await import("zod")).z.object({ id: (await import("zod")).z.string() }), expandAttachments: deps.expand }));
@@ -9,6 +9,8 @@ vi.mock("./memory.js", () => ({ memoryContext: deps.memory }));
 vi.mock("./recall.js", () => ({ recallContext: deps.recall }));
 vi.mock("./embeddings.js", () => ({ embedOne: deps.embed }));
 vi.mock("./usage/openrouter.js", () => ({ meterStream: deps.meter }));
+vi.mock("./vision.js", () => ({ seeingModel: deps.seeing }));
+import { PLAIN_CHAT_MODEL } from "./models.js";
 import { requestChatCompletion } from "./chat.js";
 import { plainChatInstructions } from "./chat-instructions.js";
 
@@ -19,11 +21,23 @@ beforeEach(() => {
   deps.embed.mockResolvedValue([1]);
   deps.expand.mockImplementation(async (turns) => turns);
   deps.memory.mockResolvedValue(null);
+  deps.seeing.mockImplementation(async (model) => model);
   deps.meter.mockImplementation((response) => response);
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 describe("plain chat request construction", () => {
+  it("uses and meters the vision-selected model for expanded attachments", async () => {
+    const expanded = [{ role: "user", content: [{ type: "image_url", image_url: { url: "data:image/png;base64,test" } }] }];
+    deps.expand.mockResolvedValue(expanded);
+    deps.seeing.mockResolvedValue("test/vision");
+    const fetcher = vi.fn<typeof fetch>(async () => new Response("answer"));
+    vi.stubGlobal("fetch", fetcher);
+    await requestChatCompletion([{ role: "user", content: "Describe this" }], new AbortController().signal, "user");
+    expect(deps.seeing).toHaveBeenCalledWith(PLAIN_CHAT_MODEL, expanded);
+    expect(JSON.parse(fetcher.mock.calls[0][1]!.body as string).model).toBe("test/vision");
+    expect(deps.meter).toHaveBeenCalledWith(expect.any(Response), expect.any(Object), "test/vision", expect.any(Number));
+  });
   it("preserves persona, attachment context, memory, and recalled history in the fallback request", async () => {
     deps.expand.mockResolvedValue([{ role: "user", content: "[attached invoice text]" }]);
     deps.memory.mockResolvedValue({ enabled: true, settings: { historyRecall: true }, context: "Known user preferences" });
@@ -39,6 +53,7 @@ describe("plain chat request construction", () => {
       { role: "system", content: "Earlier relevant exchange" },
       { role: "user", content: "[attached invoice text]" },
     ]);
+    expect(request.model).toBe(PLAIN_CHAT_MODEL);
     expect(request.tools).toBeUndefined();
     expect(request.stream).toBe(true);
     expect(fetcher.mock.calls[0][1]!.signal).toBe(signal);

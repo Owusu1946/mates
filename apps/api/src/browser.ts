@@ -1,3 +1,4 @@
+import { BROWSER_MODEL } from "./models.js";
 import Browserbase from "@browserbasehq/sdk";
 import { browserbase, Stagehand, type ClientLLM, type Action } from "@browserbasehq/stagehand";
 import { and, eq } from "drizzle-orm";
@@ -11,7 +12,7 @@ import { perMinute } from "./usage/prices.js";
 import { recordUsage } from "./usage/record.js";
 
 // The callback keeps all browser inference on OpenRouter, including DOM extraction.
-const BROWSER_MODEL = "openai/gpt-5.6-luna";
+
 /** Stagehand's model, charged to the person whose session it drives. */
 export const browserModelFor = (meter?: MeterContext): ClientLLM => ({
   async generate(request) {

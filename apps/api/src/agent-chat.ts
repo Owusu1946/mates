@@ -1,3 +1,4 @@
+import { chatSettings } from "./model-settings.js";
 import { agentInstructions as instructions, lookupInstructions, resultInstructions } from "./chat-instructions.js";
 import { and, eq } from "drizzle-orm";
 import { createHash } from "node:crypto";
@@ -716,6 +717,7 @@ export async function createAgentResponse(
               },
               body: JSON.stringify(metered({
                 model: stepModel,
+                ...chatSettings(stepModel, trivialMessage),
                 stream: true,
                 prompt_cache_key: createHash("sha256").update(userId).digest("hex"),
                 session_id: createHash("sha256").update(`${userId}\0${execution?.chatId ?? runId}`).digest("hex"),
