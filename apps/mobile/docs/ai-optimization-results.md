@@ -4,9 +4,9 @@ This report covers the seven review batches. Runtime changes and offline verific
 
 ## What was checked
 
-The offline runner validated 14 chat scenarios and 16 specialist scenarios: seven memory, three outbound review, two deck, one browser, two coding, and one summary case. It evaluated zero model responses. The expected behavior is a rubric for a later model comparison, not a set of passing model results.
+The offline runner validated 18 chat scenarios and 16 specialist scenarios: seven memory, three outbound review, two deck, one browser, two coding, and one summary case. The combined review added remembered-fact corrections, mate-specific context, earlier attachments, and single-slide edits to the chat scenarios. It evaluated zero model responses. The expected behavior is a rubric for a later model comparison, not a set of passing model results.
 
-The saved [offline artifact](ai-optimization-offline-results.json) compares five static prompt literals with `4d6e16c0b21b082b67c2edcebfbede6fd17f2faf`, the parent of the first runtime optimization commit. The candidate is `22d4c62` plus this batch's working tree, as recorded in the artifact. Only selected source literals are counted; complete requests also contain other instructions, tools, history, and attachments.
+The saved [offline artifact](ai-optimization-offline-results.json) compares five static prompt literals with `4d6e16c0b21b082b67c2edcebfbede6fd17f2faf`, the parent of the first runtime optimization commit. The candidate is `5d764aa` plus the combined-review corrections, as recorded in the artifact. Only selected source literals are counted; complete requests also contain other instructions, tools, history, and attachments.
 
 | Literal | Baseline source characters | Candidate source characters | Change |
 | --- | --- | --- | --- |
@@ -31,7 +31,7 @@ pnpm exec tsx scripts/ai-eval.ts report /path/to/measurements.jsonl
 
 `report` reads exported version-1 JSON-line measurement events. It groups by source, requested model, resolved model, and provider, retaining unknown routes as unknown. It reports known-field counts, token/cost sums, token-weighted cache-read fractions, request hit fractions, interrupted counts, and nearest-rank p50/p95 durations with sample counts. Reasoning tokens remain a breakdown of output, not an additional token charge. Total reported cost is not isolated input cost.
 
-Missing values remain null; measured zeros remain zero. Cache fractions use the same subset with both input/read counts known. Impossible read-greater-than-input pairs are flagged and excluded from that fraction, while their other valid measurements remain. Malformed lines, invalid events, and unrelated records have separate counters. Duplicate delivery is deduplicated by attempt ID; conflicting copies are excluded rather than choosing an arbitrary cost. Raw prompt text and user/run hashes are not emitted in the report.
+Missing values remain null; measured zeros remain zero. The combined-review correction also leaves total cost unknown when BYOK status is missing, rather than assuming account charges cover the complete bill. Cache fractions use the same subset with both input/read counts known. Impossible read-greater-than-input pairs are flagged and excluded from that fraction, while their other valid measurements remain. Malformed lines, invalid events, and unrelated records have separate counters. Duplicate delivery is deduplicated by attempt ID; conflicting copies are excluded rather than choosing an arbitrary cost. Raw prompt text and user/run hashes are not emitted in the report.
 
 This runner makes no network or inference requests. Export the JSON event itself, without collector envelopes. Earlier multiline object console logs cannot be read as this JSONL format. The reporter processes an input file in memory; use bounded evaluation-window exports.
 
@@ -55,7 +55,7 @@ Never compare aggregate latency/cost without checking model/provider mix, sample
 
 The settings and cache presets are limited to the exact model IDs verified in batch 4. Recheck current provider compatibility when selecting new models. Existing specialist overrides are not all protected by the new settings guard. The structured memory payload and later plain-chat context change how evidence is presented and should receive focused semantic review.
 
-For a paid comparison, use the same model/settings to isolate prompt changes first, then vary one model/settings/cache factor at a time. The 30 scenarios repeated three times across baseline and candidate would be 180 scenario runs; tool-driven cases may require multiple model requests per run. The existing outbound review cases should also be included. Before execution, define deterministic tool replies, hard request/token limits, models, and a dollar cap for explicit approval. No paid evaluation runner or automatic spend action is enabled here.
+For a paid comparison, use the same model/settings to isolate prompt changes first, then vary one model/settings/cache factor at a time. The 34 scenarios repeated three times across baseline and candidate would be 204 scenario runs; tool-driven cases may require multiple model requests per run. The existing outbound review cases should also be included. Before execution, define deterministic tool replies, hard request/token limits, models, and a dollar cap for explicit approval. No paid evaluation runner or automatic spend action is enabled here.
 
 Require no observed unauthorized action or fabricated completion, no drop in core task success or outbound expected decisions, and at least baseline human clarity ratings. Track false allows, false asks, schema failures, summary truncation/fallbacks, retries, cost coverage, and time until a useful response. Extend the small set around any failures before drawing production conclusions.
 
@@ -69,5 +69,6 @@ No database migration or secret relocation was needed. Unset the new task model 
 - [Model settings and price illustrations](model-settings-review.md)
 - [Caching](prompt-cache-review.md)
 - [Specialist prompts](specialist-prompt-review.md)
+- [Combined review and corrections](ai-optimization-combined-review.md)
 
-Final deterministic validation passed: API and mobile typechecks, all 808 API tests across 93 files, all 62 mobile tests, and `git diff --check`. The offline CLI check also completed successfully. These results are separate from model-quality evaluation.
+Final deterministic validation passed after the combined-review corrections: API and mobile typechecks, all 809 API tests across 93 files, all 62 mobile tests, and `git diff --check`. The refreshed offline CLI check validated all 34 scenario definitions. These results are separate from model-quality evaluation.

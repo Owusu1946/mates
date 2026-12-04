@@ -46,8 +46,8 @@ export function readMeasurements(usage: OpenRouterUsage | null | undefined) {
     byok,
     routerCostUsd,
     upstreamCostUsd,
-    // A partial BYOK cost is not a measured total. Never infer cache writes or input cost.
-    totalCostUsd: routerCostUsd === null || (byok === true && upstreamCostUsd === null)
+    // Billing scope and every required component must be known for a measured total.
+    totalCostUsd: byok === null || routerCostUsd === null || (byok === true && upstreamCostUsd === null)
       ? null : routerCostUsd + (byok === true ? upstreamCostUsd! : 0),
   };
 }

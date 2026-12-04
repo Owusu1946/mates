@@ -1,14 +1,14 @@
 {
   "version": 1,
   "mode": "offline-fixture-and-source-check",
-  "generatedAt": "2026-12-04T09:46:25.341Z",
+  "generatedAt": "2026-12-04T09:56:35.790Z",
   "baselineRevision": "4d6e16c0b21b082b67c2edcebfbede6fd17f2faf",
-  "candidateRevision": "22d4c622833711395014af03326fa8777af0df62",
+  "candidateRevision": "5d764aaf6961e64fbbacceebaa5c97983a629420",
   "candidateIncludesWorkingTree": true,
   "inventory": {
-    "chat": 14,
+    "chat": 18,
     "specialist": 16,
-    "total": 30,
+    "total": 34,
     "specialistByTask": {
       "memory": 7,
       "review": 3,

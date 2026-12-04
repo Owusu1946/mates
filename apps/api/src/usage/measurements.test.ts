@@ -12,7 +12,7 @@ const encoder = new TextEncoder();
 describe("model measurements", () => {
   it("emits a single JSON line that the offline reporter can consume", async () => {
     const info = vi.spyOn(console, "info").mockImplementation(() => {});
-    await meterOpenRouter(context, "requested", { cost: 0, prompt_tokens: 10, completion_tokens: 5, prompt_tokens_details: { cached_tokens: 0, cache_write_tokens: 0 }, completion_tokens_details: { reasoning_tokens: 2 } }, { startedAt: performance.now() });
+    await meterOpenRouter(context, "requested", { cost: 0, is_byok: false, prompt_tokens: 10, completion_tokens: 5, prompt_tokens_details: { cached_tokens: 0, cache_write_tokens: 0 }, completion_tokens_details: { reasoning_tokens: 2 } }, { startedAt: performance.now() });
     const line = info.mock.calls[0][0] as string;
     expect(info.mock.calls[0]).toHaveLength(1);
     expect(line).not.toContain("\n");
@@ -24,8 +24,17 @@ describe("model measurements", () => {
   });
   it("distinguishes absent, zero, and invalid token measurements", () => {
     expect(readMeasurements(undefined)).toMatchObject({ usageReported: false, inputTokens: null, cacheReadTokens: null, cacheWriteTokens: null, totalCostUsd: null });
-    expect(readMeasurements({ cost: 0, prompt_tokens: 0, prompt_tokens_details: { cached_tokens: 0, cache_write_tokens: 0 }, completion_tokens_details: { reasoning_tokens: 0 } })).toMatchObject({ usageReported: true, inputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0, totalCostUsd: 0 });
+    expect(readMeasurements({ cost: 0, is_byok: false, prompt_tokens: 0, prompt_tokens_details: { cached_tokens: 0, cache_write_tokens: 0 }, completion_tokens_details: { reasoning_tokens: 0 } })).toMatchObject({ usageReported: true, inputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0, totalCostUsd: 0 });
     expect(readMeasurements({ prompt_tokens: -1, completion_tokens: NaN, prompt_tokens_details: { cached_tokens: 1.5, cache_write_tokens: null }, cost: Infinity })).toMatchObject({ inputTokens: null, outputTokens: null, cacheReadTokens: null, cacheWriteTokens: null, totalCostUsd: null });
+  });
+
+  it("does not count an unknown billing scope as measured free usage", async () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    await meterOpenRouter(context, "requested", { cost: 0, cost_details: { upstream_inference_cost: 0.02 } });
+    const measurement = JSON.parse(info.mock.calls[0][0] as string);
+    expect(measurement).toMatchObject({ byok: null, routerCostUsd: 0, upstreamCostUsd: 0.02, totalCostUsd: null });
+    const report = reportMeasurements(info.mock.calls[0][0] as string);
+    expect(report.overall.totals.totalCostUsd).toEqual({ known: 0, sum: null });
   });
 
   it("keeps BYOK partial costs unknown and does not infer cache writes", () => {
@@ -89,7 +98,7 @@ describe("model measurements", () => {
     const bytes = 'data: {"usage":{"cost":0.001}}\n\ndata: {"error":{"message":"failed"}}\n\ndata: [DONE]\n\n';
     const response = new Response(new ReadableStream({ start(c) { c.enqueue(encoder.encode(bytes)); c.close(); } }));
     expect(await meterStream(response, context, "requested").text()).toBe(bytes);
-    expect(JSON.parse(info.mock.calls[0][0] as string)).toMatchObject({ outcome: "interrupted", usageReported: true, totalCostUsd: 0.001 });
+    expect(JSON.parse(info.mock.calls[0][0] as string)).toMatchObject({ outcome: "interrupted", usageReported: true, routerCostUsd: 0.001, totalCostUsd: null });
     expect(recordUsage).toHaveBeenCalledTimes(1);
   });
 });

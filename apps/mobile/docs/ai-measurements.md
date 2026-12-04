@@ -19,7 +19,7 @@ Batch 7 serializes each event as one JSON line with `event: "openrouter_measurem
 | `inputTokens`, `outputTokens` | Reported native token counts, or null. |
 | `cacheReadTokens`, `cacheWriteTokens`, `reasoningTokens` | Reported breakdowns, or null. Reasoning tokens overlap output; do not add them to output totals. Writes are never inferred from input minus reads. |
 | `byok`, `routerCostUsd`, `upstreamCostUsd` | Separately reported billing fields; absent values remain null. |
-| `totalCostUsd` | OpenRouter cost plus upstream cost only for BYOK, following existing billing treatment. Null when the required parts are missing. This is total reported cost, not isolated input cost. |
+| `totalCostUsd` | OpenRouter cost plus upstream cost only for BYOK. Null when BYOK status or any required cost component is unknown. Reported account/upstream components remain available separately. This is total reported cost, not isolated input cost. |
 
 Finite nonnegative measurements are accepted; token counts must also be integers. Reported zero remains zero. The billing adapter continues its existing zero defaults for compatibility; use these measurement events rather than ledger defaults to assess usage coverage.
 
