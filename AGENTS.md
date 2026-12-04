@@ -1,14 +1,36 @@
-# Agent notes
+# Mates
 
-Keep server secrets in apps/api only. Preserve the typed contract and run pnpm typecheck && pnpm test after changes.
+Mates is a really cool and currently open-source personal AI agent app (desktop, web and mobile) for devs and normies alike. I'd liken it to ChatGPT Dots or Grok Bot but we're trying to be like the T3 Code of 'personalised agents.' Here we refer to each 'agent' as a mate. You can use them individually or group them together.
 
-<!-- BEGIN:turborepo-agent-rules -->
+## File-Folder Layout
 
-# This is NOT the Turborepo you know
+We're past that, the codebase itself should serve as the source of truth. Anything that seems to not make sense in code should be questioned.
 
-Turborepo configuration, task behavior, and CLI commands can vary between installed versions and may differ from your training data. Resolve the `turbo` package from this file's directory or relevant workspace; in monorepos, it may not be visible from the repository root. For example, run `node -p "require.resolve('turbo/package.json')"` from a workspace that depends on `turbo`.
+## Writing and Output
 
-Read `docs/README.md` inside that installed package first, then read the relevant pages from its `docs/` directory before changing Turborepo configuration or commands. Heed deprecation notices. These bundled docs match the installed package version and are available without network access.
+Write your outputs plainly. Use the project's `plain-writing` skill for all your writing: copy, responses, etc. You don't have to stick to it 1:1, just use it as a guide.
 
-This block is written and re-added by `turbo` before repository-scoped commands when an AI agent is detected. In the Turborepo source repository, its template is defined in `crates/turborepo-cli/src/cli/agent_guidance.rs`. Removing the managed block while updates are enabled means a later qualifying invocation will add it again. Set `"agentGuidance": false` in the root `turbo.json` or `turbo.jsonc` to opt out; this does not remove an existing block. Keep the block committed with your work to avoid an uncommitted change on the next agent invocation.
-<!-- END:turborepo-agent-rules -->
+## Pull Requests
+
+Avoid scope screep, keep pull request scopes isolated as best as you can. When asked to merge pull requests squash them if they have just one commit. Squash pull requests by user with GitHub username matching Owusu1946.
+
+When asked to file a pull request, check whether the pull request already exists for the current branch, make sure to not create a duplicate.
+
+Review the diff against `origin/main` or `upstream/main` (if user has that setup) and confirm its contents match the user's goal.
+
+Use conventional commit syntax for pull request titles and commit titles. Assume the pull request title may become the commit message.
+
+Write pull request descriptions by first explaining the problem from the user's prompt, then briefly explain the solution. Do not lead with implementation inventory.
+
+Leave notes when relevant to repo owner and collaborators/maintainers.
+
+If a pull request for a requested change already exists, report it (with URL) and only update when the user explictly requests you do
+
+### Pull Request Writing Guidance
+
+Prefer titles that describe the user-visible or operational impact.
+
+- Avoid: `PF-server: negotiate permessage-deflate on websocket`
+- Prefer: `PF-server: cut websocket frame size by 70% with gzipping`
+
+Open descriptions with the user's problem in plain language (refer to `plain-writing` skill), followed by the solution. Keep implementation details secondary.
