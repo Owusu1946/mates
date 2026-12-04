@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { executeComputerGoal, gate, MAX_STEPS, repeats, type Action, type AgentDeps, type ThinkInput } from "./computer-agent.js";
-import { queueLabel } from "./computer-goals.js";
+import { computerToolArgs, queueLabel } from "./computer-goals.js";
 import type { Computer, ComputerGoal } from "./computers.js";
 import type { Desktop, ScreenElement } from "./desktop/types.js";
 import { COMPUTER_HARD_MODEL, COMPUTER_MODEL } from "./models.js";
@@ -285,6 +285,11 @@ describe("executeComputerGoal", () => {
     const none = withFiles(stopped);
     await executeComputerGoal("g1", signal(), stopped.deps);
     expect(none).toEqual([]);
+  });
+
+  it("takes a long, detailed goal rather than refusing it", () => {
+    expect(computerToolArgs.parse({ goal: `Find flights. ${"Detail. ".repeat(300)}` }).goal).toHaveLength(1_500);
+    expect(() => computerToolArgs.parse({ goal: "  " })).toThrow();
   });
 
   it("says where a waiting task is in line", () => {

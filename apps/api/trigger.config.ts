@@ -16,8 +16,11 @@ export default defineConfig({
       // Usage limits: the worker checks and meters too, so it must agree with the API.
       "USAGE_ENFORCE", "DEFAULT_PLAN",
       ...["STARTER", "PLUS", "PRO", "MAX"].flatMap((plan) => [`USAGE_${plan}_WEEKLY_MICROS`, `USAGE_${plan}_SESSION_MICROS`, `PLAN_${plan}_PRICE_MICROS`]),
-      ...Object.keys(process.env).filter((name) => name.startsWith("PRICE_"))];
+      ...Object.keys(process.env).filter((name) => name.startsWith("PRICE_")),
+      // Which models the worker uses (chat, fallback, vision, memory, review, the computer's) and the
+      // computer's own settings: without them the worker falls back to defaults the API doesn't use.
+      ...Object.keys(process.env).filter((name) => /^OPENROUTER_[A-Z_]*MODEL$/.test(name) || /^COMPUTER_[A-Z_]+$/.test(name) || name === "PAGE_MODEL" || name === "PAGE_APPS_ENABLED" || name === "PAGES_ENABLED")];
     // Reserved TRIGGER_* values are provided by Trigger, not synced from the laptop.
-    return [...names.flatMap(name => process.env[name] ? [{ name, value: process.env[name]!, isSecret: true }] : []), { name: "COOPER_BACKGROUND_ENABLED", value: "true", isSecret: false }];
+    return [...[...new Set(names)].flatMap(name => process.env[name] ? [{ name, value: process.env[name]!, isSecret: true }] : []), { name: "COOPER_BACKGROUND_ENABLED", value: "true", isSecret: false }];
   }, { override: true })] },
 });
