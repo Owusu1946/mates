@@ -73,18 +73,20 @@ EXPO_PUBLIC_API_URL=http://192.168.1.20:3000
 pnpm dev
 ```
 
-This starts the API and Metro together. Scan the QR code with Expo Go (iOS: the Camera app). API output goes to `.turbo/api-dev.log`, and errors still show in the terminal.
+This starts the API and Metro together through Turbo. Select the mobile task to see its QR code, then scan it with Expo Go (iOS: the Camera app). Press `i` in Turbo's terminal UI to use Expo's keyboard controls, and `Ctrl+z` to return to Turbo. The API has its own task log in the same UI.
 
 | Command | Use it for |
 | --- | --- |
 | `pnpm dev` | API + mobile together (the default) |
 | `pnpm dev:clear` | Same, with Metro's cache cleared. **Run this after changing `apps/mobile/.env`** |
 | `pnpm dev:api` / `pnpm dev:mobile` | Each one in its own terminal |
-| `pnpm dev:web` | Landing page at http://localhost:4321 |
+| `pnpm dev:web` | API + browser app (normally http://localhost:5173) |
+| `pnpm dev:site` | Landing page at http://localhost:4321 |
+| `pnpm build:web` | Static browser app in `apps/desktop/dist/browser` |
 | `pnpm dev:desktop` | Desktop app in a window, with hot reload. See [Desktop app](#desktop-app) |
 | `pnpm --filter @expojet/api worker:dev` | Trigger.dev worker locally (background runs, routines, code runs) |
 
-Run all commands from the **repository root**. `pnpm --filter <package>` targets one workspace.
+Run all commands from the **repository root**. All root scripts use Turbo. `pnpm --filter <package>` targets one workspace directly.
 
 ---
 
@@ -173,11 +175,11 @@ The builds aren't code-signed yet, so each system warns the first time you open 
 The browser build reuses the Electron React renderer and keeps the Astro marketing site in `apps/web` unchanged. It produces a static app in `apps/desktop/dist/browser`:
 
 ```sh
-pnpm --filter @muse-clone/desktop dev:browser
-pnpm --filter @muse-clone/desktop build:browser
+pnpm dev:web
+pnpm build:web
 ```
 
-For local development, copy `apps/desktop/.env.example` to `apps/desktop/.env` and set the public Clerk key, Clerk Frontend API host, and `VITE_API_URL`. Start the API with `pnpm dev:api`. Add the browser dev origin (normally `http://localhost:5173`; check Vite's output if the port is busy) to the API's comma-separated `ALLOWED_ORIGINS`. Use a reachable HTTPS API for a deployed HTTPS app. Browser Clerk uses its web SDK, while Electron keeps its native SDK and encrypted session storage. Allow the browser's origin and full `/sso-callback` redirect URL in the Clerk instance used by the publishable key. Keep any existing desktop origins and redirects.
+For local development, copy `apps/desktop/.env.example` to `apps/desktop/.env` and set the public Clerk key, Clerk Frontend API host, and `VITE_API_URL`. `pnpm dev:web` starts both the API and browser; if the API is already running, use `pnpm --filter @muse-clone/desktop dev:browser` for the browser alone. Add the browser dev origin (normally `http://localhost:5173`; check Vite's output if the port is busy) to the API's comma-separated `ALLOWED_ORIGINS`. Use a reachable HTTPS API for a deployed HTTPS app. Browser Clerk uses its web SDK, while Electron keeps its native SDK and encrypted session storage. Allow the browser's origin and full `/sso-callback` redirect URL in the Clerk instance used by the publishable key. Keep any existing desktop origins and redirects.
 
 Integration sign-in opens a separate tab and the original tab checks the connection. Set `VITE_BROWSER_APP_CALLBACK_URL` to the browser site's HTTPS `/connected` URL and allow pop-ups for Mates. For local integration testing, use an HTTPS tunnel with the same callback route. The completion page sends you back to the original tab; it never reports success before the API confirms it.
 
