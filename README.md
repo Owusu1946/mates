@@ -168,6 +168,25 @@ The builds aren't code-signed yet, so each system warns the first time you open 
 - **macOS:** right-click the app in Applications and choose **Open**, then **Open** again. Or go to **System Settings → Privacy & Security** and choose **Open Anyway**.
 - **Linux:** make the AppImage executable with `chmod +x Mates-*.AppImage`, then run it. On Ubuntu 22.04 and later, AppImages need `sudo apt install libfuse2`. Install the `.deb` with `sudo apt install ./Mates-*.deb`.
 
+### Browser app
+
+The browser build reuses the Electron React renderer and keeps the Astro marketing site in `apps/web` unchanged. It produces a static app in `apps/desktop/dist/browser`:
+
+```sh
+pnpm --filter @muse-clone/desktop dev:browser
+pnpm --filter @muse-clone/desktop build:browser
+```
+
+For local development, copy `apps/desktop/.env.example` to `apps/desktop/.env` and set the public Clerk key, Clerk Frontend API host, and `VITE_API_URL`. Start the API with `pnpm dev:api`. Add the browser dev origin (normally `http://localhost:5173`; check Vite's output if the port is busy) to the API's comma-separated `ALLOWED_ORIGINS`. Use a reachable HTTPS API for a deployed HTTPS app. Browser Clerk uses its web SDK, while Electron keeps its native SDK and encrypted session storage. Allow the browser's origin and full `/sso-callback` redirect URL in the Clerk instance used by the publishable key. Keep any existing desktop origins and redirects.
+
+Integration sign-in opens a separate tab and the original tab checks the connection. Set `VITE_BROWSER_APP_CALLBACK_URL` to the browser site's HTTPS `/connected` URL and allow pop-ups for Mates. For local integration testing, use an HTTPS tunnel with the same callback route. The completion page sends you back to the original tab; it never reports success before the API confirms it.
+
+Deploy the contents of `apps/desktop/dist/browser` at the root of a separate origin. Configure the host to serve `index.html` for `/`, `/sso-callback` and `/connected`, and preserve the query string. Add that origin to the API's `ALLOWED_ORIGINS`. Set the public `VITE_` values before building; changing them requires a rebuild. The generated HTML includes a CSP for the configured API and Clerk host. API secrets stay in `apps/api`.
+
+Hosted app pages have their own embedding policy. Add the browser origin to the API's space-separated `PAGE_FRAME_ANCESTORS`, preserving the native, development and shared-page origins already there. For example: `mates: http://localhost:* https://pages.askorin.app https://app.example.com`.
+
+The browser shares appearance, settings, chats and hosted app pages. System startup, global OS shortcuts, screen overlays, summon and notch need the desktop app. External citation pages and the remote computer screen open in a new tab because embedding support is not guaranteed. On phones, navigation uses a dismissible drawer, settings tabs scroll horizontally, and side panels fill the workspace. Workspace selections use URL fragments for back/forward navigation. Browser window and tab shortcuts stay available; Mates keeps its search and settings shortcuts. Existing sample sections in the desktop renderer remain samples in the browser.
+
 ### Where things are
 
 | Path | What it does |
@@ -197,6 +216,7 @@ Each app has a commented `.env.example`. The rule that matters most:
 | `DATABASE_URL`, `DIRECT_DATABASE_URL` | Yes | Neon → Connection details (pooled and direct) |
 | `CLERK_SECRET_KEY` | Yes | Clerk dashboard → API keys |
 | `PORT`, `ALLOWED_ORIGINS` | No | Defaults: `3000` and `http://localhost:8081`. The installed desktop app (`mates://app`) is always allowed; add `http://localhost:5173` for the desktop dev build |
+| `PAGE_FRAME_ANCESTORS` | For hosted browser app pages | Space-separated origins allowed to embed live pages; preserve native and shared-page entries and add the browser origin |
 | `OPENROUTER_API_KEY` | For chat | openrouter.ai → Keys |
 | `OPENROUTER_PROVISIONING_KEY` | For code runs | openrouter.ai → Provisioning keys |
 | `OPENROUTER_*_MODEL`, `CODE_RUN_LIMIT_USD` | No | Overrides; defaults are in `src/models.ts` |
@@ -232,6 +252,7 @@ Features whose keys are missing switch themselves off. For example, without `DEE
 | `VITE_CLERK_PUBLISHABLE_KEY` | The same Clerk key as the phone (`pk_…`) |
 | `VITE_CLERK_FRONTEND_API_HOST` | Clerk → API keys → Frontend API URL, without `https://` |
 | `VITE_API_URL` | The API base URL |
+| `VITE_BROWSER_APP_CALLBACK_URL` | Browser integrations only: the deployed site's HTTPS `/connected` URL |
 
 See [Signing in](#signing-in) for the Clerk settings the desktop also needs.
 
