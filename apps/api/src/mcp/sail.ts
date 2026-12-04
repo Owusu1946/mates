@@ -19,20 +19,22 @@ function sailData(value: unknown): unknown {
   try { return JSON.parse(text); } catch { throw new Error("Sail returned an invalid response."); }
 }
 
-function matchesService(option: z.infer<typeof rideOption>, service: RideService) {
+function serviceFor(option: z.infer<typeof rideOption>): RideService | undefined {
   // Sail's category is authoritative. Older responses only supplied service labels.
   const category = option.category?.trim().toLowerCase();
-  if (category) return category === (service === "delivery" ? "courier" : "ride");
-  const delivery = /\b(?:cargo|couriers?|deliver(?:y|ies)|packages?|parcels?)\b|\buber\s*(?:connect|direct)\b/i.test([option.name, option.type, option.vehicleType].filter(Boolean).join(" "));
-  return service === "delivery" ? delivery : !delivery;
+  if (category) return category === "ride" ? "passenger" : category === "courier" ? "delivery" : undefined;
+  const labels = [option.name, option.type, option.vehicleType].filter(Boolean).join(" ").replace(/([a-z])([A-Z])/g, "$1 $2");
+  const delivery = /\b(?:cargo|couriers?|deliver(?:y|ies)|packages?|parcels?)\b|\buber\s*(?:connect|direct)\b/i.test(labels);
+  return delivery ? "delivery" : "passenger";
 }
 
 function filterRides(rides: z.infer<typeof ridesResult>, service: RideService) {
   const options = rides.options.flatMap((option) => {
     const parsed = rideOption.safeParse(option);
-    return parsed.success ? [parsed.data] : [];
+    return parsed.success ? [{ option: parsed.data, service: serviceFor(parsed.data) }] : [];
   });
-  return { ...rides, ...(options.length !== rides.options.length ? { complete: false } : {}), options: options.filter((option) => option.available !== false && matchesService(option, service)).sort((a, b) => (a.price?.amount ?? Infinity) - (b.price?.amount ?? Infinity)) };
+  const incomplete = options.length !== rides.options.length || options.some((item) => item.service === undefined);
+  return { ...rides, ...(incomplete ? { complete: false } : {}), options: options.filter((item) => item.option.available !== false && item.service === service).map((item) => item.option).sort((a, b) => (a.price?.amount ?? Infinity) - (b.price?.amount ?? Infinity)) };
 }
 
 function normalizeBranch(value: unknown, kind: "rides" | "transit", service: RideService) {

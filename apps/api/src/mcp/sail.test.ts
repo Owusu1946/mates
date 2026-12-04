@@ -42,6 +42,23 @@ describe("Sail adapter", () => {
     expect(callTool).toHaveBeenLastCalledWith("compare_rides", { pickup: point, destination: point });
   });
 
+  it("recognizes legacy joined delivery labels without hiding passenger services", async () => {
+    const options = [
+      { provider: "yango", name: "DeliveryBike", available: true },
+      { provider: "yango", name: "CargoXL", available: true },
+      { provider: "uber", name: "UberConnect", available: true },
+      { provider: "uber", name: "UberX", available: true },
+    ];
+    const sail = createSailAdapter({ callTool: vi.fn().mockResolvedValue({ options }) });
+    expect(await sail.planTrip("rides", point, point)).toMatchObject({ options: [options[3]] });
+    expect(await sail.planTrip("rides", point, point, "delivery")).toMatchObject({ options: options.slice(0, 3) });
+  });
+
+  it("marks unknown service categories incomplete rather than declaring a complete empty lookup", async () => {
+    const sail = createSailAdapter({ callTool: vi.fn().mockResolvedValue({ complete: true, options: [{ provider: "yango", name: "New service", category: "unknown", available: true }] }) });
+    expect(await sail.planTrip("rides", point, point)).toMatchObject({ complete: false, options: [] });
+  });
+
   it("does not substitute passenger rides when no delivery quotes are returned", async () => {
     const callTool = vi.fn().mockResolvedValue({ complete: true, options: [{ provider: "uber", name: "UberX", available: true }] });
     expect(await createSailAdapter({ callTool }).planTrip("rides", point, point, "delivery")).toMatchObject({ complete: true, options: [] });
