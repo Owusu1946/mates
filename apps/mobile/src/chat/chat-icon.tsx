@@ -52,6 +52,9 @@ import {
   Undo02Icon,
   CubeIcon,
   SparklesIcon,
+  Delete02Icon,
+  Pin02Icon,
+  PinOffIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react-native";
 
@@ -110,7 +113,12 @@ const icons = {
   share: Share08Icon,
   undo: Undo02Icon,
   cube: CubeIcon,
+  pin: Pin02Icon,
+  unpin: PinOffIcon,
+  delete: Delete02Icon,
 };
+
+export type ChatIconName = keyof typeof icons;
 
 export function ChatIcon({
   name,
