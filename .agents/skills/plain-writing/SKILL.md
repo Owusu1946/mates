@@ -25,7 +25,7 @@ Add related thoughts naturally with words such as "also". Avoid forced transitio
 
 Use Commonwealth spelling, such as behaviour, colour, organise, learnt, and realised, unless the project or requested publication uses another convention. Preserve code identifiers, API names, and quoted text.
 
-Use "I" for an individual's work and "we" for work a group actually shared. Keep attribution accurate. Do not invent collaborators, experiences, opinions, or achievements for the author.
+Keep attribution accurate. Do not invent collaborators, experiences, opinions, or achievements for the author.
 
 ## Register and personality
 
@@ -70,7 +70,6 @@ Use a list when several independent changes need tracking. Avoid turning a singl
 
 ## Format-specific choices
 
-- **Short posts:** lead with what changed or what was noticed. Include the import and filename when sharing code readers should try.
 - **Docs:** explain what someone needs to do and why. Include technical detail where it helps them act.
 - **PR descriptions:** lead with the concrete problem and resulting behaviour. Include relevant validation and limitations. Keep comparisons to other products out unless explicitly requested.
 - **UI copy:** say plainly what a control does or what happened. Keep implementation details out unless they help the user make a decision.
