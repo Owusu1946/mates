@@ -1,3 +1,4 @@
+import { Tooltip } from "../components/ui/Tooltip.tsx";
 import { memo, useEffect, useRef, useState, type DragEvent, type ReactNode, type Ref } from "react";
 import { Button } from "../components/ui/Button.tsx";
 import { Icon } from "../components/ui/Icon.tsx";
@@ -186,9 +187,11 @@ export const ChatComposer = memo(function ChatComposer({ ref, draft, placeholder
           <div className="motion-swap flex items-center gap-2 border-b border-line py-1.5 ps-4 pe-2">
             <Icon name="reply" size={13} className="shrink-0 text-ink-soft" />
             <ReplyQuote quote={replyingTo.quote} mate={replyingTo.mate} name={replyingTo.mate?.name ?? "You"} className="flex-1" />
-            <button type="button" aria-label="Don't reply" title="Don't reply (Esc)" onClick={replyingTo.onCancel} className="shrink-0 rounded-md p-1 text-ink-soft hover:bg-hover-fill hover:text-ink">
+            <Tooltip content="Don't reply (Esc)" side="top">
+              <button type="button" aria-label="Don't reply" onClick={replyingTo.onCancel} className="shrink-0 rounded-md p-1 text-ink-soft hover:bg-hover-fill hover:text-ink">
               <Icon name="x" size={12} />
-            </button>
+              </button>
+            </Tooltip>
           </div>
         )}
         {menuOpen && mentions && <MentionMenu choices={choices} active={activeIndex} hint={mentions.hint} lookups={mentions} onPick={pick} onActive={setActive} />}

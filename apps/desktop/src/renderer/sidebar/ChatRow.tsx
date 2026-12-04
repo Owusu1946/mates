@@ -1,3 +1,4 @@
+import { Tooltip } from "../components/ui/Tooltip.tsx";
 import type { ReactNode } from "react";
 import { Kbd, MOD } from "../components/ui/Kbd.tsx";
 import { cn } from "../lib/utils.ts";
@@ -59,16 +60,18 @@ export function ChatRow({ face, title, subtitle, time, unread = false, selected,
       <div className="group/row relative">
         {row}
         {jump === null && (
-          <button
+          <Tooltip content={pin.full ? "Pinned is full" : "Pin to the top"} side="top">
+            <button
             type="button"
             aria-label={pin.full ? "Pinned is full" : `Pin ${title}`}
-            title={pin.full ? "Pinned is full" : "Pin to the top"}
+
             disabled={pin.full}
             onClick={pin.onToggle}
             className="absolute top-2 right-2 flex size-6 items-center justify-center rounded-md text-ink-soft opacity-0 transition-[opacity,color,background-color] duration-150 group-hover/row:opacity-100 hover:bg-hover-fill hover:text-ink focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-brand disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-ink-soft"
           >
             <PinGlyph />
-          </button>
+            </button>
+          </Tooltip>
         )}
       </div>
     </PinMenu>

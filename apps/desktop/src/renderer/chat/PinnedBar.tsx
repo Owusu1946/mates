@@ -1,3 +1,4 @@
+import { Tooltip } from "../components/ui/Tooltip.tsx";
 import { Icon } from "../components/ui/Icon.tsx";
 import { Menu, MenuItem, MenuLabel } from "../components/ui/Menu.tsx";
 import type { Message } from "../data/sampleCrew.ts";
@@ -36,9 +37,11 @@ export function PinnedBar({ pinned, nameOf, onUnpin }: { pinned: Message[]; name
           ))}
         </Menu>
       )}
-      <button type="button" aria-label="Unpin" title="Unpin" onClick={() => onUnpin(latest)} className="shrink-0 rounded-md p-1 text-ink-soft hover:bg-hover-fill hover:text-ink">
+      <Tooltip content="Unpin" side="top">
+        <button type="button" aria-label="Unpin" onClick={() => onUnpin(latest)} className="shrink-0 rounded-md p-1 text-ink-soft hover:bg-hover-fill hover:text-ink">
         <Icon name="x" size={12} />
-      </button>
+        </button>
+      </Tooltip>
     </div>
   );
 }

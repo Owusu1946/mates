@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { MateAvatar } from "../chat/MateAvatar.tsx";
 import { Button } from "../components/ui/Button.tsx";
+import { Select } from "../components/ui/Select.tsx";
 import { Switch } from "../components/ui/Switch.tsx";
 import { TextArea, TextField } from "../components/ui/TextField.tsx";
 import type { Mate } from "../data/sampleCrew.ts";
@@ -13,10 +14,13 @@ const DAY_LABELS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Fri
 const WHEN = new Intl.DateTimeFormat(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" });
 
 const RUN_TONE = { done: "bg-ok", needsYou: "bg-caution", failed: "bg-danger" } as const;
+const HOURS = Array.from({ length: 24 }, (_, hour) => ({ value: String(hour), label: String(hour).padStart(2, "0") }));
+const MINUTES = Array.from({ length: 60 }, (_, minute) => ({ value: String(minute).padStart(2, "0"), label: String(minute).padStart(2, "0") }));
 
 /** One routine, editable: what it does, who does it, when, and how it went before. */
 function RoutineDetail({ routine, mates, now, onChange, onDelete }: { routine: Routine; mates: Mate[]; now: number; onChange: (routine: Routine) => void; onDelete: () => void }) {
   const next = nextRun(routine.days, routine.time, routine.on, now);
+  const [hour, minute] = routine.time.split(":");
   return (
     <div className="mx-auto flex max-w-xl flex-col gap-5 px-6 py-6">
       {routine.drafted && !routine.on && (
@@ -68,13 +72,11 @@ function RoutineDetail({ routine, mates, now, onChange, onDelete }: { routine: R
               </button>
             ))}
           </div>
-          <input
-            type="time"
-            aria-label="Time"
-            value={routine.time.padStart(5, "0")}
-            onChange={(event) => onChange({ ...routine, time: event.target.value.replace(/^0(\d)/, "$1") })}
-            className="h-8 rounded-control border border-field-line bg-raised px-2 text-sm outline-none focus:border-brand"
-          />
+          <div role="group" aria-label="Time" className="flex items-center gap-1.5 tabular-nums">
+            <Select label="Hour" value={String(Number(hour))} options={HOURS} onChange={(hour) => onChange({ ...routine, time: `${hour}:${minute}` })} />
+            <span aria-hidden="true" className="text-ink-soft">:</span>
+            <Select label="Minute" value={minute!} options={MINUTES} onChange={(minute) => onChange({ ...routine, time: `${hour}:${minute}` })} />
+          </div>
         </div>
         <p className="text-xs text-ink-soft">{scheduleText(routine.days, routine.time)}</p>
       </fieldset>

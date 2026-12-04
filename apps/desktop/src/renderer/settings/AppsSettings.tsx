@@ -1,3 +1,4 @@
+import { Tooltip } from "../components/ui/Tooltip.tsx";
 import { useEffect, useState } from "react";
 import { AppLogo } from "../components/AppLogo.tsx";
 import { Button } from "../components/ui/Button.tsx";
@@ -182,7 +183,7 @@ function AppTile({ app, connecting, disconnecting, error, onConnect, onCancel, o
           {state === "connecting" && <span className="size-3 animate-spin rounded-full border-[1.5px] border-current border-r-transparent" />}
           {disconnecting ? "Disconnecting…" : STATE_LABEL[state]}
         </p>
-        {error && <p className="truncate text-xs text-danger-ink" title={error}>{error}</p>}
+        {error && <Tooltip content={error} side="top"><p className="truncate text-xs text-danger-ink">{error}</p></Tooltip>}
       </div>
       {state === "available" && (
         <Button size="xs" variant="outline" onClick={onConnect}>

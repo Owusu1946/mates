@@ -1,3 +1,4 @@
+import { Tooltip } from "../../components/ui/Tooltip.tsx";
 import { useQueryClient } from "@tanstack/react-query";
 import { use } from "react";
 import { Button } from "../../components/ui/Button.tsx";
@@ -84,12 +85,14 @@ export function NewMateCard({ card }: { card: Extract<Card, { type: "newMate" }>
 /** "Checked with Esi": a mate looked at what another knows about you before answering. */
 export function ConsultLine({ card }: { card: Extract<Card, { type: "consult" }> }) {
   return (
-    <p className="flex min-w-0 items-center gap-2 px-0.5 text-xs text-ink-soft" title={card.question}>
+    <Tooltip content={card.question} side="top">
+      <p className="flex min-w-0 items-center gap-2 px-0.5 text-xs text-ink-soft">
       <Face mate={card.mate} size={18} />
       <span className="truncate">
         Checked with <span className="font-medium text-ink">{card.mate.name}</span>
         {card.found ? "" : " · nothing yet"}
       </span>
-    </p>
+      </p>
+    </Tooltip>
   );
 }

@@ -1,3 +1,4 @@
+import { Tooltip } from "../components/ui/Tooltip.tsx";
 import { useState, type ReactNode } from "react";
 import { Icon } from "../components/ui/Icon.tsx";
 import { Kbd, MOD } from "../components/ui/Kbd.tsx";
@@ -80,15 +81,17 @@ export function PinnedShelf({ items, hopped, onSelect }: { items: ShelfItem[]; h
             </span>
             <span className={cn("w-full truncate text-center text-[11px] leading-4", item.unread || item.selected ? "text-ink" : "text-ink-soft")}>{item.title}</span>
           </button>
-          <button
+          <Tooltip content="Unpin" side="top">
+            <button
             type="button"
             aria-label={`Unpin ${item.title}`}
-            title="Unpin"
+
             onClick={() => togglePinned(item.id)}
             className="absolute top-0.5 right-0.5 flex size-4.5 items-center justify-center rounded-full border border-line bg-raised text-ink-soft opacity-0 shadow-xs transition-opacity duration-150 group-hover/pin:opacity-100 hover:text-ink focus-visible:opacity-100"
           >
             <Icon name="x" size={10} />
-          </button>
+            </button>
+          </Tooltip>
         </div>
         </PinMenu>
       ))}
