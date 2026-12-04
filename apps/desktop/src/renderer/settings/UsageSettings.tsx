@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { buttonVariants } from "../components/ui/Button.tsx";
 import { Icon, type IconName } from "../components/ui/Icon.tsx";
-import { USAGE } from "../data/sampleUsage.ts";
+import { useUsage } from "../remote/usage.ts";
 import { cn } from "../lib/utils.ts";
 import { paceWarning, PLANS, resetText, type UsageWindow } from "./usage.logic.ts";
 import { UsageBar, usedText } from "./UsageBar.tsx";
@@ -33,8 +33,10 @@ function WindowRow({ title, window, now }: { title: string; window: UsageWindow;
  */
 export function UsageSettings() {
   const [now] = useState(() => Date.now());
-  const { plan, session, week } = USAGE;
-  const label = PLANS.find((candidate) => candidate.id === plan)?.label ?? plan;
+  const usage = useUsage();
+  if (!usage) return <div className="h-24 animate-pulse rounded-xl border border-line bg-soft" />;
+  const { plan, session, week } = usage;
+  const label = PLANS.find((candidate) => candidate.id === plan)?.label ?? usage.label;
   const warning = paceWarning(week, now) ?? (plan === "max" ? null : paceWarning(session, now, "session"));
 
   return (
