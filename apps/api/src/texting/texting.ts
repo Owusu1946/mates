@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { saveAttachment } from "../attachments.js";
 import { getDb } from "../db/client.js";
 import { delegations, mates, textEvents, textLines, textLinkCodes, textLinks, textNotices, textQueue, textRuns } from "../db/schema.js";
@@ -11,9 +11,9 @@ import { userPlan } from "../usage/gate.js";
 import { canText } from "../usage/plans.js";
 import { perMinute } from "../usage/prices.js";
 import { recordUsage } from "../usage/record.js";
-import { chatHealth, download, lineStates, markRead, numberForNewPerson, react, sendText, shareCard, typing } from "./linq.js";
+import { chatHealth, download, lineStates, markRead, numberForNewPerson, react, sendText, shareCard, textingConfigured, typing } from "./linq.js";
 import {
-  answeringMate, CARD_EVERY_MS, GROUP_NOTICE, LINK_CODE_MS, linkCodeOf, lineStateOf, mayText, newLinkCode, normalizeHandle, NOTICE_EVERY_MS, OPT_OUT_REPLY,
+  answeringMate, CARD_EVERY_MS, GROUP_NOTICE, LAST_NUDGE, nudgeFor, NUDGES_PER_DAY, nudgeText, LINK_CODE_MS, linkCodeOf, lineStateOf, mayText, newLinkCode, normalizeHandle, NOTICE_EVERY_MS, OPT_OUT_REPLY,
   optOutOf, PLAN_NOTICE, smsLink, tapbackFor, toBubbles, UNLINKED_NOTICE, type LineState,
 } from "./texting.logic.js";
 
@@ -138,8 +138,10 @@ export async function handleIncomingText(event: { event_id: string; data: { id: 
   if (!link) return void (await noticeOnce(handle, "unlinked", UNLINKED_NOTICE));
   if (!canText(await userPlan(link.clerkUserId))) return void (await noticeOnce(handle, "plan", PLAN_NOTICE));
 
-  // Texting again after stopping turns it back on (Linq clears its own block the same way).
-  if (link.optedOutAt || link.chatId !== data.chat.id) await getDb().update(textLinks).set({ optedOutAt: null, chatId: data.chat.id }).where(eq(textLinks.handle, handle));
+  // Texting again after stopping turns it back on (Linq clears its own block the same way), and a
+  // reply resets the back-off on texts the mates send first.
+  if (link.optedOutAt || link.chatId !== data.chat.id || link.nudgesUnanswered)
+    await getDb().update(textLinks).set({ optedOutAt: null, chatId: data.chat.id, nudgesUnanswered: 0 }).where(eq(textLinks.handle, handle));
   await markRead(data.chat.id);
 
   const hasMedia = (data.parts as { type?: string }[]).some((part) => part.type === "media");
@@ -286,4 +288,45 @@ export async function drainTextQueue() {
     const result = await startAsk(queued.ask as unknown as Ask, { fromQueue: true }).catch(() => "busy" as const);
     if (result === "started") await getDb().delete(textQueue).where(eq(textQueue.id, queued.id));
   }
+}
+
+/**
+ * A notice from the app's outbox (delivery.ts), also as a text to the person's linked phone: the
+ * mates texting first. Only to someone who has texted us (a link), on Pro or Max, not stopped; only
+ * when the chat and line are healthy enough for unprompted texts; at most NUDGES_PER_DAY a day; and
+ * backing off when they stop replying, ending with a last text that offers a way out (nudgeFor).
+ * Quiet hours and the per-mate limits are the outbox's. True when the notice went as a text.
+ */
+export async function textNotice(userId: string, notice: { key: string; mateId: string | null; items: { title: string; body: string }[]; chatId: string | null; withLink: boolean }, now = new Date()) {
+  if (!textingConfigured()) return false;
+  const [link] = await getDb().select().from(textLinks)
+    .where(and(eq(textLinks.clerkUserId, userId), isNull(textLinks.optedOutAt), isNotNull(textLinks.chatId)))
+    .orderBy(desc(textLinks.linkedAt)).limit(1);
+  if (!link?.chatId || !canText(await userPlan(userId))) return false;
+  const day = now.toISOString().slice(0, 10);
+  const today = link.nudgeDay === day ? link.nudgesToday : 0;
+  const nudge = nudgeFor(link.nudgesUnanswered, link.lastNudgeAt, now.getTime());
+  if (today >= NUDGES_PER_DAY || nudge === "hold") return false;
+  if (!mayText(await chatHealth(link.chatId), await worstLine(), "proactive")) return false;
+
+  const lead = await ensureDefaultMate(userId);
+  const [mate] = notice.mateId && notice.mateId !== lead.id ? await getDb().select({ name: mates.name }).from(mates).where(eq(mates.id, notice.mateId)) : [];
+  const chatId = notice.chatId ?? (notice.mateId ? mateChatId(notice.mateId) : null);
+  const body = nudge === "last" ? LAST_NUDGE : nudgeText(notice.items, { prefix: mate ? `${mate.name}: ` : "", link: notice.withLink && chatId ? openChatLink(chatId) : null });
+  if (!body) return false;
+  const sent = await sendText(link.handle, body, { idempotencyKey: `notice:${notice.key}` });
+  if (!sent.ok) {
+    if (sent.reason === "opted_out") await getDb().update(textLinks).set({ optedOutAt: now }).where(eq(textLinks.handle, link.handle));
+    return false;
+  }
+  await getDb().update(textLinks).set({ nudgesUnanswered: link.nudgesUnanswered + 1, lastNudgeAt: now, nudgeDay: day, nudgesToday: today + 1 }).where(eq(textLinks.handle, link.handle));
+  return nudge === "send";
+}
+
+/** Whether a notice can reach this person by text at all (so it's kept even with no phone app). */
+export async function canBeTexted(userId: string) {
+  if (!textingConfigured()) return false;
+  const [link] = await getDb().select({ handle: textLinks.handle }).from(textLinks)
+    .where(and(eq(textLinks.clerkUserId, userId), isNull(textLinks.optedOutAt), isNotNull(textLinks.chatId))).limit(1);
+  return !!link && canText(await userPlan(userId));
 }

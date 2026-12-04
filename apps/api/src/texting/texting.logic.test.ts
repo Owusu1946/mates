@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answeringMate, linkCodeOf, lineStateOf, mayText, newLinkCode, normalizeHandle, optOutOf, plainText, smsLink, STICKY_MS, tapbackFor, toBubbles } from "./texting.logic.js";
+import { answeringMate, linkCodeOf, lineStateOf, mayText, newLinkCode, normalizeHandle, nudgeFor, nudgeText, optOutOf, plainText, smsLink, STICKY_MS, tapbackFor, toBubbles } from "./texting.logic.js";
 
 describe("texting rules", () => {
   it("keeps one form of each handle", () => {
@@ -77,5 +77,25 @@ describe("texting rules", () => {
     expect(lineStateOf({ new_state: "WATCH", new_reputation: "HEALTHY" })).toBe("WATCH");
     expect(lineStateOf({ new_reputation: "CRITICAL" })).toBe("CRITICAL");
     expect(lineStateOf({})).toBeNull();
+  });
+});
+
+describe("texting first", () => {
+  const day = 24 * 60 * 60_000;
+  const now = Date.now();
+  it("backs off when someone stops replying, as Linq asks: a day, a few days, a last one, then nothing", () => {
+    expect(nudgeFor(0, null, now)).toBe("send");
+    expect(nudgeFor(1, new Date(now - day / 2), now)).toBe("hold");
+    expect(nudgeFor(1, new Date(now - day), now)).toBe("send");
+    expect(nudgeFor(2, new Date(now - 2 * day), now)).toBe("hold");
+    expect(nudgeFor(2, new Date(now - 3 * day), now)).toBe("send");
+    expect(nudgeFor(3, new Date(now - 3 * day), now)).toBe("last");
+    expect(nudgeFor(4, new Date(now - 30 * day), now)).toBe("hold");
+  });
+
+  it("writes a notice as one text, with a link only when it needs you", () => {
+    expect(nudgeText([{ title: "Flights", body: "Found a **cheaper** fare to Accra." }], { prefix: "", link: null })).toBe("Found a cheaper fare to Accra.");
+    expect(nudgeText([{ title: "A task still needs you", body: "Approve the booking." }], { prefix: "Ama: ", link: "https://x/open" })).toBe("Ama: Approve the booking.\n\nOpen it in Mates:\nhttps://x/open");
+    expect(nudgeText([{ title: "Flights", body: "Done." }, { title: "Inbox", body: "2 new." }], { prefix: "", link: null })).toBe("2 updates:\n• Flights: Done.\n• Inbox: 2 new.");
   });
 });

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { and, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import { getDb } from "./db/client.js";
 import { chats, computerGoals, delegations, deliveries, deviceTokens, findings, morningBriefs, proactiveNotifications } from "./db/schema.js";
+import { canBeTexted, textNotice } from "./texting/texting.js";
 import { getMateNotificationSettings, isWithinQuietHours, MATE_DAILY_UNPROMPTED_LIMIT, nextQuietHoursEnd, resolveMateIdForChat, USER_DAILY_UNPROMPTED_LIMIT } from "./notification-settings.js";
 
 /** A reply still going after this is long enough to notify even while the app is open. */
@@ -287,12 +288,19 @@ async function dispatchReturnTripBatch(userId: string, now: Date) {
   const claimed = await getDb().update(proactiveNotifications)
     .set({ status: "sending", sentAt: now, updatedAt: now })
     .where(and(inArray(proactiveNotifications.id, ready), inArray(proactiveNotifications.status, ["queued", "quiet"]), lte(proactiveNotifications.nextAttemptAt, now)))
-    .returning({ id: proactiveNotifications.id, title: proactiveNotifications.title, body: proactiveNotifications.body, data: proactiveNotifications.data });
+    .returning({ id: proactiveNotifications.id, mateId: proactiveNotifications.mateId, title: proactiveNotifications.title, body: proactiveNotifications.body, data: proactiveNotifications.data });
   if (!claimed.length) return false;
   const message = claimed.length === 1
     ? { title: claimed[0]!.title, body: claimed[0]!.body, data: claimed[0]!.data }
     : { title: "Mates", body: `${claimed.length} updates from your mates. Open to see them.`, data: { url: "/return-trips", returnTripIds: claimed.map((item) => item.id) } };
-  const accepted = await pushToUser(userId, message);
+  const pushed = await pushToUser(userId, message);
+  // Also as a text to a linked phone (texting/); one result opens its chat from the text.
+  const single = claimed.length === 1 ? claimed[0]! : null;
+  const texted = await textNotice(userId, {
+    key: claimed[0]!.id, mateId: single?.mateId ?? null, items: claimed.map(({ title, body }) => ({ title, body })),
+    chatId: typeof single?.data.chatId === "string" ? single.data.chatId : null, withLink: !!single,
+  }, now).catch((error) => (console.warn("text_notice_failed", { message: error instanceof Error ? error.message : String(error) }), false));
+  const accepted = pushed || texted;
   await getDb().update(proactiveNotifications)
     .set({ status: accepted ? "sent" : "failed", sentAt: accepted ? now : null, updatedAt: now })
     .where(inArray(proactiveNotifications.id, claimed.map((item) => item.id)));
@@ -331,7 +339,7 @@ async function dispatchProactiveNotification(id: string, now: Date) {
   const settings = await getMateNotificationSettings(notice.clerkUserId, notice.mateId);
   const devices = await getDb().select({ token: deviceTokens.token }).from(deviceTokens)
     .where(and(eq(deviceTokens.clerkUserId, notice.clerkUserId), eq(deviceTokens.enabled, true)));
-  if (!devices.length || !returnTrip && settings.mode === "off") {
+  if (!devices.length && !(await canBeTexted(notice.clerkUserId)) || !returnTrip && settings.mode === "off") {
     await getDb().update(proactiveNotifications).set({ status: "suppressed", updatedAt: now }).where(and(eq(proactiveNotifications.id, id), inArray(proactiveNotifications.status, ["queued", "quiet"])));
     return false;
   }
@@ -377,7 +385,13 @@ async function dispatchProactiveNotification(id: string, now: Date) {
   const status = claim.rows?.[0]?.status;
   if (status !== "sending") return false;
 
-  const accepted = await pushToUser(notice.clerkUserId, { title: notice.title, body: notice.body, data: notice.data });
+  const pushed = await pushToUser(notice.clerkUserId, { title: notice.title, body: notice.body, data: notice.data });
+  // Also as a text to a linked phone (texting/); something that needs them links to its chat.
+  const texted = await textNotice(notice.clerkUserId, {
+    key: notice.id, mateId: notice.mateId, items: [{ title: notice.title, body: notice.body }],
+    chatId: typeof notice.data.chatId === "string" ? notice.data.chatId : null, withLink: notice.urgent || notice.sourceKey.endsWith(":blocked-reminder"),
+  }, now).catch((error) => (console.warn("text_notice_failed", { message: error instanceof Error ? error.message : String(error) }), false));
+  const accepted = pushed || texted;
   await getDb().update(proactiveNotifications).set({ status: accepted ? "sent" : "failed", sentAt: accepted ? now : null, updatedAt: now }).where(eq(proactiveNotifications.id, notice.id));
   if (accepted && typeof notice.data.morningBriefId === "string") {
     await getDb().update(morningBriefs).set({ pushAcceptedAt: now, updatedAt: now })
