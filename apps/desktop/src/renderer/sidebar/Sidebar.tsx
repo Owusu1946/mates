@@ -1,6 +1,4 @@
 import { Icon } from "../components/ui/Icon.tsx";
-import { MOD } from "../components/ui/Kbd.tsx";
-import { Menu, MenuItem } from "../components/ui/Menu.tsx";
 import type { RunStatus } from "../code/runPlayer.logic.ts";
 import { REPOS, type Chat, type Mate } from "../data/sampleCrew.ts";
 import type { Run } from "../data/sampleRuns.ts";
@@ -30,11 +28,6 @@ type SidebarProps = {
   jumpTargets: Selection[];
   showJumpHints: boolean;
   onSelect: (selection: Selection) => void;
-  /** The New menu: a mate or a group. Ctrl/⌘ N opens it too. */
-  newMenuOpen: boolean;
-  onNewMenuOpenChange: (open: boolean) => void;
-  onNewMate: () => void;
-  onNewGroup: () => void;
   /** How many things in each place need you: answers in What mates did, requests in Friends. */
   placeBadges: { activity: number; friends: number };
   onOpenSettings: () => void;
@@ -43,7 +36,7 @@ type SidebarProps = {
 };
 
 /**
- * The crew: New, the places, the mates you pinned on their shelf, then your mates and groups (and
+ * The crew: the places, the mates you pinned on their shelf, then your mates and groups (and
  * projects, for people who code), with you at the bottom.
  */
 export function Sidebar({
@@ -57,10 +50,6 @@ export function Sidebar({
   jumpTargets,
   showJumpHints,
   onSelect,
-  newMenuOpen,
-  onNewMenuOpenChange,
-  onNewMate,
-  onNewGroup,
   placeBadges,
   onOpenSettings,
   onOpenUsage,
@@ -82,33 +71,7 @@ export function Sidebar({
   return (
     <nav data-focus-area="sidebar" aria-label="Crew" className="flex h-full w-(--sidebar-width) shrink-0 flex-col border-r border-line bg-rail pt-13">
       <div className="sidebar-scroll flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-2 py-2">
-        <div className="flex h-8 shrink-0 items-center justify-between pl-(--sidebar-row-inset)">
-          <h2 className="text-sm font-semibold text-ink">Chats</h2>
-          <Menu
-            align="end"
-            triggerTooltip={`New chat · ${MOD} N`}
-            open={newMenuOpen}
-            onOpenChange={onNewMenuOpenChange}
-            trigger={
-              <button
-                type="button"
-                aria-label="New chat"
-                className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-control text-ink-soft outline-none transition-colors duration-150 hover:bg-rail-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-inset data-popup-open:bg-rail-hover [&_svg]:size-4"
-              >
-                <Icon name="compose" />
-              </button>
-            }
-          >
-            <MenuItem icon="plus" onClick={onNewMate}>
-              New mate
-            </MenuItem>
-            <MenuItem icon="users" onClick={onNewGroup}>
-              New group
-            </MenuItem>
-          </Menu>
-        </div>
-
-        <div className="-mt-2 flex flex-col gap-px">
+        <div className="flex flex-col gap-px">
           {(
             [
               { id: "activity", label: "What mates did", icon: "activity", badge: placeBadges.activity },

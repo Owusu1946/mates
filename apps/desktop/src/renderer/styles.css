@@ -946,7 +946,7 @@ html[data-surface="notch"] body {
   transition: transform var(--workspace-panel-duration) ease-out;
 }
 .workspace-shell[data-sidebar-open="false"] {
-  --workspace-header-inset: 48px;
+  --workspace-header-inset: 84px;
 }
 .workspace-shell[data-sidebar-open="false"] .workspace-sidebar-slot {
   width: 0;
@@ -959,7 +959,7 @@ html[data-surface="notch"] body {
   transition: padding-left var(--workspace-panel-duration, 200ms) ease-out;
 }
 .workspace-shell[data-platform="darwin"][data-sidebar-open="false"] {
-  --workspace-header-inset: 128px;
+  --workspace-header-inset: 164px;
 }
 .workspace-shell[data-platform="win32"] .workspace-page-header {
   padding-right: 150px;

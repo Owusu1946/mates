@@ -384,7 +384,16 @@ export function AppLayout({ you, email, crew, unread, onSeen, profile, hasProjec
     <>
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} items={paletteItems} />
       <div className="workspace-shell relative flex min-h-0 flex-1" data-sidebar-open={sidebarOpen} data-platform={window.mates.platform}>
-        <TitleBar sidebarOpen={sidebarOpen} onToggleSidebar={() => setSidebarOpen((open) => !open)} />
+        <TitleBar
+          sidebarOpen={sidebarOpen}
+          onToggleSidebar={() => setSidebarOpen((open) => !open)}
+          newChat={{
+            open: newMenuOpen,
+            onOpenChange: setNewMenuOpen,
+            onNewMate: () => setCreating("mate"),
+            onNewGroup: () => setCreating("group"),
+          }}
+        />
         <div className="workspace-sidebar-slot relative shrink-0">
           <div className="workspace-sidebar absolute inset-y-0 left-0 flex w-(--sidebar-width)" inert={!sidebarOpen}>
             <Sidebar
@@ -398,10 +407,6 @@ export function AppLayout({ you, email, crew, unread, onSeen, profile, hasProjec
               jumpTargets={targets}
               showJumpHints={showJumpHints}
               onSelect={select}
-              newMenuOpen={newMenuOpen}
-              onNewMenuOpenChange={setNewMenuOpen}
-              onNewMate={() => setCreating("mate")}
-              onNewGroup={() => setCreating("group")}
               placeBadges={{
                 activity: ACTIVITY.filter((item) => item.status === "needsYou").length,
                 friends: FRIEND_REQUESTS.length + FRIENDS.filter((friend) => friend.notes.some((note) => note.kind === "waiting")).length,
