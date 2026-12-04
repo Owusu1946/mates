@@ -1,3 +1,4 @@
+import { plainChatInstructions } from "./chat-instructions.js";
 import { z } from "zod";
 import { createAgentResponse } from "./agent-chat.js";
 import { attachmentRefSchema, expandAttachments } from "./attachments.js";
@@ -85,11 +86,7 @@ export async function requestChatCompletion(
       messages: [
         {
           role: "system",
-          content:
-            preamble + " Be helpful and concise. When the user shares photos or files, look at them carefully, read any text in them, and use them as context. Do not claim to have browsed, used tools, saved information, or completed actions unless you actually have." +
-            (connectionsUnavailable
-              ? " App integrations are unavailable because the server connection setup needs attention. For a task requiring an app, explain that honestly. Normal conversation still works."
-              : ""),
+          content: plainChatInstructions(preamble, connectionsUnavailable),
         },
         ...(memory?.context ? [{ role: "system", content: memory.context }] : []),
         ...(recalled ? [{ role: "system", content: recalled }] : []),
