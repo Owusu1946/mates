@@ -43,7 +43,7 @@ export const newLinkCode = (random: () => number = Math.random) => String(100_00
 /** How long a link code works. */
 export const LINK_CODE_MS = 10 * 60_000;
 
-export type Reaction = "love" | "like" | "laugh" | "emphasize";
+export type Reaction = "love" | "like" | "dislike" | "laugh" | "emphasize" | "question";
 
 /**
  * A short reply that a person would answer with a tapback rather than words: thanks gets a heart,
@@ -174,4 +174,21 @@ export function nudgeText(notice: { title: string; body: string }[], options: { 
     : [`${notice.length} updates:`, ...notice.map((item) => `• ${plainText(item.title)}: ${plainText(item.body)}`)];
   const text = [`${options.prefix}${lines.join("\n")}`, options.link ? `Open it in Mates:\n${options.link}` : ""].filter(Boolean).join("\n\n");
   return toBubbles(text)[0] ?? "";
+}
+
+/** What a mate is told when the person is texting it, so the answer reads like a text and it can react. */
+export const TEXTING_NOTE = " They're texting you from Messages on their phone, and your answer goes back as a text. Write the way a friend texts: short, plain sentences, no Markdown, headings, tables or long lists unless they ask. If a person would naturally react to their message with a tapback (good news, thanks, a joke, something surprising), start your answer with exactly one tag: [react:love], [react:like], [react:laugh], [react:emphasize], [react:question] or [react:dislike]. Most messages get none.";
+
+const TAPBACK_TAG = /^\s*\[react:(love|like|dislike|laugh|emphasize|question)\]\s*/;
+/**
+ * The tapback tag a mate may open its answer with (TEXTING_NOTE), read as the answer streams:
+ * "wait" while the text so far could still become a tag, otherwise whether there was one and the
+ * text without it.
+ */
+export function takeTapback(text: string): { state: "wait" } | { state: "done"; reaction: Reaction | null; text: string } {
+  const tag = TAPBACK_TAG.exec(text);
+  if (tag) return { state: "done", reaction: tag[1] as Reaction, text: text.slice(tag[0].length) };
+  const start = text.trimStart();
+  if ("[react:".startsWith(start) || /^\[react:[a-z]*$/.test(start)) return { state: "wait" };
+  return { state: "done", reaction: null, text };
 }

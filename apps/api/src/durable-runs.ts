@@ -17,6 +17,8 @@ import { applyDecision, boardCard, decideRound, LIMITS, listTasks, notesByTitle,
 import { pushToUser } from "./delivery.js";
 import type { agentExecution } from "./trigger/agent.js";
 import { assertUsage, UsageLimitError } from "./usage/gate.js";
+import { react } from "./texting/linq.js";
+import { TEXTING_NOTE, takeTapback } from "./texting/texting.logic.js";
 import { RunHandoffRequested, shouldHandoffBeforeTool } from "./run-handoff.js";
 import { returnTripSummary } from "./return-trip-summary.js";
 
@@ -234,6 +236,19 @@ export async function executeDelegation(
    * teammate's buffer (parallel work) only reports its current step. Returns whether it errored;
    * only errors in the run's own content fail the run.
    */
+  // A run asked by text (texting/): the mate may open its answer with a tapback tag; it's taken out
+  // as it streams, so the app never shows it, and sent at once as a reaction to their text.
+  const textedMessage = run.requestKey.startsWith("text:") ? run.requestKey.slice(5) : null;
+  let tapbackRead = !textedMessage;
+  const readTapback = () => {
+    const part = content.find((p) => p.type === "text");
+    if (!part) return;
+    const read = takeTapback(String(part.text));
+    if (read.state === "wait") return;
+    tapbackRead = true;
+    part.text = read.text;
+    if (read.reaction) void react(textedMessage!, read.reaction);
+  };
   const consume = async (response: Response, target: Content = content, onStep?: (label: string) => void, allowPartial = false) => {
     if (!response.ok || !response.body) throw new Error("The agent could not start. Check server integrations.");
     let errored = false;
@@ -263,6 +278,7 @@ export async function executeDelegation(
               recordTiming(markRunTiming(id, "firstTokenAt"));
             }
             mergePayload(target, payload);
+            if (!tapbackRead && target === content) readTapback();
             if (target === content) {
               if (Date.now() - lastFlush > 350 || payload.cooper) await persist("progress");
             } else {
@@ -282,8 +298,9 @@ export async function executeDelegation(
    * leader coordinating its team: no tools at all, so it can only plan, review and report.
    */
   type MateTurn = { turns?: typeof request.messages; resume?: { resumeRunId?: string; choice?: string }; coordinator?: boolean; boardTask?: boolean; signal?: AbortSignal; others?: string[] };
-  const runMate = (mate: PersonaMate, agentRunId: string, preamble: string, { turns = request.messages, resume, coordinator = false, boardTask = false, signal: turnSignal = signal, others = [] }: MateTurn = {}) => {
+  const runMate = (mate: PersonaMate, agentRunId: string, asked: string, { turns = request.messages, resume, coordinator = false, boardTask = false, signal: turnSignal = signal, others = [] }: MateTurn = {}) => {
     const spoken = turns.map((turn) => turn.role === "user" ? { ...turn, content: visibleMentionText(turn.content) } : turn);
+    const preamble = textedMessage ? asked + TEXTING_NOTE : asked;
     return process.env.COMPOSIO_API_KEY && !coordinator
       ? createAgentResponse(spoken, turnSignal, run.clerkUserId, resume?.resumeRunId, resume?.choice, {
           runId: agentRunId,
