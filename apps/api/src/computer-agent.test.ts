@@ -356,3 +356,16 @@ describe("not losing its place", () => {
     expect(retyped(typed, 'type "Accra"', 15)).toBe(true);
   });
 });
+
+describe("staying on", () => {
+  it("keeps the desktop from pausing while a long goal runs, not every step", async () => {
+    const clicks = Array.from({ length: 30 }, (_, i) => ({ name: "click", args: { x: 10 + i, y: 10 + i, intent: "look at the results", label: "Looking" } }) as Action);
+    const h = harness([...clicks, { name: "done", args: { summary: "Done.", evidence: [{ label: "page" }] } }]);
+    let kept = 0;
+    let clock = 0;
+    // Each look at the clock is a second, so 30 steps take minutes.
+    await executeComputerGoal("g1", signal(), { ...h.deps, now: () => (clock += 1_000), keepAlive: async () => { kept++; } });
+    expect(kept).toBeGreaterThan(1);
+    expect(kept).toBeLessThan(30);
+  });
+});

@@ -3,7 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { attachmentToChat } from "./attachments.js";
 import { collectFiles, type ComputerFile } from "./computer-files.js";
 import { announceGoal, notifyWaiting, WAIT_LIMIT_MS } from "./computer-goals.js";
-import { afterGoalActivity, ComputerError, dbComputerStore, ensureComputer, WATCHING_MS, type Computer, type ComputerGoal } from "./computers.js";
+import { afterGoalActivity, ComputerError, dbComputerStore, ensureComputer, keepComputerAlive, WATCHING_MS, type Computer, type ComputerGoal } from "./computers.js";
 import { getDb } from "./db/client.js";
 import { computerGoals, mates, type ComputerEvidence, type ComputerStep, type ComputerWaitingFor } from "./db/schema.js";
 import { isSecretField, type Desktop, type ScreenElement } from "./desktop/types.js";
@@ -148,7 +148,12 @@ export type AgentDeps = {
   saveFile?(goal: ComputerGoal, file: { name: string; contentType: string; bytes: Buffer }): Promise<string>;
   sleep(ms: number, signal: AbortSignal): Promise<void>;
   now(): number;
+  /** Resets the desktop provider's pause timer while the goal runs (computers.ts keepComputerAlive). */
+  keepAlive?(computer: Computer): Promise<void>;
 };
+
+/** How often a running goal resets the provider's pause timer: well inside E2B's shortest allowed timeout (1 minute). */
+const KEEP_ALIVE_MS = 45_000;
 
 /**
  * How many times running the mate has now tried the same action on the same screen: 1 for a new
@@ -227,6 +232,14 @@ export async function executeComputerGoal(goalId: string, signal: AbortSignal, d
     return latest;
   };
 
+  // The desktop must not pause under a working or waiting mate (see KEEP_ALIVE_MS).
+  let keptAt = 0;
+  const stayOn = async () => {
+    if (!computer || !deps.keepAlive || deps.now() - keptAt < KEEP_ALIVE_MS) return;
+    keptAt = deps.now();
+    await deps.keepAlive(computer).catch(() => console.warn("computer_keep_alive_failed", { goal: goalId }));
+  };
+
   /** Waits for the user (an answer, a sign-in, or the end of a take-over). Returns their reply. */
   const waitForUser = async (waitingFor: ComputerWaitingFor, question: string | null) => {
     goal = (await deps.store.update(goalId, { status: "waiting", waitingFor, question, reply: null })) ?? goal;
@@ -235,6 +248,7 @@ export async function executeComputerGoal(goalId: string, signal: AbortSignal, d
     const started = deps.now();
     for (;;) {
       await deps.sleep(POLL_MS, signal);
+      await stayOn();
       const latest = await checkCancel();
       if (latest.status === "running") {
         goal = (await deps.store.update(goalId, { reply: null, question: null })) ?? latest;
@@ -371,6 +385,7 @@ export async function executeComputerGoal(goalId: string, signal: AbortSignal, d
       }
       workMs += deps.now() - t0;
       await deps.store.touchComputer(computer!.id, { lastActiveAt: new Date(deps.now()) });
+      await stayOn();
     }
     throw new Stop("failed", { error: `I stopped after ${MAX_STEPS} steps without finishing. Try a more specific goal.` });
   } catch (error) {
@@ -549,6 +564,7 @@ function sleep(ms: number, signal: AbortSignal) {
 export const realAgentDeps = (): AgentDeps => ({
   store: dbGoalStore,
   ensure: (userId) => ensureComputer(userId),
+  keepAlive: (computer) => keepComputerAlive(computer),
   think,
   mateName: mateNameOf,
   usageLeft: computerUsageLeft,
