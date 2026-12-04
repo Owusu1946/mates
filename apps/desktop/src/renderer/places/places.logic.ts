@@ -96,14 +96,15 @@ export function grantSummary(grants: FriendGrants): string {
 
 export type InviteCheck = "ok" | "invalid" | "yourself" | "friends" | "asked" | "notOnMates";
 
-/** What happens when you invite someone by email, with the phone's messages for each case. */
-export function checkInvite(email: string, { me, friends, asked, onMates }: { me: string; friends: string[]; asked: string[]; onMates: string[] }): InviteCheck {
+/**
+ * What can be told before asking the API (POST /v1/friends/invites/email): an address that isn't
+ * one, or your own. Null means send it; the API says the rest (remote/friends.logic.ts inviteCheck).
+ */
+export function checkInvite(email: string, me: string): InviteCheck | null {
   const address = email.trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) return "invalid";
-  if (address === me.toLowerCase()) return "yourself";
-  if (friends.includes(address)) return "friends";
-  if (asked.includes(address)) return "asked";
-  return onMates.includes(address) ? "ok" : "notOnMates";
+  if (me && address === me.toLowerCase()) return "yourself";
+  return null;
 }
 
 export const INVITE_MESSAGE: Record<InviteCheck, string> = {
