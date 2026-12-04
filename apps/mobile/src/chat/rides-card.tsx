@@ -62,7 +62,7 @@ export function RidesCard({ state }: { state: WorkflowCard }) {
   const noResults = !hasRides && !hasRoutes;
   const failed = rideFailed || data.status === "unavailable";
   const shouldOfferRetry = stale || noResults || rideFailed || data.status === "unavailable" || data.ridesComplete === false;
-  const refreshPrompt = `Check ${data.mode === "transit" ? "public transport" : data.mode === "rides" ? "ride prices" : "rides and public transport"} from ${data.from} to ${data.to} in ${data.country === "gh" ? "Ghana" : "Great Britain"} again.`;
+  const refreshPrompt = `Check ${data.service === "delivery" ? "package delivery quotes" : data.mode === "transit" ? "public transport" : data.mode === "rides" ? "ride prices" : "rides and public transport"} from ${data.from} to ${data.to} in ${data.country === "gh" ? "Ghana" : "Great Britain"} again.`;
 
   const refresh = () => {
     if (refreshInFlight.current) return;

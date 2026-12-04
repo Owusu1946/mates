@@ -9,7 +9,7 @@ import { prepareMarkdown } from "./markdown-text";
 
 export type RichTextColors = { text: string; muted: string; surface: string; border: string; codeSurface?: string };
 
-const SIZES = { chat: { font: 17, line: 25 }, compact: { font: 15, line: 22 } } as const;
+const SIZES = { chat: { font: 17, line: 27 }, compact: { font: 15, line: 23 } } as const;
 const MONO = Platform.select({ ios: "Menlo", default: "monospace" });
 
 /**
@@ -91,7 +91,9 @@ function CodeFence({ content, language, containerStyle, headerStyle, labelStyle,
           <Text style={buttonTextStyle}>{copyState === "copied" ? "Copied" : copyState === "failed" ? "Try again" : "Copy code"}</Text>
         </Pressable>
       </View>
-      <Text selectable style={codeStyle}>{highlightedCode(content, language, foreground.toLowerCase() === "#fafafa")}</Text>
+      <ScrollView horizontal nestedScrollEnabled style={{ maxWidth: "100%" }}>
+        <Text selectable style={codeStyle}>{highlightedCode(content, language, foreground.toLowerCase() === "#fafafa")}</Text>
+      </ScrollView>
     </View>
   );
 }
@@ -115,7 +117,39 @@ function cellWidth(node: ASTNode, parents: ASTNode[]) {
   return table && row ? columnWidths(table)[row.children.indexOf(node)] ?? 120 : 120;
 }
 
+const renderHeading: NonNullable<RenderRules[string]> = (node, children, parents, styles) => (
+  <View
+    key={node.key}
+    accessibilityRole="header"
+    style={[styles[`_VIEW_SAFE_${node.type}`], parents[0]?.type === "body" && node.index === 0 && { marginTop: 0 }]}
+  >
+    {children}
+  </View>
+);
+
 const RULES: RenderRules = {
+  heading1: renderHeading,
+  heading2: renderHeading,
+  heading3: renderHeading,
+  heading4: renderHeading,
+  heading5: renderHeading,
+  heading6: renderHeading,
+  // Select a complete paragraph, including its inline emphasis and links.
+  textgroup: (node, children, _parents, styles) => (
+    <Text key={node.key} selectable style={styles.textgroup}>{children}</Text>
+  ),
+  paragraph: (node, children, parents, styles) => (
+    <View
+      key={node.key}
+      style={[
+        styles._VIEW_SAFE_paragraph,
+        parents[0]?.type === "list_item" && { marginBottom: 6 },
+        node.index === (parents[0]?.children.length ?? 0) - 1 && { marginBottom: 0 },
+      ]}
+    >
+      {children}
+    </View>
+  ),
   // A checklist item's box is its marker; a bullet in front of it would be one mark too many.
   list_item: (node, children, parents, styles, inherited) =>
     /^[☐☑]/.test(textOf(node)) ? (
@@ -126,7 +160,7 @@ const RULES: RenderRules = {
       renderRules.list_item!(node, children, parents, styles, inherited)
     ),
   table: (node, children, _parents, styles) => (
-    <ScrollView key={node.key} horizontal showsHorizontalScrollIndicator={false} style={styles._VIEW_SAFE_table_scroll}>
+    <ScrollView key={node.key} horizontal nestedScrollEnabled style={styles._VIEW_SAFE_table_scroll}>
       <View style={styles._VIEW_SAFE_table}>{children}</View>
     </ScrollView>
   ),
@@ -145,7 +179,7 @@ const RULES: RenderRules = {
         buttonStyle={styles._VIEW_SAFE_fence_copy_button}
         buttonTextStyle={styles._VIEW_SAFE_fence_copy_text}
         codeStyle={[inherited, styles._VIEW_SAFE_fence_code]}
-        foreground={String(StyleSheet.flatten(styles._VIEW_SAFE_fence_label as StyleProp<TextStyle>)?.color ?? "#fafafa")}
+        foreground={String(StyleSheet.flatten(styles._VIEW_SAFE_fence_code as StyleProp<TextStyle>)?.color ?? "#fafafa")}
       />
     );
   },
@@ -167,44 +201,45 @@ const RULES: RenderRules = {
  */
 function createStyles(colors: RichTextColors, size: { font: number; line: number }) {
   const heading = (font: number, line: number, top: number) => ({ flexDirection: "column" as const, color: colors.text, fontFamily: "DMSans_600SemiBold", fontSize: font, lineHeight: line, letterSpacing: -0.35, marginTop: top, marginBottom: 8 });
-  const code = { color: colors.text, fontFamily: MONO, fontSize: 11, lineHeight: 16 };
+  const code = { color: colors.text, fontFamily: MONO, fontSize: size.font - 3, lineHeight: size.line - 6, letterSpacing: 0 };
   const codeSurface = colors.codeSurface ?? colors.surface;
   return {
-    body: { color: colors.text, fontFamily: "DMSans_400Regular", fontSize: size.font, lineHeight: size.line, letterSpacing: -0.2 },
-    paragraph: { marginTop: 0, marginBottom: 13 },
-    heading1: heading(size.font + 5, size.line + 6, 20),
-    heading2: heading(size.font + 3, size.line + 4, 18),
-    heading3: heading(size.font + 1, size.line + 2, 15),
+    body: { color: colors.text, fontFamily: "DMSans_400Regular", fontSize: size.font, lineHeight: size.line, letterSpacing: -0.1, minWidth: 0 },
+    paragraph: { marginTop: 0, marginBottom: 14 },
+    heading1: heading(size.font + 6, size.line + 5, 24),
+    heading2: heading(size.font + 4, size.line + 3, 22),
+    heading3: heading(size.font + 1, size.line, 18),
     heading4: heading(size.font, size.line, 10),
     heading5: heading(size.font, size.line, 10),
     heading6: heading(size.font, size.line, 10),
     // The bold face is its own font file; a bold weight on top would thicken it twice on Android.
     strong: { fontFamily: "DMSans_700Bold", fontWeight: "normal" as const },
-    link: { color: colors.text, fontFamily: "DMSans_500Medium", fontSize: size.font - 1, textDecorationLine: "underline" as const },
+    link: { color: colors.text, fontFamily: "DMSans_500Medium", textDecorationLine: "underline" as const },
     hr: { backgroundColor: colors.border, height: StyleSheet.hairlineWidth, marginVertical: 14 },
-    bullet_list: { marginBottom: 6 },
-    ordered_list: { marginBottom: 6 },
+    bullet_list: { marginBottom: 10 },
+    ordered_list: { marginBottom: 10 },
+    list_item: { paddingBottom: 6 },
     bullet_list_icon: { marginLeft: 2, marginRight: 8, fontFamily: "DMSans_700Bold" },
     ordered_list_icon: { marginLeft: 2, marginRight: 6 },
     task_item: { flex: 1, marginLeft: 2 },
-    code_inline: { ...code, fontSize: size.font - 1, lineHeight: size.line, backgroundColor: codeSurface, borderRadius: 4, paddingHorizontal: 3 },
+    code_inline: { ...code, fontSize: size.font - 2, lineHeight: size.line, backgroundColor: codeSurface, borderWidth: 0, borderRadius: 4, padding: 0, paddingHorizontal: 3 },
     code_block: { ...code, backgroundColor: codeSurface, borderRadius: 10, padding: 10, marginVertical: 6 },
-    fence_container: { backgroundColor: codeSurface, borderColor: colors.border, borderWidth: StyleSheet.hairlineWidth, borderRadius: 13, overflow: "hidden" as const, marginVertical: 8 },
-    fence_header: { minHeight: 36, paddingHorizontal: 12, flexDirection: "row" as const, alignItems: "center" as const, justifyContent: "space-between" as const, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
-    fence_label: { color: colors.text, fontFamily: "DMSans_500Medium", fontSize: 12, letterSpacing: 0 },
-    fence_copy_button: { minHeight: 30, flexDirection: "row" as const, alignItems: "center" as const, justifyContent: "center" as const, gap: 6, borderRadius: 8, paddingHorizontal: 8 },
-    fence_copy_text: { color: colors.text, fontFamily: "DMSans_500Medium", fontSize: 11.5 },
-    fence_code: { ...code, backgroundColor: "transparent" as const, paddingHorizontal: 12, paddingVertical: 10 },
-    blockquote: { backgroundColor: colors.surface, borderColor: colors.border, borderLeftWidth: 3, marginLeft: 0, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 6, marginVertical: 6 },
-    table_scroll: { marginTop: 4, marginBottom: 12 },
+    fence_container: { backgroundColor: codeSurface, borderColor: colors.border, borderWidth: StyleSheet.hairlineWidth, borderRadius: 13, overflow: "hidden" as const, marginTop: 4, marginBottom: 14 },
+    fence_header: { minHeight: 44, paddingLeft: 14, paddingRight: 4, flexDirection: "row" as const, alignItems: "center" as const, justifyContent: "space-between" as const, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
+    fence_label: { color: colors.text, fontFamily: "DMSans_500Medium", fontSize: 12, letterSpacing: 0, flexShrink: 1 },
+    fence_copy_button: { minHeight: 44, flexDirection: "row" as const, alignItems: "center" as const, justifyContent: "center" as const, gap: 6, borderRadius: 8, paddingHorizontal: 10 },
+    fence_copy_text: { color: colors.text, fontFamily: "DMSans_500Medium", fontSize: 12 },
+    fence_code: { ...code, backgroundColor: "transparent" as const, paddingHorizontal: 14, paddingVertical: 12 },
+    blockquote: { backgroundColor: "transparent" as const, color: colors.muted, borderColor: colors.border, borderLeftWidth: 3, marginLeft: 0, paddingLeft: 14, paddingRight: 0, paddingVertical: 2, marginTop: 4, marginBottom: 14 },
+    table_scroll: { maxWidth: "100%" as const, marginTop: 4, marginBottom: 14 },
     table: { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, borderRadius: 12, overflow: "hidden" as const },
     thead: { backgroundColor: colors.surface },
     tr: { flexDirection: "row" as const, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
     // Cells are sized by the rules above with their own style: the library's th/td defaults flex
     // to share the row, which is what squeezed wide tables. th/td here only style the text.
-    cell: { flexGrow: 0, flexShrink: 0, paddingHorizontal: 10, paddingVertical: 8 },
-    th: { fontFamily: "DMSans_600SemiBold", fontSize: size.font - 3, lineHeight: size.line - 5, letterSpacing: 0 },
-    td: { fontSize: size.font - 3, lineHeight: size.line - 5, letterSpacing: 0 },
+    cell: { flexGrow: 0, flexShrink: 0, paddingHorizontal: 12, paddingVertical: 10 },
+    th: { fontFamily: "DMSans_600SemiBold", fontSize: size.font - 2, lineHeight: size.line - 4, letterSpacing: 0 },
+    td: { fontSize: size.font - 2, lineHeight: size.line - 4, letterSpacing: 0 },
   };
 }
 
