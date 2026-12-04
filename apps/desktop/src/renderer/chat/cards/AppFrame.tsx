@@ -7,6 +7,7 @@ import { docUrl, pageCalls, useAppPage } from "../../remote/pages.ts";
 import { useAppearance } from "../../theme/appearance.ts";
 import { AppSendContext } from "../appPages.ts";
 import { OpenPageContext } from "../openPage.ts";
+import { platform } from "../../platform.ts";
 
 /**
  * A live page in its sandboxed frame, talking to the app through the bridge (packages/pages app/).
@@ -108,7 +109,7 @@ export function AppFrame({ pageId, title, height: start, fill = false, pointing 
     window.addEventListener("blur", onBlur);
     const made = createAppBridge({
       theme: dark ? "dark" : "light",
-      platform: "desktop",
+      platform: platform.isDesktop ? "desktop" : "web",
       readOnly: false,
       uses: view.uses.uses,
       apps: view.uses.apps,

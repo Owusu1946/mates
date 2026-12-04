@@ -31,7 +31,7 @@ export function RightPanel({ open, tabs, active, onClose, children }: RightPanel
   return (
     <Collapsible.Root open={open} className="contents">
       <Collapsible.Panel render={<aside />} data-focus-area={open ? "panel" : undefined} data-dragging={dragging || undefined} inert={!open} tabIndex={-1} style={hostStyle} className="motion-side-panel relative flex shrink-0 flex-col border-l border-line bg-canvas outline-none">
-        <div {...handleProps} aria-label="Resize the panel" className="absolute inset-y-0 left-0 z-10 w-2 cursor-col-resize" />
+        <div {...handleProps} aria-label="Resize the panel" className="absolute inset-y-0 left-0 z-10 w-2 cursor-col-resize max-[700px]:hidden" />
         <div className="flex h-10 shrink-0 items-center gap-1 border-b border-line px-2" role="tablist">
           {tabs.map((tab) => (
             <span

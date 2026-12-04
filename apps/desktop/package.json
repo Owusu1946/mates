@@ -9,7 +9,9 @@
   "main": "dist/main/index.js",
   "scripts": {
     "dev": "node scripts/dev.mjs",
+    "dev:browser": "vite --config vite.browser.config.ts --host 0.0.0.0",
     "build": "electron-vite build",
+    "build:browser": "vite build --config vite.browser.config.ts",
     "typecheck": "tsrs -p tsconfig.node.json --noEmit && tsrs -p tsconfig.web.json --noEmit",
     "test": "node --test \"src/**/*.test.ts\"",
     "dist:win": "electron-vite build && electron-builder --win",
@@ -53,5 +55,8 @@
     "tailwindcss": "~4.3.5",
     "tsrs": "7.1.0-beta.tsrs5",
     "vite": "^8.3.6"
+  },
+  "dependencies": {
+    "@clerk/react": "^6.19.7"
   }
 }

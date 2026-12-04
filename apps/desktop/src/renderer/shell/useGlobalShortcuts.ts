@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { JUMP_HINT_DELAY_MS, jumpIndexForKey } from "../sidebar/Sidebar.logic.ts";
+import { platform } from "../platform.ts";
 
 type Shortcuts = {
   settingsOpen: boolean;
@@ -13,8 +14,8 @@ type Shortcuts = {
   onToggleTerminal: () => void;
 };
 
-const MOD_KEY = window.mates.platform === "darwin" ? "Meta" : "Control";
-const isMod = (event: KeyboardEvent) => (window.mates.platform === "darwin" ? event.metaKey : event.ctrlKey);
+const MOD_KEY = platform.usesMetaKey ? "Meta" : "Control";
+const isMod = (event: KeyboardEvent) => (platform.usesMetaKey ? event.metaKey : event.ctrlKey);
 
 /**
  * The window's shortcuts, caught in the capture phase so a focused field can't swallow them
@@ -46,6 +47,8 @@ export function useGlobalShortcuts(shortcuts: Shortcuts): { showJumpHints: boole
         return;
       }
       if (latest.current.settingsOpen) return;
+      // Keep browser tab switching, new windows, bookmarks, downloads and address-bar focus.
+      if (!platform.isDesktop && event.key.toLowerCase() !== "k") return;
       if (event.key === MOD_KEY) {
         if (!event.repeat && !hintTimer) hintTimer = setTimeout(() => setShowJumpHints(true), JUMP_HINT_DELAY_MS);
         return;

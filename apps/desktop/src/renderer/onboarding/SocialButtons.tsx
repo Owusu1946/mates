@@ -2,8 +2,7 @@ import { Button } from "../components/ui/Button.tsx";
 import type { SocialProvider } from "./OnboardingFlow.logic.ts";
 
 /**
- * Apple and Google, as on the phone. Each opens your normal browser to pick an account, then comes
- * back through a mates:// link (@clerk/electron; desktop-app.md, Signing in).
+ * Apple and Google, through the platform auth facade: a native app link or the browser callback.
  */
 export function SocialButtons({ onChoose }: { onChoose: (provider: SocialProvider) => void }) {
   return (

@@ -8,6 +8,7 @@ import { cn } from "../lib/utils.ts";
 import type { useComputer } from "../remote/computer.ts";
 import { bootStep, needsYou, statusLine, WAITING_TITLE, youHaveTheMouse, type ComputerGoalView, type ComputerPlace } from "./computer.logic.ts";
 import { LiveView } from "./LiveView.tsx";
+import { platform } from "../platform.ts";
 
 type Computer = ReturnType<typeof useComputer>;
 
@@ -91,7 +92,7 @@ function PlaceSettings() {
   return (
     <section className="flex flex-col gap-3">
       <h3 className="text-sm font-semibold">Where your mates work</h3>
-      <div role="radiogroup" aria-label="Where your mates work" className="grid grid-cols-2 gap-1 rounded-xl bg-soft p-1">
+      {platform.isDesktop && <div role="radiogroup" aria-label="Where your mates work" className="grid grid-cols-2 gap-1 rounded-xl bg-soft p-1">
         {PLACES.map((option) => (
           <button
             key={option.value}
@@ -105,7 +106,7 @@ function PlaceSettings() {
             {option.label}
           </button>
         ))}
-      </div>
+      </div>}
       {place === "cloud" ? (
         <p className="rounded-xl border border-line p-3.5 text-sm text-ink-soft">
           A desktop of your own in the cloud, with Chrome, documents and files. Your mates use it for you, and you can too. It keeps your sign-ins and files, uses your plan's usage by the minute, and pauses a couple of minutes after a task.
@@ -248,7 +249,7 @@ export function ComputerPanel({ computer, mates }: ComputerPanelProps) {
       <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4 pt-1">
         {youHave && (
           <p className="text-xs text-ink-soft">
-            You have the mouse. Click and type on the screen; {goal ? `${driverName} waits until you hand back, and never sees what you type.` : "hand back when you're done."}
+            You have the mouse. {platform.isDesktop ? "Click and type on the screen" : "Open the remote screen in a new tab"}; {goal ? `${driverName} waits until you hand back, and never sees what you type.` : "hand back when you're done."}
           </p>
         )}
         {goal && needsYou(goal) && <Waiting goal={goal} driver={driverName} computer={computer} busy={busy} run={run} />}

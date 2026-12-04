@@ -55,6 +55,9 @@ import { CommandPalette, type PaletteItem } from "./CommandPalette.tsx";
 import { FOCUS_ORDER, nextFocusArea, type FocusArea } from "./focusAreas.logic.ts";
 import { TitleBar } from "./TitleBar.tsx";
 import { useGlobalShortcuts } from "./useGlobalShortcuts.ts";
+import { platform } from "../platform.ts";
+import { useCompactLayout } from "../hooks/useCompactLayout.ts";
+import { browserSelection, navigateBrowser } from "./browserNavigation.ts";
 
 /** Moves focus into an area: the selected sidebar row, or the area itself. */
 function focusArea(area: FocusArea) {
@@ -79,6 +82,7 @@ type AppLayoutProps = {
 
 /** The crew window: title bar, sidebar and whatever's selected (T3 Code's AppSidebarLayout). */
 export function AppLayout({ you, email, crew, unread, onSeen, profile, hasProjects, onSignOut }: AppLayoutProps) {
+  const compact = useCompactLayout();
   // Conversations are still the sample's until they read the API (the next change).
   const [flow, dispatch] = useChatFlowFrom(() => initialFlow({}, {}));
   const leadChatId = crew.chats.find((candidate) => candidate.kind === "mate" && candidate.leadId === crew.leadId)?.id ?? crew.chats[0]?.id ?? "";
@@ -93,11 +97,13 @@ export function AppLayout({ you, email, crew, unread, onSeen, profile, hasProjec
   const queryClient = useQueryClient();
   const [side, setSide] = useState<SidePanel>(null);
   const computerGoal = computer.view?.state === "on" && (computer.view.goal?.status === "running" || computer.view.goal?.status === "waiting") ? computer.view.goal : null;
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(() => !compact);
+  useEffect(() => setSidebarOpen(!compact), [compact]);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState("activity");
   const openSettings = (section = "account") => {
+    if (compact) setSidebarOpen(false);
     setPaletteOpen(false);
     setSettingsSection(section);
     setSettingsOpen(true);
@@ -188,8 +194,10 @@ export function AppLayout({ you, email, crew, unread, onSeen, profile, hasProjec
   const codingOn = showsCoding(coding.preference, { engaged: coding.engaged, hasProjects: hasProjects !== false });
   const runRows = runs.flatMap((candidate) => (runStates[candidate.id] ? [{ run: candidate, status: runStatus(runStates[candidate.id]!) }] : []));
 
-  const select = (next: Selection) => {
+  const select = (next: Selection, recordHistory = true) => {
     setSelection(next);
+    if (compact) setSidebarOpen(false);
+    if (!platform.isDesktop && recordHistory) navigateBrowser(next);
     if (next.kind === "chat") {
       dispatch({ type: "open", chatId: next.id });
       onSeen(next.id);
@@ -197,6 +205,43 @@ export function AppLayout({ you, email, crew, unread, onSeen, profile, hasProjec
     // A run plays the first time you open it.
     if (next.kind === "run") runDispatch({ type: "start", runId: next.id, at: Date.now() });
   };
+
+  const followHistory = useStableCallback(() => {
+    const next = browserSelection();
+    const valid = next && (next.kind === "chat" ? chats.some((chat) => chat.id === next.id)
+      : next.kind === "place" ? ["activity", "routines", "friends"].includes(next.id)
+      : next.kind === "repo" ? codingOn && REPOS.some((repo) => repo.id === next.id)
+      : codingOn && runs.some((run) => run.id === next.id));
+    select(valid ? next : { kind: "chat", id: leadChatId }, false);
+  });
+  useEffect(() => {
+    if (platform.isDesktop) return;
+    if (window.location.hash) followHistory();
+    else navigateBrowser({ kind: "chat", id: leadChatId }, true);
+    window.addEventListener("hashchange", followHistory);
+    return () => window.removeEventListener("hashchange", followHistory);
+  }, [followHistory, leadChatId]);
+
+  useEffect(() => {
+    if (!compact || !sidebarOpen) return;
+    const sidebar = document.querySelector<HTMLElement>(".workspace-sidebar");
+    const previous = document.activeElement;
+    sidebar?.querySelector<HTMLElement>('[aria-current="page"], button')?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSidebarOpen(false);
+      if (event.key !== "Tab") return;
+      const controls = [...(sidebar?.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], input, [tabindex="0"]') ?? [])].filter((element) => element.getClientRects().length > 0);
+      const first = controls[0];
+      const last = controls.at(-1);
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      if (previous instanceof HTMLElement && sidebar?.contains(document.activeElement)) previous.focus();
+    };
+  }, [compact, sidebarOpen]);
 
   // Seeing a mate's code work counts as starting to code: in Automatic, Projects appears from here.
   const openRun = (runId: string) => {
@@ -232,10 +277,10 @@ export function AppLayout({ you, email, crew, unread, onSeen, profile, hasProjec
   const openPage = (url: string) => {
     setPage(url);
     setSide("page");
-    window.mates.pages.open(url);
+    platform.pages.open(url);
   };
   const closePage = () => {
-    window.mates.pages.close();
+    platform.pages.close();
     setPage(null);
   };
   // A live page the mate wrote, beside the chat (chat/cards/AppFrame.tsx), in the same panel.
@@ -295,10 +340,10 @@ export function AppLayout({ you, email, crew, unread, onSeen, profile, hasProjec
     select({ kind: "chat", id: target.id });
   });
   useEffect(() => {
-    const take = () => void window.mates.takeHandoff().then((handoff) => handoff && receiveHandoff(handoff));
+    const take = () => void platform.takeHandoff().then((handoff) => handoff && receiveHandoff(handoff));
     // One may be waiting from before this window opened, and more can arrive while it's open.
     take();
-    return window.mates.onHandoff(take);
+    return platform.onHandoff(take);
   }, [receiveHandoff]);
 
   // Everything Ctrl/⌘ K can reach: where to go, the runs, and what to do.
@@ -384,10 +429,11 @@ export function AppLayout({ you, email, crew, unread, onSeen, profile, hasProjec
   return (
     <TooltipProvider>
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} items={paletteItems} />
-      <div className="workspace-shell relative flex min-h-0 flex-1" data-sidebar-open={sidebarOpen} data-platform={window.mates.platform}>
-        <TitleBar sidebarOpen={sidebarOpen} onToggleSidebar={() => setSidebarOpen((open) => !open)} />
+      <div className="workspace-shell relative flex min-h-0 flex-1" data-sidebar-open={sidebarOpen} data-side-panel-open={Boolean(chat && side)} data-platform={platform.os}>
+        <TitleBar sidebarOpen={sidebarOpen} onToggleSidebar={() => setSidebarOpen((open) => !open)} inert={compact && Boolean(chat && side)} />
+        {sidebarOpen && <button className="workspace-sidebar-backdrop" aria-label="Close sidebar" onClick={() => setSidebarOpen(false)} />}
         <div className="workspace-sidebar-slot relative shrink-0">
-          <div className="workspace-sidebar absolute inset-y-0 left-0 flex w-(--sidebar-width)" inert={!sidebarOpen}>
+          <div className="workspace-sidebar absolute inset-y-0 left-0 flex w-(--sidebar-width)" inert={!sidebarOpen} role={compact && sidebarOpen ? "dialog" : undefined} aria-modal={compact && sidebarOpen ? true : undefined} aria-label={compact ? "Main navigation" : undefined}>
             <Sidebar
               you={you}
               chats={chats}
@@ -401,8 +447,8 @@ export function AppLayout({ you, email, crew, unread, onSeen, profile, hasProjec
               onSelect={select}
               newMenuOpen={newMenuOpen}
               onNewMenuOpenChange={setNewMenuOpen}
-              onNewMate={() => setCreating("mate")}
-              onNewGroup={() => setCreating("group")}
+              onNewMate={() => { if (compact) setSidebarOpen(false); setCreating("mate"); }}
+              onNewGroup={() => { if (compact) setSidebarOpen(false); setCreating("group"); }}
               placeBadges={{
                 activity: ACTIVITY.filter((item) => item.status === "needsYou").length,
                 friends: FRIEND_REQUESTS.length + FRIENDS.filter((friend) => friend.notes.some((note) => note.kind === "waiting")).length,
@@ -413,7 +459,7 @@ export function AppLayout({ you, email, crew, unread, onSeen, profile, hasProjec
             />
           </div>
         </div>
-        <main className="workspace-main min-w-0 flex-1">
+        <main className="workspace-main min-w-0 flex-1" inert={compact && sidebarOpen}>
           {chat && (
             <OpenRunContext value={openRun}>
             <OpenPageContext value={openPage}>

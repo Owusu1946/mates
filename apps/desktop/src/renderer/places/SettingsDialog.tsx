@@ -24,6 +24,7 @@ import { markCodingEngaged, setCodingPreference, useCoding } from "../settings/c
 import type { ColorScheme } from "../theme/appearance.logic.ts";
 import { THEMES } from "../theme/appearance.logic.ts";
 import { setAppearance, useAppearance } from "../theme/appearance.ts";
+import { useCompactLayout } from "../hooks/useCompactLayout.ts";
 
 /**
  * The previews' own colours. They show a scheme or theme whatever the app is using right now, so
@@ -114,6 +115,7 @@ const SECTION_GROUPS = [
 const PANEL = "motion-swap col-start-1 row-start-1 min-h-0 min-w-0 overflow-y-auto overscroll-contain outline-none";
 
 export function SettingsDialog({ open, onOpenChange, you, onSignOut, mates, activityMode, onActivityMode, profile, codingShown, section = "account" }: SettingsDialogProps) {
+  const compact = useCompactLayout();
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
@@ -125,10 +127,10 @@ export function SettingsDialog({ open, onOpenChange, you, onSignOut, mates, acti
               <Icon name="x" />
             </Dialog.Close>
           </header>
-          <Tabs.Root key={open ? section : "closed"} defaultValue={section} orientation="vertical" className="flex min-h-0 flex-1">
-            <Tabs.List aria-label="Settings sections" activateOnFocus className="flex w-40 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-line bg-rail p-2 min-[850px]:w-48">
+          <Tabs.Root key={open ? section : "closed"} defaultValue={section} orientation={compact ? "horizontal" : "vertical"} className="flex min-h-0 flex-1 max-[700px]:flex-col">
+            <Tabs.List aria-label="Settings sections" activateOnFocus className="flex w-40 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-line bg-rail p-2 max-[700px]:w-full max-[700px]:flex-row max-[700px]:overflow-x-auto max-[700px]:border-r-0 max-[700px]:border-b min-[850px]:w-48">
               {SECTION_GROUPS.map((group, index) => (
-                <div key={group[0].id} className={cn("flex flex-col gap-0.5", index > 0 && "mt-2 border-t border-line pt-2")}>
+                <div key={group[0].id} className={cn("flex flex-col gap-0.5 max-[700px]:shrink-0 max-[700px]:flex-row", index > 0 && "min-[701px]:mt-2 min-[701px]:border-t min-[701px]:border-line min-[701px]:pt-2")}>
                   {group.map((section) => (
                     <Tabs.Tab key={section.id} value={section.id} className="flex h-8 cursor-pointer items-center gap-2 rounded-control px-2 text-left text-sm text-ink-soft outline-none transition-colors duration-150 hover:bg-rail-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-inset data-active:bg-rail-selected data-active:text-ink">
                       <Icon name={section.icon} size={16} />
@@ -138,7 +140,7 @@ export function SettingsDialog({ open, onOpenChange, you, onSignOut, mates, acti
                 </div>
               ))}
             </Tabs.List>
-            <div className="grid min-h-0 min-w-0 flex-1 grid-cols-1 grid-rows-1">
+            <div className="grid min-h-0 min-w-0 flex-1 grid-cols-1 grid-rows-1 max-[700px]:basis-0">
               <Tabs.Panel value="account" className={PANEL}>
                 <AccountSettings you={you} onSignOut={onSignOut} />
               </Tabs.Panel>

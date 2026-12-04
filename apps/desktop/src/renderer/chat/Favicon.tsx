@@ -1,14 +1,16 @@
 import { memo, useState } from "react";
 import { cn } from "../lib/utils.ts";
+import { platform } from "../platform.ts";
 
 /** Hosts whose icon didn't load this session, so they go straight to their letter (T3 Code's failedFaviconHosts). */
 const failed = new Set<string>();
 
 /**
- * A site's icon, served by the app itself (main/app/DesktopFavicons.ts): DuckDuckGo's, as the phone
- * shows, or the site's own, or Google's. The page never loads images from the web directly.
+ * Native windows use the app's icon proxy; browser windows use Google's public favicon service.
  */
-export const faviconFor = (domain: string) => `mates://app/favicon/${encodeURIComponent(domain.replace(/^www\./, ""))}`;
+export const faviconFor = (domain: string) => platform.isDesktop
+  ? `mates://app/favicon/${encodeURIComponent(domain.replace(/^www\./, ""))}`
+  : `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain.replace(/^www\./, ""))}&sz=64`;
 
 /**
  * A site's icon, or its first letter when there isn't one: in citations, links and the sources

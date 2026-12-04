@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { isConnectUrl } from "../chat/cards/cardAnswers.logic.ts";
 import { apiFetch, ensureOk, type GetToken } from "../lib/api.ts";
+import { platform } from "../platform.ts";
 
 /**
  * What a card does straight through the API, without the reply carrying on: undoing what a plan
@@ -47,14 +48,28 @@ const GIVE_UP_MS = 10 * 60_000;
  * long. Resolves with "connected", "cancelled", or why it couldn't.
  */
 export async function connectApp(getToken: GetToken, slug: string, signal: AbortSignal): Promise<"connected" | "cancelled" | string> {
+  let popup: Window | null = null;
   try {
     const path = `/v1/apps/${encodeURIComponent(slug)}`;
-    const started = await ensureOk(await apiFetch(getToken, `${path}/connect`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ callbackUrl: "mates://app/connected" }), signal }), "Couldn’t start connecting.");
+    const configuredBrowserCallback = import.meta.env.VITE_BROWSER_APP_CALLBACK_URL;
+    const browserCallback = configuredBrowserCallback && /^https:\/\//i.test(configuredBrowserCallback) ? configuredBrowserCallback : null;
+    if (!platform.isDesktop && !browserCallback) return "App connections aren’t configured for this browser deployment yet.";
+    const callbackUrl = platform.isDesktop ? "mates://app/connected" : browserCallback!;
+    // Open during the click, before the API request, so mobile browsers don't block the sign-in tab.
+    if (!platform.isDesktop) {
+      popup = window.open("about:blank", "_blank");
+      if (!popup) return "Allow pop-ups for Mates, then try connecting again.";
+      popup.opener = null;
+    }
+    const started = await ensureOk(await apiFetch(getToken, `${path}/connect`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ callbackUrl }), signal }), "Couldn’t start connecting.");
     const { connected, connectUrl } = (await started.json()) as { connected?: boolean; connectUrl?: unknown };
-    if (connected) return "connected";
-    if (!isConnectUrl(connectUrl)) return "The sign-in link didn’t look right. Try again.";
+    if (connected) { popup?.close(); return "connected"; }
+    if (!isConnectUrl(connectUrl)) { popup?.close(); return "The sign-in link didn’t look right. Try again."; }
     // Opens in your browser: the app never navigates its own windows away (DesktopWebLinks.ts).
-    window.open(connectUrl, "_blank");
+    if (popup) {
+      popup.location.replace(connectUrl);
+      popup = null;
+    } else window.open(connectUrl, "_blank");
     const until = Date.now() + GIVE_UP_MS;
     while (Date.now() < until) {
       await waitOrFocus(CHECK_MS, signal);
@@ -65,6 +80,7 @@ export async function connectApp(getToken: GetToken, slug: string, signal: Abort
     }
     return "That took too long. Connect again when you’re ready.";
   } catch (cause) {
+    popup?.close();
     if (signal.aborted) return "cancelled";
     return cause instanceof Error ? cause.message : "Couldn’t connect.";
   }

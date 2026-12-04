@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { DEFAULT_PREFERENCES, parsePreferences, type Preferences } from "./preferences.logic.ts";
+import { platform } from "../platform.ts";
 
 /**
  * Preferences, saved on this device. The ones about the app itself (open at login, closing, the
@@ -18,7 +19,7 @@ function read() {
 }
 
 let current = read();
-window.mates.setDesktopPrefs(current.desktop);
+platform.setDesktopPreferences(current.desktop);
 
 /** Changes one section, e.g. setPreference("notifications", { sound: true }). */
 export function setPreference<K extends keyof Preferences>(section: K, change: Partial<Preferences[K]>) {
@@ -28,7 +29,7 @@ export function setPreference<K extends keyof Preferences>(section: K, change: P
   } catch {
     // Not saved, but it still applies for this session.
   }
-  if (section === "desktop") window.mates.setDesktopPrefs(current.desktop);
+  if (section === "desktop") platform.setDesktopPreferences(current.desktop);
   for (const listener of listeners) listener();
 }
 

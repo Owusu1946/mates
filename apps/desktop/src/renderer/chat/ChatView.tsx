@@ -23,6 +23,7 @@ import { useChatActions } from "../remote/send.ts";
 import { useThread } from "../remote/thread.ts";
 import { usableApps } from "../settings/apps.logic.ts";
 import { useAppList } from "../remote/apps.ts";
+import { useCompactLayout } from "../hooks/useCompactLayout.ts";
 
 type ChatViewProps = {
   chat: Chat;
@@ -48,6 +49,7 @@ type ChatViewProps = {
  * chat, so switching starts fresh and fades in.
  */
 export function ChatView({ chat, mates, timelineMates, flow, dispatch, composerRef, quiet, side, sidePanel, inCall, computerBusy, onSide, onEdit }: ChatViewProps) {
+  const compact = useCompactLayout();
   const lead = mates[chat.leadId]!;
   // The chat's real history, with what you send and what streams back (remote/thread.ts, send.ts).
   const thread = useThread(chat.id, chat.leadId);
@@ -126,7 +128,7 @@ export function ChatView({ chat, mates, timelineMates, flow, dispatch, composerR
   const editMessage = (message: Message, text: string) => void actions.edit(sourceOf(message), text.trim());
   return (
     <div data-run-row className="flex h-full min-w-0 animate-fade">
-      <div className="chat-column relative flex min-w-0 flex-1 flex-col" data-has-pins={pinnedOf(messages).length > 0}>
+      <div className="chat-column relative flex min-w-0 flex-1 flex-col" data-has-pins={pinnedOf(messages).length > 0} inert={compact && side !== null}>
         <div className="chat-header-overlay pointer-events-none absolute inset-x-0 top-0 z-20">
           <div aria-hidden="true" className="chat-header-blur pointer-events-none absolute inset-x-0 top-0 -bottom-4">
             {[2, 4, 8, 16].map((blur, index) => (

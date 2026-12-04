@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { platform } from "../../platform.ts";
 
 /** A keyboard shortcut hint, T3 Code's keycap (components/ui/kbd.tsx). */
 export function Kbd({ children }: { children: ReactNode }) {
@@ -10,4 +11,4 @@ export function Kbd({ children }: { children: ReactNode }) {
 }
 
 /** "Ctrl" or "⌘", for shortcut labels. */
-export const MOD = window.mates.platform === "darwin" ? "⌘" : "Ctrl";
+export const MOD = platform.usesMetaKey ? "⌘" : "Ctrl";

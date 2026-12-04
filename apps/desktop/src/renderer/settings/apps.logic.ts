@@ -37,8 +37,8 @@ export function joinPages(pages: { apps: AppConnection[] }[]): AppConnection[] {
   return pages.flatMap((page) => page.apps).filter((app) => !seen.has(app.slug) && Boolean(seen.add(app.slug)));
 }
 
-/** An app's logo, through the app (main/app/DesktopFavicons.ts), so the page's CSP stays closed to the web. */
-export const logoSrc = (logo: string | undefined) => (logo?.startsWith("https://") ? `mates://app/logo?src=${encodeURIComponent(logo)}` : undefined);
+/** Native windows proxy catalogue logos; browsers load their public HTTPS URLs directly. */
+export const logoSrc = (logo: string | undefined, browser = false) => (logo?.startsWith("https://") ? (browser ? logo : `mates://app/logo?src=${encodeURIComponent(logo)}`) : undefined);
 
 /** The ones a mate can use right now, for the @ menu. */
 export const usableApps = (apps: AppConnection[]) => apps.filter((app) => app.connected || app.noAuth);

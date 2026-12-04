@@ -3,6 +3,7 @@ import { Button } from "../components/ui/Button.tsx";
 import { Icon } from "../components/ui/Icon.tsx";
 import { prettyNumber, useTexting, type TextCode } from "../remote/texting.ts";
 import { SettingsPage } from "./SettingsParts.tsx";
+import { platform } from "../platform.ts";
 
 /**
  * Text your mates from Messages: link a phone by texting the Mates number a code from it, then your
@@ -66,7 +67,7 @@ export function TextingSettings() {
               <p className="text-sm text-ink-soft">
                 to <span className="font-medium text-ink select-text">{prettyNumber(code.number)}</span>
               </p>
-              {window.mates.platform === "darwin" && (
+              {platform.os === "darwin" && (
                 <Button size="sm" variant="outline" className="mt-2" onClick={() => window.open(code.smsUrl)}>
                   Open Messages on this Mac
                 </Button>

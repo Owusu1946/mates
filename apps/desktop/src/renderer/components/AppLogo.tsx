@@ -2,6 +2,7 @@ import { useState } from "react";
 import { cn } from "../lib/utils.ts";
 import { logoSrc } from "../settings/apps.logic.ts";
 import { MATE_COLORS, MATE_PALETTE } from "../theme/matePalette.ts";
+import { platform } from "../platform.ts";
 
 /** The same colour for an app every time, from the mates' palette. */
 function tintOf(slug: string) {
@@ -19,7 +20,7 @@ const failed = new Set<string>();
  * on a tile in one of the mates' colours.
  */
 export function AppLogo({ name, slug, logo, size = 32, className }: { name: string; slug: string; logo?: string; size?: number; className?: string }) {
-  const src = logoSrc(logo ?? `https://logos.composio.dev/api/${encodeURIComponent(slug)}`);
+  const src = logoSrc(logo ?? `https://logos.composio.dev/api/${encodeURIComponent(slug)}`, !platform.isDesktop);
   const [broken, setBroken] = useState(() => !src || failed.has(src));
   const box = { width: size, height: size };
   if (src && !broken)

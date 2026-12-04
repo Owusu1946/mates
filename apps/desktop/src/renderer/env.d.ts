@@ -3,6 +3,7 @@ interface ImportMetaEnv {
   readonly VITE_CLERK_PUBLISHABLE_KEY?: string;
   readonly VITE_CLERK_FRONTEND_API_HOST?: string;
   readonly VITE_API_URL?: string;
+  readonly VITE_BROWSER_APP_CALLBACK_URL?: string;
 }
 
 /** One picture of your screen, named for what it shows ("Front window.jpg", "Whole screen.jpg", "Selected area.jpg"). */

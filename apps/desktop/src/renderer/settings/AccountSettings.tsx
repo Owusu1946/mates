@@ -1,4 +1,4 @@
-import { useUser } from "@clerk/electron/react";
+import { useUser } from "../auth/clerk.tsx";
 import { useState } from "react";
 import { Button } from "../components/ui/Button.tsx";
 import { Icon } from "../components/ui/Icon.tsx";

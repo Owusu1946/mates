@@ -1,14 +1,11 @@
-import { ClerkProvider } from "@clerk/electron/react";
+import { AuthProvider as ClerkAuthProvider } from "./clerk.tsx";
 import type { ReactNode } from "react";
 
 const publishableKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
 
-/** No router here: our own screens move on when the session changes, so Clerk never navigates. */
-const stay = () => undefined;
-
 /**
- * The same Mates account as the phone, through Clerk (desktop-app.md, Signing in). The session
- * token lives in the main process, encrypted, so a relaunch stays signed in.
+ * The same Mates account as the phone. The facade selects browser sessions or Electron's
+ * encrypted session storage without changing the shared sign-in screens.
  */
 export function AuthProvider({ children }: { children: ReactNode }) {
   if (!publishableKey)
@@ -18,8 +15,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       </div>
     );
   return (
-    <ClerkProvider publishableKey={publishableKey} routerPush={stay} routerReplace={stay}>
+    <ClerkAuthProvider publishableKey={publishableKey}>
       {children}
-    </ClerkProvider>
+    </ClerkAuthProvider>
   );
 }

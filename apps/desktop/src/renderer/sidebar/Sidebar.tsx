@@ -1,5 +1,6 @@
 import { Icon } from "../components/ui/Icon.tsx";
 import { Kbd, MOD } from "../components/ui/Kbd.tsx";
+import { platform } from "../platform.ts";
 import { Menu, MenuItem } from "../components/ui/Menu.tsx";
 import type { RunStatus } from "../code/runPlayer.logic.ts";
 import { REPOS, type Chat, type Mate } from "../data/sampleCrew.ts";
@@ -92,9 +93,9 @@ export function Sidebar({
             >
               <Icon name="plus" />
               <span className="flex-1">New</span>
-              <Kbd>
+              {platform.isDesktop && <Kbd>
                 {MOD} N
-              </Kbd>
+              </Kbd>}
             </button>
           }
         >
