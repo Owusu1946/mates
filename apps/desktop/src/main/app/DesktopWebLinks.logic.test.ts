@@ -29,6 +29,7 @@ test("installed, only the bundled index.html is the app, with any query or hash"
 
 test("only https links open in the system browser", () => {
   assert.equal(externalUrl("https://agents.askorin.app"), "https://agents.askorin.app");
+  assert.equal(externalUrl("sms:+16282822212&body=LINK%20482913"), "sms:+16282822212&body=LINK%20482913");
   assert.equal(externalUrl("http://example.com"), null);
   assert.equal(externalUrl("file:///etc/passwd"), null);
   assert.equal(externalUrl("javascript:alert(1)"), null);
