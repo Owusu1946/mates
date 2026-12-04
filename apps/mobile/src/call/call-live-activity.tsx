@@ -65,7 +65,6 @@ function CallLiveActivityView(props: CallLiveActivityProps, environment: LiveAct
   };
   const portraitAsset = shapeAssets[lead?.shape ?? "hexagon"] ?? "MateShape_hexagon";
   const statusColor = reconnecting ? secondary : props.isMuted ? (dark ? mutedRed : "#B44939") : accent;
-  const islandStatusColor = reconnecting ? "#A1A1AA" : props.isMuted ? mutedRed : islandAccent;
   const timer = new Date(props.startedAtMs);
 
   // ── Atoms ────────────────────────────────────────────────────────────
@@ -110,20 +109,6 @@ function CallLiveActivityView(props: CallLiveActivityProps, environment: LiveAct
         <Image systemName="phone.down.fill" size={23} color="#FFFFFF"
           modifiers={[frame({ width: 46, height: 46 }), background("#FF3B30", shapes.circle())]} />
       </Button>
-    </HStack>
-  );
-
-  /** Status line: SF Symbol + descriptive text. */
-  const statusLine = (iconSize: number, textSize: number, textColor: string, icon: typeof statusSymbol = statusSymbol) => (
-    <HStack spacing={5}>
-      <Image systemName={icon} size={iconSize} color={statusColor}
-        modifiers={[contentTransition("opacity")]} />
-      <Text modifiers={[
-        font({ size: textSize, weight: "medium" }),
-        foregroundStyle(textColor),
-        lineLimit(1),
-        contentTransition("opacity"),
-      ]}>{status}</Text>
     </HStack>
   );
 
@@ -181,38 +166,23 @@ function CallLiveActivityView(props: CallLiveActivityProps, environment: LiveAct
     // Minimal: recognizable shape when another Live Activity takes priority.
     minimal: portrait(22),
 
-    // Expanded: long-press reveals full call details.
-    expandedTrailing: (
-      <Image systemName={props.speakerOn ? "speaker.wave.2.fill" : "ear"}
-        color={islandStatusColor} size={14}
-        modifiers={[padding({ trailing: 6, top: 4 }), accessibilityLabel(props.speakerOn ? "Speakerphone" : "Earpiece")]} />
-    ),
-
+    // Keep this to one row: the Island's bottom region clips taller layouts.
+    // Speaker appears only as an interactive button, never as a duplicate status icon.
     expandedBottom: (
-      <VStack spacing={10} modifiers={[padding({ horizontal: 6, top: 6, bottom: 4 })]}>
-        {/* Hero: avatar + title/status */}
-        <HStack spacing={13}>
-          {portrait(58)}
-          <VStack alignment="leading" spacing={5}>
-            <Text modifiers={[
-              font({ size: 21, weight: "bold", design: "rounded" }),
-              foregroundStyle("#FAFAFA"),
-              lineLimit(1),
-            ]}>{title}</Text>
-            <HStack spacing={5}>
-              {statusLine(11, 13, "#A1A1AA")}
-            </HStack>
-          </VStack>
-          <Spacer minLength={0} />
-        </HStack>
-
-        {/* Keep the expanded Island controls consistent with the Lock Screen. */}
-        <HStack spacing={8}>
-          {clock(14, islandAccent, 60, true)}
-          <Spacer minLength={2} />
-          {controls()}
-        </HStack>
-      </VStack>
+      <HStack spacing={10} modifiers={[padding({ horizontal: 6, top: 6, bottom: 8 })]}>
+        {portrait(40)}
+        <VStack alignment="leading" spacing={3}>
+          <Text modifiers={[
+            font({ size: 17, weight: "semibold" }),
+            foregroundStyle("#FAFAFA"),
+            lineLimit(1),
+          ]}>{title}</Text>
+          {clock(13, islandAccent, 60, true)}
+          {reconnecting && <Text modifiers={[font({ size: 10 }), foregroundStyle("#A1A1AA"), lineLimit(1)]}>Reconnecting…</Text>}
+        </VStack>
+        <Spacer minLength={0} />
+        {controls()}
+      </HStack>
     ),
   };
 }
