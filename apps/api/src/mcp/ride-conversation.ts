@@ -34,7 +34,7 @@ function summarize(result: unknown, mode: "best" | "rides" | "transit", service:
     }) : [];
     return [{ fare, currency, ...(number(duration.min) !== undefined && number(duration.max) !== undefined ? { minutes: { min: number(duration.min), max: number(duration.max) } } : {}), steps }];
   }) : [];
-  return { provider: "Sail", mode, service, ...(text(root.status) ? { status: text(root.status) } : {}), ...(mode !== "transit" ? { rides: options, ...(text(rideBranch.status) ? { ridesStatus: text(rideBranch.status) } : {}), ...(rideData.complete === false ? { ridesComplete: false } : {}), ...(allOptions.length > options.length ? { ridesTruncated: true } : {}) } : {}), ...(mode !== "rides" ? { transit: routes, ...(routes.length && text(transitData.network, 30) ? { transitNetwork: text(transitData.network, 30) } : {}) } : {}), note: "Only routes with a fare are included. Estimates can change. Mates cannot book rides or deliveries." };
+  return { provider: "Sail", mode, service, ...(text(root.status) ? { status: text(root.status) } : {}), ...(mode !== "transit" ? { rides: options, ...(text(rideBranch.status) ? { ridesStatus: text(rideBranch.status) } : {}), ...(rideData.complete === false ? { ridesComplete: false } : {}), ...(allOptions.length > options.length ? { ridesTruncated: true } : {}) } : {}), ...(mode !== "rides" ? { transit: routes, ...(text(transitBranch.status) ? { transitStatus: text(transitBranch.status) } : {}), ...(transitData.complete === false ? { transitComplete: false } : {}), ...(routes.length && text(transitData.network, 30) ? { transitNetwork: text(transitData.network, 30) } : {}) } : {}), note: "Only routes with a fare are included. Estimates can change. Mates cannot book rides or deliveries." };
 }
 
 export type RideSummary = ReturnType<typeof summarize> & { from: string; to: string; country: "gh" | "gb"; fetchedAt: string };
@@ -72,6 +72,8 @@ export function rideResultReply(result: RideSummary) {
     : "";
   const summary = [rideSentence, transitSentence].filter(Boolean).join(" ");
   if (summary) return `${result.from} to ${result.to}: ${summary} See the card for the breakdown.`;
+  const incomplete = [result.status, result.ridesStatus, result.transitStatus].some((status) => status === "failed" || status === "unavailable" || status === "partial") || result.ridesComplete === false || result.transitComplete === false;
+  if (incomplete) return `I couldn't fully check ${optionLabel} from ${result.from} to ${result.to}. Please try again.`;
   if ((result.rides ?? []).length) return `I found ${optionLabel} from ${result.from} to ${result.to}, but no prices were available. See the card for details.`;
   return `I couldn't find priced ${optionLabel} from ${result.from} to ${result.to}.`;
 }
@@ -100,6 +102,6 @@ export async function executeRideConversation(args: unknown, context: { signal?:
     }, context.signal);
   } catch {
     context.signal?.throwIfAborted();
-    return { error: service === "delivery" ? "Delivery quotes aren't available right now. Please try again." : "Ride and transit information isn't available right now. Please try again." };
+    return { status: "unavailable" as const, error: service === "delivery" ? "Delivery quotes aren't available right now. Please try again." : "Ride and transit information isn't available right now. Please try again." };
   }
 }

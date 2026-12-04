@@ -86,7 +86,7 @@ describe("ride conversation", () => {
     ]);
     const result = await executeRideConversation({ from: "Osu", to: "Airport", country: "gh" }, { run });
     expect(result).toMatchObject({ status: "partial", rides: [{ provider: "yango", price: { amount: 40, currency: "GHS" } }], transit: [] });
-    expect(result).not.toHaveProperty("transitStatus");
+    expect(result).toHaveProperty("transitStatus", "failed");
     expect(JSON.stringify(result)).not.toContain("5.556123");
     expect(JSON.stringify(result)).not.toContain("private detail");
     const card = rideCard({ from: "Osu", to: "Airport", country: "gh" }, result, "Check ride prices from Osu to Airport");
@@ -219,8 +219,24 @@ describe("ride conversation", () => {
     });
   });
 
+  it("preserves incomplete direct transit results", async () => {
+    const point = { lat: 5.6, lng: -0.2 };
+    const { run } = setup([
+      { places: [{ placeId: "a", name: "Osu", location: point }] },
+      { places: [{ placeId: "b", name: "Airport", location: point }] },
+      { complete: false, routes: [] },
+    ]);
+    const result = await executeRideConversation({ from: "Osu", to: "Airport", country: "gh", mode: "transit" }, { run });
+    expect(result).toMatchObject({ transitComplete: false });
+    if (!("provider" in result)) throw new Error("Expected transit summary");
+    expect(rideResultReply(result)).toContain("couldn't fully check");
+  });
+
   it("returns a safe message when Sail fails", async () => {
     const result = await executeRideConversation({ from: "Osu", to: "Airport", country: "gh" }, { run: async () => { throw new Error("private detail"); } });
-    expect(result).toEqual({ error: "Ride and transit information isn't available right now. Please try again." });
+    expect(result).toEqual({ status: "unavailable", error: "Ride and transit information isn't available right now. Please try again." });
+    const card = rideCard({ from: "Osu", to: "Airport", country: "gh" }, result, "Compare rides");
+    expect(card).toMatchObject({ kind: "rides", phase: "error", rides: { status: "unavailable", from: "Osu", to: "Airport", rides: [], transit: [] } });
+    expect(JSON.stringify(card)).not.toContain("private detail");
   });
 });
