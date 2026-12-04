@@ -33,6 +33,6 @@ A small set cannot prove production reliability. Extend cases around failures. T
 - Compare cache reads and writes, including initial writes. Use matched known input/read subsets; do not optimize hit rate alone. Keep missing measurements distinct from zeros.
 - Group by source and actual model/provider, record code/prompt versions, and label estimates separately. Early failures, missing final usage, and tool costs prevent treating these logs as complete billing reconciliation.
 
-The two model allowlists intentionally verify different capabilities: reasoning/output settings versus explicit cache controls. Matching membership today does not establish that future models support both. Leave them separate unless there is evidence for a shared capability representation.
+Generation settings and cache enablement verify different capabilities. The cache helper now leaves OpenAI on automatic defaults and only enables provider-managed caching for the two verified Claude IDs. It no longer adds OpenAI explicit breakpoints or disables summary writes. Plain-chat memory/recall again precedes conversation history. Recheck model/provider support independently when changing either policy.
 
 See the [original plan](ai-optimization-plan.md), [current results and commands](ai-optimization-results.md), and [measurement definitions](ai-measurements.md). Current cost semantics were checked against [OpenRouter usage accounting](https://openrouter.ai/docs/cookbook/administration/usage-accounting).

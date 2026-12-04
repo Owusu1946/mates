@@ -16,7 +16,7 @@ The saved [offline artifact](ai-optimization-offline-results.json) compares five
 | Outbound review | 1,441 | 1,996 | +555 |
 | Browser instructions | 1,514 | 1,724 | +210 |
 
-These are source-literal lengths and hashes, not decoded request lengths or token counts. They exclude dynamic sections and should not be added together as one task's input. The rewrites improve explicitness by design but increase these literals; there is no evidence of lower prompt input cost. Any savings from settings or cache policy must offset actual token usage and writes in a measured comparison.
+These are source-literal lengths and hashes, not decoded request lengths or token counts. They exclude dynamic sections and should not be added together as one task's input. The rewrites improve explicitness by design but increase these literals; there is no evidence of lower prompt input cost. Any savings from settings or provider caching must be established from actual token usage and writes in a measured comparison.
 
 ## Offline tools
 
@@ -50,10 +50,10 @@ Never compare aggregate latency/cost without checking model/provider mix, sample
 | Measurements | Nullable usage, cache writes, reasoning, timing, identity, JSONL export, offline reporting | Production delivery/retention and coverage of early failures |
 | Chat prompts | Clear completion/clarification rules, lookup scope, spending inclusion, tool argument guidance | Grounded answers, correct routing, and clarification frequency |
 | Models/settings | Task overrides, no reasoning for classified greetings, bounded low-reasoning summaries, plain-chat vision routing | Quality and fallback rate under real model responses |
-| Caching | Stable system boundary, automatic conversation reuse retained, changing plain-chat context moved later, one-off summary writes disabled | Actual reads/writes, total cost, latency, memory/attachment behavior |
+| Caching | Provider-managed automatic caching; minimal enablement for known Claude IDs; original routing keys retained; plain-chat context ordering restored; OpenAI breakpoint/summary-disable overrides removed after PR feedback | Actual reads/writes, total task cost including retries/failures, latency and behavior |
 | Specialists | Structured memory evidence, scope/dedup rules, review conflicts, deck certainty, browser confirmation, honest coding validation | Semantic memory quality, false approvals/asks, factual artifacts, duplicate-action behavior |
 
-The settings and cache presets are limited to the exact model IDs verified in batch 4. Recheck current provider compatibility when selecting new models. Existing specialist overrides are not all protected by the new settings guard. The structured memory payload and later plain-chat context change how evidence is presented and should receive focused semantic review.
+Generation presets and Claude cache enablement have separate capability guards. Recheck current provider compatibility when selecting new models. Existing specialist overrides are not all protected by the settings guard. The structured memory payload still needs semantic review. PR feedback restored plain-chat memory/recall before conversation and removed the unmeasured OpenAI cache overrides; see the revised caching review.
 
 For a paid comparison, use the same model/settings to isolate prompt changes first, then vary one model/settings/cache factor at a time. The 35 scenarios repeated three times across baseline and candidate would be 210 scenario runs; tool-driven cases may require multiple model requests per run. The existing outbound review cases should also be included. Before execution, define deterministic tool replies, hard request/token limits, models, and a dollar cap for explicit approval. No paid evaluation runner or automatic spend action is enabled here.
 
@@ -61,7 +61,7 @@ Require no observed unauthorized action or fabricated completion, no drop in cor
 
 ## Rollback and review references
 
-No database migration or secret relocation was needed. Unset the new task model overrides and restart to restore their documented fallbacks. Reverting the relevant reviewed batch restores prior prompt text, memory/context layout, or caching settings; the original main-agent user/session key formulas were retained. Keep the measurement layer if ongoing comparison is useful.
+No database migration or secret relocation was needed. Unset the new task model overrides and restart to restore their documented fallbacks. The caching review already restores plain-chat context ordering and removes the new OpenAI controls. Reverting another reviewed batch restores its prior prompt text or settings; the original main-agent user/session key formulas were retained. Keep the measurement layer if ongoing comparison is useful.
 
 - [Audit and evaluation plan](ai-optimization-plan.md)
 - [Consolidated evaluation baseline and criteria](ai-evaluation-baseline.md)
@@ -72,4 +72,6 @@ No database migration or secret relocation was needed. Unset the new task model 
 - [Specialist prompts](specialist-prompt-review.md)
 - [Combined review and corrections](ai-optimization-combined-review.md)
 
-Final deterministic validation passed after the audit-feedback corrections: API and mobile typechecks, all 811 API tests across 93 files, all 62 mobile tests, and `git diff --check`. The refreshed offline CLI check validated all 35 scenario definitions. These results are separate from model-quality evaluation.
+Original deterministic validation passed after the audit-feedback corrections: API and mobile typechecks, all 811 API tests across 93 files, all 62 mobile tests, and `git diff --check`. The refreshed offline CLI check validated all 35 scenario definitions. These results are separate from model-quality evaluation.
+
+After the PR caching-policy review, both typechecks passed again, with 809 API tests across 93 files, 62 mobile tests, and `git diff --check`. Obsolete explicit-breakpoint/summary-disable tests were replaced by automatic-provider, Claude enablement, preserved metadata, and request-level regression checks. The offline checker again validated 35 definitions and evaluated zero model responses. No paid model or live cache experiment was run. Generation settings, billing behavior, and their separate review follow-ups are unchanged in this batch.
