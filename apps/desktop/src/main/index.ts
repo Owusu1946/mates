@@ -47,7 +47,7 @@ const primary = startLifecycle({
     installScreenCapture([...new Set([APP_ORIGIN, url].map((origin) => { const parsed = new URL(origin); return `${parsed.protocol}//${parsed.host}`; }))]);
     const notch = installNotch({ preload, url }, { openInMates });
     const summon = installSummon({ preload, url }, { openInMates, intercept: notch.toggle });
-    installTray({ showMain, summon: summon.toggle, summonLabel: summon.shortcut && shortcutLabel(summon.shortcut, process.platform) });
+    void installTray({ showMain, summon: summon.toggle, summonLabel: summon.shortcut && shortcutLabel(summon.shortcut, process.platform) });
     prefs = installDesktopPrefs({ summon, notch });
   },
   quitOnClose: () => prefs?.quitOnClose() ?? false,
