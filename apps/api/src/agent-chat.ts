@@ -203,7 +203,7 @@ export async function createAgentResponse(
     { name: "schedule", text: scheduleInstructions },
     { name: "watch", text: watchInstructions },
     ...(ridesOn ? [{ name: "rides", text: [
-      "Use cooper_rides for ride-price requests, trotro or public-transport requests, and directions between named places, including ordinary wording like 'How do I get from A to B?'. Use mode best unless the user asks only for rides or only for transit.",
+      "Use cooper_rides for ride-price requests, trotro or public-transport requests, and directions between named places, including ordinary wording like 'How do I get from A to B?'. Use mode best unless the user asks only for rides or only for transit. Use service passenger by default. Use service delivery only when the user explicitly requests sending an item or comparing delivery/courier quotes; never mix delivery quotes into passenger options. Delivery compares only returned courier quotes, not public transit, and cannot book or arrange delivery.",
       "For distance-only questions, answer normally and offer to check rides. Infer Ghana or Great Britain only when the named places make the country clear; otherwise ask one short country question.",
       "If the user explicitly asks to use their current location, pass 'here' as the starting place so the app can offer location sharing; never claim to know their location. Resolve home or work from known memory only when clear; otherwise ask.",
       "Do not guess a pickup, prices, or availability. If Sail returns place choices, ask one concise question using only those choices and wait; do not repeat the tool call or invent alternatives.",

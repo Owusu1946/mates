@@ -21,6 +21,42 @@ describe("Sail adapter", () => {
     expect(result).toMatchObject({ options: [{ provider: "yango", name: "Economy", available: true }] });
   });
 
+  it("uses provider categories before label fallbacks and excludes unavailable services", async () => {
+    const options = [
+      { provider: "yango", name: "Economy", category: "courier", available: true },
+      { provider: "uber", name: "Package", available: true },
+      { provider: "bolt", name: "Parcel", available: true },
+      { provider: "yango", name: "Express", vehicleType: "courier", available: true },
+      { provider: "uber", name: "Uber Connect", available: true },
+      { provider: "bolt", name: "Courier", available: false },
+      { provider: "yango", name: "Economy", category: "ride", available: true },
+      { provider: "bolt", name: "Comfort", available: true },
+      { provider: "bolt", name: "Economy", category: "unknown", available: true },
+    ];
+    const callTool = vi.fn().mockResolvedValue({ options });
+    const sail = createSailAdapter({ callTool });
+    const passenger = await sail.planTrip("rides", point, point);
+    expect(passenger).toMatchObject({ options: [options[6], options[7]] });
+    const delivery = await sail.planTrip("best", point, point, "delivery");
+    expect(delivery).toMatchObject({ options: options.slice(0, 5) });
+    expect(callTool).toHaveBeenLastCalledWith("compare_rides", { pickup: point, destination: point });
+  });
+
+  it("does not substitute passenger rides when no delivery quotes are returned", async () => {
+    const callTool = vi.fn().mockResolvedValue({ complete: true, options: [{ provider: "uber", name: "UberX", available: true }] });
+    expect(await createSailAdapter({ callTool }).planTrip("rides", point, point, "delivery")).toMatchObject({ complete: true, options: [] });
+  });
+
+  it("filters courier categories from combined trips without disturbing transit", async () => {
+    const callTool = vi.fn().mockResolvedValue({ status: "complete", rides: { status: "complete", data: { options: [
+      { provider: "yango", name: "Express", category: "courier", available: true },
+      { provider: "yango", name: "Comfort", category: "ride", available: true },
+    ] } }, trotro: { status: "complete", data: { routes: [{ totalFare: 5 }] } } });
+    expect(await createSailAdapter({ callTool }).planTrip("best", point, point)).toMatchObject({
+      status: "complete", rides: { data: { options: [{ name: "Comfort" }] } }, trotro: { data: { routes: [{ totalFare: 5 }] } },
+    });
+  });
+
   it("rejects invalid coordinates before contacting Sail", async () => {
     const callTool = vi.fn();
     await expect(createSailAdapter({ callTool }).planTrip("best", { lat: 91, lng: 0 }, point)).rejects.toThrow();

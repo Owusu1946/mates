@@ -21,7 +21,7 @@ export type WorkflowCard = {
   label: string;
   detail?: string;
   rides?: RideSummary & { handoffs?: (RideHandoff | null)[] };
-  rideLocation?: { destination: string; country: "gh" | "gb"; mode: "best" | "rides" | "transit" };
+  rideLocation?: { destination: string; country: "gh" | "gb"; mode: "best" | "rides" | "transit"; service?: "passenger" | "delivery" };
   routineId?: string;
   routineVersion?: number;
   routineSpec?: Record<string, unknown>;
