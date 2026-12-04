@@ -27,6 +27,8 @@ export function rendererFile(requestUrl: string, root: string): string | null {
   } catch {
     return null;
   }
+  // URL paths use forward slashes. Reject decoded backslashes on every platform.
+  if (path.includes("\\")) return null;
   const file = NodePath.resolve(root, `.${path === "/" ? "/index.html" : path}`);
   const relative = NodePath.relative(root, file);
   return relative && !relative.startsWith("..") && !NodePath.isAbsolute(relative) ? file : null;
