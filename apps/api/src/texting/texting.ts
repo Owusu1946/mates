@@ -11,10 +11,11 @@ import { userPlan } from "../usage/gate.js";
 import { canText } from "../usage/plans.js";
 import { perMinute } from "../usage/prices.js";
 import { recordUsage } from "../usage/record.js";
-import { chatHealth, download, lineStates, markRead, numberForNewPerson, react, sendText, shareCard, textingConfigured, typing } from "./linq.js";
+import { voiceConfigured, VOICE_CHARS, voiceNoteUrl } from "./voice.js";
+import { chatHealth, download, lineStates, markRead, numberForNewPerson, react, sendText, voiceMemo, shareCard, textingConfigured, typing } from "./linq.js";
 import {
   answeringMate, CARD_EVERY_MS, GROUP_NOTICE, LAST_NUDGE, nudgeFor, NUDGES_PER_DAY, nudgeText, LINK_CODE_MS, linkCodeOf, lineStateOf, mayText, newLinkCode, normalizeHandle, NOTICE_EVERY_MS, OPT_OUT_REPLY,
-  optOutOf, PLAN_NOTICE, smsLink, tapbackFor, toBubbles, UNLINKED_NOTICE, type LineState,
+  optOutOf, plainText, PLAN_NOTICE, smsLink, tapbackFor, toBubbles, UNLINKED_NOTICE, type LineState,
 } from "./texting.logic.js";
 
 /**
@@ -31,7 +32,7 @@ const MAX_ATTEMPTS = 5;
 const TYPING_EVERY_MS = 55_000;
 const TYPING_FOR_MS = 5 * 60_000;
 
-type Ask = { handle: string; chatId: string; messageId: string; userId: string; mateId: string; text: string; attachments: { id: string }[] };
+type Ask = { handle: string; chatId: string; messageId: string; userId: string; mateId: string; text: string; attachments: { id: string }[]; voice?: boolean };
 
 const publicUrl = () => (process.env.API_PUBLIC_URL ?? "https://mates-production.up.railway.app").replace(/\/$/, "");
 /** Opens the app at a chat (the page redirects to mates://). */
@@ -107,7 +108,7 @@ async function startAsk(ask: Ask, { fromQueue = false } = {}): Promise<"started"
     parentId: `text_u_${ask.messageId}`.slice(0, 120),
     messages: await turnsFor(ask.userId, chatId, ask.text || "Please look at what I sent.", ask.attachments),
   });
-  await getDb().insert(textRuns).values({ delegationId: run.id, clerkUserId: ask.userId, handle: ask.handle, chatId: ask.chatId, mateId: ask.mateId, messageId: ask.messageId }).onConflictDoNothing();
+  await getDb().insert(textRuns).values({ delegationId: run.id, clerkUserId: ask.userId, handle: ask.handle, chatId: ask.chatId, mateId: ask.mateId, messageId: ask.messageId, voice: ask.voice ?? false }).onConflictDoNothing();
   keepTyping(ask.chatId, run.id);
   return "started";
 }
@@ -160,7 +161,7 @@ export async function handleIncomingText(event: { event_id: string; data: { id: 
   const words = [picked.mate ? picked.task : text, ...spoken].filter(Boolean).join("\n\n");
   if (!words && !attachments.length) return;
   try {
-    await startAsk({ handle, chatId: data.chat.id, messageId: data.id, userId: link.clerkUserId, mateId: mate.id, text: words, attachments });
+    await startAsk({ handle, chatId: data.chat.id, messageId: data.id, userId: link.clerkUserId, mateId: mate.id, text: words, attachments, voice: spoken.length > 0 });
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     console.warn("text_ask_failed", { message: reason.slice(0, 200) });
@@ -259,6 +260,12 @@ export async function deliverTexts() {
       const lead = await ensureDefaultMate(text.clerkUserId);
       const [mate] = await getDb().select({ name: mates.name }).from(mates).where(eq(mates.id, text.mateId));
       const prefix = mate && text.mateId !== lead.id ? `${mate.name}: ` : "";
+      // Asked by voice note: a short, finished answer goes back as one, in the mate's voice.
+      if (text.voice && run.status === "completed" && voiceConfigured()) {
+        const spoken = plainText(answerText(run.content));
+        const url = spoken && spoken.length <= VOICE_CHARS && !/https?:\/\//.test(spoken) ? await voiceNoteUrl(text.clerkUserId, text.mateId, spoken, publicUrl()) : null;
+        if (url && (await voiceMemo(text.chatId, url))) { await mark(run.status); continue; }
+      }
       const texts = replyTexts(run, mateChatId(text.mateId), prefix);
       // When they've texted something else since, the answer is threaded to the text it answers,
       // as a person replies inline; otherwise it simply follows.

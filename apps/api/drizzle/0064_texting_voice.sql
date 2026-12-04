@@ -1,0 +1,1 @@
+ALTER TABLE "text_runs" ADD COLUMN "voice" boolean DEFAULT false NOT NULL;

@@ -79,6 +79,7 @@ import {
 import { adminAuthorized, setPlan, upgradeUrl } from "./usage/billing.js";
 import { BillingUnavailable, revenueCatAuthorized, revenueCatWebhookSchema, storeEvent, syncFromRevenueCat } from "./usage/revenuecat.js";
 import { financeCosts, financeLatency, financeSummary, financeUser, GROUPS, type CostGroup } from "./usage/finance.js";
+import { voiceNoteAllowed } from "./texting/voice.js";
 import { handleIncomingText, handleLineUpdate, linksOf, newCodeFor, unlink as unlinkPhone } from "./texting/texting.js";
 import { textingConfigured, verifiedEvent } from "./texting/linq.js";
 import { canText } from "./usage/plans.js";
@@ -924,6 +925,15 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       return c.body(null, 200);
     })
     // A texted link to something in the app (an approval, a page) lands here and opens that chat.
+    // A mate's voice note, fetched by Linq to send (texting/voice.ts): only with its signed link, for a day.
+    .get("/v1/texting/voice/:file", async (c) => {
+      const id = c.req.param("file").replace(/\.mp3$/, "");
+      const userId = c.req.query("u") ?? "";
+      if (!voiceNoteAllowed(userId, id, Number(c.req.query("e")), c.req.query("s") ?? "")) return c.json(failure("NOT_FOUND", "Not found", c.get("requestId")), 404);
+      const row = await getAttachment(userId, id);
+      if (!row || row.contentType !== "audio/mpeg") return c.json(failure("NOT_FOUND", "Not found", c.get("requestId")), 404);
+      return c.body(new Uint8Array(row.data), 200, { "content-type": "audio/mpeg", "cache-control": "private, max-age=86400" });
+    })
     .get("/v1/texting/open", (c) => {
       const chat = c.req.query("chat") ?? "";
       const target = /^[w-]{1,80}$/.test(chat) ? `mates://?notificationChatId=${encodeURIComponent(chat)}` : "mates://";

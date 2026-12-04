@@ -985,6 +985,8 @@ export const textRuns = pgTable("text_runs", {
   attempts: integer("attempts").notNull().default(0),
   deliveredAt: timestamp("delivered_at", { withTimezone: true }),
   deliveredStatus: text("delivered_status"),
+  /** They asked with a voice note, so the answer goes back as one (texting/voice.ts). */
+  voice: boolean("voice").default(false).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [index("text_runs_pending_idx").on(t.deliveredAt)]);
 
