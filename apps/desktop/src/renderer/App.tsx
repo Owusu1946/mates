@@ -120,7 +120,18 @@ function SignedIn({ userId }: { userId: string }) {
 function Workspace({ you, email, joined, onSignOut }: { you: string; email: string | undefined; joined: Joined | null; onSignOut: () => void }) {
   const live = useCrew();
   const online = useOnline();
-  if (!live.crew) return <WorkspaceLoading error={online ? live.error : "You’re offline, and this account has nothing saved here yet."} onRetry={live.refresh} />;
+  const { isLoaded } = useClerkAuth();
+  if (!live.crew)
+    return (
+      <WorkspaceLoading
+        error={online ? live.error : "You’re offline, and this account has nothing saved here yet."}
+        onRetry={() => {
+          // A failed Clerk script doesn't retry itself; a query refresh alone would hang again.
+          if (!isLoaded) window.location.reload();
+          else live.refresh();
+        }}
+      />
+    );
   return (
     <>
       {!online && (
