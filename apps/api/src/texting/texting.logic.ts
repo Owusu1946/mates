@@ -148,3 +148,30 @@ export const GROUP_NOTICE = "I only work in one-to-one chats. Text me directly i
 export const NOTICE_EVERY_MS = 24 * 60 * 60_000;
 /** The contact card is shared again about once a day (D/guides/chats/share-contact-card). */
 export const CARD_EVERY_MS = 24 * 60 * 60_000;
+
+/** Unprompted texts to one person a day, at most (on top of the app's own per-mate limits). */
+export const NUDGES_PER_DAY = 6;
+const DAY_MS = 24 * 60 * 60_000;
+/**
+ * Linq's back-off when someone stops replying (D/guides/chats/chat-health, "How many messages should
+ * I send?"): after an unanswered text, wait about a day for one follow-up, a few days for one more,
+ * then a few days for a last one that offers a way out, then nothing until they reply.
+ */
+const WAIT_AFTER_UNANSWERED = [0, DAY_MS, 3 * DAY_MS, 3 * DAY_MS];
+export type Nudge = "send" | "last" | "hold";
+export function nudgeFor(unanswered: number, lastAt: Date | null, now: number): Nudge {
+  if (unanswered <= 0) return "send";
+  if (unanswered >= WAIT_AFTER_UNANSWERED.length) return "hold";
+  if (lastAt && now - lastAt.getTime() < WAIT_AFTER_UNANSWERED[unanswered]!) return "hold";
+  return unanswered === WAIT_AFTER_UNANSWERED.length - 1 ? "last" : "send";
+}
+export const LAST_NUDGE = "I haven’t heard back, so I’ll hold off on updates by text. Reply any time and they’ll start again, or text STOP to end texts from Mates.";
+
+/** A notice from the app's outbox as one text: the mate's words, and a link when it needs you. */
+export function nudgeText(notice: { title: string; body: string }[], options: { prefix: string; link: string | null }) {
+  const lines = notice.length === 1
+    ? [plainText(notice[0]!.body) || plainText(notice[0]!.title)]
+    : [`${notice.length} updates:`, ...notice.map((item) => `• ${plainText(item.title)}: ${plainText(item.body)}`)];
+  const text = [`${options.prefix}${lines.join("\n")}`, options.link ? `Open it in Mates:\n${options.link}` : ""].filter(Boolean).join("\n\n");
+  return toBubbles(text)[0] ?? "";
+}

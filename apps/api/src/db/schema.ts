@@ -943,6 +943,12 @@ export const textLinks = pgTable("text_links", {
   lastMateId: uuid("last_mate_id"),
   lastMateAt: timestamp("last_mate_at", { withTimezone: true }),
   cardSharedAt: timestamp("card_shared_at", { withTimezone: true }),
+  /** Texts the mates sent first since the person last replied, for Linq's back-off (texting.logic.ts nudgeFor). */
+  nudgesUnanswered: integer("nudges_unanswered").default(0).notNull(),
+  lastNudgeAt: timestamp("last_nudge_at", { withTimezone: true }),
+  /** The day (UTC) nudgesToday counts. */
+  nudgeDay: text("nudge_day"),
+  nudgesToday: integer("nudges_today").default(0).notNull(),
 }, (t) => [index("text_links_user_idx").on(t.clerkUserId)]);
 
 /** A short-lived code the app shows; texting `LINK <code>` from a phone links that phone. */
