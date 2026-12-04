@@ -1,5 +1,5 @@
 import { Icon } from "../components/ui/Icon.tsx";
-import { Kbd, MOD } from "../components/ui/Kbd.tsx";
+import { MOD } from "../components/ui/Kbd.tsx";
 import { Menu, MenuItem } from "../components/ui/Menu.tsx";
 import type { RunStatus } from "../code/runPlayer.logic.ts";
 import { REPOS, type Chat, type Mate } from "../data/sampleCrew.ts";
@@ -82,29 +82,31 @@ export function Sidebar({
   return (
     <nav data-focus-area="sidebar" aria-label="Crew" className="flex h-full w-(--sidebar-width) shrink-0 flex-col border-r border-line bg-rail pt-13">
       <div className="sidebar-scroll flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-2 py-2">
-        <Menu
-          open={newMenuOpen}
-          onOpenChange={onNewMenuOpenChange}
-          trigger={
-            <button
-              type="button"
-              className="flex h-8 w-full shrink-0 items-center gap-2 rounded-control px-(--sidebar-row-inset) text-left text-sm font-medium text-ink/80 outline-none transition-colors duration-150 hover:bg-rail-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-inset data-popup-open:bg-rail-hover [&_svg]:size-4 [&_svg]:text-ink-soft"
-            >
-              <Icon name="plus" />
-              <span className="flex-1">New</span>
-              <Kbd>
-                {MOD} N
-              </Kbd>
-            </button>
-          }
-        >
-          <MenuItem icon="plus" onClick={onNewMate}>
-            New mate
-          </MenuItem>
-          <MenuItem icon="users" onClick={onNewGroup}>
-            New group
-          </MenuItem>
-        </Menu>
+        <div className="flex h-8 shrink-0 items-center justify-between pl-(--sidebar-row-inset)">
+          <h2 className="text-sm font-semibold text-ink">Chats</h2>
+          <Menu
+            align="end"
+            triggerTooltip={`New chat · ${MOD} N`}
+            open={newMenuOpen}
+            onOpenChange={onNewMenuOpenChange}
+            trigger={
+              <button
+                type="button"
+                aria-label="New chat"
+                className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-control text-ink-soft outline-none transition-colors duration-150 hover:bg-rail-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-inset data-popup-open:bg-rail-hover [&_svg]:size-4"
+              >
+                <Icon name="compose" />
+              </button>
+            }
+          >
+            <MenuItem icon="plus" onClick={onNewMate}>
+              New mate
+            </MenuItem>
+            <MenuItem icon="users" onClick={onNewGroup}>
+              New group
+            </MenuItem>
+          </Menu>
+        </div>
 
         <div className="-mt-2 flex flex-col gap-px">
           {(
