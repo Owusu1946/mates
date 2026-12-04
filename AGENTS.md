@@ -34,3 +34,5 @@ Prefer titles that describe the user-visible or operational impact.
 - Prefer: `PF-server: cut websocket frame size by 70% with gzipping`
 
 Open descriptions with the user's problem in plain language (refer to `plain-writing` skill), followed by the solution. Keep implementation details secondary.
+
+Use relevant tags for pull requests.
