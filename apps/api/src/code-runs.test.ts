@@ -205,3 +205,13 @@ describe("a coding run", () => {
     expect(h.prs[0]!.comment).toBe("Pushed an update: Add a thing.");
   });
 });
+
+describe("when the coder itself fails", () => {
+  it("says why, instead of blaming the request", async () => {
+    const h = harness({ rules: [[/^opencode run/, { code: 1, output: "Starting…\nError: Model not found: openrouter/openai/gpt-5.6-sol\n" }]] });
+    await executeCodeRun(h.id, signal(), h.deps);
+    expect(h.run().status).toBe("failed");
+    expect(String(h.run().error)).toContain("Model not found: openrouter/openai/gpt-5.6-sol");
+    expect(h.commands.some((c) => c.startsWith("git push"))).toBe(false);
+  });
+});
