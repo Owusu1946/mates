@@ -23,6 +23,8 @@ Batch 7 serializes each event as one JSON line with `event: "openrouter_measurem
 
 Finite nonnegative measurements are accepted; token counts must also be integers. Reported zero remains zero. The billing adapter continues its existing zero defaults for compatibility; use these measurement events rather than ledger defaults to assess usage coverage.
 
+The pre-existing billing gap is tracked in the [billing reconciliation follow-up](billing-reconciliation-follow-up.md), including incomplete attempts, stable generation linkage, idempotent corrections and pending-cost enforcement decisions. That design is not implemented by this PR; analytical null handling does not repair ledger totals or usage limits.
+
 Raw prompts, tool arguments, messages, API keys, and response bodies are not included. Model/provider labels are length and character constrained. Metadata is observed from the existing response without any additional provider requests.
 
 The offline report exposes separate `totals.routerCostUsd` and `totals.totalCostUsd` entries, each with its own known-field count. For `{cost: 0.002, prompt_tokens: 10, completion_tokens: 2}` without a BYOK flag, the account charge remains a known $0.002 while the inclusive total stays unknown. Older exported events without `routerCostUsd` are accepted with that field unknown. Absence of an upstream component alone does not establish non-BYOK billing.

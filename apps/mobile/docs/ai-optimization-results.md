@@ -61,6 +61,8 @@ Require no observed unauthorized action or fabricated completion, no drop in cor
 
 ## Rollback and review references
 
+The billing review's pre-existing incomplete-cost issue is now recorded in the [billing reconciliation follow-up](billing-reconciliation-follow-up.md). It proposes durable attempt tracking, nullable cost components, bounded reconciliation and transactional corrections, and identifies cost-ownership/pending-limit decisions for Ken and the implementation reviewer. This is a documentation-only follow-up: ledger writes, schema, usage enforcement and production totals remain unchanged.
+
 No database migration or secret relocation was needed. Unset the new task model overrides and restart to restore their documented fallbacks. The caching review already restores plain-chat context ordering and removes the new OpenAI controls. Reverting another reviewed batch restores its prior prompt text or settings; the original main-agent user/session key formulas were retained. Keep the measurement layer if ongoing comparison is useful.
 
 - [Audit and evaluation plan](ai-optimization-plan.md)
