@@ -3,15 +3,19 @@ import { MaterialIcons } from "@expo/vector-icons";
 import { useAui } from "@assistant-ui/react-native";
 import { useEffect, useState } from "react";
 import { useRouter } from "expo-router";
-import { Alert, FlatList, Keyboard, Platform, Pressable, RefreshControl, Text, View } from "react-native";
+import { ActionSheetIOS, Alert, FlatList, Keyboard, Platform, Pressable, RefreshControl, Text, View } from "react-native";
 import { haptic } from "../haptics";
 import { useChats, useMateActions, useMates, type ChatSummary } from "../mates/data";
 import { GroupAvatar, MateAvatar } from "../mates/mate-avatar";
 import { ChatIcon } from "./chat-icon";
 import { ChatContextMenu, type ChatContextAction } from "./chat-context-menu";
 import { sortInboxChats } from "./inbox-order";
+import { SwipeRow, type SwipeAction } from "./swipe-row";
 
-type Colors = { foreground: string; mutedForeground: string; muted: string; border: string };
+type Colors = { foreground: string; mutedForeground: string; muted: string; border: string; background: string };
+
+/** iOS's own swipe colours, so the buttons feel native: pin, more, remove. */
+const SWIPE = { pin: "#FF9500", more: "#8E8E93", remove: "#FF3B30" } as const;
 type Row = { type: "chat"; chat: ChatSummary } | { type: "section"; title: string } | { type: "earlier"; count: number };
 
 const isPeople = (chat: ChatSummary) => chat.kind === "mate" || chat.kind === "group";
@@ -122,8 +126,36 @@ function useRowMenu(onNavigate: () => void, onSelectMate: (mateId: string) => vo
       { text: "Cancel", style: "cancel" as const },
     ]);
   };
-  return { actionsFor, openMenu };
+  /** Every action but the swipe's own (pin, remove), as the system's action sheet. */
+  const openMore = (chat: ChatSummary) => {
+    const more = actionsFor(chat).filter((action) => action.icon !== "pin" && action.icon !== "pin.slash" && !action.destructive);
+    if (Platform.OS === "ios") {
+      ActionSheetIOS.showActionSheetWithOptions(
+        { title: nameOf(chat), options: [...more.map((action) => action.title), "Cancel"], cancelButtonIndex: more.length },
+        (index) => more[index]?.onPress(),
+      );
+      return;
+    }
+    Alert.alert(nameOf(chat), undefined, [...more.map((action) => ({ text: action.title, onPress: action.onPress })), { text: "Cancel", style: "cancel" as const }]);
+  };
+  /** Swipe right to pin or unpin a mate; swipe left for More and Remove. */
+  const swipesFor = (chat: ChatSummary): { leading: SwipeAction[]; trailing: SwipeAction[] } => {
+    const actions = actionsFor(chat);
+    const pin = actions.find((action) => action.icon === "pin" || action.icon === "pin.slash");
+    const remove = actions.find((action) => action.destructive);
+    return {
+      leading: pin ? [{ label: chat.pinnedAt ? "Unpin" : "Pin", icon: chat.pinnedAt ? "unpin" : "pin", color: SWIPE.pin, onPress: pin.onPress }] : [],
+      trailing: [
+        ...(remove ? [{ label: chat.kind === "group" ? "Delete" : "Remove", icon: "delete" as const, color: SWIPE.remove, onPress: remove.onPress }] : []),
+        { label: "More", icon: "more", color: SWIPE.more, onPress: () => openMore(chat) },
+      ],
+    };
+  };
+  return { actionsFor, openMenu, swipesFor };
 }
+
+/** A chat row's height: the 46pt avatar and 8pt above and below. */
+const ROW_HEIGHT = 62;
 
 function ChatRow({ chat, isLeadMate, colors, rowWidth, onPress, onLongPress, actions, selecting = false, selected = false }: { chat: ChatSummary; isLeadMate: boolean; colors: Colors; rowWidth: number; onPress: () => void; onLongPress: () => void; actions: ChatContextAction[]; selecting?: boolean; selected?: boolean }) {
   const name = nameOf(chat);
@@ -148,6 +180,7 @@ function ChatRow({ chat, isLeadMate, colors, rowWidth, onPress, onLongPress, act
       }
       actions={selecting ? [] : actions}
       active={!selecting}
+      size={rowWidth ? { width: rowWidth, height: ROW_HEIGHT } : undefined}
     >
       <Pressable
         accessibilityRole={selecting && chat.kind === "mate" ? "checkbox" : "button"}
@@ -162,7 +195,7 @@ function ChatRow({ chat, isLeadMate, colors, rowWidth, onPress, onLongPress, act
         disabled={selecting && chat.kind === "group"}
         onLongPress={Platform.OS === "ios" || selecting ? undefined : onLongPress}
         delayLongPress={350}
-        style={({ pressed }) => ({ width: rowWidth || "100%", alignSelf: "stretch", flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 8, paddingHorizontal: 6, borderRadius: 16, backgroundColor: selected || pressed ? colors.muted : "transparent", opacity: selecting && chat.kind === "group" ? 0.58 : 1 })}
+        style={({ pressed }) => ({ width: rowWidth || "100%", minHeight: ROW_HEIGHT, alignSelf: "stretch", flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 8, paddingHorizontal: 6, borderRadius: 16, backgroundColor: selected || pressed ? colors.muted : "transparent", opacity: selecting && chat.kind === "group" ? 0.58 : 1 })}
       >
         {selecting && chat.kind === "mate" && (
           <View accessibilityElementsHidden style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: selected ? colors.foreground : colors.border, backgroundColor: selected ? colors.foreground : "transparent", alignItems: "center", justifyContent: "center" }}>
@@ -249,7 +282,7 @@ export function MatesList({ open, query, colors, onSelect }: { open: boolean; qu
     ...(earlier.length ? [{ type: "earlier" as const, count: earlier.length }] : []),
     ...(expanded ? earlier.map((chat) => ({ type: "chat" as const, chat })) : []),
   ];
-  const { actionsFor, openMenu } = useRowMenu(onSelect, startSelecting);
+  const { actionsFor, openMenu, swipesFor } = useRowMenu(onSelect, startSelecting);
   const openChat = (id: string) => {
     Keyboard.dismiss();
     void aui.threads.switchToThread(id);
@@ -324,6 +357,7 @@ export function MatesList({ open, query, colors, onSelect }: { open: boolean; qu
             </View>
           </Pressable>
         ) : isPeople(item.chat) ? (
+          <SwipeRow {...swipesFor(item.chat)} enabled={!selecting} background={colors.background}>
           <ChatRow
             chat={item.chat}
             isLeadMate={item.chat.kind === "mate" && item.chat.mate?.id === leadMateId}
@@ -337,6 +371,7 @@ export function MatesList({ open, query, colors, onSelect }: { open: boolean; qu
             onLongPress={() => openMenu(item.chat)}
             actions={actionsFor(item.chat)}
           />
+          </SwipeRow>
         ) : (
           <EarlierRow chat={item.chat} colors={colors} onPress={() => openChat(item.chat.id)} />
         )
