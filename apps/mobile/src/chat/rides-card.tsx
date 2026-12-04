@@ -1,12 +1,12 @@
 import { useAui, useAuiState } from "@assistant-ui/react-native";
 import type { WorkflowCard } from "@expojet/api-contract";
 import { useEffect, useRef, useState } from "react";
-import { Alert, Linking, Pressable, Text, View } from "react-native";
+import { Alert, AppState, Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { useTheme } from "../theme/provider";
 import { CardButton } from "./card-button";
+import { quoteCheckedAt, ridePresentation } from "./ride-presentation";
 
-function price(value: { amount: number; currency: string } | null) {
-  if (!value) return "Price unavailable";
+function price(value: { amount: number; currency: string }) {
   try { return new Intl.NumberFormat(undefined, { style: "currency", currency: value.currency }).format(value.amount); }
   catch { return `${value.currency} ${value.amount}`; }
 }
@@ -16,16 +16,12 @@ function providerLabel(value: string) {
   return known[value.toLowerCase() as keyof typeof known] ?? value;
 }
 
-function SectionTitle({ title }: { title: string }) {
-  const { colors } = useTheme();
-  return <Text selectable style={{ color: colors.textMuted, fontFamily: "DMSans_600SemiBold", fontSize: 11, letterSpacing: 0.7, textTransform: "uppercase" }}>{title}</Text>;
-}
-
 export function RidesCard({ state }: { state: WorkflowCard }) {
   const data = state.rides;
   const { colors } = useTheme();
   const aui = useAui();
   const draft = useAuiState((value) => value.composer.text);
+  const running = useAuiState((value) => value.thread.isRunning);
   const [expandedRoute, setExpandedRoute] = useState<number | null>(null);
   const [now, setNow] = useState(Date.now());
   const [refreshState, setRefreshState] = useState<"idle" | "added" | "sent">("idle");
@@ -34,48 +30,49 @@ export function RidesCard({ state }: { state: WorkflowCard }) {
   latestDraft.current = draft;
 
   useEffect(() => {
+    setNow(Date.now());
     const remaining = Date.parse(data?.fetchedAt ?? "") + 10 * 60_000 - Date.now();
-    if (!Number.isFinite(remaining) || remaining <= 0) { setNow(Date.now()); return; }
-    const timer = setTimeout(() => setNow(Date.now()), remaining);
-    return () => clearTimeout(timer);
+    const timer = Number.isFinite(remaining) && remaining > 0 ? setTimeout(() => setNow(Date.now()), remaining) : undefined;
+    const subscription = AppState.addEventListener("change", (next) => {
+      if (next === "active") setNow(Date.now());
+    });
+    return () => {
+      clearTimeout(timer);
+      subscription.remove();
+    };
   }, [data?.fetchedAt]);
+
+  useEffect(() => {
+    if (refreshState === "sent" && !running) {
+      refreshInFlight.current = false;
+      setRefreshState("idle");
+    }
+  }, [refreshState, running]);
 
   if (!data) return null;
 
+  const view = ridePresentation(data);
   const fetchedAt = Date.parse(data.fetchedAt);
   const stale = !Number.isFinite(fetchedAt) || now - fetchedAt >= 10 * 60_000;
-  const rides = data.rides ?? [];
-  const pricedRoutes = (data.transit ?? []).filter(
-    (route) => Number.isFinite(route.fare) && Boolean(route.currency?.trim()),
-  );
-  const routes = Array.from(
-    new Map(
-      pricedRoutes.map((route) => [
-        JSON.stringify([route.fare, route.currency, route.minutes, route.steps.map((step) => [step.instruction, step.route, step.fare, step.stopCount])]),
-        route,
-      ]),
-    ).values(),
-  );
-  const hasRides = rides.length > 0;
-  const hasRoutes = routes.length > 0;
-  const rideFailed = data.ridesStatus === "failed" || data.ridesStatus === "unavailable";
-  const noResults = !hasRides && !hasRoutes;
-  const failed = rideFailed || data.status === "unavailable";
-  const shouldOfferRetry = stale || noResults || rideFailed || data.status === "unavailable" || data.ridesComplete === false;
-  const refreshPrompt = `Check ${data.service === "delivery" ? "package delivery quotes" : data.mode === "transit" ? "public transport" : data.mode === "rides" ? "ride prices" : "rides and public transport"} from ${data.from} to ${data.to} in ${data.country === "gh" ? "Ghana" : "Great Britain"} again.`;
+  const refreshPrompt = `Check ${view.delivery ? "package delivery quotes" : data.mode === "transit" ? "public transport" : data.mode === "rides" ? "ride prices" : "rides and public transport"} from ${data.from} to ${data.to} in ${data.country === "gh" ? "Ghana" : "Great Britain"} again.`;
 
   const refresh = () => {
-    if (refreshInFlight.current) return;
-    refreshInFlight.current = true;
+    if (refreshInFlight.current || running) return;
     const composer = aui.thread.composer();
     const current = latestDraft.current.trim();
     if (current) {
       if (!current.includes(refreshPrompt)) composer.setText(`${current}\n${refreshPrompt}`);
       setRefreshState("added");
-    } else {
+      return;
+    }
+    refreshInFlight.current = true;
+    try {
       composer.setText(refreshPrompt);
       composer.send();
       setRefreshState("sent");
+    } catch {
+      refreshInFlight.current = false;
+      Alert.alert("Couldn't check again", "Your request is in the message box. Try sending it again.");
     }
   };
 
@@ -91,98 +88,84 @@ export function RidesCard({ state }: { state: WorkflowCard }) {
     }
   };
 
-  const noResultMessage = failed
-    ? data.mode === "rides"
-      ? "Ride quotes couldn't be loaded."
-      : data.mode === "transit"
-        ? "No priced route found."
-        : "Travel options couldn't be loaded."
-    : data.mode === "transit"
-      ? "No priced route found."
-      : data.mode === "rides"
-        ? "No ride quotes found."
-        : "No priced ride options found.";
-
+  const transitLabel = data.transitNetwork === "trotro" ? "Trotro" : data.transitNetwork === "bus" ? "Bus" : "Public transport";
   return (
-    <View style={{ gap: 14, marginVertical: 6, padding: 14, borderWidth: 1, borderColor: colors.border, borderRadius: 18, borderCurve: "continuous", backgroundColor: colors.surface }}>
-      <View style={{ gap: 3 }}>
-        <Text selectable style={{ color: colors.text, fontFamily: "DMSans_600SemiBold", fontSize: 16 }}>{data.from} → {data.to}</Text>
+    <View testID="rides-result-card" style={{ gap: 18, marginVertical: 8, padding: 16, borderWidth: 1, borderColor: colors.border, borderRadius: 20, borderCurve: "continuous", backgroundColor: colors.card }}>
+      <View style={{ gap: 10 }}>
+        <Text accessibilityRole="header" style={{ color: colors.textSecondary, fontFamily: "DMSans_600SemiBold", fontSize: 14 }}>{view.title}</Text>
+        <View style={{ gap: 6 }}>
+          <Text selectable style={{ color: colors.textSecondary, fontFamily: "DMSans_400Regular", fontSize: 14, lineHeight: 21 }}>From · {data.from}</Text>
+          <Text selectable style={{ color: colors.text, fontFamily: "DMSans_600SemiBold", fontSize: 16, lineHeight: 23 }}>To · {data.to}</Text>
+        </View>
       </View>
 
-      {noResults ? (
-        <View style={{ gap: 8 }}>
-          <Text selectable style={{ color: failed ? colors.textSecondary : colors.textMuted, fontSize: 14 }}>{noResultMessage}</Text>
-          {shouldOfferRetry ? <RetryAction refreshState={refreshState} label={failed ? "Try again" : "Check again"} onPress={refresh} /> : null}
-        </View>
+      {view.noResults ? (
+        <Text selectable accessibilityLiveRegion="polite" style={{ color: colors.textSecondary, fontFamily: "DMSans_400Regular", fontSize: 15, lineHeight: 23 }}>{view.emptyMessage}</Text>
       ) : (
         <>
-          {data.mode !== "transit" && (hasRides || rideFailed || data.status === "unavailable") ? (
-            <View style={{ gap: 8 }}>
-              {hasRides ? rides.map((option, index) => {
-                const handoff = data.handoffs?.[index];
-                return <View key={`${option.provider}-${option.name}-${index}`} style={{ gap: 3, paddingVertical: 7, borderTopWidth: index === 0 ? 0 : 1, borderTopColor: colors.border }}>
-                  <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-                    <View style={{ flex: 1, gap: 3 }}>
-                      <Text selectable numberOfLines={1} style={{ color: colors.text, fontFamily: "DMSans_500Medium", fontSize: 14 }}>{providerLabel(option.provider)} · {option.name}</Text>
-                      {option.etaMinutes !== undefined ? <Text selectable style={{ color: colors.textMuted, fontSize: 12 }}>{option.etaMinutes} min pickup</Text> : null}
+          {view.rides.length > 0 ? (
+            <View style={{ gap: 14 }}>
+              {view.rides.map(({ option, handoff }, index) => (
+                <View key={`${option.provider}-${option.name}-${index}`} style={{ gap: 7, paddingTop: index ? 14 : 0, borderTopWidth: index ? StyleSheet.hairlineWidth : 0, borderTopColor: colors.border }}>
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start", justifyContent: "space-between", columnGap: 14, rowGap: 6 }}>
+                    <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 130, gap: 3 }}>
+                      <Text selectable style={{ color: colors.text, fontFamily: "DMSans_600SemiBold", fontSize: 16, lineHeight: 23 }}>{providerLabel(option.provider)}</Text>
+                      <Text selectable style={{ color: colors.textSecondary, fontFamily: "DMSans_400Regular", fontSize: 14, lineHeight: 21 }}>{option.name}</Text>
+                      {option.etaMinutes !== undefined ? <Text selectable style={{ color: colors.textSecondary, fontSize: 13, lineHeight: 20 }}>Pickup in about {option.etaMinutes} min</Text> : null}
+                      {option.availability === "unknown" ? <Text selectable style={{ color: colors.textSecondary, fontSize: 13, lineHeight: 20 }}>Availability not confirmed</Text> : null}
                     </View>
-                    <Text selectable style={{ color: colors.text, fontFamily: "DMSans_600SemiBold", fontSize: 14, fontVariant: ["tabular-nums"] }}>{price(option.price)}</Text>
+                    <Text selectable style={{ color: colors.text, fontFamily: "DMSans_600SemiBold", fontSize: 20, lineHeight: 28, fontVariant: ["tabular-nums"] }}>{price(option.price!)}</Text>
                   </View>
-                  {handoff ? <CardButton variant="text" label={`Open in ${providerLabel(option.provider)}`} onPress={() => { void openRide(handoff); }} /> : null}
-                  {handoff && !handoff.prefilled ? <Text selectable style={{ color: colors.textMuted, fontSize: 11 }}>Set pickup and destination in {providerLabel(option.provider)}.</Text> : null}
-                </View>;
-              }) : <Text selectable style={{ color: colors.textMuted, fontSize: 13 }}>Ride quotes unavailable.</Text>}
-              {hasRides && data.ridesComplete === false ? <Text selectable style={{ color: colors.textMuted, fontSize: 12 }}>Some prices unavailable.</Text> : null}
-              {hasRides && rideFailed ? <Text selectable style={{ color: colors.textMuted, fontSize: 12 }}>Some ride quotes unavailable.</Text> : null}
-
+                  {handoff ? <CardButton variant="text" label={`Open ${providerLabel(option.provider)}`} onPress={() => { void openRide(handoff); }} /> : null}
+                  {handoff && !handoff.prefilled ? <Text selectable style={{ color: colors.textSecondary, fontSize: 13, lineHeight: 20 }}>Enter pickup and destination in the provider's app.</Text> : null}
+                </View>
+              ))}
             </View>
           ) : null}
 
-          {data.mode !== "rides" && hasRoutes ? (
-            <View style={{ gap: 8 }}>
-              <SectionTitle title={data.transitNetwork === "trotro" ? "Trotro" : data.transitNetwork === "bus" ? "Bus" : "Public transport"} />
-              {hasRoutes ? routes.map((route, index) => {
+          {view.routes.length > 0 ? (
+            <View style={{ gap: 14 }}>
+              {data.mode !== "transit" ? <Text accessibilityRole="header" style={{ color: colors.textSecondary, fontFamily: "DMSans_600SemiBold", fontSize: 14 }}>{transitLabel}</Text> : null}
+              {view.routes.map((route, index) => {
                 const open = expandedRoute === index;
-                const duration = route.minutes ? `${route.minutes.min}–${route.minutes.max} min` : null;
-                const hasSteps = route.steps.length > 0;
+                const duration = route.minutes ? route.minutes.min === route.minutes.max ? `${route.minutes.min} min` : `${route.minutes.min}–${route.minutes.max} min` : null;
                 const firstStep = route.steps[0]?.instruction ?? route.steps[0]?.route;
                 return (
-                  <View key={`route-${index}`} style={{ gap: 8, paddingTop: index === 0 ? 0 : 10, borderTopWidth: index === 0 ? 0 : 1, borderTopColor: colors.border }}>
-                    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-                      <View style={{ flex: 1, gap: 3 }}>
-                        <Text selectable style={{ color: colors.text, fontFamily: "DMSans_500Medium", fontSize: 14 }}>{hasSteps ? routes.length > 1 ? `Route ${index + 1}` : "Suggested route" : "Estimated fare"}</Text>
-                        {[duration, firstStep].filter(Boolean).length ? <Text selectable style={{ color: colors.textMuted, fontSize: 12 }}>{[duration, firstStep].filter(Boolean).join(" · ")}</Text> : null}
+                  <View key={`route-${index}`} style={{ gap: 8, paddingTop: index ? 14 : 0, borderTopWidth: index ? StyleSheet.hairlineWidth : 0, borderTopColor: colors.border }}>
+                    <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", columnGap: 14, rowGap: 6 }}>
+                      <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 130, gap: 4 }}>
+                        <Text selectable style={{ color: colors.text, fontFamily: "DMSans_600SemiBold", fontSize: 16, lineHeight: 23 }}>{view.routes.length > 1 ? `Route ${index + 1}` : transitLabel}</Text>
+                        {duration ? <Text selectable style={{ color: colors.textSecondary, fontSize: 14, lineHeight: 21 }}>{duration}</Text> : null}
+                        {firstStep ? <Text selectable style={{ color: colors.textSecondary, fontSize: 14, lineHeight: 21 }}>{firstStep}</Text> : null}
                       </View>
-                      <View style={{ alignItems: "flex-end", gap: 3 }}>
-                        <Text selectable style={{ color: colors.text, fontFamily: "DMSans_600SemiBold", fontSize: 14, fontVariant: ["tabular-nums"] }}>{route.fare !== undefined && route.currency ? price({ amount: route.fare, currency: route.currency }) : "Fare unavailable"}</Text>
-                        {route.steps.length ? <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${open ? "Hide" : "View"} route ${index + 1}`} onPress={() => setExpandedRoute(open ? null : index)} hitSlop={6}>
-                          <Text style={{ color: colors.textSecondary, fontFamily: "DMSans_500Medium", fontSize: 12 }}>{open ? "Hide route" : "View route"}</Text>
-                        </Pressable> : null}
-                      </View>
+                      <Text selectable style={{ color: colors.text, fontFamily: "DMSans_600SemiBold", fontSize: 20, lineHeight: 28, fontVariant: ["tabular-nums"] }}>{price({ amount: route.fare, currency: route.currency })}</Text>
                     </View>
-                    {open ? <View style={{ gap: 6, paddingLeft: 10, borderLeftWidth: 1, borderLeftColor: colors.border }}>
-                      {route.steps.length ? route.steps.map((step, stepIndex) => (
-                        <Text selectable key={`step-${stepIndex}`} style={{ color: colors.textSecondary, fontSize: 12, lineHeight: 18 }}>{stepIndex + 1}. {step.instruction ?? step.route}{step.stopCount !== undefined ? ` · ${step.stopCount} stops` : ""}</Text>
-                      )) : <Text selectable style={{ color: colors.textMuted, fontSize: 12 }}>Route steps weren't provided.</Text>}
+                    {route.steps.length > 0 ? (
+                      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${open ? "Hide" : "View"} route ${index + 1} steps`} onPress={() => setExpandedRoute(open ? null : index)} style={({ pressed }) => ({ minHeight: 44, justifyContent: "center", alignSelf: "flex-start", opacity: pressed ? 0.6 : 1 })}>
+                        <Text style={{ color: colors.text, fontFamily: "DMSans_500Medium", fontSize: 14 }}>{open ? "Hide steps" : "View steps"}</Text>
+                      </Pressable>
+                    ) : null}
+                    {open ? <View style={{ gap: 10, paddingLeft: 12, borderLeftWidth: 2, borderLeftColor: colors.border }}>
+                      {route.steps.map((step, stepIndex) => (
+                        <Text selectable key={`step-${stepIndex}`} style={{ color: colors.textSecondary, fontFamily: "DMSans_400Regular", fontSize: 14, lineHeight: 22 }}>{stepIndex + 1}. {step.instruction ?? step.route}{step.stopCount !== undefined ? ` · ${step.stopCount} stops` : ""}</Text>
+                      ))}
                     </View> : null}
                   </View>
                 );
-              }) : null}
+              })}
             </View>
           ) : null}
+          {view.notices.length > 0 ? <Text selectable style={{ color: colors.textSecondary, fontSize: 13, lineHeight: 20 }}>{view.notices.join(" ")}</Text> : null}
         </>
       )}
 
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: colors.border }}>
-        <Text selectable style={{ flex: 1, color: colors.textMuted, fontSize: 11 }}>{stale ? "Estimate now · Prices may have changed" : "Estimate now · Prices may change"}</Text>
-        {shouldOfferRetry && !noResults ? <RetryAction refreshState={refreshState} label={stale ? "Check again" : "Try again"} onPress={refresh} /> : null}
+      <View style={{ gap: 8, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border }}>
+        <Text selectable style={{ color: colors.textSecondary, fontSize: 12, lineHeight: 19 }}>Via {data.provider} · {quoteCheckedAt(data.fetchedAt)}{"\n"}{stale ? "Prices may have changed. Check again before proceeding." : "Estimates may change before you confirm."}</Text>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, marginLeft: -8 }}>
+          <CardButton variant="text" disabled={running || refreshState === "sent"} label={refreshState === "sent" ? "Checking again…" : view.failed || view.partial ? "Try again" : "Check again"} onPress={refresh} />
+          {refreshState === "added" && draft.includes(refreshPrompt) ? <Text accessibilityLiveRegion="polite" style={{ color: colors.textSecondary, fontSize: 13 }}>Added to your message for review.</Text> : null}
+        </View>
       </View>
     </View>
   );
-}
-
-function RetryAction({ refreshState, label, onPress }: { refreshState: "idle" | "added" | "sent"; label: string; onPress: () => void }) {
-  const { colors } = useTheme();
-  if (refreshState !== "idle") return <Text selectable style={{ color: colors.textMuted, fontSize: 11 }}>{refreshState === "sent" ? "Checking again…" : "Added to message."}</Text>;
-  return <CardButton variant="text" label={label} onPress={onPress} />;
 }
