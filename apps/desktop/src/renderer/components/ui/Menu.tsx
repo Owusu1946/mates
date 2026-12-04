@@ -10,6 +10,7 @@ import { Icon, type IconName } from "./Icon.tsx";
  */
 export function Menu({
   trigger,
+  triggerTooltip,
   children,
   side = "bottom",
   align = "start",
@@ -17,6 +18,7 @@ export function Menu({
   onOpenChange,
 }: {
   trigger: ReactElement;
+  triggerTooltip?: ReactNode;
   children: ReactNode;
   side?: "top" | "bottom";
   align?: "start" | "end";
@@ -26,7 +28,9 @@ export function Menu({
 }) {
   return (
     <BaseMenu.Root open={open} onOpenChange={onOpenChange ? (next) => onOpenChange(next) : undefined}>
-      <BaseMenu.Trigger render={trigger} />
+      {triggerTooltip ? (
+        <Tooltip content={triggerTooltip}><BaseMenu.Trigger render={trigger} /></Tooltip>
+      ) : <BaseMenu.Trigger render={trigger} />}
       <BaseMenu.Portal>
         <BaseMenu.Positioner side={side} align={align} sideOffset={6} className="z-50 outline-none">
           <BaseMenu.Popup className="motion-popover min-w-52 origin-(--transform-origin) rounded-xl border border-line bg-raised p-1 text-sm text-ink shadow-lg shadow-black/10 outline-none dark:shadow-black/50">
