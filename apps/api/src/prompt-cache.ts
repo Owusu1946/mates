@@ -1,8 +1,13 @@
 import { createHash } from "node:crypto";
 
-// OpenRouter documents explicit OpenAI caching for GPT-5.6+. Restrict to verified repository IDs.
-const explicitCacheModels = new Set(["openai/gpt-5.6-luna", "openai/gpt-5.6-sol", "openai/gpt-6-luna"]);
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
+// These repository models require enabling Claude's provider-managed automatic cache boundary.
+const automaticClaudeModels = new Set(["anthropic/claude-sonnet-5.5", "anthropic/claude-opus-5.5"]);
+
+/** No OpenAI overrides or task-specific disable policy; the provider controls storage and expiry. */
+export function providerCaching(model: string) {
+  return automaticClaudeModels.has(model) ? { cache_control: { type: "ephemeral" as const } } : {};
+}
 
 /** Preserve the main agent's existing accounting key and sticky-session derivation byte for byte. */
 export function cacheRouting(userId?: string, conversationId?: string): { prompt_cache_key?: string; session_id?: string } {
@@ -13,29 +18,12 @@ export function cacheRouting(userId?: string, conversationId?: string): { prompt
   };
 }
 
-/** Mark the stable first system message, after attachment expansion, without changing history. */
+/** Keep messages and any caller-supplied provider metadata intact; do not add cache breakpoints. */
 export function conversationCache<T extends { role: unknown; content: unknown }>(
   model: string,
   messages: T[],
   userId?: string,
   conversationId?: string,
 ) {
-  const routing = cacheRouting(userId, conversationId);
-  if (!explicitCacheModels.has(model)) return { ...routing, messages };
-  return {
-    ...routing,
-    // Add stable boundaries without disabling automatic history breakpoints or changing TTL.
-    messages: messages.map((message, index) => {
-      if (index !== 0 || message.role !== "system" || typeof message.content !== "string" || !message.content) return message;
-      return {
-        ...message,
-        content: [{ type: "text", text: message.content, prompt_cache_breakpoint: { mode: "explicit" } }],
-      };
-    }),
-  };
-}
-
-/** One-off summary evidence is unlikely to be read again; no markers means no writes in explicit mode. */
-export function oneShotCache(model: string) {
-  return explicitCacheModels.has(model) ? { prompt_cache_options: { mode: "explicit" as const } } : {};
+  return { ...cacheRouting(userId, conversationId), ...providerCaching(model), messages };
 }

@@ -18,8 +18,10 @@ describe("code summary request", () => {
     const { summarise } = await import("./code-summary.js");
     expect(await summarise("Fix sign-in", "auth.ts +1", "Fixed the redirect", context)).toBe("- Fixed sign-in");
     const request = JSON.parse(fetcher.mock.calls[0][1]!.body as string);
-    expect(request).toMatchObject({ model: "openai/gpt-5.6-luna", max_tokens: 1200, reasoning: { effort: "low" }, verbosity: "low", prompt_cache_options: { mode: "explicit" }, usage: { include: true } });
+    expect(request).toMatchObject({ model: "openai/gpt-5.6-luna", max_tokens: 1200, reasoning: { effort: "low" }, verbosity: "low", usage: { include: true } });
     expect(request.messages[1].content).toContain("Fixed the redirect");
+    expect(request.prompt_cache_options).toBeUndefined();
+    expect(JSON.stringify(request)).not.toContain("prompt_cache_breakpoint");
     expect(meter).toHaveBeenCalledWith(context, request.model, { cost: 0.001 }, expect.objectContaining({ startedAt: expect.any(Number) }));
   });
 
@@ -42,6 +44,19 @@ describe("code summary request", () => {
     expect(request.verbosity).toBeUndefined();
     expect(request.max_tokens).toBeUndefined();
     expect(request.prompt_cache_options).toBeUndefined();
+  });
+
+  it("allows provider-managed reuse for Claude summaries without a task-specific disable policy", async () => {
+    vi.stubEnv("OPENROUTER_SUMMARY_MODEL", "anthropic/claude-opus-5.5");
+    const fetcher = vi.fn<typeof fetch>(async () => Response.json({ choices: [{ message: { content: "- Summary" } }] }));
+    vi.stubGlobal("fetch", fetcher);
+    const { summarise } = await import("./code-summary.js");
+    await summarise("Task", "stat", "notes", context);
+    const request = JSON.parse(fetcher.mock.calls[0][1]!.body as string);
+    expect(request.cache_control).toEqual({ type: "ephemeral" });
+    expect(request.prompt_cache_options).toBeUndefined();
+    expect(request.reasoning).toBeUndefined();
+    expect(request.verbosity).toBeUndefined();
   });
 
   it("keeps the existing fallback when inference fails", async () => {

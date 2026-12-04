@@ -1,3 +1,4 @@
+import { providerCaching } from "./prompt-cache.js";
 import { BROWSER_MODEL } from "./models.js";
 import Browserbase from "@browserbasehq/sdk";
 import { browserbase, Stagehand, type ClientLLM, type Action } from "@browserbasehq/stagehand";
@@ -35,7 +36,7 @@ export const browserModelFor = (meter?: MeterContext): ClientLLM => ({
     const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
       method: "POST", signal: AbortSignal.timeout(90_000),
       headers: { authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`, "content-type": "application/json" },
-      body: JSON.stringify({ model: BROWSER_MODEL, messages, usage: { include: true },
+      body: JSON.stringify({ model: BROWSER_MODEL, ...providerCaching(BROWSER_MODEL), messages, usage: { include: true },
         ...(request.responseFormat?.type === "json_schema" ? { response_format: { type: "json_schema", json_schema: { name: request.responseFormat.name, schema: request.responseFormat.schema } } } : {}),
         ...(tools?.length ? { tools: tools.map(t => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.inputSchema } })), tool_choice: "auto" } : {}),
       }),

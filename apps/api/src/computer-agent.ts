@@ -1,3 +1,4 @@
+import { providerCaching } from "./prompt-cache.js";
 import { createHash } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { attachmentToChat } from "./attachments.js";
@@ -485,7 +486,7 @@ export async function think(input: ThinkInput): Promise<Thought> {
     signal: AbortSignal.timeout(90_000),
     headers: { authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`, "content-type": "application/json" },
     body: JSON.stringify({
-      model: input.model,
+      model: input.model, ...providerCaching(input.model),
       usage: { include: true },
       // Anthropic's current models reject a forced tool choice ("any"), so the model chooses; a reply
       // without an action comes back as an error the loop shows it on the next turn.

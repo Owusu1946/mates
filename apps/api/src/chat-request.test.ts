@@ -49,10 +49,10 @@ describe("plain chat request construction", () => {
     const response = await requestChatCompletion([{ role: "user", content: "Read this invoice" }], signal, "user", undefined, undefined, "You are Esi, the user's finance mate.");
     const request = JSON.parse(fetcher.mock.calls[0][1]!.body as string);
     expect(request.messages).toEqual([
-      { role: "system", content: [{ type: "text", text: plainChatInstructions("You are Esi, the user's finance mate.", true), prompt_cache_breakpoint: { mode: "explicit" } }] },
-      { role: "user", content: "[attached invoice text]" },
+      { role: "system", content: plainChatInstructions("You are Esi, the user's finance mate.", true) },
       { role: "system", content: "Known user preferences" },
       { role: "system", content: "Earlier relevant exchange" },
+      { role: "user", content: "[attached invoice text]" },
     ]);
     expect(request.model).toBe(PLAIN_CHAT_MODEL);
     expect(request.prompt_cache_key).toBe(cacheRouting("user").prompt_cache_key);
@@ -73,7 +73,18 @@ describe("plain chat request construction", () => {
     expect(deps.agent).toHaveBeenCalledTimes(1);
     expect(fetcher).toHaveBeenCalledTimes(1);
     const request = JSON.parse(fetcher.mock.calls[0][1]!.body as string);
-    expect(request.messages[0].content[0].text).toContain("App integrations are unavailable");
+    expect(request.messages[0].content).toContain("App integrations are unavailable");
+  });
+
+  it("enables provider-managed Claude caching for the actual vision-selected model", async () => {
+    deps.seeing.mockResolvedValue("anthropic/claude-sonnet-5.5");
+    const fetcher = vi.fn<typeof fetch>(async () => new Response("answer"));
+    vi.stubGlobal("fetch", fetcher);
+    await requestChatCompletion([{ role: "user", content: "Describe this" }], new AbortController().signal, "user");
+    const request = JSON.parse(fetcher.mock.calls[0][1]!.body as string);
+    expect(request).toMatchObject({ model: "anthropic/claude-sonnet-5.5", cache_control: { type: "ephemeral" } });
+    expect(typeof request.messages[0].content).toBe("string");
+    expect(request.prompt_cache_options).toBeUndefined();
   });
 
   it("returns the agent response without appending plain chat instructions", async () => {

@@ -1,5 +1,4 @@
 import { conversationCache } from "./prompt-cache.js";
-import { buildPromptMessages } from "./agent-prompt.js";
 import { PLAIN_CHAT_MODEL } from "./models.js";
 import { seeingModel } from "./vision.js";
 import { plainChatInstructions } from "./chat-instructions.js";
@@ -87,11 +86,12 @@ export async function requestChatCompletion(
       model,
       stream: true,
       usage: { include: true },
-      ...conversationCache(model, buildPromptMessages({
-        stableInstructions: plainChatInstructions(preamble, connectionsUnavailable),
-        turns: expanded,
-        volatileContext: [memory?.context, recalled].filter((context): context is string => Boolean(context)),
-      }), userId),
+      ...conversationCache(model, [
+        { role: "system", content: plainChatInstructions(preamble, connectionsUnavailable) },
+        ...(memory?.context ? [{ role: "system", content: memory.context }] : []),
+        ...(recalled ? [{ role: "system", content: recalled }] : []),
+        ...expanded,
+      ], userId),
     }),
   });
   return meterStream(response, { userId, source: "chat" }, model, modelStartedAt);
