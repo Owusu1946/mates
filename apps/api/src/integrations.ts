@@ -42,7 +42,9 @@ export type WorkflowCard = {
   };
   /** Live progress for the "working" status line; collapses to "Worked for …" when done. */
   /** `app`: the toolkit a step used (gmail, googlecalendar), so clients can show its logo. */
-  activity?: { label: string; state: "running" | "done"; app?: string }[];
+  activity?: { label: string; state: "running" | "done" | "waiting" | "error" | "cancelled"; app?: string }[];
+  /** Authoritative run lifecycle; optional for older saved cards and clients. */
+  activityStatus?: "queued" | "running" | "waiting" | "completed" | "failed" | "cancelled";
   startedAt?: string;
   finishedAt?: string;
   memory?: { id: string; text: string; action: "saved" | "updated" | "forgotten" };

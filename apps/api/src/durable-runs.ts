@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { runActivity } from "./run-activity.js";
 import { and, desc, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { tasks, idempotencyKeys } from "@trigger.dev/sdk";
 import { z } from "zod";
@@ -73,7 +74,7 @@ export async function submitRun(userId: string, input: Submission, options: { pu
       getDb().insert(submissionOutbox).values({ delegationId: id }),
       getDb().insert(chatMessages).values({ chatId: input.chatId, id: input.parentId, message: { id: input.parentId, role: "user", createdAt: new Date().toISOString(), content: [{ type: "text", text: last.content }] } }).onConflictDoNothing(),
       // Database clock, like the user row above: a skewed API clock would sort the reply before its question.
-      getDb().insert(chatMessages).values({ chatId: input.chatId, id: input.assistantMessageId, parentId: input.parentId, createdAt: sql`now() + interval '1 millisecond'`, message: { id: input.assistantMessageId, role: "assistant", createdAt: new Date(Date.now() + 1).toISOString(), content: previousContent.length ? previousContent : [{ type: "tool-call", toolCallId: `queued_${id}`, toolName: "cooper_workflow", args: {}, argsText: "{}", result: { kind: "step", phase: "running", label: "Starting", detail: "Your task is saved. You can leave the app." } }], metadata: { custom: { delegationId: id, resumed: !!input.resumeRunId } } } }).onConflictDoNothing(),
+      getDb().insert(chatMessages).values({ chatId: input.chatId, id: input.assistantMessageId, parentId: input.parentId, createdAt: sql`now() + interval '1 millisecond'`, message: { id: input.assistantMessageId, role: "assistant", createdAt: new Date(Date.now() + 1).toISOString(), content: previousContent.length ? previousContent : [{ type: "tool-call", toolCallId: `queued_${id}`, toolName: "cooper_workflow", args: {}, argsText: "{}", result: { kind: "step", phase: "running", activityStatus: "queued", startedAt: new Date().toISOString(), label: "Queued", detail: "Your task is saved. You can leave the app." } }], metadata: { custom: { delegationId: id, resumed: !!input.resumeRunId } } } }).onConflictDoNothing(),
       getDb().update(chats).set({ updatedAt: new Date(), title: sql`CASE WHEN ${chats.title} = 'New chat' THEN ${title} ELSE ${chats.title} END` }).where(and(eq(chats.id, input.chatId), eq(chats.clerkUserId, userId))),
     ]);
   } catch (error) {
@@ -202,6 +203,7 @@ export async function executeDelegation(
   const persist = (type: string, finalStatus?: string) => (persisting = persisting.catch(() => undefined).then(() => persistNow(type, finalStatus)));
   const persistNow = async (type: string, finalStatus?: string) => {
     sequence++;
+    content = runActivity(content, id, (finalStatus ?? "running") as "running" | "completed" | "waiting" | "failed" | "cancelled", run.createdAt.toISOString(), new Date().toISOString());
     const createdAt = new Date(run.createdAt.getTime() + 1).toISOString();
     // Stopped by the person: spinning cards read "Stopped" and the reply is marked cancelled.
     if (finalStatus === "cancelled" && userCancelled) content = stoppedContent(content);
