@@ -6,6 +6,7 @@ import { dispatchDueRoutines } from "../scheduling.js";
 import { deliverFindings } from "../delivery.js";
 import { remindBlockedRuns } from "../return-trip-blocked.js";
 import { deliverSlack } from "../slack-delivery.js";
+import { deliverTexts } from "../texting/texting.js";
 import { deliverReminders } from "../reminders.js";
 import { executeCodeRun, recoverStalledCodeRuns } from "../code-runs.js";
 import { sweepComputers } from "../computers.js";
@@ -207,6 +208,7 @@ export const routineDispatcher = schedules.task({
     await deliverFindings();
     await remindBlockedRuns().catch(() => console.warn("blocked_reminders_failed"));
     await deliverSlack().catch(() => console.warn("slack_delivery_failed"));
+    await deliverTexts().catch(() => console.warn("text_delivery_failed"));
     return { checkedAt: new Date().toISOString() };
   },
 });

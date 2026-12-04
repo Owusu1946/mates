@@ -75,7 +75,7 @@ export const HELP_TEXT = [
 ].join("\n");
 
 /** Turns the mate's recent conversation into the run's message history, ending with the new ask. */
-async function turnsFor(userId: string, chatId: string, task: string, attachments: { id: string }[]) {
+export async function turnsFor(userId: string, chatId: string, task: string, attachments: { id: string }[]) {
   const history = (await createChatStore().history(userId, chatId)) ?? [];
   const turns = history.slice(-20).flatMap(({ message }) => {
     const parts = Array.isArray(message.content) ? (message.content as { type?: string; text?: unknown }[]) : [];

@@ -79,7 +79,10 @@ import {
 import { adminAuthorized, setPlan, upgradeUrl } from "./usage/billing.js";
 import { BillingUnavailable, revenueCatAuthorized, revenueCatWebhookSchema, storeEvent, syncFromRevenueCat } from "./usage/revenuecat.js";
 import { financeCosts, financeLatency, financeSummary, financeUser, GROUPS, type CostGroup } from "./usage/finance.js";
-import { assertComputerUsage, assertUsage, enforcement, UsageLimitError, usageState } from "./usage/gate.js";
+import { handleIncomingText, handleLineUpdate, linksOf, newCodeFor, unlink as unlinkPhone } from "./texting/texting.js";
+import { textingConfigured, verifiedEvent } from "./texting/linq.js";
+import { canText } from "./usage/plans.js";
+import { assertComputerUsage, assertUsage, enforcement, userPlan, UsageLimitError, usageState } from "./usage/gate.js";
 import { PLAN_IDS } from "./usage/plans.js";
 import { perMinute } from "./usage/prices.js";
 import { recordUsage } from "./usage/record.js";
@@ -909,6 +912,39 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       return c.body(null, 200);
     })
     // Slack's own calls (events, /mates, buttons) carry no Clerk token: each is checked against the signing secret instead.
+    // Texts to the Mates number, from Linq (texting/). Signed (Standard Webhooks); answered at once, worked after.
+    .post("/v1/texting/webhook", async (c) => {
+      const raw = await c.req.text();
+      const event = verifiedEvent(raw, Object.fromEntries(c.req.raw.headers));
+      if (!event) return c.json(failure("BAD_SIGNATURE", "Not from Linq", c.get("requestId")), 401);
+      const done = (error: unknown) => console.warn("text_event_failed", { type: event.event_type, message: error instanceof Error ? error.message : String(error) });
+      // The SDK's union doesn't narrow on event_type; these are the payloads Linq documents for each.
+      if (event.event_type === "message.received") void handleIncomingText(event as unknown as Parameters<typeof handleIncomingText>[0]).catch(done);
+      else if (event.event_type === "phone_number.status_updated") void handleLineUpdate(event.data as unknown as Parameters<typeof handleLineUpdate>[0]).catch(done);
+      return c.body(null, 200);
+    })
+    // A texted link to something in the app (an approval, a page) lands here and opens that chat.
+    .get("/v1/texting/open", (c) => {
+      const chat = c.req.query("chat") ?? "";
+      const target = /^[w-]{1,80}$/.test(chat) ? `mates://?notificationChatId=${encodeURIComponent(chat)}` : "mates://";
+      return c.html(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="0;url=${target}"><title>Open Mates</title><body style="font-family:system-ui;padding:32px;line-height:1.5"><h1 style="font-size:22px">Opening Mates…</h1><p>If nothing happens, open Mates on your phone, or <a href="${target}">tap here</a>.</p></body>`);
+    })
+    .get("/v1/texting", auth, async (c) => {
+      const userId = c.get("userId");
+      const available = textingConfigured() && canText(await userPlan(userId));
+      return c.json({ available, links: available ? await linksOf(userId) : [] });
+    })
+    .post("/v1/texting/code", auth, async (c) => {
+      const userId = c.get("userId");
+      if (!textingConfigured()) return c.json(failure("TEXTING_UNAVAILABLE", "Texting isn’t set up on this server.", c.get("requestId")), 503);
+      if (!canText(await userPlan(userId))) return c.json(failure("TEXTING_PLAN", "Texting your mates comes with Pro and Max.", c.get("requestId")), 403);
+      const code = await newCodeFor(userId);
+      return code ? c.json(code) : c.json(failure("TEXTING_UNAVAILABLE", "Couldn’t get a number to text right now. Try again in a moment.", c.get("requestId")), 503);
+    })
+    .delete("/v1/texting/links/:handle", auth, async (c) => {
+      const removed = await unlinkPhone(c.get("userId"), decodeURIComponent(c.req.param("handle")));
+      return removed ? c.json({ ok: true }) : c.json(failure("NOT_FOUND", "That number isn’t linked.", c.get("requestId")), 404);
+    })
     .post("/v1/slack/events", async (c) => {
       const raw = await c.req.text();
       if (!verifySlackSignature(raw, c.req.header("x-slack-request-timestamp"), c.req.header("x-slack-signature"))) return c.json(failure("BAD_SIGNATURE", "Not from Slack", c.get("requestId")), 401);
