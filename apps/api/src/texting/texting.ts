@@ -260,9 +260,16 @@ export async function deliverTexts() {
       const [mate] = await getDb().select({ name: mates.name }).from(mates).where(eq(mates.id, text.mateId));
       const prefix = mate && text.mateId !== lead.id ? `${mate.name}: ` : "";
       const texts = replyTexts(run, mateChatId(text.mateId), prefix);
+      // When they've texted something else since, the answer is threaded to the text it answers,
+      // as a person replies inline; otherwise it simply follows.
+      const [newer] = await getDb().select({ id: textRuns.delegationId }).from(textRuns)
+        .where(and(eq(textRuns.handle, text.handle), gt(textRuns.createdAt, text.createdAt))).limit(1);
+      const [queued] = newer ? [] : await getDb().select({ id: textQueue.id }).from(textQueue)
+        .where(and(eq(textQueue.clerkUserId, text.clerkUserId), gt(textQueue.createdAt, text.createdAt))).limit(1);
+      const replyTo = newer || queued ? text.messageId : undefined;
       let stopped: string | null = null;
       for (const [index, body] of texts.entries()) {
-        const sent = await sendText(text.handle, body, { idempotencyKey: `${text.delegationId}:${index}` });
+        const sent = await sendText(text.handle, body, { idempotencyKey: `${text.delegationId}:${index}`, ...(index === 0 && replyTo ? { replyTo } : {}) });
         if (!sent.ok && sent.reason !== "failed") { stopped = sent.reason; break; }
         if (!sent.ok) throw new Error("send failed");
       }

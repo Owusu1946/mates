@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answeringMate, linkCodeOf, lineStateOf, mayText, newLinkCode, normalizeHandle, nudgeFor, nudgeText, optOutOf, plainText, smsLink, STICKY_MS, tapbackFor, toBubbles } from "./texting.logic.js";
+import { answeringMate, linkCodeOf, lineStateOf, mayText, newLinkCode, normalizeHandle, nudgeFor, nudgeText, takeTapback, optOutOf, plainText, smsLink, STICKY_MS, tapbackFor, toBubbles } from "./texting.logic.js";
 
 describe("texting rules", () => {
   it("keeps one form of each handle", () => {
@@ -97,5 +97,18 @@ describe("texting first", () => {
     expect(nudgeText([{ title: "Flights", body: "Found a **cheaper** fare to Accra." }], { prefix: "", link: null })).toBe("Found a cheaper fare to Accra.");
     expect(nudgeText([{ title: "A task still needs you", body: "Approve the booking." }], { prefix: "Ama: ", link: "https://x/open" })).toBe("Ama: Approve the booking.\n\nOpen it in Mates:\nhttps://x/open");
     expect(nudgeText([{ title: "Flights", body: "Done." }, { title: "Inbox", body: "2 new." }], { prefix: "", link: null })).toBe("2 updates:\n• Flights: Done.\n• Inbox: 2 new.");
+  });
+});
+
+describe("reacting", () => {
+  it("reads the mate's tapback tag as the answer streams, and leaves other text alone", () => {
+    expect(takeTapback("")).toEqual({ state: "wait" });
+    expect(takeTapback("[rea")).toEqual({ state: "wait" });
+    expect(takeTapback(" [react:lo")).toEqual({ state: "wait" });
+    expect(takeTapback("[react:love] Congrats!")).toEqual({ state: "done", reaction: "love", text: "Congrats!" });
+    expect(takeTapback("[react:question]\nNot sure yet.")).toEqual({ state: "done", reaction: "question", text: "Not sure yet." });
+    expect(takeTapback("[react:hug] hi")).toEqual({ state: "done", reaction: null, text: "[react:hug] hi" });
+    expect(takeTapback("Sure, booked.")).toEqual({ state: "done", reaction: null, text: "Sure, booked." });
+    expect(takeTapback("[1] first source")).toEqual({ state: "done", reaction: null, text: "[1] first source" });
   });
 });
