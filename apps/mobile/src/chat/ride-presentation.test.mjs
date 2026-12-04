@@ -41,6 +41,15 @@ test("delivery results never expose passenger links or public transport", () => 
   assert.deepEqual(view.routes, []);
 });
 
+test("saved cards from before service and status fields were added still render", () => {
+  const { service, ...legacy } = base;
+  const view = ridePresentation({ ...legacy, rides: [quote("Uber")] });
+  assert.equal(view.title, "Travel options");
+  assert.equal(view.rides.length, 1);
+  assert.equal(view.failed, false);
+  assert.equal(view.partial, false);
+});
+
 test("transit-only cards ignore unrelated rides and reject invalid fares", () => {
   const route = { fare: 5, currency: "GHS", steps: [] };
   const view = ridePresentation({ ...base, mode: "transit", rides: [quote("Uber")], ridesStatus: "failed", transit: [route, structuredClone(route), { ...route, fare: -1 }, { ...route, fare: NaN }] });
