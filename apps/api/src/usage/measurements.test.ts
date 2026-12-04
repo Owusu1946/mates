@@ -3,12 +3,25 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("./record.js", () => ({ recordUsage: vi.fn(async () => {}), usdToMicros: (usd: number) => Math.max(0, Math.round(usd * 1_000_000)) }));
 import { meterOpenRouter, meterStream, readMeasurements, responseIdentity } from "./openrouter.js";
 import { recordUsage } from "./record.js";
+import { reportMeasurements } from "../evaluation/measurements.js";
 
 afterEach(() => vi.restoreAllMocks());
 const context = { userId: "private-user", source: "chat" as const, ref: "private-run" };
 const encoder = new TextEncoder();
 
 describe("model measurements", () => {
+  it("emits a single JSON line that the offline reporter can consume", async () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    await meterOpenRouter(context, "requested", { cost: 0, prompt_tokens: 10, completion_tokens: 5, prompt_tokens_details: { cached_tokens: 0, cache_write_tokens: 0 }, completion_tokens_details: { reasoning_tokens: 2 } }, { startedAt: performance.now() });
+    const line = info.mock.calls[0][0] as string;
+    expect(info.mock.calls[0]).toHaveLength(1);
+    expect(line).not.toContain("\n");
+    const report = reportMeasurements(line);
+    expect(report.integrity).toMatchObject({ validLines: 1, invalidEvents: 0, malformedLines: 0 });
+    expect(report.overall.events).toBe(1);
+    expect(report.overall.totals.totalCostUsd).toEqual({ known: 1, sum: 0 });
+    expect(report.overall.totals.reasoningTokens).toEqual({ known: 1, sum: 2 });
+  });
   it("distinguishes absent, zero, and invalid token measurements", () => {
     expect(readMeasurements(undefined)).toMatchObject({ usageReported: false, inputTokens: null, cacheReadTokens: null, cacheWriteTokens: null, totalCostUsd: null });
     expect(readMeasurements({ cost: 0, prompt_tokens: 0, prompt_tokens_details: { cached_tokens: 0, cache_write_tokens: 0 }, completion_tokens_details: { reasoning_tokens: 0 } })).toMatchObject({ usageReported: true, inputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0, totalCostUsd: 0 });
@@ -27,7 +40,7 @@ describe("model measurements", () => {
     expect(responseIdentity({ model: "openai/test", provider: "OpenAI", content: "private" })).toEqual({ resolvedModel: "openai/test", upstreamProvider: "OpenAI" });
     await meterOpenRouter(context, "requested", undefined, { startedAt: performance.now(), response: { model: "resolved", choices: [{ content: "SECRET" }] } });
     expect(recordUsage).not.toHaveBeenCalled();
-    const measurement = info.mock.calls[0][1];
+    const measurement = JSON.parse(info.mock.calls[0][0] as string);
     expect(measurement).toMatchObject({ requestedModel: "requested", resolvedModel: "resolved", usageReported: false, cacheReadTokens: null, durationMs: expect.any(Number), firstTokenMs: null });
     expect(JSON.stringify(measurement)).not.toMatch(/private-user|private-run|SECRET/);
   });
@@ -40,7 +53,7 @@ describe("model measurements", () => {
     expect(observed.headers.get("content-type")).toBe("text/event-stream");
     expect(new Uint8Array(await observed.arrayBuffer())).toEqual(bytes);
     expect(info).toHaveBeenCalledTimes(1);
-    expect(info.mock.calls[0][1]).toMatchObject({ outcome: "completed", resolvedModel: "resolved", upstreamProvider: "OpenAI", cacheReadTokens: 0, cacheWriteTokens: 50, reasoningTokens: 4, firstTokenMs: expect.any(Number) });
+    expect(JSON.parse(info.mock.calls[0][0] as string)).toMatchObject({ outcome: "completed", resolvedModel: "resolved", upstreamProvider: "OpenAI", cacheReadTokens: 0, cacheWriteTokens: 50, reasoningTokens: 4, firstTokenMs: expect.any(Number) });
   });
 
   it("reports cancellation once and cancels the upstream reader", async () => {
@@ -52,7 +65,7 @@ describe("model measurements", () => {
     await reader.cancel("stop");
     expect(cancel).toHaveBeenCalledWith("stop");
     expect(info).toHaveBeenCalledTimes(1);
-    expect(info.mock.calls[0][1]).toMatchObject({ outcome: "interrupted", usageReported: false, firstTokenMs: expect.any(Number) });
+    expect(JSON.parse(info.mock.calls[0][0] as string)).toMatchObject({ outcome: "interrupted", usageReported: false, firstTokenMs: expect.any(Number) });
   });
 
   it("propagates stream failures and measures them as interrupted", async () => {
@@ -60,7 +73,7 @@ describe("model measurements", () => {
     const response = new Response(new ReadableStream({ pull(c) { c.error(new Error("broken stream")); } }));
     await expect(meterStream(response, context, "requested").text()).rejects.toThrow("broken stream");
     expect(info).toHaveBeenCalledTimes(1);
-    expect(info.mock.calls[0][1]).toMatchObject({ outcome: "interrupted", usageReported: false, durationMs: null });
+    expect(JSON.parse(info.mock.calls[0][0] as string)).toMatchObject({ outcome: "interrupted", usageReported: false, durationMs: null });
   });
 
   it("still records billing when the telemetry logger fails", async () => {
@@ -76,7 +89,7 @@ describe("model measurements", () => {
     const bytes = 'data: {"usage":{"cost":0.001}}\n\ndata: {"error":{"message":"failed"}}\n\ndata: [DONE]\n\n';
     const response = new Response(new ReadableStream({ start(c) { c.enqueue(encoder.encode(bytes)); c.close(); } }));
     expect(await meterStream(response, context, "requested").text()).toBe(bytes);
-    expect(info.mock.calls[0][1]).toMatchObject({ outcome: "interrupted", usageReported: true, totalCostUsd: 0.001 });
+    expect(JSON.parse(info.mock.calls[0][0] as string)).toMatchObject({ outcome: "interrupted", usageReported: true, totalCostUsd: 0.001 });
     expect(recordUsage).toHaveBeenCalledTimes(1);
   });
 });

@@ -2,6 +2,8 @@
 
 Batch 2 emits one structured `openrouter_measurement` server log for each call that reaches `meterOpenRouter` with a user context. This includes calls whose parsed response lacks usage. The event is separate from the billing ledger; it requires no database migration. Export these events from the server log collector for comparisons, retaining the deployed code version alongside the export. Log retention and delivery determine historical availability; this is not a durable analytics table.
 
+Batch 7 serializes each event as one JSON line with `event: "openrouter_measurement"`. The offline reporter in `apps/api/scripts/ai-eval.ts` reads that format. Export the JSON event itself, unwrapping any collector envelope first; earlier object-formatted console output is not compatible JSONL. See [the final evaluation report](ai-optimization-results.md) for commands and limits.
+
 ## Fields
 
 | Field | Meaning |

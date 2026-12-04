@@ -1,0 +1,87 @@
+{
+  "version": 1,
+  "mode": "offline-fixture-and-source-check",
+  "generatedAt": "2026-12-04T09:46:25.341Z",
+  "baselineRevision": "4d6e16c0b21b082b67c2edcebfbede6fd17f2faf",
+  "candidateRevision": "22d4c622833711395014af03326fa8777af0df62",
+  "candidateIncludesWorkingTree": true,
+  "inventory": {
+    "chat": 14,
+    "specialist": 16,
+    "total": 30,
+    "specialistByTask": {
+      "memory": 7,
+      "review": 3,
+      "deck": 2,
+      "browser": 1,
+      "coding": 2,
+      "summary": 1
+    },
+    "modelResponsesEvaluated": 0
+  },
+  "promptLiterals": [
+    {
+      "name": "agent",
+      "baseline": {
+        "sourceLiteralChars": 2637,
+        "sha256": "de4e07f1b52ccefca618ca7fd545f003be6c4ab324899285aec48c658badcdd9"
+      },
+      "candidate": {
+        "sourceLiteralChars": 2940,
+        "sha256": "43b2f2343e240d39b2ce6df9f424dff03dc968b74a262897f69fda2dd5bff82c"
+      },
+      "sourceLiteralCharDelta": 303
+    },
+    {
+      "name": "lookup",
+      "baseline": {
+        "sourceLiteralChars": 522,
+        "sha256": "6ecfd7179e19d40ecaf98bba90ded61c61920461739f043d563ea5c07e128dd4"
+      },
+      "candidate": {
+        "sourceLiteralChars": 809,
+        "sha256": "01dc25b4399444c1800ff8094d317f90da2222c7d4fdeda16992324d219f1232"
+      },
+      "sourceLiteralCharDelta": 287
+    },
+    {
+      "name": "memory",
+      "baseline": {
+        "sourceLiteralChars": 1458,
+        "sha256": "a38c4adfc2255145c7bb547bb00d7fa9c68aecb6929b95e340ea03e7325cb6f7"
+      },
+      "candidate": {
+        "sourceLiteralChars": 2086,
+        "sha256": "b3909ffc8bb501badff792b548c3dcab5f60984707fa5cbde518a7823cf00505"
+      },
+      "sourceLiteralCharDelta": 628
+    },
+    {
+      "name": "outbound-review",
+      "baseline": {
+        "sourceLiteralChars": 1441,
+        "sha256": "a9f01415c97e0b20a6fe79e691d10dee9c8131cb81eae1199925dae14bade652"
+      },
+      "candidate": {
+        "sourceLiteralChars": 1996,
+        "sha256": "105c5411f4f945348989492f28e8aac6c268cb437160b4228c94d43567cbb1e8"
+      },
+      "sourceLiteralCharDelta": 555
+    },
+    {
+      "name": "browser",
+      "baseline": {
+        "sourceLiteralChars": 1514,
+        "sha256": "cb189235616f746bdae62049add0e81de385a22b2f2a369a46eda4d647262aee"
+      },
+      "candidate": {
+        "sourceLiteralChars": 1724,
+        "sha256": "9e39ef396f53c8132373bf5647b290369787ee4877192ae3612c6e424864fc66"
+      },
+      "sourceLiteralCharDelta": 210
+    }
+  ],
+  "quality": "unmeasured",
+  "cost": "unmeasured",
+  "latency": "unmeasured"
+}

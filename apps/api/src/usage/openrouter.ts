@@ -79,7 +79,8 @@ export function responseIdentity(response: unknown) {
 export async function meterOpenRouter(context: MeterContext, model: string, usage: OpenRouterUsage | null | undefined, observation: ModelObservation = {}) {
   if (!context.userId) return;
   try {
-    console.info("openrouter_measurement", {
+    console.info(JSON.stringify({
+      event: "openrouter_measurement",
       version: 1,
       attemptId: randomUUID(),
       userHash: hash(context.userId),
@@ -91,7 +92,7 @@ export async function meterOpenRouter(context: MeterContext, model: string, usag
       durationMs: elapsed(observation.startedAt, performance.now()),
       firstTokenMs: elapsed(observation.startedAt, observation.firstTokenAt),
       ...readMeasurements(usage),
-    });
+    }));
   } catch {
     // Observability must not prevent recording the charge or delivering the response.
   }
