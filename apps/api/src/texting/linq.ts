@@ -44,6 +44,12 @@ export async function sendText(to: string, text: string, options: { idempotencyK
   }
 }
 
+/** A voice note as an iMessage voice bubble, from a public HTTPS URL (D/guides/messaging/voice-memos). */
+export const voiceMemo = (chatId: string, url: string) => linq().chats.sendVoicememo(chatId, { voice_memo_url: url }).then(() => true, (error) => {
+  console.warn("text_voice_memo_failed", { status: error instanceof APIError ? error.status : undefined, code: error instanceof APIError ? error.code : undefined });
+  return false;
+});
+
 /** A tapback on the person's text (D/guides/messaging/reactions). */
 export const react = (messageId: string, type: Reaction) => linq().messages.addReaction(messageId, { operation: "add", type }).then(() => true, () => false);
 
