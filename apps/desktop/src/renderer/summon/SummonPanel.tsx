@@ -9,7 +9,7 @@ import { Kbd, MOD } from "../components/ui/Kbd.tsx";
 import type { Crew } from "../data/toDesktop.logic.ts";
 import { cn } from "../lib/utils.ts";
 import { MATE_PALETTE } from "../theme/matePalette.ts";
-import { uploadImage } from "../remote/attachments.ts";
+import { uploadAttachment } from "../remote/attachments.ts";
 import { useCrew } from "../remote/crew.ts";
 import { useRunWatch } from "../remote/runWatch.ts";
 import { useChatActions } from "../remote/send.ts";
@@ -310,7 +310,7 @@ function Conversation({ chatId, mate, draft, setDraft, look, setLook, watching, 
     if (files.length) {
       setUploading(true);
       try {
-        attachments = (await Promise.all(files.map((file) => uploadImage(() => getToken(), file, file.name || "image.png")))).map((uploaded) => ({ id: uploaded.id }));
+        attachments = (await Promise.all(files.map((file) => uploadAttachment(() => getToken(), file, file.name || "image.png")))).map((uploaded) => ({ id: uploaded.id }));
       } catch (cause) {
         setError({ message: cause instanceof Error ? cause.message : "Couldn’t attach that image." });
         setUploading(false);

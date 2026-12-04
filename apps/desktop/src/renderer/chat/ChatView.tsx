@@ -23,6 +23,7 @@ import { useChatActions } from "../remote/send.ts";
 import { useThread } from "../remote/thread.ts";
 import { usableApps } from "../settings/apps.logic.ts";
 import { useAppList } from "../remote/apps.ts";
+import { uploadAttachment } from "../remote/attachments.ts";
 
 type ChatViewProps = {
   chat: Chat;
@@ -55,7 +56,7 @@ export function ChatView({ chat, mates, timelineMates, flow, dispatch, composerR
   useRunWatch(chat.id);
   useWatching(chat.id);
   const feedback = useFeedback();
-  const { userId } = useAuth();
+  const { userId, getToken } = useAuth();
   const pins = useMessagePins(userId, chat.id);
   const togglePin = (message: Message) => userId && toggleMessagePin(userId, chat.id, message.sourceId ?? message.id);
   // What only this device knows about a row: a send that didn't go, your thumbs on a reply, your pins.
@@ -83,9 +84,13 @@ export function ChatView({ chat, mates, timelineMates, flow, dispatch, composerR
   const apps = useAppList("", true).apps;
   const connected = usableApps(apps);
   // The draft goes to the API; the composer clears at once, and a send that fails stays in the chat to try again.
-  const sendDraft = (text = flow.drafts[chat.id] ?? "") => {
-    if (!text.trim() || busy) return;
-    void actions.send(text.trim());
+  const sendDraft = async (text = flow.drafts[chat.id] ?? "", files: File[] = []) => {
+    if ((!text.trim() && !files.length) || busy) return;
+    const attachments = await Promise.all(files.map(async (file) => {
+      const uploaded = await uploadAttachment(() => getToken(), file, file.name || "image.png");
+      return { id: uploaded.id };
+    }));
+    void actions.send(text.trim(), { attachments });
     dispatch({ type: "draft", chatId: chat.id, text: "" });
     dispatch({ type: "reply", chatId: chat.id, quote: null });
   };
@@ -150,7 +155,7 @@ export function ChatView({ chat, mates, timelineMates, flow, dispatch, composerR
           dispatch({ type: "draft", chatId: chat.id, text });
           focusComposer();
         }}>
-        <AppSendContext value={(text) => sendDraft(text)}>
+        <AppSendContext value={(text) => void sendDraft(text)}>
         <AppQuoteContext value={({ page, text }) => {
           // A quote from a live page goes above what you were writing, saying which page it's from.
           const draft = flow.drafts[chat.id] ?? "";
@@ -183,11 +188,12 @@ export function ChatView({ chat, mates, timelineMates, flow, dispatch, composerR
               placeholder={chat.kind === "group" ? `Message ${chat.title}` : `Message ${lead.name}`}
               busy={busy}
               onDraft={(text) => dispatch({ type: "draft", chatId: chat.id, text })}
-              onSend={() => sendDraft()}
+              attachments
+              onSend={(files) => sendDraft(undefined, files)}
               mentions={mentions}
               replyingTo={replying && { quote: replying, mate: mates[replying.author], onCancel: () => dispatch({ type: "reply", chatId: chat.id, quote: null }) }}
               onStop={() => void actions.stop()}
-              voice={{ onSend: (text) => sendDraft(text) }}
+              voice={{ onSend: (text, files) => sendDraft(text, files) }}
             />
           )}
         />

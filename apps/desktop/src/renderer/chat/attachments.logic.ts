@@ -5,13 +5,14 @@
 
 export type AttachmentKind = "image" | "pdf" | "file";
 
-export type Attachment = { id: string; name: string; size: number; kind: AttachmentKind; /** An object URL, for an image's thumbnail. */ preview?: string };
+export type Attachment = { id: string; name: string; size: number; kind: AttachmentKind; file: File; /** An object URL, for an image's thumbnail. */ preview?: string };
 
 /** What a sent message keeps of its files; `id`: stored with the API, shown from it (images as pictures). */
 export type SentFile = { name: string; kind: AttachmentKind; id?: string };
 
-export const MAX_FILES = 10;
-export const MAX_FILE_BYTES = 20 * 1024 * 1024;
+// Match the API's per-message attachment count and upload size.
+export const MAX_FILES = 4;
+export const MAX_FILE_BYTES = 4 * 1024 * 1024;
 
 export function kindOf(name: string, type: string): AttachmentKind {
   if (type.startsWith("image/")) return "image";

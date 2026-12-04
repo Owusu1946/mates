@@ -1,9 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
 import { useAuth } from "../auth/account.ts";
-import { Dialog } from "../components/ui/Dialog.tsx";
 import { Icon } from "../components/ui/Icon.tsx";
 import { apiFetch } from "../lib/api.ts";
+import { ImagePreview } from "./ImagePreview.tsx";
 
 /**
  * Something you sent with a message (a pasted image, your screen from the summon bar), shown from
@@ -12,7 +11,6 @@ import { apiFetch } from "../lib/api.ts";
  */
 export function SentAttachment({ id }: { id: string }) {
   const { userId, getToken } = useAuth();
-  const [open, setOpen] = useState(false);
   const file = useQuery({
     queryKey: ["attachment", userId, id],
     queryFn: async ({ signal }) => {
@@ -34,16 +32,5 @@ export function SentAttachment({ id }: { id: string }) {
         <span className="truncate">Attachment</span>
       </a>
     );
-  return (
-    <>
-      <button type="button" onClick={() => setOpen(true)} aria-label="Open the image you sent" className="block overflow-hidden rounded-xl border border-line outline-none focus-visible:ring-2 focus-visible:ring-brand">
-        <img src={file.url} alt="What you sent" className="block max-h-44 max-w-64 object-cover" />
-      </button>
-      {open && (
-        <Dialog open onOpenChange={(next) => !next && setOpen(false)} title="What you sent" className="w-[min(72rem,calc(100vw-2.5rem))]">
-          <img src={file.url} alt="What you sent, full size" className="max-h-[75dvh] w-full rounded-lg object-contain" />
-        </Dialog>
-      )}
-    </>
-  );
+  return <ImagePreview src={file.url} />;
 }
