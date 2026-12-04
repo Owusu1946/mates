@@ -18,7 +18,7 @@ describe("code summary request", () => {
     const { summarise } = await import("./code-summary.js");
     expect(await summarise("Fix sign-in", "auth.ts +1", "Fixed the redirect", context)).toBe("- Fixed sign-in");
     const request = JSON.parse(fetcher.mock.calls[0][1]!.body as string);
-    expect(request).toMatchObject({ model: "openai/gpt-5.6-luna", max_tokens: 1200, reasoning: { effort: "low" }, verbosity: "low", usage: { include: true } });
+    expect(request).toMatchObject({ model: "openai/gpt-5.6-luna", max_tokens: 1200, reasoning: { effort: "low" }, verbosity: "low", prompt_cache_options: { mode: "explicit" }, usage: { include: true } });
     expect(request.messages[1].content).toContain("Fixed the redirect");
     expect(meter).toHaveBeenCalledWith(context, request.model, { cost: 0.001 }, expect.objectContaining({ startedAt: expect.any(Number) }));
   });
@@ -41,6 +41,7 @@ describe("code summary request", () => {
     expect(request.reasoning).toBeUndefined();
     expect(request.verbosity).toBeUndefined();
     expect(request.max_tokens).toBeUndefined();
+    expect(request.prompt_cache_options).toBeUndefined();
   });
 
   it("keeps the existing fallback when inference fails", async () => {

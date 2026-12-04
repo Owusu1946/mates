@@ -135,7 +135,7 @@ function recallPart(meta: Meta): ContentPart {
 }
 
 type Turn = { role: string; content: string | null; attachments?: AttachmentRef[]; full?: boolean } & Record<string, unknown>;
-export type ProviderMessage = Omit<Turn, "attachments" | "content" | "full"> & { content: string | null | ContentPart[] };
+export type ProviderMessage = Omit<Turn, "attachments" | "content" | "full"> & { role: string; content: string | null | ContentPart[] };
 export type AttachmentCache = { meta: Map<string, Meta>; data: Map<string, Buffer> };
 export const attachmentCache = (): AttachmentCache => ({ meta: new Map(), data: new Map() });
 

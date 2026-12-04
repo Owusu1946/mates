@@ -1,7 +1,7 @@
 import { chatSettings } from "./model-settings.js";
 import { agentInstructions as instructions, lookupInstructions, resultInstructions } from "./chat-instructions.js";
 import { and, eq } from "drizzle-orm";
-import { createHash } from "node:crypto";
+import { conversationCache } from "./prompt-cache.js";
 import { getDb } from "./db/client.js";
 import { agentRuns, browserSessions } from "./db/schema.js";
 import { browserInstructions, browserTools, executeBrowser, finishBrowsers, resumeBrowser, browserCard } from "./browser.js";
@@ -719,9 +719,7 @@ export async function createAgentResponse(
                 model: stepModel,
                 ...chatSettings(stepModel, trivialMessage),
                 stream: true,
-                prompt_cache_key: createHash("sha256").update(userId).digest("hex"),
-                session_id: createHash("sha256").update(`${userId}\0${execution?.chatId ?? runId}`).digest("hex"),
-                messages: provider,
+                ...conversationCache(stepModel, provider, userId, execution?.chatId ?? runId),
                 // Once results are shown only the page tools remain, so a page asked for from that data is built in this reply.
                 tools: rideNeedsClarification || outOfUsage || turn === 31 ? [] : finishWithResults ? tools.filter((tool) => "function" in tool && PAGE_APP_TOOLS.has(tool.function.name)) : tools,
                 ...(forced.forced && webOn && turn === 0 && !resumeRunId ? { tool_choice: { type: "function", function: { name: "web_search" } } } : {}),
