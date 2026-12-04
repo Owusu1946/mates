@@ -929,6 +929,77 @@ export const slackQueue = pgTable("slack_queue", {
 }, (t) => [index("slack_queue_mate_idx").on(t.mateId, t.createdAt)]);
 
 /**
+ * A phone number (or the email an iPhone iMessages from) that texts the Mates number, linked to one
+ * account by texting it a code (texting/). `chatId` is Linq's chat with that handle. The mate you
+ * named last answers follow-ups for a while (`lastMate…`). `optedOutAt` is a "stop texting me" said
+ * in words; Linq itself blocks the keywords (STOP, …) and the chat's health says so.
+ */
+export const textLinks = pgTable("text_links", {
+  handle: text("handle").primaryKey(),
+  clerkUserId: text("clerk_user_id").notNull(),
+  chatId: text("chat_id"),
+  linkedAt: timestamp("linked_at", { withTimezone: true }).defaultNow().notNull(),
+  optedOutAt: timestamp("opted_out_at", { withTimezone: true }),
+  lastMateId: uuid("last_mate_id"),
+  lastMateAt: timestamp("last_mate_at", { withTimezone: true }),
+  cardSharedAt: timestamp("card_shared_at", { withTimezone: true }),
+}, (t) => [index("text_links_user_idx").on(t.clerkUserId)]);
+
+/** A short-lived code the app shows; texting `LINK <code>` from a phone links that phone. */
+export const textLinkCodes = pgTable("text_link_codes", {
+  code: text("code").primaryKey(),
+  clerkUserId: text("clerk_user_id").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [index("text_link_codes_user_idx").on(t.clerkUserId)]);
+
+/** The once-a-day replies to someone we can't help yet (not linked, or not on a plan with texting). */
+export const textNotices = pgTable("text_notices", {
+  handle: text("handle").notNull(),
+  kind: text("kind").$type<"unlinked" | "plan">().notNull(),
+  sentAt: timestamp("sent_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [primaryKey({ columns: [t.handle, t.kind] })]);
+
+/** Webhook events and messages already handled: Linq delivers at least once. */
+export const textEvents = pgTable("text_events", {
+  id: text("id").primaryKey(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+/** A run started from a text: its answer goes back as texts once it's done (texting/delivery). */
+export const textRuns = pgTable("text_runs", {
+  delegationId: uuid("delegation_id").primaryKey().references(() => delegations.id, { onDelete: "cascade" }),
+  clerkUserId: text("clerk_user_id").notNull(),
+  handle: text("handle").notNull(),
+  chatId: text("chat_id").notNull(),
+  mateId: uuid("mate_id").notNull(),
+  /** The text it answers, for a reply that points back at it. */
+  messageId: text("message_id").notNull(),
+  attempts: integer("attempts").notNull().default(0),
+  deliveredAt: timestamp("delivered_at", { withTimezone: true }),
+  deliveredStatus: text("delivered_status"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [index("text_runs_pending_idx").on(t.deliveredAt)]);
+
+/** Texts that arrived while the mate was busy; each starts as soon as that mate is free. */
+export const textQueue = pgTable("text_queue", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  clerkUserId: text("clerk_user_id").notNull(),
+  mateId: uuid("mate_id").notNull(),
+  ask: jsonb("ask").$type<Record<string, unknown>>().notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [index("text_queue_mate_idx").on(t.mateId, t.createdAt)]);
+
+/** Each Linq line's reputation, from phone_number.status_updated: sending pauses on DELIVERY_LIMITED. */
+export const textLines = pgTable("text_lines", {
+  phoneNumber: text("phone_number").primaryKey(),
+  state: text("state").notNull(),
+  reasonCodes: jsonb("reason_codes").$type<string[]>().notNull().default([]),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+/**
  * Every cost one person caused, one row each: a model step, a call's minutes, a web search. The
  * single source of truth for usage limits and for what each plan really costs us. `costMicros` is
  * millionths of a US dollar; `estimated` marks costs priced from our own table rather than reported

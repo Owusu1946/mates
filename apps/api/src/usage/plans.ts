@@ -70,6 +70,9 @@ export const canCode = (plan: PlanId) => CODING_PLANS.includes(plan);
 /** The mates' desktop (computer use), the costliest thing we run, comes with Pro and Max too. */
 export const COMPUTER_PLANS: readonly PlanId[] = ["pro", "max"];
 export const canUseComputer = (plan: PlanId) => COMPUTER_PLANS.includes(plan);
+/** Texting your mates from Messages (texting/). */
+export const TEXTING_PLANS: readonly PlanId[] = ["pro", "max"];
+export const canText = (plan: PlanId) => TEXTING_PLANS.includes(plan);
 
 /**
  * Watches ("watch for X, then do Y"), from Plus up: how many can be active at once, and how often a
