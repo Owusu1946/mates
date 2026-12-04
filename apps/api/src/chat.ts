@@ -1,3 +1,4 @@
+import { taskSettings } from "./model-settings.js";
 import { conversationCache } from "./prompt-cache.js";
 import { PLAIN_CHAT_MODEL } from "./models.js";
 import { seeingModel } from "./vision.js";
@@ -73,6 +74,7 @@ export async function requestChatCompletion(
   const memory = userId ? await memoryContext(userId, query).catch(() => null) : null;
   const recalled = userId && memory?.enabled && memory.settings.historyRecall ? await recallContext(userId, query).catch(() => null) : null;
   const model = await seeingModel(PLAIN_CHAT_MODEL, expanded);
+  const settings = await taskSettings("plain_chat", model);
   onModelStart?.();
   const modelStartedAt = performance.now();
   const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
@@ -84,6 +86,7 @@ export async function requestChatCompletion(
     },
     body: JSON.stringify({
       model,
+      ...settings,
       stream: true,
       usage: { include: true },
       ...conversationCache(model, [

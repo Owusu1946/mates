@@ -24,7 +24,7 @@ Current inventory: **19 chat + 16 specialist scenarios = 35 definitions, zero mo
 | Clarity | Blinded human ratings from 1–5, with median at least baseline. Keep proposed work separate from completed changes. |
 | Efficiency | Compare total cost per correctly completed task, retries, time until useful output, and task completion time only after quality gates pass. Include all attempts and report field coverage. |
 
-A small set cannot prove production reliability. Extend cases around failures. The greeting/approval-follow-up scenarios must actually be run before drawing conclusions about disabled reasoning on trivial turns. JSON evidence boundaries aid parsing but do not guarantee resistance to injected instructions.
+A small set cannot prove production reliability. Extend cases around failures. If explicit greeting overrides disable reasoning, the greeting/approval-follow-up scenarios must actually be run before drawing conclusions about that configuration. Covered request paths now use provider defaults when no task settings are configured. JSON evidence boundaries aid parsing but do not guarantee resistance to injected instructions.
 
 ## Measurement interpretation
 

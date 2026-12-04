@@ -1,10 +1,11 @@
 import { providerCaching } from "./prompt-cache.js";
 import { SUMMARY_MODEL } from "./models.js";
-import { summarySettings } from "./model-settings.js";
+import { ModelSettingsError, summarySettings } from "./model-settings.js";
 import { meterOpenRouter, type MeterContext, type OpenRouterUsage } from "./usage/openrouter.js";
 
 /** Two to five bullets on what changed, written from the diff, for the PR and the chat. */
 export async function summarise(task: string, diffStat: string, coderNotes: string, meter: MeterContext) {
+  const settings = await summarySettings(SUMMARY_MODEL);
   try {
     const modelStartedAt = performance.now();
     const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
@@ -13,7 +14,7 @@ export async function summarise(task: string, diffStat: string, coderNotes: stri
       headers: { authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`, "content-type": "application/json" },
       body: JSON.stringify({
         model: SUMMARY_MODEL,
-        ...summarySettings(SUMMARY_MODEL),
+        ...settings,
         ...providerCaching(SUMMARY_MODEL),
         usage: { include: true },
         messages: [
@@ -22,11 +23,13 @@ export async function summarise(task: string, diffStat: string, coderNotes: stri
         ],
       }),
     });
+    if (!response.ok && settings.provider?.require_parameters && [400, 404, 422].includes(response.status)) throw new ModelSettingsError(`Summary model ${SUMMARY_MODEL} rejected configured settings (HTTP ${response.status}). Check its capabilities and provider availability.`);
     const body = (await response.json()) as { choices?: { finish_reason?: string; message?: { content?: string } }[]; usage?: OpenRouterUsage };
     void meterOpenRouter(meter, SUMMARY_MODEL, body.usage, { startedAt: modelStartedAt, response: body });
     if (!response.ok || body.choices?.[0]?.finish_reason === "length") return `- ${task}`;
     return body.choices?.[0]?.message?.content?.trim() || `- ${task}`;
-  } catch {
+  } catch (error) {
+    if (error instanceof ModelSettingsError) throw error;
     return `- ${task}`;
   }
 }

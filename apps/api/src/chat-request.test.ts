@@ -17,6 +17,7 @@ import { plainChatInstructions } from "./chat-instructions.js";
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.stubEnv("OPENROUTER_TASK_SETTINGS", undefined);
   vi.stubEnv("OPENROUTER_API_KEY", "test-key");
   vi.stubEnv("COMPOSIO_API_KEY", "");
   deps.embed.mockResolvedValue([1]);
@@ -84,6 +85,20 @@ describe("plain chat request construction", () => {
     const request = JSON.parse(fetcher.mock.calls[0][1]!.body as string);
     expect(request).toMatchObject({ model: "anthropic/claude-sonnet-5.5", cache_control: { type: "ephemeral" } });
     expect(typeof request.messages[0].content).toBe("string");
+    expect(request.prompt_cache_options).toBeUndefined();
+  });
+
+  it("validates plain-chat overrides against the actual vision-selected model", async () => {
+    deps.seeing.mockResolvedValue("test/vision");
+    vi.stubEnv("OPENROUTER_TASK_SETTINGS", JSON.stringify({ plain_chat: { "test/vision": { max_tokens: 800 } } }));
+    const fetcher = vi.fn(async (url: string, init?: RequestInit) => url.endsWith("/models")
+      ? Response.json({ data: [{ id: "test/vision", supported_parameters: ["max_tokens"], top_provider: { max_completion_tokens: 2000 } }] })
+      : new Response("answer"));
+    vi.stubGlobal("fetch", fetcher);
+    await requestChatCompletion([{ role: "user", content: "Describe this" }], new AbortController().signal, "user");
+    const request = JSON.parse(fetcher.mock.calls[1][1]!.body as string);
+    expect(request).toMatchObject({ model: "test/vision", max_tokens: 800, provider: { require_parameters: true } });
+    expect(request.reasoning).toBeUndefined();
     expect(request.prompt_cache_options).toBeUndefined();
   });
 

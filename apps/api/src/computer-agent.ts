@@ -1,3 +1,4 @@
+import { taskSettings } from "./model-settings.js";
 import { providerCaching } from "./prompt-cache.js";
 import { createHash } from "node:crypto";
 import { and, eq } from "drizzle-orm";
@@ -480,13 +481,14 @@ export async function think(input: ThinkInput): Promise<Thought> {
     input.history.length ? `So far${input.earlier ? ` (the last ${input.history.length} steps; ${input.earlier} earlier ones aren't shown, so trust your notes)` : ""}:\n${input.history.map((line, i) => `${i + 1}. ${line}`).join("\n")}` : "Nothing done yet.",
     `On-screen controls:\n${list || "(none readable; use the screenshot)"}`,
   ].filter(Boolean).join("\n\n");
+  const settings = await taskSettings("computer", input.model);
   const modelStartedAt = performance.now();
   const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
     signal: AbortSignal.timeout(90_000),
     headers: { authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`, "content-type": "application/json" },
     body: JSON.stringify({
-      model: input.model, ...providerCaching(input.model),
+      model: input.model, ...settings, ...providerCaching(input.model),
       usage: { include: true },
       // Anthropic's current models reject a forced tool choice ("any"), so the model chooses; a reply
       // without an action comes back as an error the loop shows it on the next turn.

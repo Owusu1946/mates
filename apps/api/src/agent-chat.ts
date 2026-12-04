@@ -701,6 +701,7 @@ export async function createAgentResponse(
           const provider = await expandAttachments(messages, userId, attachmentCache);
           // A step with a picture goes to a model that can see it.
           const stepModel = await seeingModel(model, provider);
+          const settings = await chatSettings(stepModel, trivialMessage);
           if (!modelStartObserved) {
             modelStartObserved = true;
             execution?.onModelStart?.();
@@ -717,7 +718,7 @@ export async function createAgentResponse(
               },
               body: JSON.stringify(metered({
                 model: stepModel,
-                ...chatSettings(stepModel, trivialMessage),
+                ...settings,
                 stream: true,
                 ...conversationCache(stepModel, provider, userId, execution?.chatId ?? runId),
                 // Once results are shown only the page tools remain, so a page asked for from that data is built in this reply.
