@@ -9,6 +9,7 @@ import { recordRunActivity } from "./habits/activity.js";
 import { recordExchange } from "./recall.js";
 import { deliverFindings } from "./delivery.js";
 import { deliverSlack } from "./slack-delivery.js";
+import { deliverTexts } from "./texting/texting.js";
 import type { postRunChores } from "./trigger/agent.js";
 
 export async function enqueueRunFollowups(delegationId: string) {
@@ -90,6 +91,7 @@ export async function processRunFollowups(delegationId: string, userId: string) 
 
   await deliverFindings().catch(() => console.warn("finding_delivery_failed"));
   await deliverSlack().catch(() => console.warn("slack_delivery_failed"));
+  await deliverTexts().catch(() => console.warn("text_delivery_failed"));
 }
 
 async function appendMemoryUpdate(run: typeof delegations.$inferSelect, content: Record<string, unknown>[]) {

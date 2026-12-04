@@ -11,7 +11,7 @@ const RETURN_TRIP_BATCH_MS = 20_000;
 const WATCHING_MS = 30_000;
 
 /** Routines, watches, habits, calls, missions, and Slack asks are not a reply the person is reading. */
-const UNSOLICITED_RUN = /^(occurrence_|watch_|habit_|call_|manual_|mission_|slack:)/;
+const UNSOLICITED_RUN = /^(occurrence_|watch_|habit_|call_|manual_|mission_|slack:|text:)/;
 const PROACTIVE_RUN = /^(occurrence_|watch_|habit_)/;
 export const isProactiveRun = (requestKey: string) => PROACTIVE_RUN.test(requestKey);
 
@@ -43,7 +43,8 @@ export async function deliverFindings() {
   const results = await getDb().select({ run: delegations, summary: findings.summary, title: chats.title, kind: chats.kind, mateId: chats.mateId, leaderMateId: chats.leaderMateId })
     .from(findings).innerJoin(delegations, eq(delegations.id, findings.delegationId))
     .leftJoin(chats, eq(chats.id, delegations.chatId))
-    .where(sql`${delegations.requestKey} !~ '^(occurrence_|watch_|habit_)' AND ${delegations.status} <> 'cancelled'
+    // A run started by a text is answered by text (texting/), not a push as well.
+    .where(sql`${delegations.requestKey} !~ '^(occurrence_|watch_|habit_|text:)' AND ${delegations.status} <> 'cancelled'
       AND ${findings.createdAt} > now() - interval '7 days'
       AND EXISTS (SELECT 1 FROM device_tokens device WHERE device.clerk_user_id = ${delegations.clerkUserId}
         AND device.enabled = true AND ${findings.createdAt} >= device.updated_at)
