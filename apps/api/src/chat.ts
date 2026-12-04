@@ -70,6 +70,7 @@ export async function requestChatCompletion(
   const recalled = userId && memory?.enabled && memory.settings.historyRecall ? await recallContext(userId, query).catch(() => null) : null;
   const model = "openai/gpt-5.6-luna";
   onModelStart?.();
+  const modelStartedAt = performance.now();
   const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
     signal,
@@ -96,5 +97,5 @@ export async function requestChatCompletion(
       ],
     }),
   });
-  return meterStream(response, { userId, source: "chat" }, model);
+  return meterStream(response, { userId, source: "chat" }, model, modelStartedAt);
 }

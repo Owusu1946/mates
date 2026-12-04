@@ -174,6 +174,7 @@ export async function planGroupTurn(input: { members: PersonaMate[]; leaderId: s
   const roster = input.members.map((m) => `- ${m.id}: ${m.name} — ${m.roleDescription || m.role}`).join("\n");
   const recent = input.turns.slice(-6).map((t) => `${t.role === "user" ? "User" : "Mates"}: ${t.content.slice(0, 600)}`).join("\n");
   try {
+    const modelStartedAt = performance.now();
     const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
       method: "POST",
       signal: AbortSignal.timeout(20_000),
@@ -215,7 +216,7 @@ export async function planGroupTurn(input: { members: PersonaMate[]; leaderId: s
     });
     if (!response.ok) throw new Error(String(response.status));
     const result = (await response.json()) as { choices?: { message?: { content?: string } }[]; usage?: OpenRouterUsage };
-    if (input.meter) void meterOpenRouter(input.meter, CHAT_MODEL, result.usage);
+    if (input.meter) void meterOpenRouter(input.meter, CHAT_MODEL, result.usage, { startedAt: modelStartedAt, response: result });
     return normalisePlan(planSchema.parse(JSON.parse(result.choices?.[0]?.message?.content ?? "null")), input.members, leader.id, latest);
   } catch {
     // Routing must never block a reply: the leader answers alone.
@@ -281,6 +282,7 @@ export async function comparisonCard(input: {
     role: mate.roleDescription || mate.role,
     answer: input.replies.find((reply) => reply.mateId === mate.id)!.text.slice(0, 4_000),
   }));
+  const modelStartedAt = performance.now();
   const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
     signal: AbortSignal.any([input.signal, AbortSignal.timeout(20_000)]),
@@ -315,7 +317,7 @@ export async function comparisonCard(input: {
   });
   if (!response.ok) throw new Error(`Comparison summary failed: ${response.status}`);
   const result = (await response.json()) as { choices?: { message?: { content?: string } }[]; usage?: OpenRouterUsage };
-  if (input.meter) void meterOpenRouter(input.meter, CHAT_MODEL, result.usage);
+  if (input.meter) void meterOpenRouter(input.meter, CHAT_MODEL, result.usage, { startedAt: modelStartedAt, response: result });
   const summary = comparisonSchema.parse(JSON.parse(result.choices?.[0]?.message?.content ?? "null"));
   const rows = new Map(summary.per_mate.map((row) => [row.mate_id, row]));
   const perMate = answered.map((mate) => {

@@ -273,6 +273,7 @@ async function structured(name: string, schema: JsonSchema, messages: Message[],
   let lastError: unknown;
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
+      const modelStartedAt = performance.now();
       const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
         method: "POST",
         signal: AbortSignal.any([options.signal, AbortSignal.timeout(90_000)]),
@@ -288,7 +289,7 @@ async function structured(name: string, schema: JsonSchema, messages: Message[],
       });
       if (response.status >= 500 || response.status === 429) throw new Error(`model ${response.status}`);
       const body = (await response.json()) as { choices?: { message?: { content?: string } }[]; usage?: OpenRouterUsage; error?: { message?: string } };
-      if (options.meter) void meterOpenRouter(options.meter, MODEL(), body.usage);
+      if (options.meter) void meterOpenRouter(options.meter, MODEL(), body.usage, { startedAt: modelStartedAt, response: body });
       if (!response.ok) throw new DeckFailure(`The writing model refused the request (${body.error?.message ?? response.status}).`);
       return { value: JSON.parse(body.choices?.[0]?.message?.content ?? "null") as unknown, cost: body.usage?.cost ?? 0 };
     } catch (error) {

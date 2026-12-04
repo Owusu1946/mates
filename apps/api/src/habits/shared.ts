@@ -40,6 +40,7 @@ type Message = { role: "system" | "user"; content: string };
 
 /** One small structured call on the fast model, metered to the person it was for. */
 export async function structured<T>(name: string, schema: object, messages: Message[], meter: MeterContext, maxTokens = 600): Promise<T> {
+  const modelStartedAt = performance.now();
   const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
     signal: AbortSignal.timeout(45_000),
@@ -47,7 +48,7 @@ export async function structured<T>(name: string, schema: object, messages: Mess
     body: JSON.stringify({ model: CHAT_MODEL, max_tokens: maxTokens, reasoning: { effort: "low" }, usage: { include: true }, messages, response_format: { type: "json_schema", json_schema: { name, strict: true, schema } } }),
   });
   const body = (await response.json().catch(() => ({}))) as { choices?: { message?: { content?: string } }[]; usage?: OpenRouterUsage };
-  void meterOpenRouter(meter, CHAT_MODEL, body.usage);
+  void meterOpenRouter(meter, CHAT_MODEL, body.usage, { startedAt: modelStartedAt, response: body });
   if (!response.ok) throw new Error(`habits model ${response.status}`);
   return JSON.parse(body.choices?.[0]?.message?.content ?? "null") as T;
 }

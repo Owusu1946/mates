@@ -62,6 +62,7 @@ export async function draftAnswer(input: { userId: string; name: string; asker: 
   try {
     const notes = await notesFor(input.userId, input.question);
     if (!notes.length) return { answer: null, confident: false, sensitive };
+    const modelStartedAt = performance.now();
     const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
       method: "POST",
       signal: AbortSignal.timeout(20_000),
@@ -91,7 +92,7 @@ export async function draftAnswer(input: { userId: string; name: string; asker: 
     });
     if (!response.ok) return { answer: null, confident: false, sensitive };
     const result = (await response.json()) as { choices?: { message?: { content?: string } }[]; usage?: OpenRouterUsage };
-    void meterOpenRouter({ userId: input.userId, source: "friend", ref: input.requestId }, MEMORY_MODEL, result.usage);
+    void meterOpenRouter({ userId: input.userId, source: "friend", ref: input.requestId }, MEMORY_MODEL, result.usage, { startedAt: modelStartedAt, response: result });
     const draft = schema.parse(JSON.parse(result.choices?.[0]?.message?.content ?? "null"));
     const answer = draft.answer.trim();
     return { answer: answer || null, confident: draft.confident && !!answer, sensitive: sensitive || draft.sensitive };

@@ -196,6 +196,7 @@ type Judgement = { met: boolean; confidence: number; note: string; baseline: str
 
 /** One structured model call, metered to the watch's owner. */
 async function structured<T>(name: string, schema: object, messages: Message[], meter: Meter, signal?: AbortSignal): Promise<T> {
+  const modelStartedAt = performance.now();
   const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
     signal: signal ?? AbortSignal.timeout(45_000),
@@ -203,7 +204,7 @@ async function structured<T>(name: string, schema: object, messages: Message[], 
     body: JSON.stringify({ model: CHAT_MODEL, max_tokens: 700, reasoning: { effort: "low" }, usage: { include: true }, messages, response_format: { type: "json_schema", json_schema: { name, strict: true, schema } } }),
   });
   const body = (await response.json().catch(() => ({}))) as { choices?: { message?: { content?: string } }[]; usage?: OpenRouterUsage };
-  void meterOpenRouter(meter, CHAT_MODEL, body.usage);
+  void meterOpenRouter(meter, CHAT_MODEL, body.usage, { startedAt: modelStartedAt, response: body });
   if (!response.ok) throw new Error(`watch model ${response.status}`);
   return JSON.parse(body.choices?.[0]?.message?.content ?? "null") as T;
 }

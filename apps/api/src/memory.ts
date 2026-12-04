@@ -445,6 +445,7 @@ export async function extractMemories(input: { userId: string; chatId?: string |
   const scopeRule = mate
     ? `\nYou are keeping memory for ${mate.name}, ${mate.roleDescription || mate.role}. For each memory choose scope: "shared" for who the user is, their people, preferences and anything every mate should know; "mine" for details that matter mostly to ${mate.name}'s role. Existing memories marked "yours" are ${mate.name}'s own notes.`
     : '\nAlways use scope "shared".';
+  const modelStartedAt = performance.now();
   const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
     signal: AbortSignal.timeout(45_000),
@@ -494,7 +495,7 @@ export async function extractMemories(input: { userId: string; chatId?: string |
   });
   if (!response.ok) throw new Error(`Memory extraction failed (${response.status})`);
   const result = (await response.json()) as { choices?: { message?: { content?: string } }[]; usage?: OpenRouterUsage };
-  void meterOpenRouter({ userId: input.userId, source: "memory", ref: input.chatId }, MEMORY_MODEL, result.usage);
+  void meterOpenRouter({ userId: input.userId, source: "memory", ref: input.chatId }, MEMORY_MODEL, result.usage, { startedAt: modelStartedAt, response: result });
   const { operations } = extractionSchema.parse(JSON.parse(result.choices?.[0]?.message?.content ?? "null"));
   return applyOperations(input.userId, operations, new Set(existing.map((m) => m.id)), { source: "auto", chatId: input.chatId, mateId: mate?.id ?? null });
 }

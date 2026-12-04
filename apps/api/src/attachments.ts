@@ -198,6 +198,7 @@ export async function analyzeAttachment(id: string) {
     contentText = "";
     description = `Office file "${row.name}", made on the computer.`;
   } else {
+    const modelStartedAt = performance.now();
     const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
       method: "POST",
       signal: AbortSignal.timeout(120_000),
@@ -227,7 +228,7 @@ export async function analyzeAttachment(id: string) {
     });
     if (!response.ok) throw new Error(`Attachment analysis failed (${response.status})`);
     const result = (await response.json()) as { choices?: { message?: { content?: string } }[]; usage?: OpenRouterUsage };
-    void meterOpenRouter({ userId: row.clerkUserId, source: "attachment", ref: row.id }, ANALYSIS_MODEL, result.usage);
+    void meterOpenRouter({ userId: row.clerkUserId, source: "attachment", ref: row.id }, ANALYSIS_MODEL, result.usage, { startedAt: modelStartedAt, response: result });
     const parsed = z.object({ description: z.string(), text: z.string() }).parse(JSON.parse(result.choices?.[0]?.message?.content ?? "null"));
     description = parsed.description.slice(0, 2_000);
     contentText = parsed.text.slice(0, 200_000);

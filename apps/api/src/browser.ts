@@ -30,6 +30,7 @@ export const browserModelFor = (meter?: MeterContext): ClientLLM => ({
       if (content.length || calls.length) messages.push({ role: message.role, content: content.length ? content : null, ...(calls.length ? { tool_calls: calls } : {}) });
     }
     const tools = "tools" in request ? request.tools : undefined;
+    const modelStartedAt = performance.now();
     const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
       method: "POST", signal: AbortSignal.timeout(90_000),
       headers: { authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`, "content-type": "application/json" },
@@ -40,7 +41,7 @@ export const browserModelFor = (meter?: MeterContext): ClientLLM => ({
     });
     if (!response.ok) throw new Error(`Browser model unavailable (${response.status})`);
     const result = await response.json() as { choices?: { message: { content?: string; tool_calls?: { id: string; function: { name: string; arguments: string } }[] } }[]; usage?: OpenRouterUsage };
-    if (meter) void meterOpenRouter(meter, BROWSER_MODEL, result.usage);
+    if (meter) void meterOpenRouter(meter, BROWSER_MODEL, result.usage, { startedAt: modelStartedAt, response: result });
     const answer = result.choices?.[0]?.message;
     if (!answer) throw new Error("Browser model returned no response");
     const content = [ ...(answer.content ? [{ type: "text" as const, text: answer.content }] : []),

@@ -705,6 +705,7 @@ export async function createAgentResponse(
             modelStartObserved = true;
             execution?.onModelStart?.();
           }
+          const modelStartedAt = performance.now();
           const response = await fetch(
             "https://openrouter.ai/api/v1/chat/completions",
             {
@@ -733,6 +734,9 @@ export async function createAgentResponse(
             throw new Error(`The model is unavailable (${stepModel}, HTTP ${response.status}): ${reason.slice(0, 500)}`);
           }
           let stepUsage: OpenRouterUsage | undefined;
+          const stepResponse: { model?: string; provider?: string } = {};
+          let stepFirstTokenAt: number | undefined;
+          let stepCompleted = false;
           const reader = response.body.getReader();
           const decoder = new TextDecoder();
           let buffer = "",
@@ -768,6 +772,8 @@ export async function createAgentResponse(
                   .join("\n");
                 if (data && data !== "[DONE]") {
                   const chunk = JSON.parse(data) as {
+                    model?: string;
+                    provider?: string;
                     error?: unknown;
                     usage?: OpenRouterUsage;
                     choices?: {
@@ -782,9 +788,12 @@ export async function createAgentResponse(
                     }[];
                   };
                   if (chunk.usage) stepUsage = chunk.usage;
+                  if (chunk.model) stepResponse.model = chunk.model;
+                  if (chunk.provider) stepResponse.provider = chunk.provider;
                   if (chunk.error)
                     throw new Error(`The model could not finish this request (${stepModel}): ${JSON.stringify(chunk.error).slice(0, 500)}`);
                   const delta = chunk.choices?.[0]?.delta;
+                  if (stepFirstTokenAt === undefined && (delta?.content || delta?.tool_calls?.length)) stepFirstTokenAt = performance.now();
                   if (!firstTokenObserved && (delta?.content || delta?.tool_calls?.length)) {
                     firstTokenObserved = true;
                     execution?.onFirstToken?.();
@@ -811,10 +820,11 @@ export async function createAgentResponse(
               }
               if (done) break;
             }
+            stepCompleted = true;
           } finally {
             reader.releaseLock();
             // Charged for whatever was generated, even if the step was cut short.
-            void meterOpenRouter({ userId, source: execution?.usageSource ?? "chat", ref: execution?.runId ?? runId }, stepModel, stepUsage);
+            void meterOpenRouter({ userId, source: execution?.usageSource ?? "chat", ref: execution?.runId ?? runId }, stepModel, stepUsage, { startedAt: modelStartedAt, firstTokenAt: stepFirstTokenAt, response: stepResponse, outcome: stepCompleted ? "completed" : "interrupted" });
           }
           const leaked = recoverLeakedCalls(text, toolNames);
           if (leaked.found) {

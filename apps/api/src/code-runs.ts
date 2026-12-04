@@ -254,6 +254,7 @@ function titleOf(task: string) {
 /** Two to five bullets on what changed, written from the diff, for the PR and the chat. */
 async function summarise(task: string, diffStat: string, coderNotes: string, meter: MeterContext) {
   try {
+    const modelStartedAt = performance.now();
     const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
       method: "POST",
       signal: AbortSignal.timeout(60_000),
@@ -268,7 +269,7 @@ async function summarise(task: string, diffStat: string, coderNotes: string, met
       }),
     });
     const body = (await response.json()) as { choices?: { message?: { content?: string } }[]; usage?: OpenRouterUsage };
-    void meterOpenRouter(meter, CHAT_MODEL, body.usage);
+    void meterOpenRouter(meter, CHAT_MODEL, body.usage, { startedAt: modelStartedAt, response: body });
     return body.choices?.[0]?.message?.content?.trim() || `- ${task}`;
   } catch {
     return `- ${task}`;

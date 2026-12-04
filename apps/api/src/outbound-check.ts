@@ -38,6 +38,7 @@ export function reviewInput(input: { requests: string[]; known?: string | null; 
 /** One structured call. Any failure (error, timeout, unreadable answer) comes back as "ask". */
 export async function reviewAction(content: string, meter: { userId: string; ref?: string | null }, model = REVIEW_MODEL): Promise<Review> {
   try {
+    const modelStartedAt = performance.now();
     const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
       method: "POST",
       signal: AbortSignal.timeout(REVIEW_TIMEOUT_MS),
@@ -63,7 +64,7 @@ export async function reviewAction(content: string, meter: { userId: string; ref
     });
     if (!response.ok) throw new Error(`review ${response.status}`);
     const result = (await response.json()) as { choices?: { message?: { content?: string } }[]; usage?: OpenRouterUsage };
-    void meterOpenRouter({ userId: meter.userId, source: "review", ref: meter.ref }, model, result.usage);
+    void meterOpenRouter({ userId: meter.userId, source: "review", ref: meter.ref }, model, result.usage, { startedAt: modelStartedAt, response: result });
     const parsed = reviewSchema.parse(JSON.parse(result.choices?.[0]?.message?.content ?? "null"));
     return { ok: parsed.ok, reason: parsed.ok ? "" : parsed.reason.trim() || "This doesn't look like what you asked for." };
   } catch {
