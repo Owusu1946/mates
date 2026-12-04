@@ -353,6 +353,15 @@ async function liveUrlFor(computer: Computer, viewOnly: boolean, deps: ComputerD
 /** Who has the mouse. Only a live task can hold it for a mate; with none, it's always the user's. */
 const controllerOf = (computer: Computer, goal: ComputerGoal | null): Computer["controller"] => (goal ? computer.controller : "user");
 
+/**
+ * Resets the provider's own pause timer (E2B pauses a sandbox after E2B_TIMEOUT_MS, 15 minutes by
+ * default) while a mate works on the desktop, watched or not: otherwise a long task outlives it, the
+ * desktop pauses under the mate and the task stops.
+ */
+export async function keepComputerAlive(computer: Computer, deps = realComputerDeps()) {
+  if (computer.state === "on" && computer.providerId) await providerOf(computer, deps).keepAlive(computer.providerId);
+}
+
 const lastProviderCheck = new Map<string, number>();
 
 /**
