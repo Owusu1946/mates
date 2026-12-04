@@ -74,7 +74,7 @@ export async function submitRun(userId: string, input: Submission, options: { pu
       getDb().insert(submissionOutbox).values({ delegationId: id }),
       getDb().insert(chatMessages).values({ chatId: input.chatId, id: input.parentId, message: { id: input.parentId, role: "user", createdAt: new Date().toISOString(), content: [{ type: "text", text: last.content }] } }).onConflictDoNothing(),
       // Database clock, like the user row above: a skewed API clock would sort the reply before its question.
-      getDb().insert(chatMessages).values({ chatId: input.chatId, id: input.assistantMessageId, parentId: input.parentId, createdAt: sql`now() + interval '1 millisecond'`, message: { id: input.assistantMessageId, role: "assistant", createdAt: new Date(Date.now() + 1).toISOString(), content: previousContent.length ? previousContent : [{ type: "tool-call", toolCallId: `queued_${id}`, toolName: "cooper_workflow", args: {}, argsText: "{}", result: { kind: "step", phase: "running", activityStatus: "queued", startedAt: new Date().toISOString(), label: "Queued", detail: "Your task is saved. You can leave the app." } }], metadata: { custom: { delegationId: id, resumed: !!input.resumeRunId } } } }).onConflictDoNothing(),
+      getDb().insert(chatMessages).values({ chatId: input.chatId, id: input.assistantMessageId, parentId: input.parentId, createdAt: sql`now() + interval '1 millisecond'`, message: { id: input.assistantMessageId, role: "assistant", createdAt: new Date(Date.now() + 1).toISOString(), content: previousContent.length ? previousContent : [{ type: "tool-call", toolCallId: `queued_${id}`, toolName: "cooper_workflow", args: {}, argsText: "{}", result: { kind: "step", phase: "running", activityStatus: "queued", startedAt: new Date().toISOString(), label: "Queued", detail: "Your task is saved. You can leave the app." } }], metadata: { custom: { delegationId: id, resumed: !!input.resumeRunId, runStatus: "queued" } }, status: { type: "running" } } }).onConflictDoNothing(),
       getDb().update(chats).set({ updatedAt: new Date(), title: sql`CASE WHEN ${chats.title} = 'New chat' THEN ${title} ELSE ${chats.title} END` }).where(and(eq(chats.id, input.chatId), eq(chats.clerkUserId, userId))),
     ]);
   } catch (error) {
@@ -121,7 +121,7 @@ export async function runSnapshot(userId: string, id: string, after = 0) {
   const run = await ownedRun(userId, id);
   if (!run) return null;
   const events = await getDb().select({ sequence: runEvents.sequence, type: runEvents.type, payload: runEvents.payload, timestamp: runEvents.createdAt }).from(runEvents).where(and(eq(runEvents.delegationId, id), gt(runEvents.sequence, after))).orderBy(runEvents.sequence).limit(100);
-  return { run: { id: run.id, chatId: run.chatId, status: run.status, agentRunId: run.agentRunId, sequence: run.sequence, content: run.content, error: run.error, assistantMessageId: run.assistantMessageId, parentId: run.parentId, createdAt: run.createdAt, updatedAt: run.updatedAt }, events };
+  return { run: { id: run.id, chatId: run.chatId, status: run.status, agentRunId: run.agentRunId, sequence: run.sequence, content: runActivity(run.content, id, run.status as Parameters<typeof runActivity>[2], run.createdAt.toISOString(), run.updatedAt.toISOString()), error: run.error, assistantMessageId: run.assistantMessageId, parentId: run.parentId, createdAt: run.createdAt, updatedAt: run.updatedAt }, events };
 }
 
 export async function cancelRun(userId: string, id: string) {
@@ -208,10 +208,10 @@ export async function executeDelegation(
     // Stopped by the person: spinning cards read "Stopped" and the reply is marked cancelled.
     if (finalStatus === "cancelled" && userCancelled) content = stoppedContent(content);
     const status = finalStatus === "cancelled" && userCancelled ? CANCELLED_STATUS : { type: finalStatus === "failed" ? "incomplete" : finalStatus ? "complete" : "running", ...(finalStatus ? { reason: finalStatus === "failed" ? "error" : "stop" } : {}) };
-    const message = { id: run.assistantMessageId, role: "assistant", createdAt, content: structuredClone(content), metadata: { custom: { delegationId: id, resumed: !!request.resumeRunId } }, status };
+    const message = { id: run.assistantMessageId, role: "assistant", createdAt, content: structuredClone(content), metadata: { custom: { delegationId: id, resumed: !!request.resumeRunId, runStatus: finalStatus ?? "running" } }, status };
     const statements = [
       getDb().update(delegations).set({ content: structuredClone(content), sequence, updatedAt: new Date(), ...(finalStatus ? { status: finalStatus, error: failure, ...(finalStatus === "waiting" ? { blockedSince: new Date() } : {}) } : {}) }).where(eq(delegations.id, id)),
-      getDb().insert(runEvents).values({ delegationId: id, sequence, type, payload: { content: structuredClone(content), status: finalStatus ?? "running", error: failure } }),
+      getDb().insert(runEvents).values({ delegationId: id, sequence, type, payload: { content: structuredClone(content), status: finalStatus ?? "running", error: failure, createdAt: run.createdAt.toISOString(), updatedAt: new Date().toISOString() } }),
     ] as const;
     if (run.chatId) {
       // Owner and thread were checked at submission; FK deletion stops this insert.
@@ -752,6 +752,19 @@ export async function saveFinding(id: string) {
   await getDb().insert(findings).values({ delegationId: id, clerkUserId: run.clerkUserId, title, summary: returnTripSummary(run) }).onConflictDoNothing();
 }
 
+async function saveRecoveredActivity(id: string) {
+  const [run] = await getDb().select().from(delegations).where(eq(delegations.id, id));
+  if (!run || run.status !== "failed") return;
+  const content = runActivity(run.content, id, "failed", run.createdAt.toISOString(), run.updatedAt.toISOString());
+  await getDb().update(delegations).set({ content }).where(and(eq(delegations.id, id), eq(delegations.status, "failed")));
+  if (!run.chatId) return;
+  const [row] = await getDb().select({ message: chatMessages.message }).from(chatMessages).where(and(eq(chatMessages.chatId, run.chatId), eq(chatMessages.id, run.assistantMessageId)));
+  if (!row) return;
+  const message = row.message as Record<string, unknown>;
+  const metadata = (message.metadata ?? {}) as { custom?: Record<string, unknown> };
+  await getDb().update(chatMessages).set({ message: { ...message, content, status: { type: "incomplete", reason: "error" }, metadata: { ...metadata, custom: { ...metadata.custom, delegationId: id, runStatus: "failed" } } } as typeof row.message }).where(and(eq(chatMessages.chatId, run.chatId), eq(chatMessages.id, run.assistantMessageId)));
+}
+
 export async function recoverStalledRuns() {
   const cutoff = new Date(Date.now() - 120_000);
   const candidates = await getDb().select().from(delegations).where(and(eq(delegations.status, "running"), lte(delegations.heartbeatAt, cutoff)));
@@ -786,10 +799,10 @@ export async function recoverStalledRuns() {
       }
     }
   }
-  for (const run of stale) await saveFinding(run.id);
+  for (const run of stale) { await saveRecoveredActivity(run.id); await saveFinding(run.id); }
   // Expired queued submissions are surfaced instead of stuck indefinitely.
   const expired = await getDb().update(delegations).set({ status: "failed", error: "The worker did not start within one hour. Check worker deployment and submit again.", updatedAt: new Date() }).where(and(eq(delegations.status, "queued"), lte(delegations.createdAt, new Date(Date.now() - 3600_000)))).returning({ id: delegations.id });
-  for (const run of expired) await saveFinding(run.id);
+  for (const run of expired) { await saveRecoveredActivity(run.id); await saveFinding(run.id); }
 }
 
 export async function listRuns(userId: string, chatId?: string) {

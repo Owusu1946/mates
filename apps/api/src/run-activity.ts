@@ -23,7 +23,7 @@ export function activityCard(card: WorkflowCard, status: Status, at: string): Wo
 /** Stored with the message and SSE/poll snapshots so reopening a chat keeps its real outcome. */
 export function runActivity(content: Record<string, unknown>[], id: string, status: Status, startedAt: string, at: string) {
   const fallbackId = `run_activity_${id}`;
-  const hasHistory = content.some(part => part.type === "tool-call" && (part.result as WorkflowCard | undefined)?.kind === "step" && !!(part.result as WorkflowCard).activity?.length);
+  const hasHistory = content.some(part => part.type === "tool-call" && (part.result as WorkflowCard | undefined)?.kind === "step" && part.toolCallId !== fallbackId && (!!(part.result as WorkflowCard).activity?.length || !!(part.result as WorkflowCard).activityStatus));
   const result = content.filter(part => !(hasHistory && part.toolCallId === fallbackId)).map(part => {
     const card = part.result as WorkflowCard | undefined;
     if (part.type !== "tool-call" || card?.kind !== "step") return part;

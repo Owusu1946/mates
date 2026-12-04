@@ -38,3 +38,9 @@ describe("truthful run activity", () => {
     expect(resumed.startedAt).toBe(start); expect(resumed.finishedAt).toBeUndefined();
   });
 });
+
+it("does not duplicate a text-only completed receipt", () => {
+  const initial = runActivity([], "text", "running", start, start);
+  const done = { type: "tool-call", toolCallId: "workflow_text", result: activityCard({ kind: "step", phase: "running", label: "Working", activity: [], startedAt: start }, "completed", end) };
+  expect(runActivity([...initial, done], "text", "completed", start, end)).toEqual([done]);
+});
