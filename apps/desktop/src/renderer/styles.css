@@ -1,5 +1,15 @@
 @import "tailwindcss";
 
+/* loading-ui.com/typing: a small, staggered lift while a mate prepares its reply. */
+@keyframes typing-dot {
+  0%, 100% { transform: translateY(0); opacity: 0.5; }
+  50% { transform: translateY(-50%); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .typing-dot { animation: typing-dot 1s infinite; }
+}
+
 /* The wordmark's face: Bricolage Grotesque (SIL OFL 1.1, assets/fonts), shipped with the app because
  * the page only loads fonts it carries. Only "mates" in the title bar uses it. */
 @font-face {
