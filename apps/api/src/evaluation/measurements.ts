@@ -7,10 +7,12 @@ const measurementSchema = z.object({
   resolvedModel: z.string().nullable(), upstreamProvider: z.string().nullable(),
   outcome: z.enum(["completed", "interrupted"]), usageReported: z.boolean(),
   inputTokens: count, outputTokens: count, cacheReadTokens: count, cacheWriteTokens: count, reasoningTokens: count,
+  // Earlier exports may omit this component; absence is not a measured zero.
+  routerCostUsd: z.number().nonnegative().finite().nullable().optional().default(null),
   totalCostUsd: z.number().nonnegative().finite().nullable(), durationMs: count, firstTokenMs: count,
 });
 type Measurement = z.infer<typeof measurementSchema>;
-const fields = ["inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens", "reasoningTokens", "totalCostUsd"] as const;
+const fields = ["inputTokens", "outputTokens", "cacheReadTokens", "cacheWriteTokens", "reasoningTokens", "routerCostUsd", "totalCostUsd"] as const;
 
 function latency(values: (number | null)[]) {
   const known = values.filter((value): value is number => value !== null).sort((a, b) => a - b);

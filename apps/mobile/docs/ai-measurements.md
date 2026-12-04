@@ -25,6 +25,8 @@ Finite nonnegative measurements are accepted; token counts must also be integers
 
 Raw prompts, tool arguments, messages, API keys, and response bodies are not included. Model/provider labels are length and character constrained. Metadata is observed from the existing response without any additional provider requests.
 
+The offline report exposes separate `totals.routerCostUsd` and `totals.totalCostUsd` entries, each with its own known-field count. For `{cost: 0.002, prompt_tokens: 10, completion_tokens: 2}` without a BYOK flag, the account charge remains a known $0.002 while the inclusive total stays unknown. Older exported events without `routerCostUsd` are accepted with that field unknown. Absence of an upstream component alone does not establish non-BYOK billing.
+
 ## Coverage and limits
 
 Request durations are wired into the existing direct Chat Completions metering sites: main and plain chat, outbound review, memory extraction/import/about, attachments, browser, calls, coding summaries, computer agent, decks, pages and page sharing, groups, workboard, watches, friend answers, and habit structured calls.

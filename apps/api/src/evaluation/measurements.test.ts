@@ -22,6 +22,13 @@ describe("offline measurement reports", () => {
     expect(report.quality).toBe("unmeasured");
   });
 
+  it("reports account charges separately from an unknown inclusive total", () => {
+    const report = reportMeasurements(lines(event({ routerCostUsd: 0.002 }), event({ routerCostUsd: 0 }), event()));
+    expect(report.overall.totals.routerCostUsd).toEqual({ known: 2, sum: 0.002 });
+    expect(report.overall.totals.totalCostUsd).toEqual({ known: 0, sum: null });
+    expect(report.integrity.invalidEvents).toBe(0);
+  });
+
   it("counts measured zeros separately from missing fields", () => {
     const report = reportMeasurements(lines(event({ totalCostUsd: 0, cacheWriteTokens: 0, cacheReadTokens: 0, inputTokens: 0, durationMs: 0 }), event({ usageReported: false })));
     expect(report.overall.totals.totalCostUsd).toEqual({ known: 1, sum: 0 });

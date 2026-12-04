@@ -28,6 +28,16 @@ describe("model measurements", () => {
     expect(readMeasurements({ prompt_tokens: -1, completion_tokens: NaN, prompt_tokens_details: { cached_tokens: 1.5, cache_write_tokens: null }, cost: Infinity })).toMatchObject({ inputTokens: null, outputTokens: null, cacheReadTokens: null, cacheWriteTokens: null, totalCostUsd: null });
   });
 
+  it("retains the account charge from the legacy streaming usage shape in reports", async () => {
+    const info = vi.spyOn(console, "info").mockImplementation(() => {});
+    const bytes = 'data: {"usage":{"cost":0.002,"prompt_tokens":10,"completion_tokens":2}}\n\ndata: [DONE]\n\n';
+    const response = new Response(new ReadableStream({ start(c) { c.enqueue(encoder.encode(bytes)); c.close(); } }));
+    expect(await meterStream(response, context, "requested").text()).toBe(bytes);
+    const report = reportMeasurements(info.mock.calls[0][0] as string);
+    expect(report.overall.totals.routerCostUsd).toEqual({ known: 1, sum: 0.002 });
+    expect(report.overall.totals.totalCostUsd).toEqual({ known: 0, sum: null });
+  });
+
   it("does not count an unknown billing scope as measured free usage", async () => {
     const info = vi.spyOn(console, "info").mockImplementation(() => {});
     await meterOpenRouter(context, "requested", { cost: 0, cost_details: { upstream_inference_cost: 0.02 } });

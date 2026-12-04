@@ -24,7 +24,7 @@ Measured source-text lengths: main instructions increased from 2,637 to 2,940 ch
 
 Existing prompt-routing, crew, result-grounding, and outbound-review tests remain relevant. These deterministic checks do not prove that a model follows the revised prose.
 
-`apps/api/evals/chat-prompts.json` contains 14 synthetic scenarios with expected behavior. It is a review dataset, not a runnable model evaluation harness. It covers greeting/follow-up handling, connection continuation, crew routing, email scope, spending inclusion, failed lookups, untrusted email content, transcript-grounded decks, and incomplete coding jobs. After paid evaluation approval, supply deterministic tool responses and compare the complete baseline/candidate requests using the protocol in [the evaluation plan](ai-optimization-plan.md). Keep the model and settings fixed to attribute differences to the prompts.
+This batch initially introduced 14 synthetic scenarios in `apps/api/evals/chat-prompts.json`. Subsequent review expanded that file to 19 chat scenarios, including remembered-fact corrections, ordinary replies that depend on saved preferences, mate-specific context, earlier attachments, and single-slide edits. It is a review dataset, not a runnable model evaluation harness. After paid evaluation approval, supply deterministic tool responses and compare complete baseline/candidate requests using the [consolidated baseline and criteria](ai-evaluation-baseline.md). Keep the model and settings fixed to attribute differences to the prompts.
 
 Baseline prompts can be recovered from the parent revision of this batch through `git show <parent>:apps/api/src/agent-chat.ts` and `git show <parent>:apps/api/src/chat.ts`. No paid requests were made while preparing these changes.
 
