@@ -119,12 +119,6 @@ export function SettingsDialog({ open, onOpenChange, you, onSignOut, mates, acti
       <Dialog.Portal>
         <Dialog.Backdrop className="motion-backdrop fixed inset-0 z-50 bg-black/25 backdrop-blur-[2px] dark:bg-black/55" />
         <Dialog.Popup className="motion-dialog fixed top-1/2 left-1/2 z-50 flex h-[min(42rem,calc(100dvh-3rem))] w-[min(60rem,calc(100vw-2.5rem))] -translate-1/2 flex-col overflow-hidden rounded-2xl border border-line bg-raised text-ink shadow-2xl shadow-black/20 outline-none">
-          <header className="flex h-12 shrink-0 items-center justify-between border-b border-line px-4">
-            <Dialog.Title className="font-semibold">Settings</Dialog.Title>
-            <Dialog.Close aria-label="Close settings" className={buttonVariants({ variant: "ghost-muted", size: "icon-sm" })}>
-              <Icon name="x" />
-            </Dialog.Close>
-          </header>
           <Tabs.Root key={open ? section : "closed"} defaultValue={section} orientation="vertical" className="flex min-h-0 flex-1">
             <Tabs.List aria-label="Settings sections" activateOnFocus className="flex w-40 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-line bg-rail p-2 min-[850px]:w-48">
               {SECTION_GROUPS.map((group, index) => (
@@ -138,46 +132,54 @@ export function SettingsDialog({ open, onOpenChange, you, onSignOut, mates, acti
                 </div>
               ))}
             </Tabs.List>
-            <div className="grid min-h-0 min-w-0 flex-1 grid-cols-1 grid-rows-1">
-              <Tabs.Panel value="account" className={PANEL}>
-                <AccountSettings you={you} onSignOut={onSignOut} />
-              </Tabs.Panel>
-              <Tabs.Panel value="usage" className={PANEL}>
-                <UsageSettings />
-              </Tabs.Panel>
-              <Tabs.Panel value="mates" className={PANEL}>
-                <MatesSettings />
-              </Tabs.Panel>
-              <Tabs.Panel value="memory" className={PANEL}>
-                <MemorySettings mates={mates} profile={profile} />
-              </Tabs.Panel>
-              <Tabs.Panel value="apps" className={PANEL}>
-                <AppsSettings />
-              </Tabs.Panel>
-              <Tabs.Panel value="texting" className={PANEL}>
-                <TextingSettings />
-              </Tabs.Panel>
-              <Tabs.Panel value="shared" className={PANEL}>
-                <SharedPagesSettings />
-              </Tabs.Panel>
-              <Tabs.Panel value="notifications" className={PANEL}>
-                <NotificationsSettings />
-              </Tabs.Panel>
-              <Tabs.Panel value="appearance" className={PANEL}>
-                <AppearanceSettings activityMode={activityMode} onActivityMode={onActivityMode} />
-              </Tabs.Panel>
-              <Tabs.Panel value="voice" className={PANEL}>
-                <VoiceSettings />
-              </Tabs.Panel>
-              <Tabs.Panel value="computer" className={PANEL}>
-                <ComputerSettings />
-              </Tabs.Panel>
-              <Tabs.Panel value="coding" className={PANEL}>
-                <CodingSettings shown={codingShown} />
-              </Tabs.Panel>
-              <Tabs.Panel value="about" className={PANEL}>
-                <AboutSettings />
-              </Tabs.Panel>
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+              <header className="flex h-10 shrink-0 items-center justify-between border-b border-line px-4">
+                <Dialog.Title className="text-xs font-normal text-ink-soft">Settings</Dialog.Title>
+                <Dialog.Close aria-label="Close settings" className={buttonVariants({ variant: "ghost-muted", size: "icon-sm" })}>
+                  <Icon name="x" />
+                </Dialog.Close>
+              </header>
+              <div className="grid min-h-0 min-w-0 flex-1 grid-cols-1 grid-rows-1">
+                <Tabs.Panel value="account" className={PANEL}>
+                  <AccountSettings you={you} onSignOut={onSignOut} />
+                </Tabs.Panel>
+                <Tabs.Panel value="usage" className={PANEL}>
+                  <UsageSettings />
+                </Tabs.Panel>
+                <Tabs.Panel value="mates" className={PANEL}>
+                  <MatesSettings />
+                </Tabs.Panel>
+                <Tabs.Panel value="memory" className={PANEL}>
+                  <MemorySettings mates={mates} profile={profile} />
+                </Tabs.Panel>
+                <Tabs.Panel value="apps" className={PANEL}>
+                  <AppsSettings />
+                </Tabs.Panel>
+                <Tabs.Panel value="texting" className={PANEL}>
+                  <TextingSettings />
+                </Tabs.Panel>
+                <Tabs.Panel value="shared" className={PANEL}>
+                  <SharedPagesSettings />
+                </Tabs.Panel>
+                <Tabs.Panel value="notifications" className={PANEL}>
+                  <NotificationsSettings />
+                </Tabs.Panel>
+                <Tabs.Panel value="appearance" className={PANEL}>
+                  <AppearanceSettings activityMode={activityMode} onActivityMode={onActivityMode} />
+                </Tabs.Panel>
+                <Tabs.Panel value="voice" className={PANEL}>
+                  <VoiceSettings />
+                </Tabs.Panel>
+                <Tabs.Panel value="computer" className={PANEL}>
+                  <ComputerSettings />
+                </Tabs.Panel>
+                <Tabs.Panel value="coding" className={PANEL}>
+                  <CodingSettings shown={codingShown} />
+                </Tabs.Panel>
+                <Tabs.Panel value="about" className={PANEL}>
+                  <AboutSettings />
+                </Tabs.Panel>
+              </div>
             </div>
           </Tabs.Root>
         </Dialog.Popup>
