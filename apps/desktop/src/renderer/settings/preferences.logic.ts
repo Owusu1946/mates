@@ -12,7 +12,7 @@ export type Preferences = {
   notifications: { done: boolean; needsYou: boolean; friends: boolean; sound: boolean; quietHours: boolean };
   voice: { captions: boolean; holdSpace: boolean };
   privacy: { snapshot: boolean };
-  updates: { automatic: boolean; beta: boolean };
+  updates: { automatic: boolean; track: "stable" | "nightly" };
 };
 
 export const DEFAULT_PREFERENCES: Preferences = {
@@ -24,7 +24,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   voice: { captions: true, holdSpace: true },
   // SnapShot is off until you turn it on, as the plan says.
   privacy: { snapshot: false },
-  updates: { automatic: true, beta: false },
+  updates: { automatic: true, track: "stable" },
 };
 
 /** Each saved value of the right type replaces its default; everything else keeps the default. */
@@ -42,7 +42,16 @@ export function parsePreferences(saved: string | null): Preferences {
   if (!saved) return DEFAULT_PREFERENCES;
   try {
     const value = JSON.parse(saved) as Record<string, unknown>;
-    return Object.fromEntries(Object.entries(DEFAULT_PREFERENCES).map(([section, defaults]) => [section, merge(defaults, value[section])])) as Preferences;
+    const preferences = Object.fromEntries(Object.entries(DEFAULT_PREFERENCES).map(([section, defaults]) => [section, merge(defaults, value[section])])) as Preferences;
+    const updates = value.updates;
+    if (typeof updates === "object" && updates !== null) {
+      // Preserve the old early-access choice when upgrading from the beta toggle.
+      const savedUpdates = updates as Record<string, unknown>;
+      preferences.updates.track = savedUpdates.track === "nightly" || savedUpdates.track === "stable"
+        ? savedUpdates.track
+        : savedUpdates.track === undefined && savedUpdates.beta === true ? "nightly" : "stable";
+    }
+    return preferences;
   } catch {
     return DEFAULT_PREFERENCES;
   }
