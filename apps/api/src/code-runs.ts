@@ -538,12 +538,28 @@ async function writeCode(computer: Computer, { prompt, resume, key, secrets, log
       });
       if (stopped) throw new RunFailure(`${stopped} Nothing was pushed.`);
       if (result.code === 0 || events) return said.join("\n") || result.output;
+      // It didn't even start (a model it can't use, a crash): say why where the user can see it.
+      const why = coderError(result.output);
+      if (why) log.add(`The coder couldn't start: ${why}`);
     } finally {
       clearInterval(watchdog);
     }
   }
   log.add("Writing the code");
-  return (await computer.run(command(""), options)).output;
+  const plain = await computer.run(command(""), options);
+  // A coder that failed must not read as "nothing changed": that blames the request for our error.
+  if (plain.code !== 0) {
+    const why = coderError(plain.output);
+    throw new RunFailure(`The coder couldn't run (${CODE_MODEL})${why ? `: ${why}` : "."} Nothing was pushed.`);
+  }
+  return plain.output;
+}
+
+/** The last thing the coder said before failing, plain and short (its output is already redacted). */
+function coderError(output: string) {
+  const lines = output.replace(/\x1b\[[0-9;]*m/g, "").split("\n").map((line) => line.trim()).filter(Boolean);
+  const line = [...lines].reverse().find((candidate) => /error|fail|not found|denied|unauthori[sz]ed|forbidden|invalid|refused/i.test(candidate)) ?? lines.at(-1) ?? "";
+  return line.slice(0, 200);
 }
 
 async function requesterName(userId: string) {
