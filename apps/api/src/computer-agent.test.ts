@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { executeComputerGoal, gate, MAX_STEPS, repeats, type Action, type AgentDeps, type ThinkInput } from "./computer-agent.js";
+import { executeComputerGoal, gate, MAX_STEPS, repeats, retyped, type Action, type AgentDeps, type ThinkInput } from "./computer-agent.js";
 import { computerToolArgs, queueLabel } from "./computer-goals.js";
 import type { Computer, ComputerGoal } from "./computers.js";
 import type { Desktop, ScreenElement } from "./desktop/types.js";
@@ -344,5 +344,15 @@ describe("executeComputerGoal", () => {
     h.goal = { ...h.goal, status: "done" };
     await executeComputerGoal("g1", signal(), h.deps);
     expect(h.models).toHaveLength(0);
+  });
+});
+
+describe("not losing its place", () => {
+  it("notices typing the same thing again later in a goal, not straight retries", () => {
+    const typed = new Map<string, number>();
+    expect(retyped(typed, 'type "Accra"', 3)).toBe(false);
+    expect(retyped(typed, 'type "Accra"', 4)).toBe(false);
+    expect(retyped(typed, 'type "London"', 6)).toBe(false);
+    expect(retyped(typed, 'type "Accra"', 15)).toBe(true);
   });
 });

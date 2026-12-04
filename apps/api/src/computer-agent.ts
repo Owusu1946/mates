@@ -31,7 +31,9 @@ const FILES_BUDGET_MS = 90_000;
 const STUCK_WARN = 3;
 const STUCK_STOP = 5;
 const STEPS_KEPT = 40;
-const HISTORY_KEPT = 14;
+const HISTORY_KEPT = 24;
+/** What the mate wrote down (the note tool): kept for the whole goal, unlike "So far", so a long task isn't redone. */
+const NOTES_KEPT = 20;
 /** Typing speed while someone watches, so the words appear at a pace people can follow. */
 const WATCHED_TYPE_DELAY_MS = 35;
 
@@ -100,6 +102,7 @@ export const AGENT_TOOLS = [
     summary: { type: "string", description: "What was done, for the user, in a few sentences." },
     evidence: { type: "array", items: { type: "object", properties: { label: { type: "string" }, url: { type: "string" } }, required: ["label"], additionalProperties: false } },
   }, ["summary", "evidence"]),
+  fn("note", "Write down a milestone or finding you'll need later, e.g. \"Searched ACC→LHR 12 Dec on Google Flights: cheapest $820 Emirates\". Notes stay with you for the whole goal; older steps drop out of \"So far\".", { text: { type: "string" } }, ["text"]),
   fn("fail", "The goal can't be done; say why, honestly.", { reason: { type: "string" } }, ["reason"]),
 ];
 
@@ -117,13 +120,14 @@ Rules:
 - If a site blocks you or shows a CAPTCHA, use ask_user (kind login) so the user can solve it.
 - Files you make go in ~/Shared unless the goal says otherwise. When you're done, new files there (and in Desktop, Documents, Downloads) come back to the user's chat by themselves: PDF, spreadsheets (.xlsx, .csv), documents (.docx, .md, .txt), slides (.pptx) and images, up to 4 MB each.
 - Only call done when the screen proves the goal is achieved; give that evidence (what you saw, with URLs). If it truly can't be done, call fail with the honest reason.
+- After each milestone (a search done, results found, an option chosen), use note to write it down with the key facts. Only the last steps stay in "So far"; your notes stay for the whole goal. Never redo a step your notes say is done: move on to the next part.
 - Keep labels short and plain; the user reads them as your progress.`;
 }
 
 // ── What a goal run depends on, injectable so it can be tested without a desktop or a model ─
 
 export type Thought = { action: Action; model: string; costUsd: number };
-export type ThinkInput = { model: string; system: string; goal: string; history: string[]; screenshot: string; elements: ScreenElement[]; note?: string; userId: string; goalId: string };
+export type ThinkInput = { model: string; system: string; goal: string; history: string[]; notes?: string[]; earlier?: number; screenshot: string; elements: ScreenElement[]; note?: string; userId: string; goalId: string };
 
 export type GoalStore = {
   load(id: string): Promise<ComputerGoal | null>;
@@ -150,6 +154,13 @@ export type AgentDeps = {
  * How many times running the mate has now tried the same action on the same screen: 1 for a new
  * action, or for one that changed what's on screen last time.
  */
+/** Typing the same thing again later in a goal usually means it lost its place and started over. */
+export function retyped(typed: Map<string, number>, signature: string, turn: number): boolean {
+  const before = typed.get(signature);
+  typed.set(signature, turn);
+  return before !== undefined && turn - before > 2;
+}
+
 export function repeats(previous: { action: string; screen: string; count: number } | null, action: string, screen: string): number {
   return previous && previous.action === action && previous.screen === screen ? previous.count + 1 : 1;
 }
@@ -191,6 +202,8 @@ export async function executeComputerGoal(goalId: string, signal: AbortSignal, d
   const mateName = await deps.mateName(goal.mateId);
   const steps: ComputerStep[] = [...goal.steps];
   const history: string[] = [];
+  const notes: string[] = [];
+  const typed = new Map<string, number>();
   let desktop: Desktop | null = null;
   let computer: Computer | null = null;
   let recording: string | null = null;
@@ -268,7 +281,7 @@ export async function executeComputerGoal(goalId: string, signal: AbortSignal, d
       let thought: Thought;
       try {
         thought = await deps.think({
-          model, system: systemPrompt(mateName), goal: goal.goal, history: history.slice(-HISTORY_KEPT), screenshot: shot.jpegBase64, elements,
+          model, system: systemPrompt(mateName), goal: goal.goal, history: history.slice(-HISTORY_KEPT), notes, earlier: Math.max(0, history.length - HISTORY_KEPT), screenshot: shot.jpegBase64, elements,
           note: goal.approvals.length ? `The user approved: ${goal.approvals.join("; ")}.` : undefined, userId: goal.clerkUserId, goalId,
         });
       } catch (error) {
@@ -290,6 +303,13 @@ export async function executeComputerGoal(goalId: string, signal: AbortSignal, d
           continue;
         }
         throw new Stop("done", { summary: String(action.args.summary ?? "Done."), evidence: evidence.slice(0, 8) });
+      }
+      if (action.name === "note") {
+        const text = String(action.args.text ?? "").trim().slice(0, 240);
+        if (text) notes.push(text);
+        if (notes.length > NOTES_KEPT) notes.shift();
+        history.push(`noted: ${text.slice(0, 80)}`);
+        continue;
       }
       if (action.name === "fail") throw new Stop("failed", { error: String(action.args.reason ?? "It couldn't be done.") });
       if (action.name === "ask_user") {
@@ -326,6 +346,8 @@ export async function executeComputerGoal(goalId: string, signal: AbortSignal, d
       const tries = repeats(last, signature, screen);
       last = { action: signature, screen, count: tries };
       if (tries >= STUCK_STOP) throw new Stop("failed", { error: `I got stuck: "${stepLabel}" didn't change anything after ${tries} tries.` });
+      if (action.name === "type" && retyped(typed, signature, turn))
+        history.push(`You already typed ${describe(action).trim()} earlier in this goal. Check your notes: if that part is done, don't start it over; move on to the next part.`);
       if (tries === STUCK_WARN) history.push(`You've done ${signature} ${tries} times and the screen hasn't changed. It isn't working: try another way, or ask the user.`);
 
       // Taken over while it was thinking: the action is dropped, not held for later, and the next
@@ -453,7 +475,8 @@ export async function think(input: ThinkInput): Promise<Thought> {
   const text = [
     `Goal: ${input.goal}`,
     input.note ?? "",
-    input.history.length ? `So far:\n${input.history.map((line, i) => `${i + 1}. ${line}`).join("\n")}` : "Nothing done yet.",
+    input.notes?.length ? `Your notes (kept for the whole goal):\n${input.notes.map((line) => `- ${line}`).join("\n")}` : "",
+    input.history.length ? `So far${input.earlier ? ` (the last ${input.history.length} steps; ${input.earlier} earlier ones aren't shown, so trust your notes)` : ""}:\n${input.history.map((line, i) => `${i + 1}. ${line}`).join("\n")}` : "Nothing done yet.",
     `On-screen controls:\n${list || "(none readable; use the screenshot)"}`,
   ].filter(Boolean).join("\n\n");
   const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
