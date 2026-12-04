@@ -276,6 +276,7 @@ function AuthenticatedStack({ userId }: { userId: string }) {
           <Stack.Screen name="share-receive" options={{ title: "Share to a mate", presentation: "modal" }} />
           <Stack.Screen name="permissions" options={{ title: "Permissions", headerLargeTitle: true, headerLargeTitleShadowVisible: false }} />
           <Stack.Screen name="friends" options={{ title: "Friends", headerLargeTitle: true, headerLargeTitleShadowVisible: false }} />
+          <Stack.Screen name="texting" options={{ title: "Text your mates", headerLargeTitle: true, headerLargeTitleShadowVisible: false }} />
           <Stack.Screen name="connect" options={{ headerShown: false, presentation: "modal" }} />
           <Stack.Screen name="friend" options={{ title: "" }} />
           <Stack.Screen name="noticed" options={{ title: "What I’ve noticed", headerLargeTitle: true, headerLargeTitleShadowVisible: false }} />

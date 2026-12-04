@@ -20,10 +20,15 @@ export function isAllowedPermission(permission: string, pageUrl: string, appEntr
   return ALLOWED_PERMISSIONS.has(permission) && isAppUrl(pageUrl, appEntry);
 }
 
-/** A link that should open in the system browser, or null when it should open nowhere. */
+/**
+ * A link that should open outside the app, or null when it should open nowhere: https in the
+ * system browser, and sms: in Messages with the text filled in (linking a phone for texting your
+ * mates; the person still presses send).
+ */
 export function externalUrl(url: string): string | null {
   try {
-    return new URL(url).protocol === "https:" ? url : null;
+    const { protocol } = new URL(url);
+    return protocol === "https:" || protocol === "sms:" ? url : null;
   } catch {
     return null;
   }

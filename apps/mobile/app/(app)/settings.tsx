@@ -75,6 +75,8 @@ function useSettings() {
     openApps: () => router.navigate("/connections"),
     openPermissions: () => router.navigate("/permissions"),
     openFriends: () => router.navigate("/friends"),
+    // Typed routes catch up on the next dev-server start.
+    openTexting: () => router.navigate("/texting" as never),
     openNotifications: () => void Linking.openSettings(),
     openMorningBrief: () => router.navigate("/morning-brief"),
     showIntro: () => router.navigate({ pathname: "/(onboarding)", params: { preview: "1" } }),
@@ -154,6 +156,7 @@ function IosSettings({ s }: { s: Settings }) {
           <LinkRow title="What I’ve noticed" icon="sparkles" color="#FF9500" onPress={s.openNoticed} />
           <LinkRow title="Apps" icon="square.grid.2x2" color="#007AFF" onPress={s.openApps} />
           <LinkRow title="Friends" icon="person.2.fill" color="#FF9500" onPress={s.openFriends} />
+          <LinkRow title="Text your mates" icon="message.fill" color="#34C759" onPress={s.openTexting} />
           <LinkRow title="Permissions" icon="hand.raised" color="#34C759" onPress={s.openPermissions} />
           <LinkRow title="Notifications" icon="bell.badge" color="#FF3B30" external onPress={s.openNotifications} />
         </Section>
@@ -209,6 +212,7 @@ function AndroidSettings({ s }: { s: Settings }) {
           {row("What I’ve noticed", s.openNoticed)}
           {row("Apps", s.openApps)}
           {row("Friends", s.openFriends)}
+          {row("Text your mates", s.openTexting)}
           {row("Permissions", s.openPermissions)}
           {row("Notifications", s.openNotifications)}
         </FieldGroup.Section>
