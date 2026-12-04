@@ -1,6 +1,6 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { Tabs } from "@base-ui/react/tabs";
-import type { ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { ACTIVITY_MODES, type ChatActivityMode } from "../chat/activityModes.ts";
 import { ChatActivityPreview } from "../chat/ChatActivityPreview.tsx";
 import { buttonVariants } from "../components/ui/Button.tsx";
@@ -18,6 +18,7 @@ import { MatesSettings } from "../settings/MatesSettings.tsx";
 import { MemorySettings } from "../settings/MemorySettings.tsx";
 import { NotificationsSettings } from "../settings/NotificationsSettings.tsx";
 import { SettingsPage } from "../settings/SettingsParts.tsx";
+import { SETTINGS_GROUPS, searchSettings } from "../settings/settingsSearch.logic.ts";
 import { UsageSettings } from "../settings/UsageSettings.tsx";
 import { VoiceSettings } from "../settings/VoiceSettings.tsx";
 import { markCodingEngaged, setCodingPreference, useCoding } from "../settings/coding.ts";
@@ -88,29 +89,6 @@ type SettingsDialogProps = ChatActivitySettingsProps & {
   section?: string;
 };
 
-/** Three short groups, so it's clear where each thing lives: you, your mates, and this app. */
-const SECTION_GROUPS = [
-  [
-    { id: "account", label: "Account", icon: "user" },
-    { id: "usage", label: "Usage", icon: "clock" },
-  ],
-  [
-    { id: "mates", label: "Mates", icon: "users" },
-    { id: "memory", label: "Memory", icon: "brain" },
-    { id: "apps", label: "Apps", icon: "grid" },
-    { id: "texting", label: "Text your mates", icon: "message" },
-    { id: "shared", label: "Shared pages", icon: "share" },
-    { id: "notifications", label: "Notifications", icon: "bell" },
-  ],
-  [
-    { id: "appearance", label: "Appearance", icon: "sun" },
-    { id: "voice", label: "Keyboard & voice", icon: "keyboard" },
-    { id: "computer", label: "This computer", icon: "monitor" },
-    { id: "coding", label: "Coding", icon: "branch" },
-    { id: "about", label: "About", icon: "info" },
-  ],
-] as const;
-
 const PANEL = "motion-swap col-start-1 row-start-1 min-h-0 min-w-0 overflow-y-auto overscroll-contain outline-none";
 
 export function SettingsDialog({ open, onOpenChange, you, onSignOut, mates, activityMode, onActivityMode, profile, codingShown, section = "account" }: SettingsDialogProps) {
@@ -119,72 +97,125 @@ export function SettingsDialog({ open, onOpenChange, you, onSignOut, mates, acti
       <Dialog.Portal>
         <Dialog.Backdrop className="motion-backdrop fixed inset-0 z-50 bg-black/25 backdrop-blur-[2px] dark:bg-black/55" />
         <Dialog.Popup className="motion-dialog fixed top-1/2 left-1/2 z-50 flex h-[min(42rem,calc(100dvh-3rem))] w-[min(60rem,calc(100vw-2.5rem))] -translate-1/2 flex-col overflow-hidden rounded-2xl border border-line bg-raised text-ink shadow-2xl shadow-black/20 outline-none">
-          <Tabs.Root key={open ? section : "closed"} defaultValue={section} orientation="vertical" className="flex min-h-0 flex-1">
-            <Tabs.List aria-label="Settings sections" activateOnFocus className="flex w-40 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-line bg-rail p-2 min-[850px]:w-48">
-              {SECTION_GROUPS.map((group, index) => (
-                <div key={group[0].id} className={cn("flex flex-col gap-0.5", index > 0 && "mt-2 border-t border-line pt-2")}>
-                  {group.map((section) => (
-                    <Tabs.Tab key={section.id} value={section.id} className="flex h-8 cursor-pointer items-center gap-2 rounded-control px-2 text-left text-sm text-ink-soft outline-none transition-colors duration-150 hover:bg-rail-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-inset data-active:bg-rail-selected data-active:text-ink">
-                      <Icon name={section.icon} size={16} />
-                      {section.label}
-                    </Tabs.Tab>
-                  ))}
-                </div>
-              ))}
-            </Tabs.List>
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-              <header className="flex h-10 shrink-0 items-center justify-between border-b border-line px-4">
-                <Dialog.Title className="text-xs font-normal text-ink-soft">Settings</Dialog.Title>
-                <Dialog.Close aria-label="Close settings" className={buttonVariants({ variant: "ghost-muted", size: "icon-sm" })}>
-                  <Icon name="x" />
-                </Dialog.Close>
-              </header>
-              <div className="grid min-h-0 min-w-0 flex-1 grid-cols-1 grid-rows-1">
-                <Tabs.Panel value="account" className={PANEL}>
-                  <AccountSettings you={you} onSignOut={onSignOut} />
-                </Tabs.Panel>
-                <Tabs.Panel value="usage" className={PANEL}>
-                  <UsageSettings />
-                </Tabs.Panel>
-                <Tabs.Panel value="mates" className={PANEL}>
-                  <MatesSettings />
-                </Tabs.Panel>
-                <Tabs.Panel value="memory" className={PANEL}>
-                  <MemorySettings mates={mates} profile={profile} />
-                </Tabs.Panel>
-                <Tabs.Panel value="apps" className={PANEL}>
-                  <AppsSettings />
-                </Tabs.Panel>
-                <Tabs.Panel value="texting" className={PANEL}>
-                  <TextingSettings />
-                </Tabs.Panel>
-                <Tabs.Panel value="shared" className={PANEL}>
-                  <SharedPagesSettings />
-                </Tabs.Panel>
-                <Tabs.Panel value="notifications" className={PANEL}>
-                  <NotificationsSettings />
-                </Tabs.Panel>
-                <Tabs.Panel value="appearance" className={PANEL}>
-                  <AppearanceSettings activityMode={activityMode} onActivityMode={onActivityMode} />
-                </Tabs.Panel>
-                <Tabs.Panel value="voice" className={PANEL}>
-                  <VoiceSettings />
-                </Tabs.Panel>
-                <Tabs.Panel value="computer" className={PANEL}>
-                  <ComputerSettings />
-                </Tabs.Panel>
-                <Tabs.Panel value="coding" className={PANEL}>
-                  <CodingSettings shown={codingShown} />
-                </Tabs.Panel>
-                <Tabs.Panel value="about" className={PANEL}>
-                  <AboutSettings />
-                </Tabs.Panel>
-              </div>
-            </div>
-          </Tabs.Root>
+          <SettingsTabs key={open ? section : "closed"} {...{ you, onSignOut, mates, activityMode, onActivityMode, profile, codingShown, section }} />
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>
+  );
+}
+
+/** Search stays local to the open dialog; choosing a result opens its settings section. */
+function SettingsTabs({ you, onSignOut, mates, activityMode, onActivityMode, profile, codingShown, section = "account" }: Omit<SettingsDialogProps, "open" | "onOpenChange">) {
+  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState(section);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const searching = query.trim().length > 0;
+  const results = searchSettings(query);
+  return (
+    <Tabs.Root value={selected} onValueChange={(value) => { if (typeof value === "string") { setSelected(value); setQuery(""); } }} orientation="vertical" className="flex min-h-0 flex-1">
+      <aside className="flex w-40 shrink-0 flex-col border-r border-line bg-rail min-[850px]:w-48">
+        <div className="m-2 flex h-8 shrink-0 items-center gap-2 rounded-control px-2 text-ink-soft focus-within:bg-rail-hover focus-within:ring-2 focus-within:ring-brand">
+          <Icon name="search" size={14} />
+          <input
+            ref={searchInput}
+            type="search"
+            aria-label="Search settings"
+            placeholder="Search settings"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && query) {
+                event.preventDefault();
+                event.stopPropagation();
+                setQuery("");
+              }
+            }}
+            className="min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-ink-soft [&::-webkit-search-cancel-button]:appearance-none"
+          />
+          {query && <button type="button" aria-label="Clear settings search" onClick={() => { setQuery(""); searchInput.current?.focus(); }} className="flex size-5 shrink-0 items-center justify-center rounded-sm hover:text-ink focus-visible:outline-2 focus-visible:outline-brand"><Icon name="x" size={12} /></button>}
+        </div>
+        <Tabs.List aria-label="Settings sections" activateOnFocus className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 pb-2">
+          {SETTINGS_GROUPS.map((group, index) => (
+            <div key={group[0].id} className={cn("flex flex-col gap-0.5", index > 0 && "mt-2 border-t border-line pt-2")}>
+              {group.map((section) => (
+                <Tabs.Tab key={section.id} value={section.id} onClick={() => setQuery("")} className="flex h-8 cursor-pointer items-center gap-2 rounded-control px-2 text-left text-sm text-ink-soft outline-none transition-colors duration-150 hover:bg-rail-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-inset data-active:bg-rail-selected data-active:text-ink">
+                  <Icon name={section.icon} size={16} />
+                  {section.label}
+                </Tabs.Tab>
+              ))}
+            </div>
+          ))}
+        </Tabs.List>
+      </aside>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <header className="flex h-10 shrink-0 items-center justify-between border-b border-line px-4">
+          <Dialog.Title className="text-xs font-normal text-ink-soft">Settings</Dialog.Title>
+          <Dialog.Close aria-label="Close settings" className={buttonVariants({ variant: "ghost-muted", size: "icon-sm" })}>
+            <Icon name="x" />
+          </Dialog.Close>
+        </header>
+        {searching && (
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <SettingsPage title="Search settings">
+              <p role="status" className="text-sm text-ink-soft">{results.length ? `${results.length} ${results.length === 1 ? "section" : "sections"} found` : "No settings found. Try another word."}</p>
+              <div className="flex flex-col gap-1">
+                {results.map((result) => (
+                  <button key={result.id} type="button" onClick={() => { setSelected(result.id); setQuery(""); }} className="flex items-start gap-3 rounded-control px-3 py-3 text-left outline-none hover:bg-hover-fill focus-visible:ring-2 focus-visible:ring-brand">
+                    <Icon name={result.icon} size={16} className="mt-0.5 shrink-0 text-ink-soft" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-medium">{result.label}</span>
+                      {result.matches.length > 0 && <span className="mt-1 block text-xs text-ink-soft">{result.matches.join(" · ")}</span>}
+                    </span>
+                    <Icon name="chevronRight" size={14} className="mt-0.5 shrink-0 text-ink-soft" />
+                  </button>
+                ))}
+              </div>
+            </SettingsPage>
+          </div>
+        )}
+        <div className={cn("min-h-0 min-w-0 flex-1 grid-cols-1 grid-rows-1", searching ? "hidden" : "grid")}>
+          <Tabs.Panel value="account" className={PANEL}>
+            <AccountSettings you={you} onSignOut={onSignOut} />
+          </Tabs.Panel>
+          <Tabs.Panel value="usage" className={PANEL}>
+            <UsageSettings />
+          </Tabs.Panel>
+          <Tabs.Panel value="mates" className={PANEL}>
+            <MatesSettings />
+          </Tabs.Panel>
+          <Tabs.Panel value="memory" className={PANEL}>
+            <MemorySettings mates={mates} profile={profile} />
+          </Tabs.Panel>
+          <Tabs.Panel value="apps" className={PANEL}>
+            <AppsSettings />
+          </Tabs.Panel>
+          <Tabs.Panel value="texting" className={PANEL}>
+            <TextingSettings />
+          </Tabs.Panel>
+          <Tabs.Panel value="shared" className={PANEL}>
+            <SharedPagesSettings />
+          </Tabs.Panel>
+          <Tabs.Panel value="notifications" className={PANEL}>
+            <NotificationsSettings />
+          </Tabs.Panel>
+          <Tabs.Panel value="appearance" className={PANEL}>
+            <AppearanceSettings activityMode={activityMode} onActivityMode={onActivityMode} />
+          </Tabs.Panel>
+          <Tabs.Panel value="voice" className={PANEL}>
+            <VoiceSettings />
+          </Tabs.Panel>
+          <Tabs.Panel value="computer" className={PANEL}>
+            <ComputerSettings />
+          </Tabs.Panel>
+          <Tabs.Panel value="coding" className={PANEL}>
+            <CodingSettings shown={codingShown} />
+          </Tabs.Panel>
+          <Tabs.Panel value="about" className={PANEL}>
+            <AboutSettings />
+          </Tabs.Panel>
+        </div>
+      </div>
+    </Tabs.Root>
   );
 }
 
