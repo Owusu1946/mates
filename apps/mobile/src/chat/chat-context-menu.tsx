@@ -8,6 +8,6 @@ export type ChatContextAction = {
   destructive?: boolean;
 };
 
-export function ChatContextMenu({ children }: { children: ReactNode; preview: ReactNode; actions: ChatContextAction[]; active?: boolean }) {
+export function ChatContextMenu({ children }: { children: ReactNode; preview: ReactNode; actions: ChatContextAction[]; active?: boolean; size?: { width: number; height: number } }) {
   return <Fragment>{children}</Fragment>;
 }

@@ -125,6 +125,9 @@ function useRowMenu(onNavigate: () => void, onSelectMate: (mateId: string) => vo
   return { actionsFor, openMenu };
 }
 
+/** A chat row's height: the 46pt avatar and 8pt above and below. */
+const ROW_HEIGHT = 62;
+
 function ChatRow({ chat, isLeadMate, colors, rowWidth, onPress, onLongPress, actions, selecting = false, selected = false }: { chat: ChatSummary; isLeadMate: boolean; colors: Colors; rowWidth: number; onPress: () => void; onLongPress: () => void; actions: ChatContextAction[]; selecting?: boolean; selected?: boolean }) {
   const name = nameOf(chat);
   return (
@@ -148,6 +151,7 @@ function ChatRow({ chat, isLeadMate, colors, rowWidth, onPress, onLongPress, act
       }
       actions={selecting ? [] : actions}
       active={!selecting}
+      size={rowWidth ? { width: rowWidth, height: ROW_HEIGHT } : undefined}
     >
       <Pressable
         accessibilityRole={selecting && chat.kind === "mate" ? "checkbox" : "button"}
@@ -162,7 +166,7 @@ function ChatRow({ chat, isLeadMate, colors, rowWidth, onPress, onLongPress, act
         disabled={selecting && chat.kind === "group"}
         onLongPress={Platform.OS === "ios" || selecting ? undefined : onLongPress}
         delayLongPress={350}
-        style={({ pressed }) => ({ width: rowWidth || "100%", alignSelf: "stretch", flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 8, paddingHorizontal: 6, borderRadius: 16, backgroundColor: selected || pressed ? colors.muted : "transparent", opacity: selecting && chat.kind === "group" ? 0.58 : 1 })}
+        style={({ pressed }) => ({ width: rowWidth || "100%", minHeight: ROW_HEIGHT, alignSelf: "stretch", flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 8, paddingHorizontal: 6, borderRadius: 16, backgroundColor: selected || pressed ? colors.muted : "transparent", opacity: selecting && chat.kind === "group" ? 0.58 : 1 })}
       >
         {selecting && chat.kind === "mate" && (
           <View accessibilityElementsHidden style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: selected ? colors.foreground : colors.border, backgroundColor: selected ? colors.foreground : "transparent", alignItems: "center", justifyContent: "center" }}>

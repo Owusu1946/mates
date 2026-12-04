@@ -15,16 +15,23 @@ export function ChatContextMenu({
   preview,
   actions,
   active = true,
+  size,
 }: {
   children: ReactNode;
   preview: ReactNode;
   actions: ChatContextAction[];
   active?: boolean;
+  /**
+   * The row's own size. A row sizes itself from its parent (full width, text that flexes), so a
+   * host that sizes itself from the row ends up with no size at all and every row collapses onto
+   * the first; with a size given, the host takes it and the row fills it.
+   */
+  size?: { width: number; height: number };
 }) {
   if (!active) return <Fragment>{children}</Fragment>;
 
   return (
-    <Host matchContents>
+    <Host {...(size ? { style: size } : { matchContents: true })}>
       <ContextMenu>
         <ContextMenu.Items>
           {actions.map((action) => (
@@ -38,7 +45,7 @@ export function ChatContextMenu({
           ))}
         </ContextMenu.Items>
         <ContextMenu.Trigger>
-          <RNHostView matchContents>{children as ReactElement}</RNHostView>
+          <RNHostView matchContents={!size}>{children as ReactElement}</RNHostView>
         </ContextMenu.Trigger>
         <ContextMenu.Preview>
           <RNHostView matchContents>{preview as ReactElement}</RNHostView>
