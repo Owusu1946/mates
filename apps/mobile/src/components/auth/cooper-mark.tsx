@@ -1,3 +1,5 @@
+import { SVG } from "@mhaadi/svg/react-native";
+import { escapeSvgAttribute } from "@muse-clone/client-core/svg";
 import { useEffect, useRef } from "react";
 import { AppState } from "react-native";
 import Animated, {
@@ -10,7 +12,6 @@ import Animated, {
   withSequence,
   withTiming,
 } from "react-native-reanimated";
-import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { authLayout, useAuthTheme } from "../../theme/auth";
 
 const EASE = Easing.bezier(0.77, 0, 0.175, 1);
@@ -116,16 +117,11 @@ export function CooperMark({ compact }: { compact: boolean }) {
       importantForAccessibility="no-hide-descendants"
       style={[{ width: size, height: size }, faceStyle]}
     >
-      <Svg width={size} height={size} viewBox="0 0 100 100">
-        <Defs>
-          <LinearGradient id="cooper" x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0" stopColor={colors.peachLight} />
-            <Stop offset="0.6" stopColor={colors.peach} />
-            <Stop offset="1" stopColor={colors.peachDark} />
-          </LinearGradient>
-        </Defs>
-        <Rect x="8" y="12" width="84" height="76" rx="32" fill="url(#cooper)" />
-      </Svg>
+      <SVG
+        src={`<svg viewBox="0 0 100 100"><defs><linearGradient id="cooper" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${escapeSvgAttribute(colors.peachLight)}"></stop><stop offset="0.6" stop-color="${escapeSvgAttribute(colors.peach)}"></stop><stop offset="1" stop-color="${escapeSvgAttribute(colors.peachDark)}"></stop></linearGradient></defs><rect x="8" y="12" width="84" height="76" rx="32" fill="url(#cooper)"></rect></svg>`}
+        width={size} height={size}
+        accessible={false}
+      />
       <Animated.View style={[eyeBase, { left: "34%" }, leftStyle]} />
       <Animated.View style={[eyeBase, { left: "58%" }, rightStyle]} />
     </Animated.View>

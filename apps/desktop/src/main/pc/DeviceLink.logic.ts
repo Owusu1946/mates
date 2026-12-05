@@ -1,0 +1,142 @@
+/**
+ * The pure half of the PC link (DeviceLink.ts): where it connects, how long it waits before trying
+ * again, what the API may send, the device file, and how one call from a mate is answered. The
+ * protocol itself is described in apps/api/src/pc/pc-link.ts.
+ */
+
+export const PING_EVERY_MS = 25_000;
+/** No word from the API for this long (two missed pongs and then some) means the link is dead. */
+export const SILENT_MS = 70_000;
+/** How long the API has to say ready after the hello. */
+export const READY_MS = 15_000;
+/** How long the app waits for the page to hand over a fresh sign-in token. */
+export const TOKEN_WAIT_MS = 20_000;
+export const CALL_DEADLINE_MS = 20_000;
+export const BACKOFF_FIRST_MS = 1_000;
+export const BACKOFF_CAP_MS = 30_000;
+
+export type LinkState = "off" | "connecting" | "online" | "offline";
+export type PcStatus = { state: LinkState; paused: boolean; deviceId: string };
+export type DeviceFile = { id: string; paused: boolean };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The API's WebSocket for the link, from its http(s) URL; null for anything else. */
+export function linkUrl(apiUrl: string): string | null {
+  try {
+    const url = new URL(apiUrl);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+    return `${apiUrl.replace(/\/+$/, "").replace(/^http/, "ws")}/v1/pc/link`;
+  } catch {
+    return null;
+  }
+}
+
+/** Exponential backoff with jitter: about 1 s, 2 s, 4 s … never more than 30 s. */
+export function backoffDelay(attempt: number, random: () => number = Math.random): number {
+  const base = Math.min(BACKOFF_CAP_MS, BACKOFF_FIRST_MS * 2 ** Math.max(0, Math.min(attempt, 10)));
+  return Math.min(BACKOFF_CAP_MS, Math.round(base * (0.75 + random() * 0.5)));
+}
+
+/** The kept device file, or null when it's missing or not ours. */
+export function parseDeviceFile(raw: string | null): DeviceFile | null {
+  if (!raw) return null;
+  try {
+    const value = JSON.parse(raw) as Partial<DeviceFile>;
+    if (typeof value.id !== "string" || !UUID.test(value.id)) return null;
+    return { id: value.id, paused: value.paused === true };
+  } catch {
+    return null;
+  }
+}
+
+export type ServerFrame =
+  | { type: "ready"; grants: Record<string, boolean>; paused: boolean }
+  | { type: "grants"; grants: Record<string, boolean> }
+  | { type: "call"; id: string; method: string; params: unknown }
+  | { type: "paused"; paused: boolean }
+  | { type: "pong" }
+  | { type: "error"; code: string; message: string };
+
+/** A frame from the API, or null for anything else. */
+export function parseServerFrame(raw: unknown): ServerFrame | null {
+  if (typeof raw !== "string") return null;
+  let value: Record<string, unknown>;
+  try {
+    value = JSON.parse(raw) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+  if (!value || typeof value !== "object") return null;
+  const grants = () => (value.grants && typeof value.grants === "object" ? Object.fromEntries(Object.entries(value.grants).filter((entry): entry is [string, boolean] => typeof entry[1] === "boolean")) : {});
+  switch (value.type) {
+    case "ready":
+      return { type: "ready", grants: grants(), paused: value.paused === true };
+    // The user changed what mates may use on this PC (the app or the phone), while it's linked.
+    case "grants":
+      return { type: "grants", grants: grants() };
+    case "call":
+      return typeof value.id === "string" && typeof value.method === "string" ? { type: "call", id: value.id, method: value.method, params: value.params ?? null } : null;
+    case "paused":
+      return typeof value.paused === "boolean" ? { type: "paused", paused: value.paused } : null;
+    case "pong":
+      return { type: "pong" };
+    case "error":
+      return { type: "error", code: String(value.code ?? "ERROR"), message: String(value.message ?? "") };
+    default:
+      return null;
+  }
+}
+
+/** The API closed the link because this PC's id belongs to another account: make a new one. */
+export const NOT_YOURS_CLOSE = 4409;
+
+export type CallResult = { type: "result"; id: string; ok: true; result: unknown } | { type: "result"; id: string; ok: false; error: string };
+export type Handler = (params: unknown) => Promise<unknown> | unknown;
+
+/** Methods that answer while paused: only what describes the PC, never what acts on it. */
+export const ALLOWED_WHILE_PAUSED = new Set(["info"]);
+
+/**
+ * Answers one call: an unknown method or a paused PC is refused, then whatever `guard` refuses (the
+ * screen methods without the platform or the user's grant); every handler races its deadline, and
+ * whatever it throws comes back as a short error, never a stack.
+ */
+export async function answerCall(
+  frame: { id: string; method: string; params: unknown },
+  handlers: ReadonlyMap<string, Handler>,
+  paused: boolean,
+  deadlineMs = CALL_DEADLINE_MS,
+  guard: (method: string) => string | null = () => null,
+): Promise<CallResult> {
+  const refuse = (error: string): CallResult => ({ type: "result", id: frame.id, ok: false, error });
+  const handler = handlers.get(frame.method);
+  if (!handler) return refuse("UNKNOWN_METHOD");
+  if (paused && !ALLOWED_WHILE_PAUSED.has(frame.method)) return refuse("PC_PAUSED");
+  const refusal = guard(frame.method);
+  if (refusal) return refuse(refusal);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("PC_TIMEOUT")), deadlineMs);
+  });
+  try {
+    const result = await Promise.race([Promise.resolve().then(() => handler(frame.params)), deadline]);
+    return { type: "result", id: frame.id, ok: true, result: result ?? null };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return refuse(message.slice(0, 200) || "PC_FAILED");
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Whether an IPC message came from the app's own main page (not the summon bar, notch or a web page). */
+export function fromAppPage(frameUrl: string | undefined, appOrigins: readonly string[]): boolean {
+  if (!frameUrl) return false;
+  try {
+    const url = new URL(frameUrl);
+    return appOrigins.includes(`${url.protocol}//${url.host}`) && !/\/(summon|notch)\.html$/.test(url.pathname);
+  } catch {
+    return false;
+  }
+}

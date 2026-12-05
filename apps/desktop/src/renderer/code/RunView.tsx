@@ -1,3 +1,4 @@
+import type { ComposerEditorHandle } from "../chat/ComposerEditor.tsx";
 import type { Dispatch, Ref } from "react";
 import { ChatComposer } from "../chat/ChatComposer.tsx";
 import type { Mate } from "../data/sampleCrew.ts";
@@ -23,7 +24,7 @@ type RunViewProps = {
   onPanels: (change: Partial<CodePanels>) => void;
   draft: string;
   onDraft: (text: string) => void;
-  composerRef: Ref<HTMLTextAreaElement>;
+  composerRef: Ref<ComposerEditorHandle>;
   /** The coding tools: Diff panel, terminal, branch toolbar. Off, a run is the readable timeline. */
   workbench: boolean;
 };

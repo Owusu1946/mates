@@ -1,3 +1,5 @@
+import { SVG } from "@mhaadi/svg/react-native";
+import { escapeSvgAttribute } from "@muse-clone/client-core/svg";
 import {
   ActionBarPrimitive,
   AuiIf,
@@ -96,7 +98,6 @@ import { ActionApproval } from "./action-approval";
 import { AppLogo } from "../connections/app-connection";
 import { createApiClient } from "../data/api";
 import type { AppConnection } from "@expojet/api-contract";
-import Svg, { Defs, LinearGradient as SvgGradient, Rect, Stop } from "react-native-svg";
 import { GlassContainer, GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from "expo-glass-effect";
 import { LiquidGlassButton } from "../components/ui/liquid-glass-button";
 import * as Haptics from "expo-haptics";
@@ -2239,16 +2240,7 @@ function TopFade({ height, solid }: { height: number; solid: number }) {
     <>
       <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, height: solid, backgroundColor: colors.background }} />
       {fadeHeight > 0 && (
-        <Svg pointerEvents="none" width="100%" height={fadeHeight} style={{ position: "absolute", top: solid, left: 0, right: 0 }}>
-          <Defs>
-            <SvgGradient id="chat-top-fade" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor={colors.background} stopOpacity={1} />
-              <Stop offset="0.45" stopColor={colors.background} stopOpacity={0.72} />
-              <Stop offset="1" stopColor={colors.background} stopOpacity={0} />
-            </SvgGradient>
-          </Defs>
-          <Rect width="100%" height={fadeHeight} fill="url(#chat-top-fade)" />
-        </Svg>
+        <SVG src={`<svg pointer-events="none"><defs><linearGradient id="chat-top-fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${escapeSvgAttribute(colors.background)}" stop-opacity="${escapeSvgAttribute(1)}"></stop><stop offset="0.45" stop-color="${escapeSvgAttribute(colors.background)}" stop-opacity="${escapeSvgAttribute(0.72)}"></stop><stop offset="1" stop-color="${escapeSvgAttribute(colors.background)}" stop-opacity="${escapeSvgAttribute(0)}"></stop></linearGradient></defs><rect width="100%" height="${escapeSvgAttribute(fadeHeight)}" fill="url(#chat-top-fade)"></rect></svg>`} width="100%" height={fadeHeight} style={{ position: "absolute", top: solid, left: 0, right: 0 }} accessible={false} />
       )}
     </>
   );
@@ -2263,23 +2255,13 @@ function BottomFade() {
   const colors = useChatColors();
   return (
     <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: -28, bottom: 0 }}>
-      <Svg width="100%" height="100%">
-        <Defs>
-          <SvgGradient id="chat-bottom-fade" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor={colors.background} stopOpacity={0} />
-            <Stop offset="0.35" stopColor={colors.background} stopOpacity={0.72} />
-            <Stop offset="0.7" stopColor={colors.background} stopOpacity={0.9} />
-            <Stop offset="1" stopColor={colors.background} stopOpacity={1} />
-          </SvgGradient>
-        </Defs>
-        <Rect width="100%" height="100%" fill="url(#chat-bottom-fade)" />
-      </Svg>
+      <SVG src={`<svg><defs><linearGradient id="chat-bottom-fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${escapeSvgAttribute(colors.background)}" stop-opacity="${escapeSvgAttribute(0)}"></stop><stop offset="0.35" stop-color="${escapeSvgAttribute(colors.background)}" stop-opacity="${escapeSvgAttribute(0.72)}"></stop><stop offset="0.7" stop-color="${escapeSvgAttribute(colors.background)}" stop-opacity="${escapeSvgAttribute(0.9)}"></stop><stop offset="1" stop-color="${escapeSvgAttribute(colors.background)}" stop-opacity="${escapeSvgAttribute(1)}"></stop></linearGradient></defs><rect width="100%" height="100%" fill="url(#chat-bottom-fade)"></rect></svg>`} width="100%" height="100%" accessible={false} />
     </View>
   );
 }
 
 /** A small glass arrow above the composer once the user has scrolled up; it eases in and out. */
-function ScrollToBottom({ visible, onPress }: { visible: boolean; onPress: () => void }) {
+function ScrollToBottom({ visible, bottom, onPress }: { visible: boolean; bottom: number; onPress: () => void }) {
   const colors = useChatColors();
   const { isDark } = useTheme();
   const reduced = useReducedMotion();
@@ -2291,19 +2273,26 @@ function ScrollToBottom({ visible, onPress }: { visible: boolean; onPress: () =>
   // the arrow showing. The button scales and rises in instead; hidden, it's shrunk away.
   const style = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - shown.value) * 10 }, { scale: 0.01 + shown.value * 0.99 }] }));
   return (
-    <Animated.View pointerEvents={visible ? "box-none" : "none"} style={[{ position: "absolute", top: -50, left: 0, right: 0, alignItems: "center" }, style]}>
+    <Animated.View
+      pointerEvents={visible ? "box-none" : "none"}
+      accessibilityElementsHidden={!visible}
+      importantForAccessibility={visible ? "auto" : "no-hide-descendants"}
+      style={[{ position: "absolute", bottom, left: 0, right: 0, alignItems: "center", zIndex: 3 }, style]}
+    >
       {/* A light tint, hairline edge and soft shadow, so it reads over the near-solid fade behind it. */}
       <View
         style={{
-          borderRadius: 19,
+          borderRadius: 22,
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: isDark ? "rgba(255, 255, 255, 0.16)" : "rgba(0, 0, 0, 0.08)",
           boxShadow: isDark ? "0 4px 14px rgba(0, 0, 0, 0.45)" : "0 4px 14px rgba(0, 0, 0, 0.12)",
         }}
       >
         <LiquidGlassButton
+          testID="chat-scroll-to-latest"
           accessibilityLabel="Scroll to the newest message"
-          size={38}
+          disabled={!visible}
+          size={44}
           tintColor={isDark ? "rgba(39, 39, 42, 0.55)" : "rgba(255, 255, 255, 0.7)"}
           onPress={onPress}
         >
@@ -2590,23 +2579,35 @@ function ChatScreen({ onBackToInbox }: { onBackToInbox: () => void }) {
   // change the real height. For a moment after the tap, follow the content to its true end, unless
   // the user starts scrolling themselves.
   const settleUntil = useRef(0);
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const initialSettleUntil = useRef(Date.now() + 5000);
   const initialScrollThread = useRef<string | null>(null);
   const scrollToBottom = useCallback(() => {
+    if (settleTimer.current !== null) clearTimeout(settleTimer.current);
     settleUntil.current = Date.now() + 1500;
-    listRef.current?.scrollToEnd({ animated: true });
-    setTimeout(() => {
+    listRef.current?.scrollToEnd({ animated: !reducedMotion });
+    settleTimer.current = setTimeout(() => {
+      settleTimer.current = null;
       if (Date.now() < settleUntil.current) listRef.current?.scrollToEnd({ animated: false });
     }, 450);
-  }, []);
+  }, [reducedMotion]);
   const followToEnd = useCallback(() => {
     if (Date.now() < settleUntil.current) listRef.current?.scrollToEnd({ animated: false });
     else if (Date.now() < initialSettleUntil.current) listRef.current?.scrollToEnd({ animated: false });
   }, []);
   const stopFollowing = useCallback(() => {
+    if (settleTimer.current !== null) clearTimeout(settleTimer.current);
+    settleTimer.current = null;
     settleUntil.current = 0;
     initialSettleUntil.current = 0;
   }, []);
+
+  // A queued correction belongs to the current chat, never the next chat or an unmounted list.
+  useEffect(() => () => {
+    if (settleTimer.current !== null) clearTimeout(settleTimer.current);
+    settleTimer.current = null;
+    settleUntil.current = 0;
+  }, [activeThreadId]);
 
   useEffect(() => {
     const hasTarget = params.notificationRunId || params.notificationMessageId || params.notificationDeckId || params.notificationComputerGoalId;
@@ -2662,13 +2663,15 @@ function ChatScreen({ onBackToInbox }: { onBackToInbox: () => void }) {
             style={{ position: "absolute", bottom: 0, left: 0, right: 0, zIndex: 2 }}
           >
             <BottomFade />
-            <ScrollToBottom visible={away} onPress={scrollToBottom} />
             <View style={{ paddingHorizontal: 12, paddingTop: 8 }}>
               <UsageLine colors={colors} />
               <ChatComposer />
             </View>
             <View style={{ height: keyboardVisible ? 8 : insets.bottom + 6 }} />
           </View>
+          {/* Keep the arrow inside the full chat's bounds: a child drawn above the composer
+              can be visible there, but native hit testing won't reach outside its parent. */}
+          <ScrollToBottom visible={away} bottom={composerHeight + 12} onPress={scrollToBottom} />
         </View>
       </ThreadPrimitive.Root>
       </KeyboardAvoidingView>

@@ -1,3 +1,6 @@
+import { Icon } from "../components/ui/Icon.tsx";
+import { SVG } from "@mhaadi/svg/react";
+import { escapeSvgAttribute } from "@muse-clone/client-core/svg";
 import { useId } from "react";
 import type { ImportSource } from "./MemoryImport.logic.ts";
 
@@ -16,46 +19,23 @@ const GEMINI =
 const GROK =
   "M9.27 15.29l7.978-5.897c.391-.29.95-.177 1.137.272.98 2.369.542 5.215-1.41 7.169-1.951 1.954-4.667 2.382-7.149 1.406l-2.711 1.257c3.889 2.661 8.611 2.003 11.562-.953 2.341-2.344 3.066-5.539 2.388-8.42l.006.007c-.983-4.232.242-5.924 2.75-9.383.06-.082.12-.164.179-.248l-3.301 3.305v-.01L9.267 15.292M7.623 16.723c-2.792-2.67-2.31-6.801.071-9.184 1.761-1.763 4.647-2.483 7.166-1.425l2.705-1.25a7.808 7.808 0 00-1.829-1A8.975 8.975 0 005.984 5.83c-2.533 2.536-3.33 6.436-1.962 9.764 1.022 2.487-.653 4.246-2.34 6.022-.599.63-1.199 1.259-1.682 1.925l7.62-6.815";
 
-const SPARKLES = "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z";
-
 export function AssistantLogo({ source, size }: { source: ImportSource; size: number }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, "");
   if (source === "other")
-    return (
-      <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
-        <path d={SPARKLES} />
-      </svg>
-    );
+    return <Icon name="sparkles" size={size} />;
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
-      {source === "chatgpt" ? (
-        <path d={OPENAI} fill="currentColor" fillRule="evenodd" />
-      ) : source === "claude" ? (
-        <path d={CLAUDE} fill="#D97757" />
-      ) : source === "grok" ? (
-        <path d={GROK} fill="currentColor" fillRule="evenodd" />
-      ) : (
-        <>
-          <defs>
-            <linearGradient id={`${id}g`} gradientUnits="userSpaceOnUse" x1="7" x2="11" y1="15.5" y2="12">
-              <stop stopColor="#08B962" />
-              <stop offset="1" stopColor="#08B962" stopOpacity="0" />
-            </linearGradient>
-            <linearGradient id={`${id}r`} gradientUnits="userSpaceOnUse" x1="8" x2="11.5" y1="5.5" y2="11">
-              <stop stopColor="#F94543" />
-              <stop offset="1" stopColor="#F94543" stopOpacity="0" />
-            </linearGradient>
-            <linearGradient id={`${id}y`} gradientUnits="userSpaceOnUse" x1="3.5" x2="17.5" y1="13.5" y2="12">
-              <stop stopColor="#FABC12" />
-              <stop offset="0.46" stopColor="#FABC12" stopOpacity="0" />
-            </linearGradient>
-          </defs>
-          <path d={GEMINI} fill="#3186FF" />
-          <path d={GEMINI} fill={`url(#${id}g)`} />
-          <path d={GEMINI} fill={`url(#${id}r)`} />
-          <path d={GEMINI} fill={`url(#${id}y)`} />
-        </>
-      )}
-    </svg>
+    <SVG
+      src={`<svg viewBox="0 0 24 24">${
+        source === "chatgpt"
+          ? `<path d="${escapeSvgAttribute(OPENAI)}" fill="currentColor" fill-rule="evenodd"></path>`
+          : source === "claude"
+            ? `<path d="${escapeSvgAttribute(CLAUDE)}" fill="#D97757"></path>`
+            : source === "grok"
+              ? `<path d="${escapeSvgAttribute(GROK)}" fill="currentColor" fill-rule="evenodd"></path>`
+              : `<defs><linearGradient id="${escapeSvgAttribute(`${id}g`)}" gradientUnits="userSpaceOnUse" x1="7" x2="11" y1="15.5" y2="12"><stop stop-color="#08B962"></stop><stop offset="1" stop-color="#08B962" stop-opacity="0"></stop></linearGradient><linearGradient id="${escapeSvgAttribute(`${id}r`)}" gradientUnits="userSpaceOnUse" x1="8" x2="11.5" y1="5.5" y2="11"><stop stop-color="#F94543"></stop><stop offset="1" stop-color="#F94543" stop-opacity="0"></stop></linearGradient><linearGradient id="${escapeSvgAttribute(`${id}y`)}" gradientUnits="userSpaceOnUse" x1="3.5" x2="17.5" y1="13.5" y2="12"><stop stop-color="#FABC12"></stop><stop offset="0.46" stop-color="#FABC12" stop-opacity="0"></stop></linearGradient></defs><path d="${escapeSvgAttribute(GEMINI)}" fill="#3186FF"></path><path d="${escapeSvgAttribute(GEMINI)}" fill="${escapeSvgAttribute(`url(#${id}g)`)}"></path><path d="${escapeSvgAttribute(GEMINI)}" fill="${escapeSvgAttribute(`url(#${id}r)`)}"></path><path d="${escapeSvgAttribute(GEMINI)}" fill="${escapeSvgAttribute(`url(#${id}y)`)}"></path>`
+      }</svg>`}
+      width={size} height={size}
+      aria-hidden="true"
+    />
   );
 }

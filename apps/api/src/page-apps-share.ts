@@ -137,6 +137,7 @@ export async function askPageMate(page: PageRow, prompt: string, visitor: boolea
     "The page says:",
     words,
   ].join("\n");
+  const modelStartedAt = performance.now();
   const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
     signal: AbortSignal.timeout(30_000),
@@ -145,7 +146,7 @@ export async function askPageMate(page: PageRow, prompt: string, visitor: boolea
   }).catch(() => null);
   if (!response?.ok) return { error: "The mate couldn’t answer just now.", status: 502 };
   const body = (await response.json()) as { choices?: { message?: { content?: string } }[]; usage?: OpenRouterUsage };
-  void meterOpenRouter({ userId: page.clerkUserId, source: "page", ref: page.id }, CHAT_MODEL, body.usage);
+  void meterOpenRouter({ userId: page.clerkUserId, source: "page", ref: page.id }, CHAT_MODEL, body.usage, { startedAt: modelStartedAt, response: body });
   const text = body.choices?.[0]?.message?.content?.trim();
   return text ? { text } : { error: "The mate couldn’t answer just now.", status: 502 };
 }

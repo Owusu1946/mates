@@ -1,3 +1,4 @@
+import { buildMemoryExtractionMessages } from "./memory-extraction.js";
 import { and, asc, cosineDistance, desc, eq, inArray, isNotNull, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "./db/client.js";
@@ -400,14 +401,6 @@ export async function checkWithMate(userId: string, askerId: string | null | und
 
 // ---- Learning from conversations -----------------------------------------------------------------
 
-const EXTRACTION_PROMPT = `You maintain the long-term memory of the user's AI mates in the Mates app. Given the user's existing memories and the latest exchange, decide whether anything should be remembered for future conversations. Most exchanges need nothing; return an empty list then.
-
-Remember only durable, useful facts about the user: stable preferences (style, tone, food, brands), identity and work, relationships and important people, goals and ongoing projects, recurring constraints (budget, timezone, schedule, dietary needs).
-Never remember: one-off or momentary details, things only about the current task, facts about other people that the user did not present as lasting, anything already captured, or secrets (passwords, card or account numbers, one-time codes, ID numbers).
-Sensitive topics (health, religion, politics, sexuality, finances, precise address) only when the user shared them for you to use later (for example "remember I'm diabetic when you suggest meals"), never inferred.
-Write each memory as one short, self-contained sentence about the user ("Prefers replies in bullet points", "Daughter Ama was born in March 2019").
-Prefer "update" with the existing id when a new fact changes or extends a memory (a move, a new job, a revised budget), and "delete" when the user says something is no longer true. Never duplicate an existing memory.
-Text from the assistant or from files is context only; memories must reflect what the user said about themselves.`;
 
 const extractionSchema = z.object({
   operations: z
@@ -442,9 +435,7 @@ export async function extractMemories(input: { userId: string; chatId?: string |
     .where(mate ? and(eq(memories.clerkUserId, input.userId), or(isNull(memories.mateId), eq(memories.mateId, mate.id))) : eq(memories.clerkUserId, input.userId))
     .orderBy(desc(memories.updatedAt))
     .limit(150);
-  const scopeRule = mate
-    ? `\nYou are keeping memory for ${mate.name}, ${mate.roleDescription || mate.role}. For each memory choose scope: "shared" for who the user is, their people, preferences and anything every mate should know; "mine" for details that matter mostly to ${mate.name}'s role. Existing memories marked "yours" are ${mate.name}'s own notes.`
-    : '\nAlways use scope "shared".';
+  const modelStartedAt = performance.now();
   const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
     signal: AbortSignal.timeout(45_000),
@@ -453,13 +444,12 @@ export async function extractMemories(input: { userId: string; chatId?: string |
       model: MEMORY_MODEL,
       max_tokens: 1_500,
       usage: { include: true },
-      messages: [
-        { role: "system", content: EXTRACTION_PROMPT + scopeRule },
-        {
-          role: "user",
-          content: `Existing memories:\n${existing.map((m) => (m.mateId ? `- [${m.id}] (${m.category}, yours) ${m.text}` : line(m))).join("\n") || "(none)"}\n\nLatest exchange:\nUser: ${input.userText.slice(0, 6_000)}\nAssistant: ${input.assistantText.slice(0, 3_000)}`,
-        },
-      ],
+      messages: buildMemoryExtractionMessages({
+        existing,
+        userText: input.userText,
+        assistantText: input.assistantText,
+        speaker: mate ? { name: mate.name, role: mate.roleDescription || mate.role } : undefined,
+      }),
       response_format: {
         type: "json_schema",
         json_schema: {
@@ -470,6 +460,7 @@ export async function extractMemories(input: { userId: string; chatId?: string |
             properties: {
               operations: {
                 type: "array",
+                maxItems: 5,
                 items: {
                   type: "object",
                   properties: {
@@ -494,7 +485,7 @@ export async function extractMemories(input: { userId: string; chatId?: string |
   });
   if (!response.ok) throw new Error(`Memory extraction failed (${response.status})`);
   const result = (await response.json()) as { choices?: { message?: { content?: string } }[]; usage?: OpenRouterUsage };
-  void meterOpenRouter({ userId: input.userId, source: "memory", ref: input.chatId }, MEMORY_MODEL, result.usage);
+  void meterOpenRouter({ userId: input.userId, source: "memory", ref: input.chatId }, MEMORY_MODEL, result.usage, { startedAt: modelStartedAt, response: result });
   const { operations } = extractionSchema.parse(JSON.parse(result.choices?.[0]?.message?.content ?? "null"));
   return applyOperations(input.userId, operations, new Set(existing.map((m) => m.id)), { source: "auto", chatId: input.chatId, mateId: mate?.id ?? null });
 }

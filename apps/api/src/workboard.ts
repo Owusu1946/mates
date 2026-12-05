@@ -225,6 +225,7 @@ ${roster}`;
   const user = `Mission: ${input.mission.goal}\nRound ${input.mission.round}.\n\nBoard:\n${boardForLeader(input.tasks, input.members, notes)}\n\nRecent conversation (the user may have steered the team):\n${recent || "(none)"}`;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
+      const modelStartedAt = performance.now();
       const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
         method: "POST",
         signal: AbortSignal.timeout(45_000),
@@ -241,7 +242,7 @@ ${roster}`;
       });
       if (!response.ok) throw new Error(String(response.status));
       const body = (await response.json()) as { choices?: { message?: { content?: string } }[]; usage?: OpenRouterUsage };
-      if (input.meter) void meterOpenRouter(input.meter, process.env.OPENROUTER_PLANNER_MODEL ?? CHAT_MODEL, body.usage);
+      if (input.meter) void meterOpenRouter(input.meter, process.env.OPENROUTER_PLANNER_MODEL ?? CHAT_MODEL, body.usage, { startedAt: modelStartedAt, response: body });
       const raw = decisionSchema.parse(JSON.parse(body.choices?.[0]?.message?.content ?? "null"));
       return normaliseDecision(raw, { members: input.members, leaderId: leader.id, tasks: input.tasks });
     } catch {

@@ -1,53 +1,65 @@
 import { useState } from "react";
 import { Button } from "../components/ui/Button.tsx";
-import { Mascot } from "../components/ui/Mascot.tsx";
 import { Switch } from "../components/ui/Switch.tsx";
 import { TextField } from "../components/ui/TextField.tsx";
-import { ASKED, FRIEND_REQUESTS, FRIENDS, ON_MATES, type Friend } from "../data/samplePlaces.ts";
 import { cn } from "../lib/utils.ts";
-import { gradientOf } from "../theme/matePalette.ts";
+import { useFriendActions, useFriendNotes, useFriends } from "../remote/friends.ts";
+import { inviteCheck, toNote, type Friend, type FriendNote } from "../remote/friends.logic.ts";
 import { checkInvite, grantSummary, INVITE_MESSAGE, timeAgo, type FriendGrants, type InviteCheck } from "./places.logic.ts";
 
 const GRANTS: { key: keyof FriendGrants; label: string; detail: (friend: Friend) => string }[] = [
-  { key: "freeTime", label: "See when you're free", detail: (friend) => `${friend.mate.name} can find a time with your calendar, without the details.` },
-  { key: "updates", label: "Pass on updates", detail: (friend) => `${friend.mate.name} can tell your mates news for you, like a change of plan.` },
-  { key: "answers", label: "Get answers from your mate", detail: (friend) => `${friend.mate.name} can ask your lead mate things it already knows, without asking you.` },
+  { key: "freeTime", label: "See when you're free", detail: (friend) => `${friend.name}'s mate can find a time with your calendar, without the details.` },
+  { key: "updates", label: "Pass on updates", detail: (friend) => `${friend.name}'s mate can tell your mates news for you, like a change of plan.` },
+  { key: "answers", label: "Get answers from your mate", detail: (friend) => `${friend.name}'s mate can ask your lead mate things it already knows, without asking you.` },
 ];
 
-const NOTE_PREFIX = { shared: "Your mate shared: ", answered: "You answered: ", waiting: "Waiting for an answer: " } as const;
+const SINCE = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
 
-/** A friend with their lead mate tucked against them. */
+/** A friend's initial. The API doesn't say which mate they have, so none is shown with it. */
 function FriendFace({ friend, size = 34 }: { friend: Friend; size?: number }) {
   return (
     <span className="relative block shrink-0" style={{ width: size, height: size }}>
       <span className="flex size-full items-center justify-center rounded-full bg-hover-fill text-xs font-semibold">{friend.name.charAt(0)}</span>
-      <span className="absolute -right-1.5 -bottom-1 rounded-full bg-canvas">
-        <Mascot size={Math.round(size * 0.55)} gradient={gradientOf(friend.mate.color)} shape={friend.mate.shape} still />
-      </span>
     </span>
   );
 }
 
-function FriendDetail({ friend, onChange, onRemove }: { friend: Friend; onChange: (friend: Friend) => void; onRemove: () => void }) {
+type DetailProps = {
+  friend: Friend;
+  notes: FriendNote[];
+  onGrants: (change: Partial<FriendGrants>) => void;
+  onNickname: (nickname: string) => void;
+  onRemove: () => void;
+  onBlock: () => void;
+};
+
+function FriendDetail({ friend, notes, onGrants, onNickname, onRemove, onBlock }: DetailProps) {
   const [ending, setEnding] = useState(false);
+  // Saved when you leave the field, not on every key.
+  const [nickname, setNickname] = useState(friend.nickname);
   return (
     <div className="mx-auto flex max-w-xl flex-col gap-6 px-6 py-6">
       <div className="flex items-center gap-3">
         <FriendFace friend={friend} size={48} />
         <div className="min-w-0">
-          <h2 className="truncate text-base font-semibold">{friend.name}</h2>
-          <p className="text-xs text-ink-soft">
-            {friend.email} · their mate is {friend.mate.name}
-          </p>
+          <h2 className="truncate text-base font-semibold">{friend.ownName}</h2>
+          <p className="text-xs text-ink-soft">Friends since {SINCE.format(friend.since)}</p>
         </div>
       </div>
 
-      <TextField label="What you call them" placeholder="Uncle Kofi" maxLength={40} value={friend.nickname} onChange={(event) => onChange({ ...friend, nickname: event.target.value })} />
+      <TextField
+        label="What you call them"
+        placeholder="Uncle Kofi"
+        maxLength={40}
+        value={nickname}
+        onChange={(event) => setNickname(event.target.value)}
+        onBlur={() => nickname.trim() !== friend.nickname && onNickname(nickname)}
+      />
 
       <section className="flex flex-col gap-3">
         <div>
           <h3 className="text-sm font-semibold">Between your mates</h3>
-          <p className="text-xs text-ink-soft">What {friend.mate.name} may do with your mates without asking you. Anything else, your mate asks you first.</p>
+          <p className="text-xs text-ink-soft">What {friend.name}'s mate may do with your mates without asking you. Anything else, your mate asks you first.</p>
         </div>
         {GRANTS.map((grant) => (
           <div key={grant.key} className="flex items-center gap-3">
@@ -55,19 +67,19 @@ function FriendDetail({ friend, onChange, onRemove }: { friend: Friend; onChange
               <div className="text-sm">{grant.label}</div>
               <div className="text-2xs text-ink-soft">{grant.detail(friend)}</div>
             </div>
-            <Switch label={grant.label} on={friend.grants[grant.key]} onChange={(on) => onChange({ ...friend, grants: { ...friend.grants, [grant.key]: on } })} />
+            <Switch label={grant.label} on={friend.grants[grant.key]} onChange={(on) => onGrants({ [grant.key]: on })} />
           </div>
         ))}
       </section>
 
-      {friend.notes.length > 0 && (
+      {notes.length > 0 && (
         <section className="flex flex-col gap-2">
           <h3 className="text-sm font-semibold">Lately</h3>
-          {friend.notes.map((note) => (
-            <div key={note.at} className={cn("rounded-xl border px-3 py-2.5 text-sm", note.kind === "waiting" ? "border-caution/40 bg-caution-surface" : "border-line")}>
-              <span className="text-ink-soft">{NOTE_PREFIX[note.kind]}</span>
+          {notes.map((note) => (
+            <div key={note.id} className={cn("rounded-xl border px-3 py-2.5 text-sm", note.waiting ? "border-caution/40 bg-caution-surface" : "border-line")}>
               {note.text}
               <span className="ms-2 text-2xs text-ink-soft">{timeAgo(note.at, Date.now())}</span>
+              {note.detail && <span className="mt-0.5 block text-ink-soft">{note.detail}</span>}
             </div>
           ))}
         </section>
@@ -81,7 +93,7 @@ function FriendDetail({ friend, onChange, onRemove }: { friend: Friend; onChange
               <Button size="sm" variant="outline" onClick={onRemove}>
                 Remove friend
               </Button>
-              <Button size="sm" variant="ghost" className="text-danger-ink" onClick={onRemove}>
+              <Button size="sm" variant="ghost" className="text-danger-ink" onClick={onBlock}>
                 Block
               </Button>
               <Button size="sm" variant="ghost" onClick={() => setEnding(false)}>
@@ -106,53 +118,77 @@ function FriendDetail({ friend, onChange, onRemove }: { friend: Friend; onChange
  * friend's permissions and what passed between your mates.
  */
 export function FriendsPage({ myEmail }: { myEmail: string }) {
-  // UI only: friends live in the page until they reach the API.
-  const [friends, setFriends] = useState(FRIENDS);
-  const [requests, setRequests] = useState(FRIEND_REQUESTS);
-  const [selected, setSelected] = useState<string | null>(FRIENDS[0]?.id ?? null);
+  const { friends, requests, loading, error: loadError } = useFriends();
+  const notesById = useFriendNotes(friends.map((candidate) => candidate.id));
+  const actions = useFriendActions();
+  const [selected, setSelected] = useState<string | null>(null);
   const [email, setEmail] = useState("");
-  const [asked, setAsked] = useState(ASKED);
+  const [sending, setSending] = useState(false);
   const [result, setResult] = useState<{ check: InviteCheck; linkCopied?: boolean } | null>(null);
-  const friend = friends.find((candidate) => candidate.id === selected);
+  const [error, setError] = useState<string | null>(null);
+  // The one you picked while they're still a friend, else the first.
+  const friend = friends.find((candidate) => candidate.id === selected) ?? friends[0];
+  const notesOf = (id: string) => (notesById[id] ?? []).map(toNote);
 
-  const invite = () => {
-    const check = checkInvite(email, { me: myEmail, friends: friends.map((candidate) => candidate.email), asked, onMates: ON_MATES });
-    if (check === "ok") {
-      setAsked([...asked, email.trim().toLowerCase()]);
-      setEmail("");
+  /** Runs a change; when the API says no, its reason shows under the invite box. */
+  const attempt = async <T,>(work: () => Promise<T>): Promise<T | undefined> => {
+    setError(null);
+    try {
+      return await work();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Something went wrong. Try again.");
+      return undefined;
     }
-    setResult({ check });
+  };
+
+  const invite = async () => {
+    const local = checkInvite(email, myEmail);
+    if (local) return setResult({ check: local });
+    setSending(true);
+    const status = await attempt(() => actions.inviteByEmail(email));
+    setSending(false);
+    if (!status) return;
+    if (status === "sent") setEmail("");
+    setResult({ check: inviteCheck(status) });
+  };
+
+  // Not on Mates yet: a link they can open anywhere, copied to send however you like.
+  const sendLink = async () => {
+    const link = await attempt(() => actions.createLink());
+    if (!link) return;
+    await navigator.clipboard.writeText(link.message).catch(() => undefined);
+    setResult({ check: "notOnMates", linkCopied: true });
   };
 
   return (
-    <div className="flex h-full animate-fade">
-      <aside className="flex w-80 shrink-0 flex-col border-r border-line">
+    <div className="flex h-full min-w-0 animate-fade flex-col">
         <header className="workspace-page-header flex h-13 shrink-0 flex-col justify-center border-b border-line px-4">
           <h2 className="text-sm font-semibold">Friends</h2>
-          <p className="text-2xs text-ink-soft">Your mates, working with your friends'</p>
+          <p className="truncate text-xs text-ink-soft">Your mates, working with your friends'</p>
         </header>
+      <div className="flex min-h-0 flex-1">
+      <aside className="flex w-80 shrink-0 flex-col border-r border-line">
+
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-2">
           {requests.length > 0 && (
             <section className="flex flex-col gap-1">
               <h3 className="px-2.5 text-2xs font-medium text-ink-soft">Requests</h3>
               {requests.map((request) => (
-                <div key={request.id} className="flex flex-col gap-2 rounded-xl bg-soft px-3 py-2.5">
+                <div key={request.code} className="flex flex-col gap-2 rounded-xl bg-soft px-3 py-2.5">
                   <p className="text-sm">
-                    <span className="font-medium">{request.name}</span> wants your mates to work with {request.mateName}.
+                    <span className="font-medium">{request.name}</span> wants your mates to work with theirs.
                   </p>
                   <div className="flex gap-1.5">
                     <Button
                       size="xs"
-                      onClick={() => {
-                        setRequests(requests.filter((candidate) => candidate.id !== request.id));
-                        const added: Friend = { id: `f-${request.id}`, name: request.name, email: request.email, nickname: request.name.split(" ")[0]!, mate: { name: request.mateName, shape: "circle", color: "green" }, grants: { freeTime: false, updates: false, answers: false }, notes: [] };
-                        setFriends([...friends, added]);
-                        setSelected(added.id);
+                      onClick={async () => {
+                        const added = await attempt(() => actions.accept(request.code));
+                        if (added) setSelected(added.friendUserId);
                       }}
                     >
                       Accept
                     </Button>
-                    <Button size="xs" variant="ghost" onClick={() => setRequests(requests.filter((candidate) => candidate.id !== request.id))}>
+                    <Button size="xs" variant="ghost" onClick={() => void attempt(() => actions.decline(request.code))}>
                       Decline
                     </Button>
                   </div>
@@ -162,19 +198,20 @@ export function FriendsPage({ myEmail }: { myEmail: string }) {
           )}
 
           <section className="flex flex-col gap-0.5">
+            {loading && [0, 1].map((row) => <div key={row} className="h-14 animate-pulse rounded-xl bg-soft" />)}
             {friends.map((candidate) => (
               <button
                 key={candidate.id}
                 type="button"
-                aria-current={candidate.id === selected ? "true" : undefined}
+                aria-current={candidate.id === friend?.id ? "true" : undefined}
                 onClick={() => setSelected(candidate.id)}
                 className="flex items-center gap-3 rounded-xl px-2.5 py-2.5 text-left outline-none transition-colors hover:bg-hover-fill focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand aria-[current=true]:bg-soft"
               >
                 <FriendFace friend={candidate} />
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-1.5">
-                    <span className="truncate text-sm font-medium">{candidate.nickname || candidate.name}</span>
-                    {candidate.notes.some((note) => note.kind === "waiting") && <span className="size-1.5 shrink-0 rounded-full bg-caution" aria-label="Waiting for you" />}
+                    <span className="truncate text-sm font-medium">{candidate.name}</span>
+                    {notesOf(candidate.id).some((note) => note.waiting) && <span className="size-1.5 shrink-0 rounded-full bg-caution" aria-label="Waiting for you" />}
                   </span>
                   <span className="block truncate text-xs text-ink-soft">{grantSummary(candidate.grants)}</span>
                 </span>
@@ -186,7 +223,7 @@ export function FriendsPage({ myEmail }: { myEmail: string }) {
             className="mt-auto flex flex-col gap-2 rounded-xl border border-line p-3"
             onSubmit={(event) => {
               event.preventDefault();
-              invite();
+              void invite();
             }}
           >
             <h3 className="text-sm font-semibold">Invite a friend</h3>
@@ -202,7 +239,7 @@ export function FriendsPage({ myEmail }: { myEmail: string }) {
                 aria-label="Their email"
                 className="h-8 min-w-0 flex-1 rounded-control border border-field-line bg-raised px-2.5 text-sm outline-none focus:border-brand"
               />
-              <Button size="sm" type="submit" disabled={!email.trim()}>
+              <Button size="sm" type="submit" disabled={!email.trim() || sending}>
                 Send
               </Button>
             </div>
@@ -210,12 +247,13 @@ export function FriendsPage({ myEmail }: { myEmail: string }) {
               <div className="animate-fade text-xs">
                 <p className={result.check === "ok" ? "text-ok-ink" : "text-ink-soft"}>{INVITE_MESSAGE[result.check]}</p>
                 {result.check === "notOnMates" && (
-                  <Button size="xs" variant="outline" className="mt-1.5" onClick={() => setResult({ check: "notOnMates", linkCopied: true })}>
+                  <Button size="xs" variant="outline" className="mt-1.5" onClick={() => void sendLink()}>
                     {result.linkCopied ? "Link copied" : "Send a link"}
                   </Button>
                 )}
               </div>
             )}
+            {error && <p className="animate-fade text-xs text-danger-ink">{error}</p>}
             <p className="text-2xs text-ink-soft">Add someone already on Mates by email.</p>
           </form>
         </div>
@@ -225,15 +263,16 @@ export function FriendsPage({ myEmail }: { myEmail: string }) {
           <FriendDetail
             key={friend.id}
             friend={friend}
-            onChange={(next) => setFriends(friends.map((candidate) => (candidate.id === next.id ? next : candidate)))}
-            onRemove={() => {
-              setFriends(friends.filter((candidate) => candidate.id !== friend.id));
-              setSelected(friends.find((candidate) => candidate.id !== friend.id)?.id ?? null);
-            }}
+            notes={notesOf(friend.id)}
+            onGrants={(change) => void attempt(() => actions.setGrants(friend.id, change))}
+            onNickname={(nickname) => void attempt(() => actions.setNickname(friend.id, nickname))}
+            onRemove={() => void attempt(() => actions.remove(friend.id)).then(() => setSelected(null))}
+            onBlock={() => void attempt(() => actions.block(friend.id)).then(() => setSelected(null))}
           />
         ) : (
-          <p className="py-20 text-center text-sm text-ink-soft">No friends yet. Invite someone, and your mates can plan things with theirs.</p>
+          !loading && <p className="py-20 text-center text-sm text-ink-soft">{loadError ?? "No friends yet. Invite someone, and your mates can plan things with theirs."}</p>
         )}
+      </div>
       </div>
     </div>
   );

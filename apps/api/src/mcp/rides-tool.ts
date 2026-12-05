@@ -1,10 +1,11 @@
 import { z } from "zod";
-import { createSailAdapter, type RideMode, type TripPoint } from "./sail.js";
+import { createSailAdapter, type RideMode, type RideService, type TripPoint } from "./sail.js";
 
 export const rideInput = z.object({
   from: z.string().trim().min(2).max(120).optional().describe("Starting place or address. Use 'here' only when the user explicitly requests their current location. Use a saved home or work address only when clearly known."),
   to: z.string().trim().min(2).max(120).describe("Destination."),
   mode: z.enum(["best", "rides", "transit"]).default("best"),
+  service: z.enum(["passenger", "delivery"]).default("passenger").describe("Use passenger for people travelling. Use delivery only when the user explicitly wants to send an item or compare courier/package delivery quotes. Delivery excludes public transit and cannot be booked here."),
   country: z.enum(["gh", "gb"]).optional().describe("Country containing the journey: gh for Ghana, gb for Great Britain. Infer only from clear place names; otherwise ask."),
 });
 const { $schema: _schema, ...parameters } = z.toJSONSchema(rideInput, { io: "input" });
@@ -13,7 +14,7 @@ export const ridesTool = {
   type: "function" as const,
   function: {
     name: "cooper_rides",
-    description: "Compare available rides and plan public transit. Cannot book rides.",
+    description: "Compare passenger rides, plan public transit, or compare returned courier quotes for an explicit delivery request. Cannot book rides or deliveries.",
     parameters,
   },
 };
@@ -84,7 +85,7 @@ async function resolve(sail: Sail, place: Place, country: "gh" | "gb", near?: Tr
  * The conversation layer resolves home/work and location permission before calling this.
  * A result requiring a place choice is never automatically retried with the first match.
  */
-export async function runRideRequest(sail: Sail, request: { from: Place; to: Place; country: "gh" | "gb"; mode: RideMode }) {
+export async function runRideRequest(sail: Sail, request: { from: Place; to: Place; country: "gh" | "gb"; mode: RideMode; service?: RideService }) {
   // Both text searches are independent. Run them together, then resolve unique
   // results together to avoid waiting for several sequential MCP round trips.
   if (request.from.kind === "search" && request.to.kind === "search") {
@@ -99,7 +100,7 @@ export async function runRideRequest(sail: Sail, request: { from: Place; to: Pla
     if ("notFound" in toMatch) return { kind: "place_not_found" as const, field: "to" as const };
     if ("choices" in toMatch) return { kind: "place_choice" as const, field: "to" as const, choices: toMatch.choices };
     const [from, to] = await Promise.all([pointFor(sail, fromMatch.place), pointFor(sail, toMatch.place)]);
-    const result = await sail.planTrip(request.mode, from, to);
+    const result = await sail.planTrip(request.mode, from, to, request.service);
     return { kind: "trip" as const, from, to, result };
   }
 
@@ -108,6 +109,6 @@ export async function runRideRequest(sail: Sail, request: { from: Place; to: Pla
   if ("choices" in from) return from.choices.length ? { kind: "place_choice" as const, field: "from" as const, choices: from.choices } : { kind: "place_not_found" as const, field: "from" as const };
   const to = knownTo ?? await resolve(sail, request.to, request.country, from.point);
   if ("choices" in to) return to.choices.length ? { kind: "place_choice" as const, field: "to" as const, choices: to.choices } : { kind: "place_not_found" as const, field: "to" as const };
-  const result = await sail.planTrip(request.mode, from.point, to.point);
+  const result = await sail.planTrip(request.mode, from.point, to.point, request.service);
   return { kind: "trip" as const, from: from.point, to: to.point, result };
 }

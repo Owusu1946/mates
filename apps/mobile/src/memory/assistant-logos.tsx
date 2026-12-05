@@ -1,5 +1,6 @@
+import { SVG } from "@mhaadi/svg/react-native";
+import { escapeSvgAttribute } from "@muse-clone/client-core/svg";
 import { useId } from "react";
-import Svg, { Defs, LinearGradient, Path, Stop } from "react-native-svg";
 import { ChatIcon } from "../chat/chat-icon";
 import { useTheme } from "../theme/provider";
 import type { ImportSource } from "./import-prompts";
@@ -23,35 +24,18 @@ export function AssistantLogo({ source, size }: { source: ImportSource; size: nu
   const id = useId().replace(/[^a-zA-Z0-9]/g, "");
   if (source === "other") return <ChatIcon name="sparkles" color={colors.textSecondary} size={size * 0.9} />;
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" accessibilityElementsHidden importantForAccessibility="no">
-      {source === "chatgpt" ? (
-        <Path d={OPENAI} fill={colors.text} fillRule="evenodd" />
-      ) : source === "claude" ? (
-        <Path d={CLAUDE} fill="#D97757" />
-      ) : source === "grok" ? (
-        <Path d={GROK} fill={colors.text} fillRule="evenodd" />
-      ) : (
-        <>
-          <Defs>
-            <LinearGradient id={`${id}g`} gradientUnits="userSpaceOnUse" x1="7" x2="11" y1="15.5" y2="12">
-              <Stop stopColor="#08B962" />
-              <Stop offset="1" stopColor="#08B962" stopOpacity="0" />
-            </LinearGradient>
-            <LinearGradient id={`${id}r`} gradientUnits="userSpaceOnUse" x1="8" x2="11.5" y1="5.5" y2="11">
-              <Stop stopColor="#F94543" />
-              <Stop offset="1" stopColor="#F94543" stopOpacity="0" />
-            </LinearGradient>
-            <LinearGradient id={`${id}y`} gradientUnits="userSpaceOnUse" x1="3.5" x2="17.5" y1="13.5" y2="12">
-              <Stop stopColor="#FABC12" />
-              <Stop offset="0.46" stopColor="#FABC12" stopOpacity="0" />
-            </LinearGradient>
-          </Defs>
-          <Path d={GEMINI} fill="#3186FF" />
-          <Path d={GEMINI} fill={`url(#${id}g)`} />
-          <Path d={GEMINI} fill={`url(#${id}r)`} />
-          <Path d={GEMINI} fill={`url(#${id}y)`} />
-        </>
-      )}
-    </Svg>
+    <SVG
+      src={`<svg viewBox="0 0 24 24">${
+        source === "chatgpt"
+          ? `<path d="${escapeSvgAttribute(OPENAI)}" fill="${escapeSvgAttribute(colors.text)}" fill-rule="evenodd"></path>`
+          : source === "claude"
+            ? `<path d="${escapeSvgAttribute(CLAUDE)}" fill="#D97757"></path>`
+            : source === "grok"
+              ? `<path d="${escapeSvgAttribute(GROK)}" fill="${escapeSvgAttribute(colors.text)}" fill-rule="evenodd"></path>`
+              : `<defs><linearGradient id="${escapeSvgAttribute(`${id}g`)}" gradientUnits="userSpaceOnUse" x1="7" x2="11" y1="15.5" y2="12"><stop stop-color="#08B962"></stop><stop offset="1" stop-color="#08B962" stop-opacity="0"></stop></linearGradient><linearGradient id="${escapeSvgAttribute(`${id}r`)}" gradientUnits="userSpaceOnUse" x1="8" x2="11.5" y1="5.5" y2="11"><stop stop-color="#F94543"></stop><stop offset="1" stop-color="#F94543" stop-opacity="0"></stop></linearGradient><linearGradient id="${escapeSvgAttribute(`${id}y`)}" gradientUnits="userSpaceOnUse" x1="3.5" x2="17.5" y1="13.5" y2="12"><stop stop-color="#FABC12"></stop><stop offset="0.46" stop-color="#FABC12" stop-opacity="0"></stop></linearGradient></defs><path d="${escapeSvgAttribute(GEMINI)}" fill="#3186FF"></path><path d="${escapeSvgAttribute(GEMINI)}" fill="${escapeSvgAttribute(`url(#${id}g)`)}"></path><path d="${escapeSvgAttribute(GEMINI)}" fill="${escapeSvgAttribute(`url(#${id}r)`)}"></path><path d="${escapeSvgAttribute(GEMINI)}" fill="${escapeSvgAttribute(`url(#${id}y)`)}"></path>`
+      }</svg>`}
+      width={size} height={size}
+      accessible={false}
+    />
   );
 }

@@ -1,3 +1,6 @@
+import Tick01Icon from "@hugeicons/core-free-icons/Tick01Icon";
+import { SVG } from "@mhaadi/svg/react";
+import { iconSource } from "@muse-clone/client-core/svg";
 import { useEffect, useState } from "react";
 import { mate } from "../palette";
 import Mascot from "./Mascot";
@@ -15,7 +18,8 @@ const NOVA = mate("blue");
 const SLIDES = ["Title", "Problem", "Solution", "Market", "Traction", "The ask"] as const;
 const STEPS = ["idle", "b1", "b2", "b3", "b4", "b5", "b6", "ready", "offer", "asking"] as const;
 type Step = (typeof STEPS)[number];
-const WAIT: Partial<Record<Step, number>> = { idle: 700, b1: 1000, b2: 1000, b3: 1000, b4: 1000, b5: 1000, b6: 1100, ready: 2600, offer: 4200 };
+const WAIT: Partial<Record<Step, number>> = { idle: 700, b1: 1000, b2: 1000, b3: 1000, b4: 1000, b5: 1000, b6: 1100, ready: 2600, offer: 4200,
+};
 const TRACTION = [18, 26, 31, 44, 58, 76];
 const NOTES = [
   "Open with the promise: restaurant pasta, at home, still hot.",
@@ -46,7 +50,7 @@ export default function DeckDemo() {
     }
   }, [step]);
 
-  const shown = step === "asking" ? 3 : picked ?? (ready ? auto : Math.max(built - 1, 0));
+  const shown = step === "asking" ? 3 : (picked ?? (ready ? auto : Math.max(built - 1, 0)));
 
   return (
     <div className="deck-demo" ref={root}>
@@ -82,7 +86,7 @@ export default function DeckDemo() {
                 <span className="dk-mini">{i < built && <Slide index={i} />}</span>
                 {i < built && (
                   <span className="dk-check" aria-hidden="true">
-                    <svg width="10" height="10" viewBox="0 0 16 16"><path d="m3.5 8.4 2.9 2.9 6.1-6.6" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                    <SVG src={iconSource(Tick01Icon)} width="10" height="10" />
                   </span>
                 )}
               </button>
@@ -92,7 +96,15 @@ export default function DeckDemo() {
 
         <div className="dk-stage">
           <div className="dk-main" key={built ? shown : "empty"}>
-            {built ? <Slide index={shown} /> : <div className="dk-skeleton"><i /><i /><i /></div>}
+            {built ? (
+              <Slide index={shown} />
+            ) : (
+              <div className="dk-skeleton">
+                <i />
+                <i />
+                <i />
+              </div>
+            )}
           </div>
           <div className="dk-notes">
             <small>Speaker notes</small>
@@ -155,9 +167,15 @@ function Slide({ index }: { index: number }) {
           <h6>Solution</h6>
           <h5>Cooked to order, five minutes away.</h5>
           <div className="sl-steps">
-            <span><b>1</b>Small kitchens in every area</span>
-            <span><b>2</b>Pasta cooked when you order</span>
-            <span><b>3</b>At your door in 20 minutes</span>
+            <span>
+              <b>1</b>Small kitchens in every area
+            </span>
+            <span>
+              <b>2</b>Pasta cooked when you order
+            </span>
+            <span>
+              <b>3</b>At your door in 20 minutes
+            </span>
           </div>
         </div>
       );

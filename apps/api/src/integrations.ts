@@ -21,7 +21,7 @@ export type WorkflowCard = {
   label: string;
   detail?: string;
   rides?: RideSummary & { handoffs?: (RideHandoff | null)[] };
-  rideLocation?: { destination: string; country: "gh" | "gb"; mode: "best" | "rides" | "transit" };
+  rideLocation?: { destination: string; country: "gh" | "gb"; mode: "best" | "rides" | "transit"; service?: "passenger" | "delivery" };
   routineId?: string;
   routineVersion?: number;
   routineSpec?: Record<string, unknown>;
@@ -86,6 +86,8 @@ export type WorkflowCard = {
   computer?: {
     goalId: string;
     goal: string;
+    /** Where it runs, when that's the user's own PC; missing means the cloud computer. */
+    place?: "pc";
     status: "queued" | "running" | "waiting" | "done" | "failed" | "cancelled";
     waitingFor?: "login" | "approval" | "question" | "user_control";
     /** What the mate is asking while waiting: the login, the exact action to approve, or a question. */

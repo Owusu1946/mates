@@ -61,6 +61,19 @@ contextBridge.exposeInMainWorld("mates", {
       return () => ipcRenderer.off("mates:page-state", handler);
     },
   },
+  /** This PC's link to Mates (main/pc/DeviceLink.ts): the main page connects it once signed in. */
+  pc: {
+    connect: (request: unknown) => ipcRenderer.send("mates:pc-connect", request),
+    disconnect: () => ipcRenderer.send("mates:pc-disconnect"),
+    status: () => ipcRenderer.invoke("mates:pc-status"),
+    setPaused: (paused: boolean) => ipcRenderer.invoke("mates:pc-set-paused", paused),
+    onStatus: (listener: (status: unknown) => void) => {
+      const handler = (_event: unknown, status: unknown) => listener(status);
+      ipcRenderer.on("mates:pc-status", handler);
+      return () => ipcRenderer.off("mates:pc-status", handler);
+    },
+    onTokenNeeded: (listener: () => void) => subscribe("mates:pc-token-needed", listener),
+  },
   setDesktopPrefs: (prefs: unknown) => ipcRenderer.send("mates:desktop-prefs", prefs),
   appInfo: () => ipcRenderer.invoke("mates:app-info"),
   takeHandoff: () => ipcRenderer.invoke("mates:take-handoff"),

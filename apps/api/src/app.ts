@@ -92,6 +92,10 @@ import { findDecks, present, presentationDeck, presentationState, PresentError, 
 import { controlWatch, handleWatchEvent, listWatches, watchCard, watchHistory } from "./watches.js";
 import { recordAppEvent } from "./habits/observers.js";
 import { readEventSchema, recordReads } from "./habits/activity.js";
+import { callDevice, notifyGrants, notifyPaused, pcRegistry } from "./pc/pc-link.js";
+import { internalAuthorized, pcCallSchema, type PcCallReply } from "./pc/pc-call.js";
+import { listActivity, listDevices, pcUpdateSchema, updateDevice } from "./pc/pc-devices.js";
+import { PcError } from "./pc/pc-link.logic.js";
 import { changeHabit, clearHabits, habitChangeSchema, habitSettingsSchema, HabitSettingsError, listHabits, removeHabit, removeTopic, saveHabitSettings } from "./habits/manage.js";
 
 type Variables = { requestId: string; userId: string };
@@ -1588,6 +1592,26 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       try { await closeBrowser(c.req.param("id"), c.get("userId"), "cancelled"); return c.json({ ok: true }); }
       catch { return c.json(failure("BROWSER_UNAVAILABLE", "Browser session not found.", c.get("requestId")), 404); }
     })
+    // Your own PCs, linked through the desktop app (pc/pc-link.ts).
+    .get("/v1/pc", auth, async (c) => {
+      const userId = c.get("userId");
+      return c.json({ devices: await listDevices(userId, (deviceId) => pcRegistry.online(deviceId, userId)) });
+    })
+    .get("/v1/pc/activity", auth, async (c) => c.json({ items: await listActivity(c.get("userId")) }))
+    .patch("/v1/pc/:id", auth, validator("json", (value, c) => {
+      const parsed = pcUpdateSchema.safeParse(value);
+      if (!parsed.success) return c.json(failure("INVALID_INPUT", "Send grants (screen, chrome, internet) or paused.", c.get("requestId")), 400);
+      return parsed.data;
+    }), async (c) => {
+      if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid PC", c.get("requestId")), 400);
+      const userId = c.get("userId");
+      const update = c.req.valid("json");
+      const device = await updateDevice(userId, c.req.param("id"), update);
+      if (!device) return c.json(failure("NOT_FOUND", "PC not found", c.get("requestId")), 404);
+      if (update.paused !== undefined && pcRegistry.online(device.id, userId)) notifyPaused(device.id, device.paused);
+      if (update.grants && pcRegistry.online(device.id, userId)) notifyGrants(device.id, device.grants);
+      return c.json({ device: { ...device, online: pcRegistry.online(device.id, userId) } });
+    })
     .get("/v1/computer", auth, async (c) => {
       const userId = c.get("userId");
       if (!(await computerAvailableFor(userId))) return c.json({ available: false as const });
@@ -1720,6 +1744,21 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
     .post("/v1/friends/:userId/block", auth, async (c) => {
       await blockFriend(c.get("userId"), c.req.param("userId"));
       return c.json({ ok: true });
+    })
+    // The Trigger worker reaching a user's PC through this process's socket (pc/pc-call.ts). Before
+    // the admin check below: it has its own secret, PC_LINK_SECRET.
+    .post("/internal/pc/:deviceId/call", bodyLimit({ maxSize: 2_000_000 }), async (c) => {
+      if (!internalAuthorized(c.req.header("x-mates-internal"))) return c.json(failure("UNAUTHORIZED", "Internal secret required", c.get("requestId")), 401);
+      const body = pcCallSchema.safeParse(await c.req.json().catch(() => null));
+      if (!body.success || !z.string().uuid().safeParse(c.req.param("deviceId")).success) return c.json(failure("INVALID_INPUT", "Send userId, method and params for a PC id.", c.get("requestId")), 400);
+      try {
+        const result = await callDevice(body.data.userId, c.req.param("deviceId"), body.data.method, body.data.params, body.data.timeoutMs);
+        return c.json({ ok: true, result } satisfies PcCallReply);
+      } catch (error) {
+        const pc = error instanceof PcError ? error : new PcError("PC_FAILED", "The PC couldn't do that.");
+        const status = pc.code === "PC_TIMEOUT" ? 504 : pc.code === "NOT_YOURS" ? 403 : 409;
+        return c.json({ ok: false, code: pc.code, message: pc.message } satisfies PcCallReply, status);
+      }
     })
     .use("/internal/*", async (c, next) => {
       if (!adminAuthorized(c.req.header("x-admin-key"))) return c.json(failure("UNAUTHORIZED", "Admin key required", c.get("requestId")), 401);

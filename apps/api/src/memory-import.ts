@@ -151,6 +151,7 @@ export async function previewImport(userId: string, input: z.infer<typeof import
     .limit(MAX_MEMORIES);
   // The model checks repeats and contradictions against the most important and recent; embeddings cover the rest.
   const shown = existing.slice(0, MAX_IMPORT_FACTS);
+  const modelStartedAt = performance.now();
   const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
     signal: AbortSignal.timeout(90_000),
@@ -171,7 +172,7 @@ export async function previewImport(userId: string, input: z.infer<typeof import
   }).catch(() => null);
   if (!response?.ok) throw new ImportError("IMPORT_FAILED", "Couldn’t read that right now. Try again.");
   const result = (await response.json()) as { choices?: { message?: { content?: string } }[]; usage?: OpenRouterUsage };
-  void meterOpenRouter({ userId, source: "memory", ref: `import:${input.source}` }, MEMORY_MODEL, result.usage);
+  void meterOpenRouter({ userId, source: "memory", ref: `import:${input.source}` }, MEMORY_MODEL, result.usage, { startedAt: modelStartedAt, response: result });
   let raw: unknown[] = [];
   try {
     const parsed = JSON.parse(result.choices?.[0]?.message?.content ?? "null") as { items?: unknown };

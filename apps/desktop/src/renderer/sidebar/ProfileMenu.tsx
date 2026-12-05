@@ -1,6 +1,6 @@
 import { Menu, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSegmented, MenuSeparator, MenuSubmenu } from "../components/ui/Menu.tsx";
 import type { ColorScheme, ThemeName } from "../theme/appearance.logic.ts";
-import { USAGE } from "../data/sampleUsage.ts";
+import { useUsage } from "../remote/usage.ts";
 import { PLANS } from "../settings/usage.logic.ts";
 import { UsageBar, usedText } from "../settings/UsageBar.tsx";
 import { THEMES } from "../theme/appearance.logic.ts";
@@ -21,8 +21,9 @@ function Swatch({ color }: { color: string }) {
  * scheme as one row of icons, the themes beside it, then Settings and Sign out.
  */
 export function ProfileMenu({ you, onOpenSettings, onOpenUsage, onSignOut }: { you: string; onOpenSettings: () => void; onOpenUsage: () => void; onSignOut: () => void }) {
-  const plan = PLANS.find((candidate) => candidate.id === USAGE.plan)?.label ?? USAGE.plan;
-  const windows = [...(USAGE.plan === "max" ? [] : [{ label: "Session", window: USAGE.session }]), { label: "This week", window: USAGE.week }];
+  const usage = useUsage();
+  const plan = usage ? PLANS.find((candidate) => candidate.id === usage.plan)?.label ?? usage.label : "";
+  const windows = usage ? [...(usage.plan === "max" ? [] : [{ label: "Session", window: usage.session }]), { label: "This week", window: usage.week }] : [];
   const { scheme, theme } = useAppearance();
   const current = THEMES.find((option) => option.name === theme) ?? THEMES[0]!;
   return (
@@ -36,7 +37,7 @@ export function ProfileMenu({ you, onOpenSettings, onOpenUsage, onSignOut }: { y
           <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-brand text-2xs font-semibold text-brand-ink">{you.charAt(0).toUpperCase()}</span>
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm font-medium">{you}</span>
-            <span className="block text-2xs text-ink-soft">{plan} · {usedText(USAGE.week.usedPercent)} this week</span>
+            <span className="block text-2xs text-ink-soft">{usage ? `${plan} · ${usedText(usage.week.usedPercent)} this week` : "Usage"}</span>
           </span>
         </button>
       }

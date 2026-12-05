@@ -1,3 +1,7 @@
+import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
+import Tick01Icon from "@hugeicons/core-free-icons/Tick01Icon";
+import { SVG } from "@mhaadi/svg/react";
+import { iconSource } from "@muse-clone/client-core/svg";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import type { PolygonState } from "@muse-clone/mascot";
@@ -44,7 +48,8 @@ export default function Waitlist({ api }: { api: string }) {
   // Any element marked data-waitlist opens the sheet.
   useEffect(() => {
     const onClick = (event: MouseEvent) => {
-      const target = (event.target as Element | null)?.closest?.("[data-waitlist]") as HTMLElement | null;
+      const target = (event.target as Element | null)?.closest?.("[data-waitlist]",
+      ) as HTMLElement | null;
       if (!target) return;
       event.preventDefault();
       show(target);
@@ -59,11 +64,14 @@ export default function Waitlist({ api }: { api: string }) {
     const html = document.documentElement;
     const previous = html.style.overflow;
     html.style.overflow = "hidden";
-    const focusId = window.setTimeout(() => (phase === "form" ? input.current : card.current?.querySelector<HTMLElement>(".wl-submit"))?.focus(), 60);
+    const focusId = window.setTimeout(() => (phase === "form" ? input.current : card.current?.querySelector<HTMLElement>(".wl-submit"))?.focus(), 60,
+    );
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") return close();
       if (event.key !== "Tab" || !card.current) return;
-      const items = Array.prototype.slice.call(card.current.querySelectorAll("button:not(:disabled), input:not(:disabled):not([tabindex='-1']), a[href]")) as HTMLElement[];
+      const items = Array.prototype.slice.call(card.current.querySelectorAll("button:not(:disabled), input:not(:disabled):not([tabindex='-1']), a[href]",
+        ),
+      ) as HTMLElement[];
       if (!items.length) return;
       const first = items[0]!;
       const last = items[items.length - 1]!;
@@ -99,15 +107,18 @@ export default function Waitlist({ api }: { api: string }) {
       const response = await fetch(`${api}/site/waitlist`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ email: email.trim(), website: honeypot, referrer: document.referrer }),
+        body: JSON.stringify({ email: email.trim(), website: honeypot, referrer: document.referrer,
+        }),
       });
-      const body = (await response.json().catch(() => ({}))) as { position?: number | null; already?: boolean; error?: { message?: string } };
+      const body = (await response.json().catch(() => ({}))) as { position?: number | null; already?: boolean; error?: { message?: string };
+      };
       if (!response.ok) throw new Error(body.error?.message ?? "Something went wrong.");
       setResult({ position: body.position ?? null, already: !!body.already });
       setPhase("done");
     } catch (err) {
       setPhase("form");
-      setError(err instanceof Error && err.message !== "Failed to fetch" ? err.message : "Couldn’t reach us. Check your connection and try again.");
+      setError(err instanceof Error && err.message !== "Failed to fetch" ? err.message : "Couldn’t reach us. Check your connection and try again.",
+      );
     }
   }
 
@@ -116,7 +127,7 @@ export default function Waitlist({ api }: { api: string }) {
   return (
     <>
       <button ref={trigger} type="button" className="pill-button dark wl-trigger" onClick={() => show(trigger.current)}>
-        Notify me
+        Join the waitlist
       </button>
 
       {open &&
@@ -124,9 +135,7 @@ export default function Waitlist({ api }: { api: string }) {
         <div className="wl-overlay" onMouseDown={(event) => event.target === event.currentTarget && close()}>
           <div ref={card} className="wl-card" role="dialog" aria-modal="true" aria-labelledby="wl-title">
             <button type="button" className="wl-close" aria-label="Close" onClick={close}>
-              <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-                <path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-              </svg>
+              <SVG src={iconSource(Cancel01Icon)} width="16" height="16" aria-hidden="true" />
             </button>
 
             <div className="wl-mascot">
@@ -136,8 +145,8 @@ export default function Waitlist({ api }: { api: string }) {
 
             {phase !== "done" ? (
               <form className="wl-body" onSubmit={submit} noValidate>
-                <h2 id="wl-title">Get a launch email</h2>
-                <p>Drop your address. We’ll write once.</p>
+                <h2 id="wl-title">Join the waitlist</h2>
+                <p>Leave your email. We’ll let you know when Mates is ready.</p>
                 <div className={`wl-field${error ? " invalid" : ""}`}>
                   <input
                     ref={input}
@@ -160,9 +169,7 @@ export default function Waitlist({ api }: { api: string }) {
                   />
                   {valid && phase === "form" && (
                     <span className="wl-ok" aria-hidden="true">
-                      <svg width="14" height="14" viewBox="0 0 14 14">
-                        <path d="m3 7.2 2.6 2.6L11 4.4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-                      </svg>
+                      <SVG src={iconSource(Tick01Icon)} width="14" height="14" />
                     </span>
                   )}
                 </div>
@@ -181,14 +188,16 @@ export default function Waitlist({ api }: { api: string }) {
                       <i />
                     </span>
                   ) : (
-                    "Notify me"
+                    "Join the waitlist"
                   )}
                 </button>
 
               </form>
             ) : (
               <div className="wl-body wl-done" aria-live="polite">
-                <h2 id="wl-title">{result?.already ? "You’re already in!" : "You’re on the list!"}</h2>
+                <h2 id="wl-title">
+                    {result?.already ? "You’re already in!" : "You’re on the list!"}
+                  </h2>
                 {result?.position ? (
                   <div className="wl-place">
                     <span>Your place</span>
@@ -197,11 +206,11 @@ export default function Waitlist({ api }: { api: string }) {
                 ) : null}
                 <p>We’ll email {email.trim()} the moment Mates is ready.</p>
                 <a className="pill-button light wl-share" href={share} target="_blank" rel="noopener noreferrer">
-                  Tell a friend on X
-                </a>
+                    Tell a friend on X
+                  </a>
                 <button type="button" className="pill-button dark wl-submit" onClick={close}>
-                  Done
-                </button>
+                    Done
+                  </button>
               </div>
             )}
           </div>

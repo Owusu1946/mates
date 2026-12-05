@@ -13,3 +13,10 @@ export const CODE_MODEL = process.env.OPENROUTER_CODE_MODEL ?? FALLBACK_MODEL;
  */
 export const COMPUTER_MODEL = process.env.OPENROUTER_COMPUTER_MODEL ?? "anthropic/claude-sonnet-5.5";
 export const COMPUTER_HARD_MODEL = process.env.OPENROUTER_COMPUTER_HARD_MODEL ?? "anthropic/claude-opus-5.5";
+
+/** Plain chat follows CHAT_MODEL unless independently configured. */
+export const PLAIN_CHAT_MODEL = process.env.OPENROUTER_PLAIN_CHAT_MODEL?.trim() || CHAT_MODEL;
+/** Browser work retains its previous default, independently of a stronger chat configuration. */
+export const BROWSER_MODEL = process.env.OPENROUTER_BROWSER_MODEL?.trim() || "openai/gpt-5.6-luna";
+/** PR summaries can be evaluated separately from coding; existing CHAT_MODEL overrides still apply. */
+export const SUMMARY_MODEL = process.env.OPENROUTER_SUMMARY_MODEL?.trim() || CHAT_MODEL;

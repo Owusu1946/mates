@@ -1,4 +1,7 @@
 ---
+import GitBranchIcon from "@hugeicons/core-free-icons/GitBranchIcon";
+import SVG from "@mhaadi/svg/astro";
+import { iconSource } from "@muse-clone/client-core/svg";
 // "Ship code while you sleep": the mates' computer. A run plays out step by step, the same lines
 // the app streams, top to bottom: the current step shimmers while it works and finished ones settle
 // above it, beside the pull request it is building. Without script (or with reduced motion) it
@@ -41,7 +44,7 @@ const VISIBLE = 6;
   </div>
 
   <div class="visual" aria-hidden="true" data-run data-visible={VISIBLE}>
-    <div class="window">
+    <div data-demo-surface inert class="window">
       <div class="bar">
         <Mascot client:visible size={30} gradient={nova} state="working" />
         <div class="where">
@@ -63,7 +66,7 @@ const VISIBLE = 6;
     <div class="pr">
       <div class="pr-top">
         <span class="badge">
-          <svg width="14" height="14" viewBox="0 0 16 16"><path fill="currentColor" d="M5 3.25a.75.75 0 1 1-1.5 0 .75.75 0 0 1 1.5 0zm0 2.12a2.25 2.25 0 1 0-1.5 0v5.26a2.25 2.25 0 1 0 1.5 0zm6.5-2.12a.75.75 0 0 1 .75.75v6.38a2.25 2.25 0 1 1-1.5 0V4.5a.75.75 0 0 1 .75-.75zM4.25 12a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5zm7.25 0a.75.75 0 1 0 0 1.5.75.75 0 0 0 0-1.5z" /></svg>
+          <SVG src={iconSource(GitBranchIcon)} width="14" height="14" />
           Open
         </span>
         <span class="num">#42</span>

@@ -8,6 +8,9 @@ interface ImportMetaEnv {
 /** One picture of your screen, named for what it shows ("Front window.jpg", "Whole screen.jpg", "Selected area.jpg"). */
 type ScreenShot = { name: string; data: Uint8Array<ArrayBuffer>; width: number; height: number };
 
+/** This PC's link: off (signed out), connecting, online, or offline and retrying. */
+type PcLinkStatus = { state: "off" | "connecting" | "online" | "offline"; paused: boolean; deviceId: string };
+
 /** What the preload puts on window (src/preload/index.ts). */
 interface Window {
   mates: {
@@ -57,6 +60,18 @@ interface Window {
       openExternal(): void;
       close(): void;
       onState(listener: (state: { url: string; title: string; loading: boolean; canGoBack: boolean; canGoForward: boolean; error?: string }) => void): () => void;
+    };
+    /**
+     * This PC's link to Mates (main/pc/DeviceLink.ts). connect hands over the API and a fresh
+     * sign-in token, at sign-in and whenever onTokenNeeded asks; disconnect is for signing out.
+     */
+    pc: {
+      connect(request: { apiUrl: string; token: string }): void;
+      disconnect(): void;
+      status(): Promise<PcLinkStatus | null>;
+      setPaused(paused: boolean): Promise<PcLinkStatus | null>;
+      onStatus(listener: (status: PcLinkStatus) => void): () => void;
+      onTokenNeeded(listener: () => void): () => void;
     };
     /** Settings → This computer and Keyboard: open at login, closing, the summon shortcut, the notch. */
     setDesktopPrefs(prefs: { openAtLogin: boolean; keepRunning: boolean; summonShortcut: string; notch: boolean }): void;

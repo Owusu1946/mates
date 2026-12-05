@@ -749,6 +749,7 @@ export const codeCheckBaselines = pgTable("code_check_baselines", {
 export type ComputerState = "off" | "starting" | "on" | "stopping" | "archived" | "error";
 export type ComputerGoalStatus = "queued" | "running" | "waiting" | "done" | "failed" | "cancelled";
 export type ComputerWaitingFor = "login" | "approval" | "question" | "user_control";
+export type ComputerPlace = "cloud" | "pc";
 export type ComputerStep = { at: string; label: string };
 export type ComputerEvidence = { label: string; url?: string };
 
@@ -782,6 +783,8 @@ export const computerGoals = pgTable("computer_goals", {
   chatId: text("chat_id").references(() => chats.id, { onDelete: "set null" }),
   mateId: uuid("mate_id").references(() => mates.id, { onDelete: "set null" }),
   goal: text("goal").notNull(),
+  /** Where it runs: the cloud computer, or the user's own PC through the desktop app (pc/pc-link.ts). */
+  place: text("place").$type<ComputerPlace>().notNull().default("cloud"),
   status: text("status").$type<ComputerGoalStatus>().notNull().default("queued"),
   waitingFor: text("waiting_for").$type<ComputerWaitingFor>(),
   /** What the mate asked (a login, an approval, a question); shown on the card while waiting. */
@@ -1439,3 +1442,35 @@ export const pageState = pgTable("page_state", {
   bytes: integer("bytes").notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [primaryKey({ columns: [t.pageId, t.key] })]);
+
+/** What the user lets mates do on a linked PC; nothing until they turn it on in the app. */
+export type PcGrants = { screen?: boolean; chrome?: boolean; internet?: boolean };
+
+/**
+ * A computer of the user's own, linked through the desktop app (pc/pc-link.ts). The app makes its
+ * id once and keeps it, so a reinstall or a sign-in on the same PC finds the same row.
+ */
+export const pcDevices = pgTable("pc_devices", {
+  id: uuid("id").primaryKey(),
+  clerkUserId: text("clerk_user_id").notNull(),
+  name: text("name"),
+  platform: text("platform"),
+  appVersion: text("app_version"),
+  capabilities: jsonb("capabilities").$type<string[]>().notNull().default([]),
+  grants: jsonb("grants").$type<PcGrants>().notNull().default({}),
+  /** Paused from the PC, the app or the phone: mates may not use it until it's resumed. */
+  paused: boolean("paused").notNull().default(false),
+  lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [index("pc_devices_user_idx").on(t.clerkUserId)]);
+
+/** What mates did on a linked PC: the method and a short note, never screenshots or typed text. */
+export const pcActivity = pgTable("pc_activity", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  clerkUserId: text("clerk_user_id").notNull(),
+  deviceId: uuid("device_id").references(() => pcDevices.id, { onDelete: "cascade" }),
+  method: text("method"),
+  detail: text("detail"),
+  ok: boolean("ok"),
+  at: timestamp("at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [index("pc_activity_user_idx").on(t.clerkUserId, t.at)]);

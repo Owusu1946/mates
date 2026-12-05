@@ -1,3 +1,4 @@
+import type { ComposerEditorHandle } from "../chat/ComposerEditor.tsx";
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ChatActivityMode } from "../chat/activityModes.ts";
@@ -20,6 +21,7 @@ import { initialFlow } from "../chat/chatFlow.logic.ts";
 import { isBusy, needsYou } from "../computer/computer.logic.ts";
 import { ComputerPanel } from "../computer/ComputerPanel.tsx";
 import { useComputer } from "../remote/computer.ts";
+import { usePcLink } from "../remote/pc.ts";
 import { useMateMoods } from "../chat/useMateMoods.ts";
 import type { Reply } from "../chat/chatFlow.logic.ts";
 import { useLiveChats } from "../remote/liveRuns.ts";
@@ -33,8 +35,10 @@ import { MOD } from "../components/ui/Kbd.tsx";
 import { REPOS, type Chat, type Mate, type SampleProfile } from "../data/sampleCrew.ts";
 import type { Crew, CrewChat } from "../data/toDesktop.logic.ts";
 import { useCrewActions } from "../remote/crew.ts";
+import { useActivity } from "../remote/activity.ts";
+import { mateForChat } from "../remote/activity.logic.ts";
+import { useFriendsBadge } from "../remote/friends.ts";
 import { newRun, RUNS, type Run } from "../data/sampleRuns.ts";
-import { ACTIVITY, FRIEND_REQUESTS, FRIENDS } from "../data/samplePlaces.ts";
 import { ActivityPage } from "../places/ActivityPage.tsx";
 import { FriendsPage } from "../places/FriendsPage.tsx";
 import { NewGroupDialog, type NewGroup } from "../places/NewGroupDialog.tsx";
@@ -89,6 +93,8 @@ export function AppLayout({ you, email, crew, unread, onSeen, profile, hasProjec
   // one computer, shared by your mates. The panel beside the chat shows one or the other.
   const [call, callDispatch] = useCall();
   const computer = useComputer();
+  // This PC's link to Mates, kept while you're signed in (main/pc/DeviceLink.ts).
+  usePcLink();
   const queryClient = useQueryClient();
   const [side, setSide] = useState<SidePanel>(null);
   const computerGoal = computer.view?.state === "on" && (computer.view.goal?.status === "running" || computer.view.goal?.status === "waiting") ? computer.view.goal : null;
@@ -116,7 +122,7 @@ export function AppLayout({ you, email, crew, unread, onSeen, profile, hasProjec
       // The selected mode still applies for this session.
     }
   };
-  const composerRef = useRef<HTMLTextAreaElement>(null);
+  const composerRef = useRef<ComposerEditorHandle>(null);
   // The Code view: every run's playback, drafts per run or repo, and the panels you keep open.
   const [runs, setRuns] = useState<Run[]>(RUNS);
   const [runStates, runDispatch] = useRunPlayer(RUNS);
@@ -133,6 +139,11 @@ export function AppLayout({ you, email, crew, unread, onSeen, profile, hasProjec
   // Replies in progress in any chat (remote/liveRuns.ts): each one's mate thinks, works on its step, or waits on you.
   const live = useLiveChats();
   const leadOf = (chatId: string) => chats.find((candidate) => candidate.id === chatId)?.leadId;
+  // Who did a piece of work, from the chat it ran in (What mates did and Routines).
+  const mateOf = (chatId: string | null) => mateForChat(chatId, chats, crew.leadId);
+  // The sidebar's counts: results that need you, and friend requests or friends' mates waiting on you.
+  const activity = useActivity(mateOf);
+  const friendsBadge = useFriendsBadge();
   const replies: Record<string, Reply> = Object.fromEntries(
     Object.entries(live).flatMap(([chatId, state]) => {
       const mateId = leadOf(chatId);
@@ -352,6 +363,7 @@ export function AppLayout({ you, email, crew, unread, onSeen, profile, hasProjec
   ];
 
   const { showJumpHints } = useGlobalShortcuts({
+    onToggleSidebar: () => setSidebarOpen((open) => !open),
     settingsOpen,
     onJump: (index) => {
       const target = targets[index];
@@ -384,16 +396,6 @@ export function AppLayout({ you, email, crew, unread, onSeen, profile, hasProjec
     <>
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} items={paletteItems} />
       <div className="workspace-shell relative flex min-h-0 flex-1" data-sidebar-open={sidebarOpen} data-platform={window.mates.platform}>
-        <TitleBar
-          sidebarOpen={sidebarOpen}
-          onToggleSidebar={() => setSidebarOpen((open) => !open)}
-          newChat={{
-            open: newMenuOpen,
-            onOpenChange: setNewMenuOpen,
-            onNewMate: () => setCreating("mate"),
-            onNewGroup: () => setCreating("group"),
-          }}
-        />
         <div className="workspace-sidebar-slot relative shrink-0">
           <div className="workspace-sidebar absolute inset-y-0 left-0 flex w-(--sidebar-width)" inert={!sidebarOpen}>
             <Sidebar
@@ -408,8 +410,8 @@ export function AppLayout({ you, email, crew, unread, onSeen, profile, hasProjec
               showJumpHints={showJumpHints}
               onSelect={select}
               placeBadges={{
-                activity: ACTIVITY.filter((item) => item.status === "needsYou").length,
-                friends: FRIEND_REQUESTS.length + FRIENDS.filter((friend) => friend.notes.some((note) => note.kind === "waiting")).length,
+                activity: activity.items.filter((item) => item.status === "needsYou").length,
+                friends: friendsBadge,
               }}
               onOpenSettings={() => openSettings()}
               onOpenUsage={() => openSettings("usage")}
@@ -456,8 +458,8 @@ export function AppLayout({ you, email, crew, unread, onSeen, profile, hasProjec
             </OpenPageContext>
             </OpenRunContext>
           )}
-          {selection.kind === "place" && selection.id === "activity" && <ActivityPage mates={liveMates} onOpenChat={openChat} />}
-          {selection.kind === "place" && selection.id === "routines" && <RoutinesPage mates={allMates} />}
+          {selection.kind === "place" && selection.id === "activity" && <ActivityPage mates={liveMates} mateOf={mateOf} onOpenChat={(chatId) => openChat(chats.some((candidate) => candidate.id === chatId) ? chatId : leadChatId)} />}
+          {selection.kind === "place" && selection.id === "routines" && <RoutinesPage mates={allMates} leadId={crew.leadId} mateOf={mateOf} />}
           {selection.kind === "place" && selection.id === "friends" && <FriendsPage myEmail={email ?? ""} />}
           {repo && (
             <RepoPage
@@ -489,6 +491,19 @@ export function AppLayout({ you, email, crew, unread, onSeen, profile, hasProjec
             />
           )}
         </main>
+        {/* Last in the shell on purpose: Electron's window-drag areas ignore z-index and the later
+            element wins, so the page header's drag area would otherwise swallow the sidebar toggle
+            once the sidebar is hidden and the header slides under it. */}
+        <TitleBar
+          sidebarOpen={sidebarOpen}
+          onToggleSidebar={() => setSidebarOpen((open) => !open)}
+          newChat={{
+            open: newMenuOpen,
+            onOpenChange: setNewMenuOpen,
+            onNewMate: () => setCreating("mate"),
+            onNewGroup: () => setCreating("group"),
+          }}
+        />
       </div>
       {(() => {
         const target = editing ? chats.find((candidate) => candidate.id === editing) : undefined;

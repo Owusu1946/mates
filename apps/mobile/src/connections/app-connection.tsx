@@ -5,9 +5,16 @@ import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Image, Text, View } from "react-native";
-import { SvgUri } from "react-native-svg";
-import { Calendar01Icon, GithubIcon, GoogleDocIcon, GoogleDriveIcon, GoogleSheetIcon, Mail01Icon, Notion01Icon, SlackIcon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react-native";
+import { SVG } from "@mhaadi/svg/react-native";
+import Calendar01Icon from "@hugeicons/core-free-icons/Calendar01Icon";
+import GithubIcon from "@hugeicons/core-free-icons/GithubIcon";
+import GoogleDocIcon from "@hugeicons/core-free-icons/GoogleDocIcon";
+import GoogleDriveIcon from "@hugeicons/core-free-icons/GoogleDriveIcon";
+import GoogleSheetIcon from "@hugeicons/core-free-icons/GoogleSheetIcon";
+import Mail01Icon from "@hugeicons/core-free-icons/Mail01Icon";
+import Notion01Icon from "@hugeicons/core-free-icons/Notion01Icon";
+import SlackIcon from "@hugeicons/core-free-icons/SlackIcon";
+import { HugeiconsIcon } from "@/components/ui/hugeicon";
 import { createApiClient } from "../data/api";
 import { useTheme } from "../theme/provider";
 import type { AppConnection } from "@expojet/api-contract";
@@ -31,12 +38,10 @@ function fallbackAppMark(name: string, isDark: boolean) {
 export function AppLogo({
   name,
   logo,
-  size = 42,
-}: {
+  size = 42 }: {
   name: string;
   logo?: string;
-  size?: number;
-}) {
+  size?: number }) {
   const [failed, setFailed] = useState(false);
   const [svgFailed, setSvgFailed] = useState(false);
   useEffect(() => {
@@ -60,11 +65,11 @@ export function AppLogo({
       !svgFailed &&
       !failed &&
       /logos\.composio\.dev|\.svg(?:\?|$)/i.test(logo) ? (
-        <SvgUri
-          uri={logo}
+        <SVG
+          src={logo}
           width={size * 0.68}
           height={size * 0.68}
-          onError={() => setSvgFailed(true)}
+          onSvgError={() => setSvgFailed(true)}
         />
       ) : logo && !failed ? (
         <Image
@@ -186,8 +191,7 @@ export function ConnectionButton({
           throw new Error("A secure connection link was not returned.");
         const authorization = await WebBrowser.openAuthSessionAsync(
           data.connectUrl,
-          callbackUrl,
-        );
+          callbackUrl);
         cancelled =
           authorization.type === "cancel" || authorization.type === "dismiss";
       }
@@ -230,7 +234,7 @@ export function ConnectionButton({
             ...(compact ? { width: 170, textAlign: "right" as const } : {}),
           }}
         >
-        Can’t check connection. Try again.
+          Can’t check connection. Try again.
         </Text>
       )}
       {pending && !opening && (
