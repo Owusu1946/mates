@@ -1,8 +1,9 @@
-import { useEffect, useImperativeHandle, type Ref } from "react";
+import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { Markdown } from "@tiptap/markdown";
 import { ComposerMarkdownSource, composerMarkdown } from "./composerMarkdownSource.ts";
+import { ComposerPlaceholder } from "./composerPlaceholder.ts";
 
 export type ComposerEditorHandle = {
   focus: () => void;
@@ -25,8 +26,10 @@ type Props = {
 
 /** Rich editing stays local; persisted drafts and outgoing messages remain Markdown. */
 export function ComposerEditor({ ref, draft, placeholder, onDraft, onBeforeCaret, onKeyDown, onPasteFiles, canAttach, menuOpen, disabled }: Props) {
+  // Read when the editor draws its placeholder, so a new mate's name doesn't rebuild the editor.
+  const placeholderText = useRef(placeholder);
   const editor = useEditor({
-    extensions: [StarterKit.configure({ underline: false, link: { openOnClick: false } }), Markdown, ComposerMarkdownSource],
+    extensions: [StarterKit.configure({ underline: false, link: { openOnClick: false } }), Markdown, ComposerMarkdownSource, ComposerPlaceholder(() => placeholderText.current)],
     editable: !disabled,
     content: draft,
     contentType: "markdown",
@@ -78,6 +81,13 @@ export function ComposerEditor({ ref, draft, placeholder, onDraft, onBeforeCaret
     editor?.setOptions({ editorProps: { ...editor.options.editorProps, attributes: { ...editor.options.editorProps.attributes, "aria-expanded": String(menuOpen), "aria-label": placeholder } } });
   }, [editor, menuOpen, placeholder]);
 
+  // The placeholder is a decoration, so an update with no steps redraws it with the new text.
+  useEffect(() => {
+    if (placeholderText.current === placeholder) return;
+    placeholderText.current = placeholder;
+    editor?.view.dispatch(editor.state.tr);
+  }, [editor, placeholder]);
+
   // The idle-surface typing handler can hand the first character to either editor implementation.
   useEffect(() => {
     if (!editor) return;
@@ -102,13 +112,8 @@ export function ComposerEditor({ ref, draft, placeholder, onDraft, onBeforeCaret
     },
   }), [editor, onBeforeCaret]);
 
-  // Either signal is enough to hide it: the draft updates on every keystroke, while `editor.isEmpty`
-  // covers a programmatic population that hasn't reached the draft yet.
-  const empty = draft.length === 0 && editor?.isEmpty !== false;
-
   return (
     <div className="relative">
-      {empty && <span aria-hidden="true" className="pointer-events-none absolute top-3 left-4 text-ink-soft/70">{placeholder}</span>}
       <EditorContent editor={editor} />
     </div>
   );
