@@ -22,6 +22,7 @@ describe("stored plan receipt execution with mocks", () => {
     expect(card.plan!.actions[0]!.details.some(d => d.value === "Model-proposed time")).toBe(false);
     expect(card.plan!.actions[1]).toMatchObject({ title: "Saved reminder", undo: { kind: "reminder", id: "reminder-id" } });
     expect(mocks.execute).toHaveBeenCalledTimes(1);
+    expect(mocks.remind.mock.calls[0]![2].link).toBe("https://meet.google.com/local");
   });
   it.each([{}, { successful: false }, { successful: true, data: { results: [{ response: { successful: false } }] } }])("does not mark an ambiguous/failed event complete or create its dependent reminder: %o", async output => {
     mocks.execute.mockResolvedValue(JSON.stringify(output));

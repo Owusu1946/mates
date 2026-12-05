@@ -60,3 +60,16 @@ it("retains receipts and approval fields when a raw response is oversized", () =
   expect(saved.approvedKeys).toEqual(["local-grant"]);
   expect(saved.resultOmitted).toBe(true);
 });
+
+it("shows a returned task title and due date rather than the requested version", () => {
+  const receipt = appActionReceipt({ ...input, slug: "TODOIST_CREATE_TASK", args: { content: "Requested task" }, result: { successful: true, data: { id: "private-task", content: "Saved task", due: { date: "2030-12-06" }, url: "https://tasks.example.test/task" } } });
+  expect(receipt.title).toBe("Created “Saved task”");
+  expect(receipt.details).toContainEqual({ label: "Due date", value: "2030-12-06" });
+  expect(JSON.stringify(receipt)).not.toContain("private-task");
+});
+it("retains an explicit no-replay warning for an unconfirmed mutation", () => {
+  const receipt = appActionReceipt({ ...input, result: undefined });
+  const saved = JSON.parse(receiptHistory(undefined, [receipt]));
+  expect(saved.providerWriteUncertain).toBe(true);
+  expect(saved.writeOutcomeNote).toContain("Do not automatically repeat");
+});

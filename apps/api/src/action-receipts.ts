@@ -113,6 +113,13 @@ export function appActionReceipt(input: {
     add("Access", typeof entity.role === "string" ? roles[entity.role] ?? "Access level not verified" : undefined);
     if (!entity.emailAddress) add("Requested recipient", input.args.email_address ?? input.args.emailAddress);
     if (!entity.role) add("Requested access", input.args.role);
+  } else if (/_(CREATE|ADD|UPDATE)_TASK$/.test(input.slug)) {
+    const name = text(entity.title ?? entity.content ?? entity.name, 160);
+    title = `${input.slug.includes("UPDATE") ? "Updated" : "Created"} ${name ? `“${name}”` : "a task"}`;
+    const due = object(entity.due);
+    if (typeof due?.datetime === "string") add("Due", when(due.datetime, undefined, text(due.timezone)));
+    else if (typeof due?.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(due.date)) add("Due date", due.date);
+    if (!name) add("Requested title", input.args.title ?? input.args.content ?? input.args.name);
   } else {
     const name = text(entity.title ?? entity.content ?? entity.name, 160);
     title = name ?? "Action completed";
@@ -142,5 +149,11 @@ export function receiptResourceIdentifiers(value: unknown): Record<string, strin
 
 export function receiptHistory(result: unknown, receipts: ActionReceipt[], extra: Record<string, unknown> = {}) {
   const raw = JSON.stringify(result ?? null);
-  return JSON.stringify({ ...extra, ...(raw.length <= 80_000 ? { result } : { resultOmitted: true, note: "Provider output was too large for tool history; confirmed receipts are retained." }), providerReceipts: receipts });
+  const uncertain = receipts.some(receipt => receipt.status === "failed" || receipt.verification === "unconfirmed");
+  return JSON.stringify({
+    ...extra,
+    ...(raw.length <= 80_000 ? { result } : { resultOmitted: true, note: "Provider output was too large for tool history; confirmed receipts are retained." }),
+    providerReceipts: receipts,
+    ...(uncertain ? { providerWriteUncertain: true, writeOutcomeNote: "Do not automatically repeat this mutation. It may have gone through. Verify the external outcome before making another change." } : {}),
+  });
 }
