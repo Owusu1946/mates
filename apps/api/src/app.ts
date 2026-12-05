@@ -92,7 +92,7 @@ import { findDecks, present, presentationDeck, presentationState, PresentError, 
 import { controlWatch, handleWatchEvent, listWatches, watchCard, watchHistory } from "./watches.js";
 import { recordAppEvent } from "./habits/observers.js";
 import { readEventSchema, recordReads } from "./habits/activity.js";
-import { callDevice, notifyGrants, notifyPaused, pcRegistry } from "./pc/pc-link.js";
+import { callDevice, notifyGrants, notifyPaused, pcRegistry, revokePcSecret } from "./pc/pc-link.js";
 import { internalAuthorized, pcCallSchema, type PcCallReply } from "./pc/pc-call.js";
 import { noticeLinked, pcNotifySchema } from "./pc/pc-notify.js";
 import { listActivity, listDevices, pcUpdateSchema, updateDevice } from "./pc/pc-devices.js";
@@ -1613,6 +1613,12 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       if (update.grants && pcRegistry.online(device.id, userId)) notifyGrants(device.id, device.grants);
       return c.json({ device: { ...device, online: pcRegistry.online(device.id, userId) } });
     })
+    // Signing out on a PC: its device secret stops working and its live link ends (pc/pc-link.ts).
+    .delete("/v1/pc/:id/secret", auth, async (c) => {
+      if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid PC", c.get("requestId")), 400);
+      if (!(await revokePcSecret(c.get("userId"), c.req.param("id")))) return c.json(failure("NOT_FOUND", "PC not found", c.get("requestId")), 404);
+      return c.json({ ok: true });
+    })
     .get("/v1/computer", auth, async (c) => {
       const userId = c.get("userId");
       if (!(await computerAvailableFor(userId))) return c.json({ available: false as const });
@@ -1766,8 +1772,8 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       if (!internalAuthorized(c.req.header("x-mates-internal"))) return c.json(failure("UNAUTHORIZED", "Internal secret required", c.get("requestId")), 401);
       const body = pcNotifySchema.safeParse(await c.req.json().catch(() => null));
       if (!body.success) return c.json(failure("INVALID_INPUT", "Send userId, title, body and data.", c.get("requestId")), 400);
-      const { userId, ...message } = body.data;
-      return c.json(noticeLinked(pcRegistry, userId, message));
+      const { userId, id, covers, ...message } = body.data;
+      return c.json(noticeLinked(pcRegistry, userId, message, undefined, undefined, { id, covers }));
     })
     .use("/internal/*", async (c, next) => {
       if (!adminAuthorized(c.req.header("x-admin-key"))) return c.json(failure("UNAUTHORIZED", "Admin key required", c.get("requestId")), 401);
