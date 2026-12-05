@@ -1,3 +1,9 @@
+import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
+import Call02Icon from "@hugeicons/core-free-icons/Call02Icon";
+import Tick01Icon from "@hugeicons/core-free-icons/Tick01Icon";
+import CallEnd01Icon from "@hugeicons/core-free-icons/CallEnd01Icon";
+import { SVG } from "@mhaadi/svg/react";
+import { iconSource } from "@muse-clone/client-core/svg";
 import { useRef, type CSSProperties } from "react";
 import { mate } from "../palette";
 import Mascot from "./Mascot";
@@ -11,11 +17,14 @@ import "./PhoneDemo.css";
  */
 
 const NOVA = mate("blue");
-const STEPS = ["idle", "you", "card", "dialing", "l1", "l2", "l3", "l4", "ended", "result"] as const;
+const STEPS = ["idle", "you", "card", "dialing", "l1", "l2", "l3", "l4", "ended", "result",
+] as const;
 type Step = (typeof STEPS)[number];
-const WAIT: Partial<Record<Step, number>> = { idle: 700, you: 1000, dialing: 1600, l1: 2600, l2: 1800, l3: 2400, l4: 2400, ended: 1300 };
+const WAIT: Partial<Record<Step, number>> = { idle: 700, you: 1000, dialing: 1600, l1: 2600, l2: 1800, l3: 2400, l4: 2400, ended: 1300,
+};
 const CALL: Step[] = ["dialing", "l1", "l2", "l3", "l4", "ended"];
-const TIMES: Partial<Record<Step, string>> = { dialing: "Calling…", l1: "0:04", l2: "0:09", l3: "0:15", l4: "0:22", ended: "Call ended · 0:27" };
+const TIMES: Partial<Record<Step, string>> = { dialing: "Calling…", l1: "0:04", l2: "0:09", l3: "0:15", l4: "0:22", ended: "Call ended · 0:27",
+};
 const LINES: { at: Step; who: "nova" | "them"; text: string }[] = [
   { at: "l1", who: "nova", text: "Hi, I’m Nova, an AI assistant calling for Kenneth." },
   { at: "l2", who: "them", text: "Hi! How can I help?" },
@@ -25,7 +34,9 @@ const LINES: { at: Step; who: "nova" | "them"; text: string }[] = [
 
 export default function PhoneDemo() {
   const touched = useRef(false);
-  const { root, step, setStep, at } = useScene(STEPS, (s) => (s === "card" ? (touched.current ? undefined : 4200) : WAIT[s]));
+  const { root, step, setStep, at } = useScene(STEPS, (s) =>
+    s === "card" ? (touched.current ? undefined : 4200) : WAIT[s],
+  );
   const onCall = CALL.includes(step);
 
   const approve = () => {
@@ -41,7 +52,7 @@ export default function PhoneDemo() {
     <div className="phone-demo" ref={root} style={{ "--pd-end": mate("rose")[1] } as CSSProperties}>
       <header className="pd-bar">
         <span className="pd-round" aria-hidden="true">
-          <svg width="10" height="16" viewBox="0 0 10 16"><path d="M8.5 1.5 2 8l6.5 6.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          <SVG src={iconSource(ArrowLeft01Icon)} width="10" height="16" />
         </span>
         <span className="pd-pill">
           <Mascot size={24} gradient={NOVA} shape="triangle" state="happy" />
@@ -58,7 +69,7 @@ export default function PhoneDemo() {
             <div className={`pd-card${at("dialing") ? " done" : ""}`}>
               <div className="pd-card-head">
                 <span className="pd-phone" aria-hidden="true">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1z" /></svg>
+                  <SVG src={iconSource(Call02Icon)} width="14" height="14" />
                 </span>
                 <div>
                   <b>Call Osteria Rosa</b>
@@ -85,7 +96,7 @@ export default function PhoneDemo() {
           <div className="pd-mate">
             <div className="pd-result">
               <span className="pd-tick" aria-hidden="true">
-                <svg width="14" height="14" viewBox="0 0 16 16"><path d="m3.5 8.4 2.9 2.9 6.1-6.6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                <SVG src={iconSource(Tick01Icon)} width="14" height="14" />
               </span>
               <div>
                 <b>Booked at Osteria Rosa</b>
@@ -126,7 +137,7 @@ export default function PhoneDemo() {
             ))}
           </div>
           <span className="pd-hang" aria-hidden="true">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M12 9c-2.6 0-5.1.6-7.3 1.7-.6.3-.9.9-.9 1.5v2.3c0 .7.6 1.2 1.3 1.1l3-.5c.6-.1 1-.6 1-1.2v-1.6c1.9-.5 3.9-.5 5.8 0v1.6c0 .6.4 1.1 1 1.2l3 .5c.7.1 1.3-.4 1.3-1.1v-2.3c0-.6-.3-1.2-.9-1.5C17.1 9.6 14.6 9 12 9z" /></svg>
+            <SVG src={iconSource(CallEnd01Icon)} width="24" height="24" />
           </span>
         </div>
       )}

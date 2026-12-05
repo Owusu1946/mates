@@ -1,6 +1,12 @@
 ---
 // "Give each mate a job": pick a role, the copy and the phone switch to it. Every role is in the
 // HTML already; the script below only flips which one is visible.
+import SVG from "@mhaadi/svg/astro";
+import { iconSource } from "@muse-clone/client-core/svg";
+import Clock01Icon from "@hugeicons/core-free-icons/Clock01Icon";
+import UserGroupIcon from "@hugeicons/core-free-icons/UserGroupIcon";
+import File01Icon from "@hugeicons/core-free-icons/File01Icon";
+import ComputerIcon from "@hugeicons/core-free-icons/ComputerIcon";
 import { mate, type Gradient } from "../palette";
 import type { ShapeName } from "../shapes";
 import Device from "./Device.astro";
@@ -124,12 +130,7 @@ const roles: Role[] = [
   },
 ];
 
-const icons = {
-  clock: '<circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 4.5V8l2.3 1.4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>',
-  team: '<circle cx="5.5" cy="6" r="2.3" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="11" cy="6.5" r="1.9" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M1.5 13.5c.6-2.2 2.2-3.3 4-3.3s3.4 1.1 4 3.3M10 10.4c1.8 0 3.4.9 4 3.1" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>',
-  note: '<path d="M4 1.8h5.5L12.5 5v9.2H4z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M6 8h4.5M6 10.8h3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>',
-  computer: '<rect x="1.8" y="2.5" width="12.4" height="8.5" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5.5 14h5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>',
-};
+const icons = { clock: Clock01Icon, team: UserGroupIcon, note: File01Icon, computer: ComputerIcon };
 ---
 
 <section class="roles" id="roles" data-roles>
@@ -180,7 +181,7 @@ const icons = {
               return (
                 <div class="event in" style={delay}>
                   {line.event}
-                  <svg width="15" height="15" viewBox="0 0 16 16" set:html={icons[line.icon]} />
+                  <SVG src={iconSource(icons[line.icon])} size={15} aria-hidden="true" />
                   <b>{line.value}</b>
                 </div>
               );

@@ -1,3 +1,4 @@
+import { PROPERTY_ICONS } from "./app/icon-artwork.js";
 import { contrast, mix } from "@muse-clone/decks";
 import type { Block, BlockOf, PageDoc, Source, ThemeName } from "./schema.js";
 
@@ -27,10 +28,12 @@ const MONO = `"iawriter-mono", Nitti, Menlo, Courier, monospace`;
 
 // Notion's own greys: warm, quiet, and readable. Paper is its default page, Ink its dark mode, Warm
 // its serif font, Ledger its monospace figures for trackers and budgets.
-const LIGHT = { bg: "#FFFFFF", ink: "#37352F", muted: "#787774", faint: "#A6A299", rule: "#E9E9E7", soft: "#F7F7F5", callout: "#F1F1EF", tip: "#EDF3EC", warning: "#FBF3DB", tag: "#E3E2E0", tagInk: "#32302C", dark: false } as const;
+const LIGHT = { bg: "#FFFFFF", ink: "#37352F", muted: "#787774", faint: "#A6A299", rule: "#E9E9E7", soft: "#F7F7F5", callout: "#F1F1EF", tip: "#EDF3EC", warning: "#FBF3DB", tag: "#E3E2E0", tagInk: "#32302C", dark: false,
+} as const;
 export const THEME_TOKENS: Record<ThemeName, Theme> = {
   paper: { ...LIGHT, body: SANS, heading: SANS, numbers: SANS },
-  ink: { bg: "#191919", ink: "#D4D4D4", muted: "#9B9B9B", faint: "#5A5A5A", rule: "#2F2F2F", soft: "#202020", callout: "#252525", tip: "#1F2B23", warning: "#2E2817", tag: "#373737", tagInk: "#D4D4D4", dark: true, body: SANS, heading: SANS, numbers: SANS },
+  ink: { bg: "#191919", ink: "#D4D4D4", muted: "#9B9B9B", faint: "#5A5A5A", rule: "#2F2F2F", soft: "#202020", callout: "#252525", tip: "#1F2B23", warning: "#2E2817", tag: "#373737", tagInk: "#D4D4D4", dark: true, body: SANS, heading: SANS, numbers: SANS,
+  },
   warm: { ...LIGHT, bg: "#FBFAF7", soft: "#F4F3EF", body: SERIF, heading: SERIF, numbers: SERIF },
   ledger: { ...LIGHT, body: SANS, heading: SANS, numbers: MONO },
 };
@@ -42,14 +45,17 @@ export function accentFor(color: string, theme: Theme) {
   return accent;
 }
 
-const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+};
 export const escape = (value: string) => value.replace(/[&<>"']/g, (ch) => ESCAPES[ch]!);
-const safeUrl = (value: string | null | undefined) => (value && /^https?:\/\//i.test(value) ? escape(value) : null);
+const safeUrl = (value: string | null | undefined) =>
+  value && /^https?:\/\//i.test(value) ? escape(value) : null;
 
 /** Bold, italic and http(s) links, on already-escaped text. */
 function inline(value: string) {
   return escape(value)
-    .replace(/\[([^\]]{1,200})\]\((https?:\/\/[^\s)]{1,500})\)/g, (_, label: string, href: string) => `<a href="${href}" rel="noopener nofollow" target="_blank">${label}</a>`)
+    .replace(/\[([^\]]{1,200})\]\((https?:\/\/[^\s)]{1,500})\)/g, (_, label: string, href: string) => `<a href="${href}" rel="noopener nofollow" target="_blank">${label}</a>`,
+    )
     .replace(/\*\*([^*]{1,400})\*\*/g, "<strong>$1</strong>")
     .replace(/(^|[^*])\*([^*\n]{1,400})\*/g, "$1<em>$2</em>");
 }
@@ -72,12 +78,15 @@ const isNumeric = (cell: string) => /^[\s(]*[-+]?(?:GH¢|GHS|₵|\$|£|€|USD|G
 // ── Charts: inline SVG, near-monochrome with the accent on the highlighted label ──────────────
 
 function seriesColors(ctx: Ctx, n: number) {
-  const base = [ctx.theme.ink, toward(ctx.theme.ink, ctx.theme.bg, 0.45), toward(ctx.theme.ink, ctx.theme.bg, 0.7)];
+  const base = [ctx.theme.ink, toward(ctx.theme.ink, ctx.theme.bg, 0.45), toward(ctx.theme.ink, ctx.theme.bg, 0.7),
+  ];
   return base.slice(0, n);
 }
 /** "GH¢1,440" for currencies, "40 km" for anything else. */
-const withUnit = (value: string, unit: string | null) => (!unit ? value : /^(GH¢|GHS|₵|\$|£|€|USD|GBP|EUR)$/i.test(unit.trim()) ? `${unit.trim()}${value}` : `${value} ${unit}`);
-const fmt = (n: number) => (Math.abs(n) >= 1000 ? n.toLocaleString("en-GB", { maximumFractionDigits: 0 }) : String(Math.round(n * 100) / 100));
+const withUnit = (value: string, unit: string | null) =>
+  !unit ? value : /^(GH¢|GHS|₵|\$|£|€|USD|GBP|EUR)$/i.test(unit.trim()) ? `${unit.trim()}${value}` : `${value} ${unit}`;
+const fmt = (n: number) =>
+  Math.abs(n) >= 1000 ? n.toLocaleString("en-GB", { maximumFractionDigits: 0 }) : String(Math.round(n * 100) / 100);
 
 function chartSvg(block: BlockOf<"chart">, ctx: Ctx) {
   // A narrow canvas, so chart text stays readable when scaled down to a phone.
@@ -95,7 +104,9 @@ function chartSvg(block: BlockOf<"chart">, ctx: Ctx) {
     const total = values.reduce((a, b) => a + b, 0) || 1;
     const cx = 130, cy = 130, r = 124, inner = 82;
     let angle = -Math.PI / 2;
-    const shades = values.map((_, i) => (i === block.highlight ? ctx.accent : toward(ctx.theme.ink, ctx.theme.bg, 0.2 + (0.55 * i) / Math.max(1, values.length - 1))));
+    const shades = values.map((_, i) =>
+      i === block.highlight ? ctx.accent : toward(ctx.theme.ink, ctx.theme.bg, 0.2 + (0.55 * i) / Math.max(1, values.length - 1)),
+    );
     values.forEach((value, i) => {
       const sweep = (value / total) * Math.PI * 2;
       if (sweep <= 0) return;
@@ -131,7 +142,8 @@ function chartSvg(block: BlockOf<"chart">, ctx: Ctx) {
         const height = Math.max(1, Math.abs(y(v) - y(0)));
         const fill = i === block.highlight && block.series.length === 1 ? ctx.accent : colors[si];
         body += `<rect x="${x.toFixed(1)}" y="${top.toFixed(1)}" width="${Math.max(2, barW - 3).toFixed(1)}" height="${height.toFixed(1)}" rx="2" fill="${fill}"/>`;
-      }));
+      }),
+      );
     } else {
       block.series.forEach((s, si) => {
         const points = s.values.map((v, i) => `${(pad.l + step * (i + 0.5)).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
@@ -156,7 +168,8 @@ const CALLOUT_ICON = { info: "📌", tip: "💡", warning: "⚠️" } as const;
 function renderBlock(block: Block, ctx: Ctx, pageKey: string): string {
   switch (block.type) {
     case "text":
-      return block.text.split(/\n{2,}/).map((p, i, all) => `<p>${inline(p).replace(/\n/g, "<br>")}${i === all.length - 1 ? citations(block.cites, ctx) : ""}</p>`).join("");
+      return block.text.split(/\n{2,}/).map((p, i, all) => `<p>${inline(p).replace(/\n/g, "<br>")}${i === all.length - 1 ? citations(block.cites, ctx) : ""}</p>`,
+        ).join("");
     case "list": {
       const tag = block.ordered ? "ol" : "ul";
       return `<${tag}>${block.items.map((item) => `<li>${inline(item)}</li>`).join("")}</${tag}>`;
@@ -173,9 +186,11 @@ function renderBlock(block: Block, ctx: Ctx, pageKey: string): string {
     case "divider":
       return "<hr>";
     case "table": {
-      const numeric = block.columns.map((_, c) => block.rows.every((row) => !row[c] || isNumeric(row[c]!)));
+      const numeric = block.columns.map((_, c) => block.rows.every((row) => !row[c] || isNumeric(row[c]!)),
+      );
       const cell = (value: string, c: number, tag: "td" | "th") => `<${tag}${numeric[c] ? ' class="num"' : ""}>${inline(value)}</${tag}>`;
-      const rows = block.rows.map((row, r) => `<tr${block.totals && r === block.rows.length - 1 ? ' class="total"' : ""}>${row.map((v, c) => cell(v, c, "td")).join("")}</tr>`).join("");
+      const rows = block.rows.map((row, r) => `<tr${block.totals && r === block.rows.length - 1 ? ' class="total"' : ""}>${row.map((v, c) => cell(v, c, "td")).join("")}</tr>`,
+        ).join("");
       return `<figure class="table">${block.caption ? `<figcaption>${escape(block.caption)}${citations(block.cites, ctx)}</figcaption>` : ""}<div class="scroll"><table><thead><tr>${block.columns.map((v, c) => cell(v, c, "th")).join("")}</tr></thead><tbody>${rows}</tbody></table></div>${!block.caption ? sourceLine(block.cites, ctx) : ""}</figure>`;
     }
     case "metrics":
@@ -339,8 +354,13 @@ footer a:hover{color:${t.ink}}
 const SCRIPT = `document.querySelectorAll('.checklist input').forEach(function(box){var k='mates:'+box.dataset.key;try{var v=localStorage.getItem(k);if(v!==null)box.checked=v==='1'}catch(e){}box.addEventListener('change',function(){try{localStorage.setItem(k,box.checked?'1':'0')}catch(e){}})})`;
 
 // Notion-style property icons: a person and a clock, 16px, drawn in the muted grey.
-const PERSON = (c: string) => `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="5.5" r="2.75" fill="none" stroke="${c}" stroke-width="1.3"/><path d="M2.75 13.5c.6-2.6 2.7-4 5.25-4s4.65 1.4 5.25 4" fill="none" stroke="${c}" stroke-width="1.3" stroke-linecap="round"/></svg>`;
-const CLOCK = (c: string) => `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.75" fill="none" stroke="${c}" stroke-width="1.3"/><path d="M8 5v3.25l2.1 1.4" fill="none" stroke="${c}" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const propertyIcon = (source: string, color: string) =>
+  source.replace(
+    "<svg ",
+    `<svg width="16" height="16" aria-hidden="true" style="color:${escape(color)}" `,
+  );
+const PERSON = (color: string) => propertyIcon(PROPERTY_ICONS.user, color);
+const CLOCK = (color: string) => propertyIcon(PROPERTY_ICONS.clock, color);
 
 /** The whole page as an HTML document. */
 export function renderPage(doc: PageDoc, options: RenderOptions): string {
@@ -353,7 +373,8 @@ export function renderPage(doc: PageDoc, options: RenderOptions): string {
     `<div class="prop"><span class="k">${PERSON(theme.muted)}Made by</span><span class="v"><span class="avatar" aria-hidden="true">${escape(options.mate.name.charAt(0).toUpperCase())}</span>${escape(options.mate.name)}</span></div>`,
     options.updatedAt ? `<div class="prop"><span class="k">${CLOCK(theme.muted)}Last edited</span><span class="v">${escape(ago(options.updatedAt, options.now))}${options.summary ? ` · ${escape(options.summary)}` : ""}</span></div>` : "",
   ].join("");
-  const sections = doc.sections.map((s) => `<section id="${escape(s.id)}"><h2>${escape(s.heading)}</h2>${s.blocks.map((b) => renderBlock(b, ctx, options.pageKey)).join("")}</section>`).join("");
+  const sections = doc.sections.map((s) => `<section id="${escape(s.id)}"><h2>${escape(s.heading)}</h2>${s.blocks.map((b) => renderBlock(b, ctx, options.pageKey)).join("")}</section>`,
+    ).join("");
   const url = safeUrl(options.url);
   const image = safeUrl(options.image ?? null);
   return `<!doctype html>

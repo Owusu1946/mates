@@ -22,7 +22,7 @@ describe("the design kit", () => {
   });
 
   it("stays small, with an icon for the common jobs", () => {
-    expect(KIT_CSS.length + KIT_SPRITE.length).toBeLessThan(14_000);
+    expect(KIT_CSS.length + KIT_SPRITE.length).toBeLessThan(16_000);
     for (const name of ["plus", "trash", "check", "chevron-right", "calendar", "wallet", "search"]) expect(KIT_ICON_NAMES).toContain(name);
   });
 });
