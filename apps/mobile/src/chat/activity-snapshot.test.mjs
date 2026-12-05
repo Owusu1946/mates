@@ -58,3 +58,8 @@ test('a failed run still gets a failure receipt when earlier observed work compl
   assert.equal(result[0].result.activityStatus, 'failed');
   assert.equal(result[1], complete);
 });
+
+test('specialist cards survive even if their ID resembles a generic queue placeholder', () => {
+  const speaker = { type: 'tool-call', toolCallId: 'queued_speaker_A', result: { kind: 'speaker', phase: 'running' } };
+  assert.ok(activitySnapshot([speaker], 'running', info).includes(speaker));
+});

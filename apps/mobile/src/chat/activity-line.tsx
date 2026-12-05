@@ -72,7 +72,8 @@ export function ActivityLine({ state, messageRunning, messageStatus, isDark }: {
         testID="chat-activity-toggle"
         accessibilityRole={hasDetails ? "button" : undefined}
         accessibilityLabel={`${label}${hasDetails ? ". Activity details" : ""}`}
-        accessibilityHint={hasDetails ? "Shows the stages reported by your mate" : undefined}
+        accessibilityHint={[elapsed !== null ? `${activityDuration(elapsed)} elapsed` : "", hasDetails ? "Shows the stages reported by your mate" : ""].filter(Boolean).join(". ") || undefined}
+        accessibilityLiveRegion="none"
         accessibilityState={hasDetails ? { expanded: open } : undefined}
         disabled={!hasDetails}
         onPress={() => setOpen(value => !value)}

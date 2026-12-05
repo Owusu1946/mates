@@ -7,7 +7,7 @@ export const isActivityStatus = (value: unknown): value is RunStatus => typeof v
 /** Reconcile old API/cache cards with a confirmed run snapshot, using server timestamps only. */
 export function activitySnapshot(content: Record<string, unknown>[], status: RunStatus, info: { id: string; createdAt?: string; updatedAt?: string }) {
   const rootId = `run_activity_${info.id}`;
-  const isFallback = (part: Record<string, unknown>) => typeof part.toolCallId === "string" && (part.toolCallId.startsWith("run_activity_") || part.toolCallId.startsWith("queued_"));
+  const isFallback = (part: Record<string, unknown>) => part.type === "tool-call" && (part.result as WorkflowCard | undefined)?.kind === "step" && typeof part.toolCallId === "string" && (part.toolCallId.startsWith("run_activity_") || part.toolCallId.startsWith("queued_"));
   const fallback = content.findLast(isFallback)?.result as WorkflowCard | undefined;
   const tracked = content.filter(part => !isFallback(part)).map(part => ({ part, card: part.result as WorkflowCard | undefined }))
     .filter(({ part, card }) => part.type === "tool-call" && card?.kind === "step" && (card.activityStatus || card.activity?.length));

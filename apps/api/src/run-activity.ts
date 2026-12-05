@@ -26,11 +26,12 @@ export function mergeActivity(previous: WorkflowCard, next: WorkflowCard): Workf
   const segment = Date.parse(next.startedAt ?? "");
   const first = Date.parse(previous.startedAt ?? "");
   if (!Number.isFinite(segment) || !Number.isFinite(first) || segment <= first) return next;
-  const earlier = previous.activity.filter(step => !step.startedAt || Date.parse(step.startedAt) < segment);
+  const earlier = previous.activity.filter(step => !step.startedAt || !Number.isFinite(Date.parse(step.startedAt)) || Date.parse(step.startedAt) < segment)
+    .map(step => step.state === "running" || step.state === "waiting" ? { ...step, state: "observed" as const } : step);
   return { ...next, startedAt: previous.startedAt, activity: [...earlier, ...next.activity] };
 }
 
-const isFallback = (part: Record<string, unknown>) => typeof part.toolCallId === "string" && (part.toolCallId.startsWith("run_activity_") || part.toolCallId.startsWith("queued_"));
+const isFallback = (part: Record<string, unknown>) => part.type === "tool-call" && (part.result as WorkflowCard | undefined)?.kind === "step" && typeof part.toolCallId === "string" && (part.toolCallId.startsWith("run_activity_") || part.toolCallId.startsWith("queued_"));
 const earlierStart = (...values: (string | undefined)[]) => values.filter((value): value is string => !!value && Number.isFinite(Date.parse(value))).sort((a, b) => Date.parse(a) - Date.parse(b))[0];
 
 /** Stored with the message and SSE/poll snapshots so reopening a chat keeps its real outcome. */

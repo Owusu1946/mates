@@ -52,6 +52,7 @@ it("preserves earlier resumed segments without duplicating replayed updates", ()
   const merged = mergeActivity(previous, next);
   expect(merged.startedAt).toBe(start);
   expect(merged.activity).toHaveLength(3);
+  expect(merged.activity?.[1]?.state).toBe("observed");
   expect(mergeActivity(merged, next)).toEqual(merged);
   const updated = { ...next, activity: [{ ...next.activity![0]!, state: "done" as const }, { label: "Preparing the answer", state: "running" as const, startedAt: "2026-12-04T10:01:10.000Z" }] };
   expect(mergeActivity(merged, updated).activity).toHaveLength(4);
@@ -83,4 +84,9 @@ it("a later announced stage does not fabricate success for an earlier provider a
   for (const status of ["completed", "failed", "waiting", "cancelled"] as const) {
     expect(activityCard(observed, status, end).activity?.[0]?.state).toBe("observed");
   }
+});
+
+it("never removes a specialist card just because its ID has a queue-like prefix", () => {
+  const speaker = { type: "tool-call", toolCallId: "queued_speaker_A", result: { kind: "speaker", phase: "running" } };
+  expect(runActivity([speaker], "A", "running", start, start)).toContain(speaker);
 });
