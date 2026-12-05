@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { failedReadTools, providerFailure, providerOutcomes, providerProblem } from "./provider-recovery.js";
+import { failedReadTools, providerFailure, providerOutcomes, providerProblem, savedRecovery, recoveryChoice, providerWriteKey } from "./provider-recovery.js";
 
 describe("provider recovery", () => {
   it.each([
@@ -31,5 +31,41 @@ describe("provider recovery", () => {
       { tool_slug: "GMAIL_FETCH_EMAILS", successful: true },
     ] } }).every(o => o.problem === "malformed_response")).toBe(true);
     expect(providerOutcomes(["GMAIL_SEND_EMAIL"], null)[0]?.problem).toBe("malformed_response");
+  });
+});
+
+describe("saved provider choices", () => {
+  const call = { id: "c1", type: "function" as const, function: { name: "COMPOSIO_MULTI_EXECUTE_TOOL", arguments: JSON.stringify({ tools: [
+    { tool_slug: "GMAIL_SEND_EMAIL", arguments: { to: "friend@example.test", body: "Hello" } },
+    { tool_slug: "GOOGLECALENDAR_LIST_EVENTS", arguments: { calendar_id: "work", time_min: "2026-12-05" } },
+  ] }) } };
+  const tools = JSON.parse(call.function.arguments).tools;
+  it("keeps exact failed read arguments and excludes a successful send", () => {
+    const pending = savedRecovery(call, [tools[1]], "timeout", 1, 1000);
+    expect(JSON.parse(pending.call!.function.arguments).tools).toEqual([tools[1]]);
+    expect(recoveryChoice(pending, `retry_provider:${pending.id}`, 1001)).toBe("retry");
+    expect(recoveryChoice(pending, "retry_provider:older-card", 1001)).toBeUndefined();
+    expect(recoveryChoice(pending, `retry_provider:${pending.id}`, 2_000_000)).toBeUndefined();
+  });
+  it("rejects writes even if a malformed stored checkpoint contains one", () => {
+    const pending = savedRecovery(call, [tools[0]], "timeout", 1, 1000);
+    expect(recoveryChoice(pending, `retry_provider:${pending.id}`, 1001)).toBeUndefined();
+    expect(recoveryChoice(pending, `skip_provider:${pending.id}`, 1001)).toBe("skip");
+  });
+  it("bounds retries and rate-limit backoff while always allowing a partial answer", () => {
+    const pending = savedRecovery(call, [tools[1]], "rate_limit", 1, 1000);
+    expect(recoveryChoice(pending, `retry_provider:${pending.id}`, 1001)).toBeUndefined();
+    expect(recoveryChoice(pending, `retry_provider:${pending.id}`, 31_001)).toBe("retry");
+    expect(recoveryChoice(pending, `skip_provider:${pending.id}`, 1001)).toBe("skip");
+    expect(savedRecovery(call, [tools[1]], "timeout", 3, 1000).call).toBeUndefined();
+    expect(savedRecovery(call, [tools[1]], "invalid_request", 1, 1000).call).toBeUndefined();
+  });
+  it("treats reordered write arguments as the same action, without conflating different writes", () => {
+    expect(providerWriteKey("GMAIL_SEND_EMAIL", { body: "Hello", to: "a" })).toBe(providerWriteKey("GMAIL_SEND_EMAIL", { to: "a", body: "Hello" }));
+    expect(providerWriteKey("GMAIL_SEND_EMAIL", { to: "b", body: "Hello" })).not.toBe(providerWriteKey("GMAIL_SEND_EMAIL", { to: "a", body: "Hello" }));
+  });
+  it("does not confirm an ambiguous write response", () => {
+    expect(providerOutcomes(["GMAIL_SEND_EMAIL"], { data: {} })[0]?.problem).toBe("malformed_response");
+    expect(providerOutcomes(["GMAIL_SEND_EMAIL"], { successful: true, data: { id: "sent" } })[0]?.problem).toBeUndefined();
   });
 });

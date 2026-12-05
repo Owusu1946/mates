@@ -1,4 +1,5 @@
-import { actionTier } from "./action-policy.js";
+import { createHash, randomUUID } from "node:crypto";
+import { actionTier, isReadOnlyComposioCall } from "./action-policy.js";
 
 export type ProviderProblem = "timeout" | "rate_limit" | "unavailable" | "authentication" | "permission" | "invalid_request" | "malformed_response" | "unknown";
 export type ProviderOutcome = { slug: string; index: number; result?: unknown; problem?: ProviderProblem };
@@ -10,7 +11,7 @@ export function providerFailure(value: unknown, depth = 0): boolean {
   const item = record(value);
   if (!item || depth > 8) return false;
   if (item.successful === false || item.success === false || Boolean(item.error)) return true;
-  if (typeof item.status_code === "number" && item.status_code >= 400) return true;
+  if ([item.status_code, item.statusCode, item.status].some(v => typeof v === "number" && v >= 400)) return true;
   if (Array.isArray(item.results) && item.results.some(v => providerFailure(v, depth + 1))) return true;
   return [item.response, item.response_data, item.data].some(v => providerFailure(v, depth + 1));
 }
@@ -44,6 +45,12 @@ export function providerProblem(value: unknown): ProviderProblem {
 }
 
 /** Bind batch results by position, checking a returned slug when supplied. Never guess missing successes. */
+function confirmsSuccess(value: unknown, depth = 0): boolean {
+  const item = record(value);
+  if (!item || depth > 8) return false;
+  return item.successful === true || item.success === true || [item.response, item.response_data, item.data].some(v => confirmsSuccess(v, depth + 1));
+}
+
 export function providerOutcomes(slugs: string[], value: unknown): ProviderOutcome[] {
   const item = record(value);
   const data = record(item?.data);
@@ -58,6 +65,7 @@ export function providerOutcomes(slugs: string[], value: unknown): ProviderOutco
     if (!results && providerFailure(value)) return { slug, index, result, problem: providerProblem(value) };
     if (!("data" in entry || "response" in entry || "response_data" in entry || entry.successful === true || entry.success === true))
       return { slug, index, result, problem: "malformed_response" };
+    if (actionTier(slug) === "write" && !confirmsSuccess(result)) return { slug, index, result, problem: "malformed_response" };
     return { slug, index, result };
   });
 }
@@ -76,3 +84,39 @@ export const providerProblemCopy: Record<ProviderProblem, string> = {
   malformed_response: "The app returned a response that could not be verified.",
   unknown: "The app did not return a confirmed result.",
 };
+
+export type SavedProviderCall = { id: string; type: "function"; function: { name: string; arguments: string } };
+export type PendingProviderRecovery = {
+  id: string; call?: SavedProviderCall; expiresAt: string; attempt: number; retryAt?: string;
+};
+
+export function savedRecovery(call: SavedProviderCall, failedTools: { tool_slug?: string; arguments?: Record<string, unknown> }[], problem: ProviderProblem, attempt: number, now = Date.now()): PendingProviderRecovery {
+  const args = JSON.parse(call.function.arguments) as Record<string, unknown>;
+  const retryCall = call.function.name === "COMPOSIO_MULTI_EXECUTE_TOOL" && failedTools.length
+    ? { ...call, function: { ...call.function, arguments: JSON.stringify({ ...args, tools: failedTools }) } }
+    : isReadOnlyComposioCall(call.function.name, []) ? call : undefined;
+  return {
+    id: randomUUID(), attempt, expiresAt: new Date(now + 30 * 60_000).toISOString(),
+    ...(retryCall && attempt < 3 && problem !== "invalid_request" ? { call: retryCall } : {}),
+    ...(problem === "rate_limit" ? { retryAt: new Date(now + 30_000).toISOString() } : {}),
+  };
+}
+
+/** The client selects a saved action, never supplies replacement provider arguments. */
+export function recoveryChoice(pending: PendingProviderRecovery, choice: string | undefined, now = Date.now()): "retry" | "skip" | undefined {
+  if (Date.parse(pending.expiresAt) <= now || !Number.isFinite(Date.parse(pending.expiresAt))) return;
+  if (choice === `skip_provider:${pending.id}`) return "skip";
+  if (choice !== `retry_provider:${pending.id}` || !pending.call || pending.attempt >= 3 || (pending.retryAt && Date.parse(pending.retryAt) > now)) return;
+  try {
+    const args = JSON.parse(pending.call.function.arguments);
+    if (!isReadOnlyComposioCall(pending.call.function.name, Array.isArray(args.tools) ? args.tools : [])) return;
+  } catch { return; }
+  return "retry";
+}
+
+/** Argument key order must not let a model replay an action in this task. */
+export function providerWriteKey(slug: string, args: unknown): string {
+  const canonical = (value: unknown): unknown => Array.isArray(value) ? value.map(canonical)
+    : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => [k, canonical(v)])) : value;
+  return createHash("sha256").update(JSON.stringify([slug, canonical(args)])).digest("hex");
+}
