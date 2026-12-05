@@ -1,4 +1,4 @@
-import { lookupScopes as captureLookupScopes, scopeForToolkit, lookupResultState, lookupResultCopy, lookupHistory, type LookupScope } from "./lookup-scope.js";
+import { lookupScopes as captureLookupScopes, scopeForToolkit, lookupResultState, lookupResultCopy, lookupHistory, lookupCardPresentation, type LookupScope } from "./lookup-scope.js";
 import { chatSettings } from "./model-settings.js";
 import { agentInstructions as instructions, lookupInstructions, resultInstructions } from "./chat-instructions.js";
 import { and, eq } from "drizzle-orm";
@@ -881,8 +881,9 @@ export async function createAgentResponse(
               card(`results_${runId}_${toolkit}`, {
                 kind: "results",
                 phase: "done",
+                ...(scopes.length ? lookupCardPresentation(scopes, items.length) : {}),
                 label: scopes.length ? `${app?.name ?? toolkit} lookup` : items.length ? `${app?.name ?? toolkit} results` : "Nothing found",
-                detail: scopes.length ? lookupResultCopy[lookupResultState(scopes)] : items.length ? "From the records checked for this request." : "No matching records were returned for this search.",
+                detail: scopes.length ? lookupCardPresentation(scopes, items.length).detail : items.length ? "From the records checked for this request." : "No matching records were returned for this search.",
                 ...(scopes.length ? { lookupScopes: scopes } : {}),
                 toolkit,
                 name: app?.name,
@@ -1540,7 +1541,7 @@ export async function createAgentResponse(
                   call,
                 );
                 const parsed: unknown = JSON.parse(output);
-                const scopes = callScopes = captureLookupScopes({ callId: call.id, tools: batch, result: parsed, checkedAt: scopeTime, accounts: selectedAccountLabels });
+                const scopes = callScopes = captureLookupScopes({ callId: call.id, tools: batch, result: parsed, checkedAt: scopeTime, accounts: selectedAccountLabels, sessionId: session.sessionId });
                 lookupScopeHistory.push(...scopes);
                 const failed = toolFailed(parsed);
                 if (failed && toolkit) {
@@ -1609,7 +1610,7 @@ export async function createAgentResponse(
                   content: lookupHistory(parsed, scopes, !failed ? batch.map(tool => tool.tool_slug ?? "").filter(Boolean) : []),
                 });
               } catch {
-                const scopes = callScopes ?? captureLookupScopes({ callId: call.id, tools: batch, threw: true, checkedAt: scopeTime, accounts: selectedAccountLabels });
+                const scopes = callScopes ?? captureLookupScopes({ callId: call.id, tools: batch, threw: true, checkedAt: scopeTime, accounts: selectedAccountLabels, sessionId: session.sessionId });
                 if (!callScopes) lookupScopeHistory.push(...scopes);
                 messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ error: "Tool execution failed. Explain honestly and offer a useful next step.", cooperLookupScopes: scopes }) });
               }

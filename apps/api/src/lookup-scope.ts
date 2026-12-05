@@ -1,13 +1,18 @@
+import { createHash } from "node:crypto";
 import { actionTier } from "./action-policy.js";
 
 /** Facts captured from executed reads. Unknown identity and completeness must remain unknown. */
 export type LookupScope = {
   id: string;
+  /** Internal grouping key; opaque provider/account IDs are never displayed. */
+  requestKey?: string;
   toolkit: string;
   checkedAt: string;
   account?: string;
   container?: string;
   query?: string;
+  filters?: string[];
+  area?: string;
   start?: string;
   end?: string;
   timezone?: string;
@@ -17,7 +22,11 @@ export type LookupScope = {
 };
 type LookupTool = { tool_slug?: string; arguments?: Record<string, unknown> };
 const object = (value: unknown): Record<string, unknown> | undefined => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
-const text = (value: unknown) => typeof value === "string" && value.trim() ? value.replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 240) : undefined;
+const text = (value: unknown, limit = 240) => {
+  if (typeof value !== "string" || !value.trim()) return;
+  const clean = value.replace(/[\u0000-\u001f]/g, " ").trim();
+  return clean.length > limit ? `${clean.slice(0, limit)}… [truncated]` : clean;
+};
 
 function failed(value: unknown, depth = 0): boolean {
   const item = object(value);
@@ -44,7 +53,7 @@ function resultFacts(value: unknown, depth = 0): { records?: unknown[]; more: bo
 /** Derive scope from the final, sanitised arguments sent to the provider, never model-written summaries. */
 export function lookupScopes(input: {
   callId: string; tools: LookupTool[]; result?: unknown; threw?: boolean; checkedAt: string;
-  accounts?: Record<string, string>;
+  accounts?: Record<string, string>; sessionId?: string;
 }): LookupScope[] {
   const outer = object(input.result);
   const data = object(outer?.data);
@@ -65,16 +74,37 @@ export function lookupScopes(input: {
     const calendar = /CALENDAR|CALCOM/.test(slug);
     const mailbox = /GMAIL|OUTLOOK|EMAIL/.test(slug);
     const container = calendar
-      ? args.calendar_id === "primary" || args.calendarId === "primary" ? "Primary calendar" : args.calendar_id || args.calendarId || args.calendar_ids ? "Specific calendar (name not verified)" : toolkit === "calcom" ? "Cal.com bookings" : "Calendar not specified"
-      : mailbox ? "Mailbox on the connected account" : undefined;
+      ? Array.isArray(args.calendar_ids) ? `${args.calendar_ids.length} selected calendars (names not verified)` : args.calendar_id === "primary" || args.calendarId === "primary" ? "Primary calendar" : args.calendar_id || args.calendarId || args.calendar_ids ? "Specific calendar (name not verified)" : toolkit === "calcom" ? /BOOKING/.test(slug) ? "Cal.com bookings" : "Cal.com" : "Calendar identity not verified"
+      : mailbox ? (() => {
+        const target = text(args.user_id ?? args.userId ?? args.mailbox_id);
+        return target === "me" ? "Mailbox on the connected account"
+          : target && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(target) ? `Requested mailbox: ${target}`
+          : target ? "Specific mailbox (identity not verified)" : "Mailbox identity not verified";
+      })() : undefined;
     const date = (value: unknown) => {
       const valueText = text(value);
-      return valueText && /^\d{4}-\d{2}-\d{2}(?:T|$)/.test(valueText) && Number.isFinite(Date.parse(valueText)) ? valueText : undefined;
+      if (!valueText || !/^\d{4}-\d{2}-\d{2}(?:T|$)/.test(valueText) || !Number.isFinite(Date.parse(valueText))) return;
+      const day = new Date(`${valueText.slice(0, 10)}T00:00:00Z`);
+      return day.toISOString().slice(0, 10) === valueText.slice(0, 10) ? valueText : undefined;
     };
+    const filters: string[] = [];
+    const labels = args.label_ids ?? args.labelIds;
+    if (mailbox && Array.isArray(labels)) {
+      const known = labels.filter((label): label is string => typeof label === "string" && /^(INBOX|UNREAD|STARRED|IMPORTANT|SENT|DRAFT|SPAM|TRASH|CATEGORY_(PERSONAL|SOCIAL|PROMOTIONS|UPDATES|FORUMS))$/.test(label));
+      if (known.length) filters.push(`Mailbox labels: ${known.join(", ")}`);
+      if (known.length < labels.length) filters.push("Custom mailbox labels (names not verified)");
+    }
+    if (typeof args.showDeleted === "boolean") filters.push(args.showDeleted ? "Deleted entries included" : "Deleted entries excluded");
+    if (toolkit === "calcom" && typeof args.status === "string" && /^(upcoming|past|cancelled|unconfirmed|recurring)$/.test(args.status)) filters.push(`Booking status: ${args.status}`);
+    const location = args.location ?? args.location_name ?? args.region;
+    const area = /MAPS|PLACES/.test(slug) && location ? typeof location === "string" && !/^-?[\d.]+\s*,\s*-?[\d.]+$|^place_id:|^ChIJ/.test(location)
+      ? text(location) : "Selected location (coordinates or identity not displayed)" : undefined;
     return [{
       id: `${input.callId}:${index}`, toolkit, checkedAt: input.checkedAt,
+      requestKey: lookupRequestKey(slug, args, input.sessionId ?? ""),
       account: text(input.accounts?.[toolkit]), container,
-      query: text(args.query ?? args.q ?? args.search ?? args.search_query ?? args.text_query),
+      ...(filters.length ? { filters } : {}), ...(area ? { area } : {}),
+      query: text(args.query ?? args.q ?? args.search ?? args.search_query ?? args.text_query, 4000),
       start: date(args.time_min ?? args.timeMin ?? args.start_date ?? args.start_time ?? args.afterStart),
       end: date(args.time_max ?? args.timeMax ?? args.end_date ?? args.end_time ?? args.beforeEnd),
       timezone: text(args.timezone ?? args.time_zone ?? args.timeZone),
@@ -87,8 +117,17 @@ export function lookupScopes(input: {
   });
 }
 
+function lookupRequestKey(slug: string, args: unknown, sessionId: string) {
+  const canonical = (value: unknown): unknown => Array.isArray(value) ? value.map(canonical)
+    : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([key, nested]) => [key, canonical(nested)])) : value;
+  return createHash("sha256").update(JSON.stringify([sessionId, slug, canonical(args)])).digest("hex");
+}
+
+/** A later attempt replaces the same request, while different accounts, filters and pages stay separate. */
 export function scopeForToolkit(scopes: LookupScope[], toolkit: string): LookupScope[] {
-  return scopes.filter(s => s.toolkit === toolkit);
+  const latest = new Map<string, LookupScope>();
+  for (const scope of scopes) if (scope.toolkit === toolkit) latest.set(scope.requestKey ?? scope.id, scope);
+  return [...latest.values()];
 }
 
 export function lookupResultState(scopes: LookupScope[]): "partial" | LookupScope["outcome"] {
@@ -116,4 +155,14 @@ export function lookupHistory(result: unknown, scopes: LookupScope[], slugs: str
     ...(slugs.length ? { cooperTools: slugs } : {}),
     cooperLookupScopes: scopes,
   });
+}
+
+/** Old clients must never render an unavailable lookup as their generic empty-results card. */
+export function lookupCardPresentation(scopes: LookupScope[], itemCount: number) {
+  const state = lookupResultState(scopes);
+  if (!itemCount && scopes.length && state !== "empty") return {
+    kind: "step" as const, phase: "error" as const,
+    detail: state === "returned" ? "A response was returned, but no verified records are displayed here." : lookupResultCopy[state],
+  };
+  return { kind: "results" as const, phase: "done" as const, detail: lookupResultCopy[state] };
 }

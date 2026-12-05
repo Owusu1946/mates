@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lookupScopes, lookupResultState, lookupHistory } from "./lookup-scope.js";
+import { lookupScopes, lookupResultState, lookupHistory, scopeForToolkit, lookupCardPresentation } from "./lookup-scope.js";
 const checkedAt = "2026-12-05T14:00:00.000Z";
 const run = (slug: string, args: Record<string, unknown>, result: unknown) => lookupScopes({ callId: "call", tools: [{ tool_slug: slug, arguments: args }], result, checkedAt });
 
@@ -51,5 +51,48 @@ describe("scope persistence and result state", () => {
     expect(saved.resultOmitted).toBe(true);
     expect(saved.result).toBeUndefined();
     expect(lookupResultState(saved.cooperLookupScopes)).toBe("empty");
+  });
+});
+
+describe("scope boundary cases", () => {
+  it("retains known mailbox filters while hiding opaque custom-label IDs", () => {
+    const [scope] = run("GMAIL_FETCH_EMAILS", { label_ids: ["INBOX", "UNREAD", "Label_opaque123"] }, { data: { messages: [] } });
+    expect(scope?.filters).toEqual(["Mailbox labels: INBOX, UNREAD", "Custom mailbox labels (names not verified)"]);
+    expect(JSON.stringify(scope)).not.toContain("Label_opaque123");
+  });
+  it("retains a requested place area without exposing raw location coordinates", () => {
+    expect(run("GOOGLEMAPS_TEXT_SEARCH", { query: "coffee", location: "Osu, Accra" }, { data: { results: [] } })[0]?.area).toBe("Osu, Accra");
+    expect(JSON.stringify(run("GOOGLEMAPS_TEXT_SEARCH", { location: "5.56,-0.18" }, { data: { results: [] } }))).not.toContain("5.56,-0.18");
+  });
+  it("does not turn a mismatched result or an invalid date into verified scope", () => {
+    const scopes = lookupScopes({ callId: "batch", checkedAt, tools: [{ tool_slug: "GMAIL_FETCH_EMAILS" }, { tool_slug: "CALCOM_GET_BOOKINGS" }], result: { data: { results: [
+      { tool_slug: "CALCOM_GET_BOOKINGS", error: "Forbidden" }, { tool_slug: "GMAIL_FETCH_EMAILS", data: { messages: [] } },
+    ] } } });
+    expect(scopes.every(s => s.outcome === "unconfirmed")).toBe(true);
+    expect(run("GOOGLECALENDAR_EVENTS_LIST", { time_min: "2026-02-31" }, { data: { items: [] } })[0]?.start).toBeUndefined();
+  });
+  it("supports an array in a recognised data envelope without reading an event's empty children", () => {
+    expect(run("CALCOM_GET_BOOKINGS", {}, { data: [{ id: "booking1", attendees: [] }] })[0]?.outcome).toBe("returned");
+    expect(run("GOOGLECALENDAR_EVENTS_LIST", { calendar_ids: ["opaque1", "opaque2"] }, { data: { items: [] } })[0]?.container).toBe("2 selected calendars (names not verified)");
+  });
+});
+
+describe("resolved retry scope", () => {
+  it("replaces the same failed request but preserves different accounts, queries and pages", () => {
+    const observe = (callId: string, sessionId: string, args: Record<string, unknown>, result: unknown) => lookupScopes({ callId, sessionId, checkedAt, tools: [{ tool_slug: "GMAIL_FETCH_EMAILS", arguments: args }], result });
+    const failed = observe("first", "work", { query: "is:unread", max_results: 20 }, { error: "timeout" });
+    const success = observe("retry", "work", { max_results: 20, query: "is:unread" }, { data: { messages: [] } });
+    const personal = observe("personal", "personal", { query: "is:unread", max_results: 20 }, { error: "Forbidden" });
+    const page = observe("page", "work", { query: "is:unread", max_results: 20, page_token: "private-page-token" }, { data: { messages: [] } });
+    expect(lookupResultState(scopeForToolkit([...failed, ...success], "gmail"))).toBe("empty");
+    expect(scopeForToolkit([...failed, ...success, ...personal, ...page], "gmail")).toHaveLength(3);
+    expect(JSON.stringify(page)).not.toContain("private-page-token");
+  });
+});
+
+describe("older-client presentation", () => {
+  it("uses an error step rather than an empty-results card when a source was not checked", () => {
+    expect(lookupCardPresentation(run("GMAIL_FETCH_EMAILS", {}, { error: "Forbidden" }), 0)).toMatchObject({ kind: "step", phase: "error" });
+    expect(lookupCardPresentation(run("GMAIL_FETCH_EMAILS", {}, { data: { messages: [] } }), 0)).toMatchObject({ kind: "results", phase: "done" });
   });
 });

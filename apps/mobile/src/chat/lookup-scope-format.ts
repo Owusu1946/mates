@@ -32,10 +32,12 @@ function dateLabel(value: string, timezone?: string) {
 export function scopeRows(scope: LookupScope) {
   const rows = [{ label: "Account", value: scope.account ?? "Account not identified" }];
   if (scope.container) rows.push({ label: "Source", value: scope.container });
+  if (scope.area) rows.push({ label: "Area", value: scope.area });
+  if (scope.filters?.length) rows.push({ label: "Filters", value: scope.filters.join(" · ") });
   if (scope.query) rows.push({ label: "Search filter", value: scope.query });
   if (scope.start) rows.push({ label: "From", value: dateLabel(scope.start, scope.timezone) });
   if (scope.end) rows.push({ label: "Until", value: dateLabel(scope.end, scope.timezone) });
-  if (!scope.start && !scope.end) rows.push({ label: "Dates", value: scope.query ? "Only filters shown in the search query" : "No date range specified" });
+  if (!scope.start && !scope.end) rows.push({ label: "Dates", value: scope.query ? "Date range not verified separately; see search filter" : "Date range not recorded" });
   if (scope.limit) rows.push({ label: "Limit", value: `Up to ${scope.limit} records per request` });
   rows.push({ label: "Coverage", value: scope.coverage === "limited" ? "Limited; not an exhaustive search" : "Completeness not verified" });
   rows.push({ label: "Outcome", value: ({ returned: "Response returned", empty: "No matches returned", unavailable: "Source unavailable", unconfirmed: "Response not verified" })[scope.outcome] });

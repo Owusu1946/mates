@@ -27,3 +27,9 @@ test("scope shows the selected label and range without crashing on an unknown ti
 test("old saved cards keep their existing empty-state presentation", () => {
   assert.equal(lookupEmptyState(undefined).title, "Nothing found");
 });
+
+test("scope shows mailbox label filters and the requested place area", () => {
+  const rows = scopeRows({ ...scope, area: "Osu, Accra", filters: ["Mailbox labels: INBOX, UNREAD"] });
+  assert.equal(rows.find(r => r.label === "Area").value, "Osu, Accra");
+  assert.equal(rows.find(r => r.label === "Filters").value, "Mailbox labels: INBOX, UNREAD");
+});
