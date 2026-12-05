@@ -1,3 +1,4 @@
+import { appActionReceipt, actionResultAt, reminderReceipt, receiptResourceIdentifiers, receiptHistory } from "./action-receipts.js";
 import { chatSettings } from "./model-settings.js";
 import { agentInstructions as instructions, lookupInstructions, resultInstructions } from "./chat-instructions.js";
 import { and, eq } from "drizzle-orm";
@@ -30,7 +31,7 @@ import { parsePointScreen, pointLabel, pointScreenTool } from "./screen-point.js
 import { recoverLeakedCalls } from "./tool-recovery.js";
 import { AnswerStream } from "./answer-stream.js";
 import { stripSpeakerPrefix } from "./groups.js";
-import { saveUndo } from "./undo.js";
+import { saveUndoWithExpiry } from "./undo.js";
 import { reminderTool, runReminderTool } from "./reminders.js";
 import { askFriendTool, findTimeTool, runAskFriendTool, runFindTimeTool } from "./mate-requests.js";
 import { joinMeetingTool, meetingsConfigured, runJoinMeeting } from "./meetings.js";
@@ -48,7 +49,7 @@ import { gradientOf, type PersonaMate } from "./mates.js";
 import { checkWithMate, checkWithMateTool, memoryCard, memoryContext, memoryTool, runMemoryTool } from "./memory.js";
 import { RunHandoffRequested } from "./run-handoff.js";
 import { recallContext, recallTool, runRecall } from "./recall.js";
-import { doneCard, executePlan, extractLinks, planCard, planHash, planInstructions, toolkitOf, type Plan } from "./plans.js";
+import { doneCard, executePlan, planCard, planHash, planInstructions, toolkitOf, type Plan } from "./plans.js";
 import { playbookContext } from "./playbooks.js";
 import { embedOne } from "./embeddings.js";
 import type { UsageSource } from "./db/schema.js";
@@ -618,10 +619,28 @@ export async function createAgentResponse(
         card(progressId, { kind: "step", phase: "done", label: "Done", activity: activitySteps.map((s) => ({ ...s })), startedAt, finishedAt: new Date().toISOString() });
       };
       // What Cooper did without asking, each with its links and Undo.
-      const doneActions: NonNullable<WorkflowCard["plan"]>["actions"] = [];
-      const recordDone = (action: (typeof doneActions)[number]) => {
+      const doneActions: NonNullable<WorkflowCard["plan"]>["actions"] = messages.flatMap(message => {
+        if (message.role !== "tool" || !message.content) return [];
+        try { return JSON.parse(message.content).providerReceipts ?? []; } catch { return []; }
+      });
+      const recordAction = (action: (typeof doneActions)[number]) => {
         doneActions.push(action);
         card(`done_${runId}`, doneCard(doneActions));
+      };
+      const recordAppActions = async (call: ToolCall, batch: { tool_slug?: string; arguments?: Record<string, unknown> }[], parsed: unknown) => {
+        for (const [index, tool] of batch.entries()) {
+          const slug = tool.tool_slug ?? "";
+          if (actionTier(slug) !== "write") continue;
+          const result = actionResultAt(parsed, batch.map(tool => tool.tool_slug ?? ""), index);
+          const app = await appFor(toolkitOf(slug));
+          const receipt = appActionReceipt({ id: `${call.id}_${index}`, slug, args: tool.arguments ?? {}, result, app: app?.name, logo: app?.logo });
+          if (receipt.status === "done") {
+            const inverse = undoFor(slug, tool.arguments ?? {}, receiptResourceIdentifiers(result));
+            const undo = inverse ? await saveUndoWithExpiry(userId, session.sessionId, inverse).catch(() => null) : null;
+            if (undo) receipt.undo = { kind: "app", ...undo };
+          }
+          recordAction(receipt);
+        }
       };
       try {
         // Executing an approved plan happens before the model speaks, so it can report the results.
@@ -638,6 +657,7 @@ export async function createAgentResponse(
               session,
               userId,
               chatId: execution?.chatId ?? null,
+              timezone: execution?.timezone,
               onProgress: (done, running) => card(pending.cardId, planCard(pending.pendingPlan, apps, done, running)),
             });
             message.content = JSON.stringify({
@@ -659,14 +679,21 @@ export async function createAgentResponse(
           } else {
             if (always) await saveGrants(userId, keys).catch(() => console.warn("grant_save_failed", { runId }));
             await execution?.checkpoint({ id: call.id, name: call.function.name, approved: true });
+            const receiptStart = doneActions.length;
+            const approvedBatch = (JSON.parse(call.function.arguments).tools ?? []) as { tool_slug?: string; arguments?: Record<string, unknown> }[];
+            let recorded = false;
             try {
               const result = await getComposio().provider.executeToolCall(session, call);
               const parsed: unknown = JSON.parse(result);
-              const failed = toolFailed(parsed);
-              message.content = JSON.stringify({ result: parsed, approvedActionExecuted: !failed, approvedKeys: keys });
+              let failed = toolFailed(parsed);
+              await recordAppActions(call, approvedBatch, parsed);
+              failed ||= doneActions.slice(receiptStart).some(receipt => receipt.status === "failed");
+              recorded = true;
+              message.content = receiptHistory(parsed, doneActions.slice(receiptStart), { approvedActionExecuted: !failed, approvedKeys: keys });
               answered(failed ? "error" : "done", always ? "always" : "allow");
             } catch {
-              message.content = JSON.stringify({ outcomeUnknown: true, approvedKeys: keys, note: "The approved request failed or timed out. Verify the external outcome before retrying. Do not automatically repeat this action." });
+              if (!recorded) await recordAppActions(call, approvedBatch, undefined);
+              message.content = JSON.stringify({ providerReceipts: doneActions.slice(receiptStart), outcomeUnknown: true, approvedKeys: keys, note: "The approved request failed or timed out. Verify the external outcome before retrying. Do not automatically repeat this action." });
               answered("error", always ? "always" : "allow");
             }
           }
@@ -1105,18 +1132,14 @@ export async function createAgentResponse(
               const result = await runReminderTool(userId, execution?.chatId ?? null, args);
               const reminder = "reminder" in result ? result.reminder : undefined;
               if (reminder) {
-                recordDone({
-                  id: call.id,
-                  kind: "reminder",
-                  title: reminder.title,
-                  app: "Reminder",
-                  details: [{ label: "When", value: reminder.remindAt.toLocaleString("en-GB", { timeZone: execution?.timezone, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) }],
-                  status: "done",
-                  ...(reminder.link ? { links: [{ label: "Open link", url: reminder.link }] } : {}),
-                  undo: { kind: "reminder", id: reminder.id },
-                });
-                messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ ok: true, remindAt: reminder.remindAt }) });
-              } else messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
+                const receipt = reminderReceipt(call.id, reminder, execution?.timezone);
+                recordAction(receipt);
+                messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ ok: true, remindAt: reminder.remindAt, providerReceipts: [receipt] }) });
+              } else {
+                const receipt: (typeof doneActions)[number] = { id: call.id, kind: "reminder", app: "Reminder", title: "Reminder not confirmed", status: "failed", verification: "unconfirmed", details: [], error: "The reminder was not confirmed. Check your reminders before trying again." };
+                recordAction(receipt);
+                messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ ...result, providerReceipts: [receipt] }) });
+              }
             } else if (call.function.name === "cooper_recall") {
               const result = await runRecall(userId, args.query).catch(() => ({ error: "Earlier chats are unavailable right now." }));
               messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
@@ -1510,13 +1533,18 @@ export async function createAgentResponse(
               const appOf = (slug: string) => (slug && !slug.startsWith("COMPOSIO_") ? toolkitOf(slug) : undefined);
               if (batch.length) for (const tool of batch) activity(describeStep(tool.tool_slug ?? "", tool.arguments ?? {}), appOf(tool.tool_slug ?? ""));
               else activity(describeStep(call.function.name, args), appOf(call.function.name));
+              const receiptStart = doneActions.length;
+              let recorded = false;
               try {
                 const output = await getComposio().provider.executeToolCall(
                   session,
                   call,
                 );
                 const parsed: unknown = JSON.parse(output);
-                const failed = toolFailed(parsed);
+                let failed = toolFailed(parsed);
+                await recordAppActions(call, batch, parsed);
+                failed ||= doneActions.slice(receiptStart).some(receipt => receipt.status === "failed");
+                recorded = true;
                 if (failed && toolkit) {
                   const status = await getApp(session, toolkit);
                   if (status && !status.connected && !status.noAuth) {
@@ -1531,27 +1559,6 @@ export async function createAgentResponse(
                       name: status.name,
                       logo: status.logo,
                       resumeRunId: runId,
-                    });
-                  }
-                }
-                if (!failed && tier === "write") {
-                  const results = (parsed as { data?: { results?: unknown[] } }).data?.results;
-                  for (const [i, tool] of batch.entries()) {
-                    const slug = tool.tool_slug ?? "";
-                    if (actionTier(slug) !== "write") continue;
-                    const result = Array.isArray(results) ? results[i] : parsed;
-                    const inverse = undoFor(slug, tool.arguments ?? {}, result);
-                    const undoId = inverse ? await saveUndo(userId, session.sessionId, inverse).catch(() => null) : null;
-                    const app = await appFor(slug.split("_")[0]!.toLowerCase());
-                    recordDone({
-                      id: `${call.id}_${i}`,
-                      kind: "app",
-                      ...describeAction(slug, tool.arguments ?? {}, true),
-                      app: app?.name,
-                      logo: app?.logo,
-                      status: "done",
-                      links: [...extractLinks(result)].map(([label, url]) => ({ label, url })),
-                      ...(undoId ? { undo: { kind: "app" as const, id: undoId } } : {}),
                     });
                   }
                 }
@@ -1580,18 +1587,11 @@ export async function createAgentResponse(
                 messages.push({
                   role: "tool",
                   tool_call_id: call.id,
-                  content: JSON.stringify({
-                    result: parsed,
-                    ...(!failed && batch.length ? { cooperTools: batch.map(tool => tool.tool_slug) } : {}),
-                  }).slice(0, 100_000),
+                  content: receiptHistory(parsed, doneActions.slice(receiptStart), !failed && batch.length ? { cooperTools: batch.map(tool => tool.tool_slug) } : {}),
                 });
               } catch {
-                messages.push({
-                  role: "tool",
-                  tool_call_id: call.id,
-                  content:
-                    "Tool execution failed. Explain honestly and offer a useful next step.",
-                });
+                if (!recorded) await recordAppActions(call, batch, undefined);
+                messages.push({ role: "tool", tool_call_id: call.id, content: receiptHistory(undefined, doneActions.slice(receiptStart), { error: "Tool execution failed. Explain honestly and offer a useful next step." }) });
               }
             }
           }

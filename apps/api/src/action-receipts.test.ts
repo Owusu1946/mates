@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actionConfirmation, actionResultAt, appActionReceipt, reminderReceipt } from "./action-receipts.js";
+import { actionConfirmation, actionResultAt, appActionReceipt, reminderReceipt, receiptResourceIdentifiers, receiptHistory } from "./action-receipts.js";
 const input = { id: "action1", slug: "GOOGLECALENDAR_CREATE_EVENT", args: { summary: "Requested name", start_datetime: "2026-12-06T09:00:00Z", attendees: ["requested@example.test"] } };
 
 describe("confirmed action receipts", () => {
@@ -46,4 +46,17 @@ it("shows the included all-day dates rather than an exclusive API end date", () 
   const receipt = appActionReceipt({ ...input, result: { successful: true, data: { summary: "Trip", start: { date: "2030-12-06" }, end: { date: "2030-12-08" } } } });
   expect(receipt.details).toContainEqual({ label: "Date", value: "2030-12-06 – 2030-12-07" });
   expect(receipt.details).toContainEqual({ label: "All day", value: "Yes" });
+});
+
+it("never uses a nested attendee ID or a wrapper ID for Undo", () => {
+  expect(receiptResourceIdentifiers({ successful: true, id: "wrapper" })).toEqual({});
+  expect(receiptResourceIdentifiers({ successful: true, data: { attendees: [{ id: "person" }] } })).toEqual({});
+  expect(receiptResourceIdentifiers({ successful: true, data: { id: "event", attendees: [{ id: "person" }] } })).toEqual({ id: "event" });
+});
+it("retains receipts and approval fields when a raw response is oversized", () => {
+  const receipt = appActionReceipt({ ...input, result: { successful: true, data: { id: "event" } } });
+  const saved = JSON.parse(receiptHistory({ data: "x".repeat(100_000) }, [receipt], { approvedKeys: ["local-grant"] }));
+  expect(saved.providerReceipts).toEqual([receipt]);
+  expect(saved.approvedKeys).toEqual(["local-grant"]);
+  expect(saved.resultOmitted).toBe(true);
 });

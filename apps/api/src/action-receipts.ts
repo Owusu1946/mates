@@ -131,3 +131,16 @@ export function reminderReceipt(id: string, row: { id: string; title: string; re
     ...(row.status === undefined || row.status === "pending" ? { undo: { kind: "reminder" as const, id: row.id, expiresAt: row.remindAt.toISOString() } } : {}),
   };
 }
+
+/** Only resource IDs on the returned entity qualify for an inverse, never nested attendee/message IDs. */
+export function receiptResourceIdentifiers(value: unknown): Record<string, string> {
+  const wrapper = object(value);
+  if (!wrapper || ![wrapper.data, wrapper.response, wrapper.response_data].some(object)) return {};
+  const entity = receiptEntity(value);
+  return Object.fromEntries(["event_id", "eventId", "draft_id", "draftId", "id"].flatMap(key => typeof entity[key] === "string" && entity[key] ? [[key, entity[key] as string]] : []));
+}
+
+export function receiptHistory(result: unknown, receipts: ActionReceipt[], extra: Record<string, unknown> = {}) {
+  const raw = JSON.stringify(result ?? null);
+  return JSON.stringify({ ...extra, ...(raw.length <= 80_000 ? { result } : { resultOmitted: true, note: "Provider output was too large for tool history; confirmed receipts are retained." }), providerReceipts: receipts });
+}
