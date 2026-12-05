@@ -161,12 +161,14 @@ export function FriendsPage({ myEmail }: { myEmail: string }) {
   };
 
   return (
-    <div className="flex h-full animate-fade">
-      <aside className="flex w-80 shrink-0 flex-col border-r border-line">
+    <div className="flex h-full min-w-0 animate-fade flex-col">
         <header className="workspace-page-header flex h-13 shrink-0 flex-col justify-center border-b border-line px-4">
           <h2 className="text-sm font-semibold">Friends</h2>
-          <p className="text-2xs text-ink-soft">Your mates, working with your friends'</p>
+          <p className="truncate text-xs text-ink-soft">Your mates, working with your friends'</p>
         </header>
+      <div className="flex min-h-0 flex-1">
+      <aside className="flex w-80 shrink-0 flex-col border-r border-line">
+
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-2">
           {requests.length > 0 && (
             <section className="flex flex-col gap-1">
@@ -270,6 +272,7 @@ export function FriendsPage({ myEmail }: { myEmail: string }) {
         ) : (
           !loading && <p className="py-20 text-center text-sm text-ink-soft">{loadError ?? "No friends yet. Invite someone, and your mates can plan things with theirs."}</p>
         )}
+      </div>
       </div>
     </div>
   );

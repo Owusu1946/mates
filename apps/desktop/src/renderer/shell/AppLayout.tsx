@@ -363,6 +363,7 @@ export function AppLayout({ you, email, crew, unread, onSeen, profile, hasProjec
   ];
 
   const { showJumpHints } = useGlobalShortcuts({
+    onToggleSidebar: () => setSidebarOpen((open) => !open),
     settingsOpen,
     onJump: (index) => {
       const target = targets[index];

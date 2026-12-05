@@ -4,6 +4,7 @@ import { setPreference, usePreferences } from "./preferences.ts";
 import { Group, Row, SettingsPage } from "./SettingsParts.tsx";
 
 const SHORTCUTS = [
+  { label: "Toggle sidebar (outside text editing)", keys: `${MOD} B` },
   { label: "Search and commands", keys: `${MOD} K` },
   { label: "New mate", keys: `${MOD} N` },
   { label: "Settings", keys: `${MOD} ,` },

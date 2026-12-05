@@ -190,8 +190,7 @@ export function RoutinesPage({ mates, leadId, mateOf }: { mates: Mate[]; leadId:
   };
 
   return (
-    <div className="flex h-full animate-fade">
-      <aside className="flex w-80 shrink-0 flex-col border-r border-line">
+    <div className="flex h-full min-w-0 animate-fade flex-col">
         <header className="workspace-page-header flex h-13 shrink-0 items-center gap-3 border-b border-line px-4">
           <div className="min-w-0 flex-1">
             <h2 className="text-sm font-semibold">Routines</h2>
@@ -201,6 +200,9 @@ export function RoutinesPage({ mates, leadId, mateOf }: { mates: Mate[]; leadId:
             New routine
           </Button>
         </header>
+      <div className="flex min-h-0 flex-1">
+      <aside className="flex w-80 shrink-0 flex-col border-r border-line">
+
         <ul className="min-h-0 flex-1 overflow-y-auto p-2">
           {loading && [0, 1, 2].map((row) => <li key={row} className="mb-1 h-13 animate-pulse rounded-xl bg-soft" />)}
           {error && <li className="px-2.5 py-2 text-xs text-ink-soft">{error}</li>}
@@ -250,6 +252,7 @@ export function RoutinesPage({ mates, leadId, mateOf }: { mates: Mate[]; leadId:
         ) : (
           !loading && <p className="py-20 text-center text-sm text-ink-soft">No routines yet. Make one, or ask a mate in chat: "every morning, brief me on my day".</p>
         )}
+      </div>
       </div>
     </div>
   );

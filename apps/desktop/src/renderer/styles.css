@@ -955,7 +955,7 @@ html[data-surface="notch"] body {
   transform: translateX(-100%);
 }
 .workspace-page-header {
-  padding-left: calc(1.5rem + var(--workspace-header-inset, 0px));
+  padding-left: calc(1rem + var(--workspace-header-inset, 0px));
   transition: padding-left var(--workspace-panel-duration, 200ms) ease-out;
 }
 .workspace-shell[data-platform="darwin"][data-sidebar-open="false"] {
