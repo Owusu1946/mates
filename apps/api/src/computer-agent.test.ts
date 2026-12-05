@@ -24,7 +24,7 @@ function harness(script: (Action | Error | ((input: ThinkInput) => Action))[], o
   const announced: string[] = [];
   const notified: ComputerGoal[] = [];
   let goal: ComputerGoal = {
-    id: "g1", clerkUserId: "u1", computerId: "c1", chatId: "chat1", mateId: null, goal: "Find the price of rice on jumia", status: "queued",
+    id: "g1", clerkUserId: "u1", computerId: "c1", chatId: "chat1", mateId: null, goal: "Find the price of rice on jumia", place: "cloud", status: "queued",
     waitingFor: null, question: null, reply: null, approvals: [], cancelRequested: false, steps: [], summary: null, evidence: [],
     recordingPath: null, model: null, costUsd: null, error: null, files: [], createdAt: new Date(0), updatedAt: new Date(0),
   };

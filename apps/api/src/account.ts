@@ -12,6 +12,8 @@ import {
   computerGoals,
   computers,
   decks,
+  pcActivity,
+  pcDevices,
   pages,
   pageDrafts,
   delegations,
@@ -75,6 +77,9 @@ export const ACCOUNT_TABLES = [
   // Goals before the computer they ran on; the desktop itself is deleted at Daytona first.
   computerGoals,
   computers,
+  // Linked PCs: what mates did on them before the devices themselves.
+  pcActivity,
+  pcDevices,
   // Their versions, state, shared data and snapshots cascade.
   decks,
   pages,

@@ -20,6 +20,7 @@ import { initialFlow } from "../chat/chatFlow.logic.ts";
 import { isBusy, needsYou } from "../computer/computer.logic.ts";
 import { ComputerPanel } from "../computer/ComputerPanel.tsx";
 import { useComputer } from "../remote/computer.ts";
+import { usePcLink } from "../remote/pc.ts";
 import { useMateMoods } from "../chat/useMateMoods.ts";
 import type { Reply } from "../chat/chatFlow.logic.ts";
 import { useLiveChats } from "../remote/liveRuns.ts";
@@ -91,6 +92,8 @@ export function AppLayout({ you, email, crew, unread, onSeen, profile, hasProjec
   // one computer, shared by your mates. The panel beside the chat shows one or the other.
   const [call, callDispatch] = useCall();
   const computer = useComputer();
+  // This PC's link to Mates, kept while you're signed in (main/pc/DeviceLink.ts).
+  usePcLink();
   const queryClient = useQueryClient();
   const [side, setSide] = useState<SidePanel>(null);
   const computerGoal = computer.view?.state === "on" && (computer.view.goal?.status === "running" || computer.view.goal?.status === "waiting") ? computer.view.goal : null;
