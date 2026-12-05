@@ -6,6 +6,7 @@ import type { Mate } from "../data/sampleCrew.ts";
 import { tickTextContent } from "../lib/tickTextContent.ts";
 import { cn } from "../lib/utils.ts";
 import type { useComputer } from "../remote/computer.ts";
+import { usePcDevices, usePcLinkStatus, useUpdatePc } from "../remote/pc.ts";
 import { bootStep, needsYou, statusLine, WAITING_TITLE, youHaveTheMouse, type ComputerGoalView, type ComputerPlace } from "./computer.logic.ts";
 import { LiveView } from "./LiveView.tsx";
 
@@ -83,11 +84,57 @@ function Waiting({ goal, driver, computer, busy, run }: { goal: ComputerGoalView
   );
 }
 
+const LINK_TEXT = { off: "Not linked", connecting: "Connecting…", online: "Connected", offline: "Offline, reconnecting" } as const;
+
+/**
+ * This PC, for real: whether it's linked, whether mates may use its screen and apps (a grant kept on
+ * your account, so the PC and the API agree), and Pause, which holds every mate until you resume.
+ */
+function ThisPcSettings() {
+  const link = usePcLinkStatus();
+  const devices = usePcDevices();
+  const update = useUpdatePc();
+  const [error, setError] = useState<string | null>(null);
+  const me = devices?.find((device) => device.id === link?.deviceId) ?? null;
+  const change = (body: { grants?: { screen: boolean }; paused?: boolean }) => {
+    if (!me) return;
+    setError(null);
+    if (body.paused !== undefined) void window.mates.pc.setPaused(body.paused);
+    void update(me.id, body).catch((cause) => setError(cause instanceof Error ? cause.message : "Couldn’t save that."));
+  };
+  const state = link ? (link.paused ? "Paused" : LINK_TEXT[link.state]) : LINK_TEXT.off;
+
+  return (
+    <div className="flex flex-col gap-3 rounded-xl border border-line p-3.5">
+      <p className="flex items-center gap-2 text-sm">
+        <span className={cn("size-2 rounded-full", link?.state === "online" && !link.paused ? "bg-ok" : link?.paused ? "bg-caution" : "bg-ink-soft")} />
+        {state}
+        {me?.name && <span className="text-ink-soft">· {me.name}</span>}
+      </p>
+      <p className="text-sm text-ink-soft">Ask a mate to do something “on my PC” and it uses your own apps and sign-ins here, in the background where it can, with its named cursor. Passwords and payments stay with you.</p>
+      <div className={cn("flex items-center gap-3", !me && "opacity-60")}>
+        <div className="min-w-0 flex-1">
+          <div className="text-sm">Use the screen and apps</div>
+          <div className="text-2xs text-ink-soft">To read windows, click and type for you</div>
+        </div>
+        <Switch label="Use the screen and apps" on={me?.grants.screen === true} onChange={(on) => change({ grants: { screen: on } })} />
+      </div>
+      <div className={cn("flex items-center gap-3", !me && "opacity-60")}>
+        <div className="min-w-0 flex-1">
+          <div className="text-sm">Pause</div>
+          <div className="text-2xs text-ink-soft">No mate uses this PC until you resume</div>
+        </div>
+        <Switch label="Pause" on={link?.paused === true} onChange={(on) => change({ paused: on })} />
+      </div>
+      {!me && <p className="text-2xs text-ink-soft">This PC appears here once it has linked to your account.</p>}
+      {error && <p className="text-sm text-danger-ink">{error}</p>}
+    </div>
+  );
+}
+
 /** Where your computer is: the app's cloud computer, or this PC (lending, from the desktop plan). */
 function PlaceSettings() {
   const [place, setPlace] = useState<ComputerPlace>("cloud");
-  // UI only: what you'd grant on this PC, until lending your computer is built.
-  const [grants, setGrants] = useState({ screen: true, control: false, askNewApps: true });
   return (
     <section className="flex flex-col gap-3">
       <h3 className="text-sm font-semibold">Where your mates work</h3>
@@ -111,22 +158,7 @@ function PlaceSettings() {
           A desktop of your own in the cloud, with Chrome, documents and files. Your mates use it for you, and you can too. It keeps your sign-ins and files, uses your plan's usage by the minute, and pauses a couple of minutes after a task.
         </p>
       ) : (
-        <div className="flex flex-col gap-3 rounded-xl border border-line p-3.5">
-          <p className="text-sm text-ink-soft">Coming soon: your mates use your apps and logins on this PC instead. You see everything they do, and moving your mouse or typing pauses them at once.</p>
-          {[
-            { key: "screen", label: "See the screen", detail: "To read what's on it" },
-            { key: "control", label: "Use mouse and keyboard", detail: "To click and type for you" },
-            { key: "askNewApps", label: "Ask before a new app", detail: "Chrome, Mail and Notes are allowed" },
-          ].map((grant) => (
-            <div key={grant.key} className="flex items-center gap-3 opacity-60">
-              <div className="min-w-0 flex-1">
-                <div className="text-sm">{grant.label}</div>
-                <div className="text-2xs text-ink-soft">{grant.detail}</div>
-              </div>
-              <Switch label={grant.label} on={grants[grant.key as keyof typeof grants]} onChange={(on) => setGrants({ ...grants, [grant.key]: on })} />
-            </div>
-          ))}
-        </div>
+        <ThisPcSettings />
       )}
     </section>
   );

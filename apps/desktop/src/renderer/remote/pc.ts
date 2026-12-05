@@ -1,5 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { useAuth } from "../auth/account.ts";
 import { useStableCallback } from "../hooks/useStableCallback.ts";
 import { apiFetch, read } from "../lib/api.ts";
@@ -21,6 +21,26 @@ export function usePcDevices(): PcDevice[] | null {
     refetchInterval: 15_000,
   });
   return query.data ?? null;
+}
+
+/** Changes what a PC lets your mates do, or pauses it (PATCH /v1/pc/:id); the PC hears at once if it's online. */
+export function useUpdatePc() {
+  const { userId, getToken } = useAuth();
+  const client = useQueryClient();
+  return useStableCallback(async (id: string, change: { grants?: PcGrants; paused?: boolean }) => {
+    await read(await apiFetch(() => getToken(), `/v1/pc/${encodeURIComponent(id)}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(change) }), "Couldn’t save that. Try again.");
+    await client.invalidateQueries({ queryKey: ["pc-devices", userId] });
+  });
+}
+
+/** This PC's own link, as the main process sees it: connecting, online or offline, and paused. */
+export function usePcLinkStatus(): PcLinkStatus | null {
+  const [status, setStatus] = useState<PcLinkStatus | null>(null);
+  useEffect(() => {
+    void window.mates.pc.status().then(setStatus);
+    return window.mates.pc.onStatus(setStatus);
+  }, []);
+  return status;
 }
 
 /**
