@@ -30,7 +30,7 @@ export function performanceEvent(context: Context, duration: number | null, outc
     event: "app_performance", version: 1, sampleId: randomUUID(), layer: "server",
     stage: context.stage, flow: context.flow, outcome, durationMs: duration,
     refHash: context.ref ? createHash("sha256").update(context.ref).digest("hex") : null,
-    cohort: context.cohort ?? "unknown",
+    cohort: context.cohort ?? (process.env.PERFORMANCE_COHORT === "development" ? "development" : process.env.PERFORMANCE_COHORT === "release" ? "release" : "unknown"),
   });
 }
 

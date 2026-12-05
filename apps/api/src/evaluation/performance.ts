@@ -23,7 +23,11 @@ export function reportPerformance(jsonl: string) {
     seen.set(event.sampleId, event);
   }
   const groups = new Map<string, PerformanceEvent[]>();
-  for (const event of seen.values()) { const key = [event.cohort, event.layer, event.stage, event.flow].join("/"); groups.set(key, [...(groups.get(key) ?? []), event]); }
+  for (const event of seen.values()) {
+    const key = [event.cohort, event.layer, event.stage, event.flow, event.outcome].join("/");
+    const group = groups.get(key);
+    if (group) group.push(event); else groups.set(key, [event]);
+  }
   return {
     version: 1, mode: "offline-observed-samples", events: seen.size, malformed, invalid, ignored, duplicates, conflictingSamples: conflicts.size,
     stages: [...groups].sort(([a], [b]) => a.localeCompare(b)).map(([group, events]) => ({ group, durationMs: distribution(events.map(e => e.durationMs)), outcomes: Object.fromEntries(["ok", "error", "cancelled", "waiting", "unknown"].map(outcome => [outcome, events.filter(e => e.outcome === outcome).length])) })),
