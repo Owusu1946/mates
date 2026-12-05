@@ -105,6 +105,28 @@ export const ChatComposer = memo(function ChatComposer({ ref, draft, placeholder
     return () => clearTimeout(timer);
   }, [notice]);
 
+  // Typing on the idle chat surface starts a draft without stealing keys from controls or overlays.
+  useEffect(() => {
+    if (disabled || dictating) return;
+    const typeToFocus = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.key.length !== 1) return;
+      const target = event.target;
+      if (!(target instanceof HTMLElement) || target.closest('input, textarea, select, button, a, [contenteditable], [role="textbox"], [role="button"], [role="combobox"], [data-focus-area="terminal"], [data-focus-area="panel"]')) return;
+      if (window.getSelection()?.toString()) return;
+      const overlay = [...document.querySelectorAll<HTMLElement>('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]')].some((element) => element.getClientRects().length > 0);
+      if (overlay) return;
+      const textarea = surface.current?.querySelector("textarea");
+      if (!textarea || !textarea.getClientRects().length) return;
+      event.preventDefault();
+      textarea.focus({ preventScroll: true });
+      onDraft(draft + event.key);
+      setCaret(draft.length + event.key.length);
+      requestAnimationFrame(() => textarea.setSelectionRange(textarea.value.length, textarea.value.length));
+    };
+    window.addEventListener("keydown", typeToFocus);
+    return () => window.removeEventListener("keydown", typeToFocus);
+  }, [disabled, dictating, draft, onDraft]);
+
   // While dictating, keys go to the composer: Escape cancels, Enter is Done.
   useEffect(() => {
     if (dictating) surface.current?.focus();
@@ -183,7 +205,7 @@ export const ChatComposer = memo(function ChatComposer({ ref, draft, placeholder
         ref={surface}
         tabIndex={dictating ? -1 : undefined}
         className={cn(
-          "pointer-events-auto relative flex flex-col rounded-2xl border border-line bg-raised/80 shadow-composer outline-none backdrop-blur-md backdrop-saturate-[1.14] transition-colors has-[textarea:focus]:border-brand dark:shadow-none",
+          "pointer-events-auto relative flex flex-col rounded-2xl border border-line bg-raised/80 shadow-composer outline-none backdrop-blur-md backdrop-saturate-[1.14] transition-colors dark:shadow-none",
           dictating && "border-brand",
         )}
         onKeyDown={(event) => {
