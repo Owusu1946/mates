@@ -64,7 +64,7 @@ export const ChatComposer = memo(function ChatComposer({ ref, draft, placeholder
   const dictating = dictation.active;
   const [picks, setPicks] = useState<MentionPicks>(NO_PICKS);
   const editor = useRef<ComposerEditorHandle>(null);
-  useImperativeHandle(ref, () => ({ focus: () => editor.current?.focus(), focusEnd: () => editor.current?.focusEnd(), removeMention: (length) => editor.current?.removeMention(length) }), []);
+  useImperativeHandle(ref, () => ({ focus: () => editor.current?.focus(), focusEnd: () => editor.current?.focusEnd(), removeMention: (length) => editor.current?.removeMention(length), ownsEnter: () => editor.current?.ownsEnter() ?? false }), []);
   const [beforeCaret, setBeforeCaret] = useState("");
   const [active, setActive] = useState(0);
   // Escape closes the menu for this word; typing opens it again.
@@ -298,7 +298,13 @@ export const ChatComposer = memo(function ChatComposer({ ref, draft, placeholder
                 // Backspace in an empty box takes back the last pick, as chips usually do.
                 event.preventDefault();
                 setPicks(picks.chief ? { ...picks, chief: false } : picks.web ? { ...picks, web: false } : picks.app ? { ...picks, app: null } : { ...picks, mates: picks.mates.slice(0, -1) });
+              } else if (event.key === "Enter" && !event.isComposing && (event.metaKey || event.ctrlKey)) {
+                event.preventDefault();
+                send();
               } else if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+                // Enter belongs to the editor in a list item or a code block: it continues the list
+                // or starts a line. Everywhere else it sends.
+                if (editor.current?.ownsEnter()) return;
                 event.preventDefault();
                 send();
               } else if (event.key === "Escape" && busy) {
