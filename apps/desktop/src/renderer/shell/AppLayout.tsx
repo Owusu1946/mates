@@ -396,16 +396,6 @@ export function AppLayout({ you, email, crew, unread, onSeen, profile, hasProjec
     <>
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} items={paletteItems} />
       <div className="workspace-shell relative flex min-h-0 flex-1" data-sidebar-open={sidebarOpen} data-platform={window.mates.platform}>
-        <TitleBar
-          sidebarOpen={sidebarOpen}
-          onToggleSidebar={() => setSidebarOpen((open) => !open)}
-          newChat={{
-            open: newMenuOpen,
-            onOpenChange: setNewMenuOpen,
-            onNewMate: () => setCreating("mate"),
-            onNewGroup: () => setCreating("group"),
-          }}
-        />
         <div className="workspace-sidebar-slot relative shrink-0">
           <div className="workspace-sidebar absolute inset-y-0 left-0 flex w-(--sidebar-width)" inert={!sidebarOpen}>
             <Sidebar
@@ -501,6 +491,19 @@ export function AppLayout({ you, email, crew, unread, onSeen, profile, hasProjec
             />
           )}
         </main>
+        {/* Last in the shell on purpose: Electron's window-drag areas ignore z-index and the later
+            element wins, so the page header's drag area would otherwise swallow the sidebar toggle
+            once the sidebar is hidden and the header slides under it. */}
+        <TitleBar
+          sidebarOpen={sidebarOpen}
+          onToggleSidebar={() => setSidebarOpen((open) => !open)}
+          newChat={{
+            open: newMenuOpen,
+            onOpenChange: setNewMenuOpen,
+            onNewMate: () => setCreating("mate"),
+            onNewGroup: () => setCreating("group"),
+          }}
+        />
       </div>
       {(() => {
         const target = editing ? chats.find((candidate) => candidate.id === editing) : undefined;
