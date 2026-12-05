@@ -293,3 +293,12 @@ export function driverMessage(error: unknown): string {
   if (error instanceof ParamError) return error.message.slice(0, 200);
   return "PC_DRIVER_FAILED";
 }
+
+/** A point in the mate's screenshot as a physical screen pixel, for the mate's cursor (main/pc/MateCursor.ts). */
+export const toScreenPoint = (x: number, y: number, map: { origin: { x: number; y: number }; scale: number }) => ({
+  x: Math.round(map.origin.x + x / (map.scale || 1)),
+  y: Math.round(map.origin.y + y / (map.scale || 1)),
+});
+
+/** The middle of a box. */
+export const centre = (box: Box) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });

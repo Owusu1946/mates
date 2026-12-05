@@ -3,6 +3,8 @@ import { test } from "node:test";
 import { answerCall, parseServerFrame, type Handler } from "./DeviceLink.logic.ts";
 import {
   backgroundUnavailable,
+  centre,
+  toScreenPoint,
   driverMessage,
   geometry,
   keyName,
@@ -142,4 +144,11 @@ test("only the driver's background_unavailable refusal sends an action to the fo
   assert.equal(backgroundUnavailable({ isError: true, errorCode: "stale_revision" }), false);
   assert.equal(driverMessage({ inner: { errorCode: "foreground_unavailable" } }), "DRIVER_FOREGROUND_UNAVAILABLE");
   assert.equal(driverMessage(new Error("secret text in a message")), "PC_DRIVER_FAILED");
+});
+
+test("the mate's cursor lands on the screen pixel the mate meant", () => {
+  const map = { origin: { x: 100, y: 50 }, scale: 0.5 };
+  assert.deepEqual(toScreenPoint(0, 0, map), { x: 100, y: 50 });
+  assert.deepEqual(toScreenPoint(200, 100, map), { x: 500, y: 250 });
+  assert.deepEqual(centre({ x: 10, y: 20, width: 40, height: 10 }), { x: 30, y: 25 });
 });
