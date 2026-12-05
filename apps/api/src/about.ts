@@ -91,6 +91,7 @@ type Message = { role: "system" | "user"; content: string };
 
 /** One structured call on the memory model, metered as memory. */
 async function structured<T>(name: string, schema: object, messages: Message[], userId: string, ref: string, maxTokens: number): Promise<T> {
+  const modelStartedAt = performance.now();
   const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
     signal: AbortSignal.timeout(45_000),
@@ -99,7 +100,7 @@ async function structured<T>(name: string, schema: object, messages: Message[], 
   });
   if (!response.ok) throw new Error(`Memory model failed (${response.status})`);
   const body = (await response.json()) as { choices?: { message?: { content?: string } }[]; usage?: OpenRouterUsage };
-  void meterOpenRouter({ userId, source: "memory", ref }, MEMORY_MODEL, body.usage);
+  void meterOpenRouter({ userId, source: "memory", ref }, MEMORY_MODEL, body.usage, { startedAt: modelStartedAt, response: body });
   return JSON.parse(body.choices?.[0]?.message?.content ?? "null") as T;
 }
 

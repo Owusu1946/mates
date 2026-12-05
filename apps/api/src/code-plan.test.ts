@@ -90,6 +90,16 @@ describe("code runs", () => {
     expect(prompt).toContain("grep and glob");
   });
 
+  it("reports blocked checks without also requiring them to run after an install failure", () => {
+    for (const continued of [false, true]) {
+      const prompt = coderPrompt({ task: "Fix sign-in", rules: null, checks: [{ command: "pnpm test" }], installFailed: true, continued, failures: [{ name: "test", command: "pnpm test", passed: false, output: "Missing dependencies" }] });
+      expect(prompt).toContain("Expected checks (blocked here): `pnpm test`");
+      expect(prompt).toContain("Never claim those checks passed");
+      expect(prompt).not.toContain("These must pass when you finish");
+      expect(prompt).not.toContain("Run each once before you finish");
+    }
+  });
+
   it("sends only the failures when a fix round continues the session", () => {
     const failures = [{ name: "test", command: "pnpm test", passed: false, output: "1 failed" }];
     const prompt = coderPrompt({ task: "Add a /health route", rules: "Long rules", checks: [{ command: "pnpm test" }], failures, continued: true });

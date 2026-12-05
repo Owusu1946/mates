@@ -268,6 +268,7 @@ export async function summarise(transcript: { speaker: string; text: string }[],
   };
   if (!transcript.length || !process.env.OPENROUTER_API_KEY) return fallback;
   try {
+    const modelStartedAt = performance.now();
     const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
       method: "POST",
       signal: AbortSignal.timeout(30_000),
@@ -295,7 +296,7 @@ export async function summarise(transcript: { speaker: string; text: string }[],
     });
     if (!response.ok) return fallback;
     const body = (await response.json()) as { choices?: { message?: { content?: string } }[]; usage?: OpenRouterUsage };
-    if (meter) void meterOpenRouter(meter, CHAT_MODEL, body.usage);
+    if (meter) void meterOpenRouter(meter, CHAT_MODEL, body.usage, { startedAt: modelStartedAt, response: body });
     const parsed = z.object({ summary: z.string(), action_items: z.array(z.string()) }).parse(JSON.parse(body.choices?.[0]?.message?.content ?? "null"));
     return { summary: parsed.summary.trim().slice(0, 1_000) || fallback.summary, actionItems: parsed.action_items.map((a) => a.trim().slice(0, 200)).filter(Boolean).slice(0, 8) };
   } catch {
