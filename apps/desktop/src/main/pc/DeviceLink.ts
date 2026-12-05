@@ -7,14 +7,19 @@ import {
   ACTIVE_EVERY_MS,
   answerCall,
   backoffDelay,
+  dropsSecret,
   fromAppPage,
+  helloWithSecret,
   inUse,
   linkUrl,
+  noticeIds,
   NOT_YOURS_CLOSE,
   parseDeviceFile,
+  parseLinkFile,
   parseServerFrame,
   PING_EVERY_MS,
   READY_MS,
+  ShownNotices,
   SILENT_MS,
   TOKEN_WAIT_MS,
   type DeviceFile,
@@ -39,9 +44,18 @@ import { refuseScreen } from "./PcDesktop.logic.ts";
  * (the window closed to the tray), the link waits for one and retries on its backoff.
  * Signing out calls `window.mates.pc.disconnect()`, which closes it and stops retrying.
  *
+ * Device secret: a link made with a token gets a device secret in `ready`. It's kept in
+ * pc-link.json under userData with the API's URL, encrypted by the system (safeStorage; not kept
+ * at all where only plain-text storage is available). With it, the link starts as soon as the app
+ * does and reconnects with no page open: started at login in the tray, or the window closed. A
+ * refused secret (4401: revoked or rotated) is dropped and the page is asked for a token again.
+ * Signing out forgets it here, and the page revokes it (DELETE /v1/pc/:id/secret).
+ *
  * Notifications: the hello carries this PC's timezone and its notifications switch, the app says
  * `active` about once a minute while the person is using the PC (so their phone stays quiet), and
  * the API's `notify` frames go to whoever subscribed with `onNotify` (native notifications, later).
+ * Each notice is acknowledged (`notified`), so it isn't sent again when the link comes back, and
+ * one already shown in the last 30 minutes isn't passed on again.
  *
  * The PC's id is made once and kept in pc-device.json under userData, with paused, so a pause
  * survives restarts. If the API says the id belongs to another account (someone else signed in on
@@ -72,10 +86,51 @@ function writeDevice(device: DeviceFile) {
   }
 }
 
+const linkFile = () => NodePath.join(Electron.app.getPath("userData"), "pc-link.json");
+
+/** The kept device secret, decrypted, and the API it's for; null when there's none or it can't be read. */
+function readSecret(): { apiUrl: string; secret: string } | null {
+  let raw: string | null = null;
+  try {
+    raw = NodeFS.readFileSync(linkFile(), "utf8");
+  } catch {
+    return null;
+  }
+  const saved = parseLinkFile(raw);
+  if (!saved || !Electron.safeStorage.isEncryptionAvailable()) return null;
+  try {
+    return { apiUrl: saved.apiUrl, secret: Electron.safeStorage.decryptString(Buffer.from(saved.sealed, "base64")) };
+  } catch {
+    // Another user's keystore, or a damaged file: link with a token, as on first run.
+    return null;
+  }
+}
+
+/** Keeps the secret, encrypted; where the system can't encrypt it, it isn't kept at all. */
+function writeSecret(apiUrl: string, secret: string) {
+  const encrypted = Electron.safeStorage.isEncryptionAvailable() && !(process.platform === "linux" && Electron.safeStorage.getSelectedStorageBackend() === "basic_text");
+  if (!encrypted) return forgetSecret();
+  try {
+    NodeFS.writeFileSync(linkFile(), JSON.stringify({ apiUrl, sealed: Electron.safeStorage.encryptString(secret).toString("base64") }), { mode: 0o600 });
+  } catch {
+    // Not kept: the link still works while a page is open to hand over tokens.
+  }
+}
+
+function forgetSecret() {
+  try {
+    NodeFS.rmSync(linkFile(), { force: true });
+  } catch {
+    // It can't be removed; the API refuses a revoked secret anyway.
+  }
+}
+
 export function installDeviceLink(appOrigins: string[]) {
   let device = readDevice();
   let state: LinkState = "off";
-  let enabled = false;
+  // A kept secret links at once, with no page.
+  let kept = readSecret();
+  let enabled = kept !== null;
   let apiUrl: string | null = null;
   let socket: WebSocket | null = null;
   let attempt = 0;
@@ -85,6 +140,7 @@ export function installDeviceLink(appOrigins: string[]) {
   let pingTimer: ReturnType<typeof setInterval> | undefined;
   let activeTimer: ReturnType<typeof setInterval> | undefined;
   const notifyListeners = new Set<(frame: NotifyFrame) => void>();
+  const shown = new ShownNotices();
   // A reconnect waiting for the page's token: a token, null when none came in time, undefined when superseded.
   let tokenWait: { resolve: (token: string | null | undefined) => void; timer: ReturnType<typeof setTimeout> } | null = null;
 
@@ -174,20 +230,26 @@ export function installDeviceLink(appOrigins: string[]) {
     retryTimer = setTimeout(() => void reconnect(), backoffDelay(attempt++));
   };
 
-  /** Connects again with a fresh token from the page. */
+  /** Connects again: with the kept secret when there is one, otherwise with a fresh token from the page. */
   const reconnect = async () => {
     if (!enabled) return;
     drop();
     setState("connecting");
+    const withSecret = helloWithSecret(kept, apiUrl);
+    if (withSecret) {
+      apiUrl = withSecret.apiUrl;
+      return open({ deviceSecret: withSecret.deviceSecret });
+    }
     const token = await askForToken();
     if (token === undefined || !enabled || socket) return;
     if (!token) return scheduleRetry();
-    open(token);
+    open({ token });
   };
 
-  const open = (token: string) => {
+  const open = (auth: { token: string } | { deviceSecret: string }) => {
     const url = apiUrl && linkUrl(apiUrl);
     if (!url) return setState("off");
+    const usedSecret = "deviceSecret" in auth;
     drop();
     setState("connecting");
     let ws: WebSocket;
@@ -201,7 +263,7 @@ export function installDeviceLink(appOrigins: string[]) {
     ws.onopen = () => {
       ws.send(JSON.stringify({
         type: "hello",
-        token,
+        ...auth,
         device: { id: device.id, name: NodeOS.hostname(), platform: process.platform, appVersion: Electron.app.getVersion(), capabilities: screen ? ["screen"] : [] },
         paused: device.paused,
         timezone: localTimezone(),
@@ -218,6 +280,11 @@ export function installDeviceLink(appOrigins: string[]) {
         clearTimeout(readyTimer);
         attempt = 0;
         grants = frame.grants;
+        // A token hello gets a new secret: kept, so the next link needs no page.
+        if (frame.deviceSecret && apiUrl) {
+          kept = { apiUrl, secret: frame.deviceSecret };
+          writeSecret(apiUrl, frame.deviceSecret);
+        }
         setPaused(frame.paused, false);
         setState("online");
         clearInterval(pingTimer);
@@ -234,6 +301,9 @@ export function installDeviceLink(appOrigins: string[]) {
         clearInterval(activeTimer);
         activeTimer = setInterval(sayActive, ACTIVE_EVERY_MS);
       } else if (frame.type === "notify") {
+        // Acknowledged even when already shown, so the API stops sending it again.
+        send({ type: "notified", id: frame.id });
+        if (!shown.fresh(noticeIds(frame), Date.now())) return;
         for (const listener of notifyListeners) {
           try {
             listener(frame);
@@ -256,6 +326,12 @@ export function installDeviceLink(appOrigins: string[]) {
         // This PC's id is another account's: this account gets a new one, and links at once.
         device = { id: randomUUID(), paused: device.paused };
         writeDevice(device);
+        attempt = 0;
+      }
+      if (dropsSecret(event.code, usedSecret)) {
+        // Revoked or rotated: forget it, and ask the page for a token straight away.
+        kept = null;
+        forgetSecret();
         attempt = 0;
       }
       scheduleRetry();
@@ -289,12 +365,15 @@ export function installDeviceLink(appOrigins: string[]) {
     }
     if (socket) return;
     clearTimeout(retryTimer);
-    open(token);
+    open({ token });
   });
 
   Electron.ipcMain.on("mates:pc-disconnect", (event) => {
     if (!isApp(event)) return;
     enabled = false;
+    // Signed out: the secret goes with the session (the page revokes it with the API).
+    kept = null;
+    forgetSecret();
     if (tokenWait) {
       clearTimeout(tokenWait.timer);
       tokenWait.resolve(undefined);
@@ -331,6 +410,9 @@ export function installDeviceLink(appOrigins: string[]) {
     // Ends the mates' sessions and stops the driver, if a screen call ever loaded it.
     void pcDesktop.shutdown();
   });
+
+  // Started with a kept secret (at login, in the tray): link now, without waiting for a page.
+  if (enabled) connectNow();
 
   /** Notices from the API, for native notifications. Returns the unsubscribe. */
   const onNotify = (listener: (frame: NotifyFrame) => void) => {

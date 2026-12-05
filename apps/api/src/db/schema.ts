@@ -1467,6 +1467,8 @@ export const pcDevices = pgTable("pc_devices", {
   notify: boolean("notify").notNull().default(true),
   /** Last time the person used this PC (input in the last few minutes); while recent, the phone stays quiet. */
   activeAt: timestamp("active_at", { withTimezone: true }),
+  /** SHA-256 (hex) of the device secret the app reconnects with when no page is open (pc-link.ts); null when revoked. */
+  secretHash: text("secret_hash"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [index("pc_devices_user_idx").on(t.clerkUserId)]);
 

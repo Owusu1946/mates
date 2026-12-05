@@ -63,7 +63,8 @@ interface Window {
     };
     /**
      * This PC's link to Mates (main/pc/DeviceLink.ts). connect hands over the API and a fresh
-     * sign-in token, at sign-in and whenever onTokenNeeded asks; disconnect is for signing out.
+     * sign-in token, at sign-in and whenever onTokenNeeded asks; disconnect is for signing out (it
+     * also forgets the PC's device secret, which signOutPc in remote/pc.ts revokes with the API).
      */
     pc: {
       connect(request: { apiUrl: string; token: string }): void;
@@ -74,7 +75,7 @@ interface Window {
       onTokenNeeded(listener: () => void): () => void;
     };
     /** Settings → This computer and Keyboard: open at login, closing, the summon shortcut, the notch. */
-    setDesktopPrefs(prefs: { openAtLogin: boolean; keepRunning: boolean; summonShortcut: string; notch: boolean }): void;
+    setDesktopPrefs(prefs: { openAtLogin: boolean; startHidden: boolean; keepRunning: boolean; summonShortcut: string; notch: boolean }): void;
     appInfo(): Promise<{ version: string; shortcut: string | null; shortcutChoices: string[] }>;
     /** A conversation handed over from the summon bar, if one is waiting. */
     takeHandoff(): Promise<{ mateId: string | null } | null>;

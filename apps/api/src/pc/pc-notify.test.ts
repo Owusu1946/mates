@@ -87,6 +87,17 @@ describe("a notice to the desktop app", () => {
     expect(noticeLinked(links, "u1", message, NOW)).toEqual({ delivered: false, active: false });
   });
 
+  it("sends under the outbox row's id, and a batch's ack acknowledges each of its rows", () => {
+    const links = registry();
+    const desk = fakeSocket();
+    links.attach(DESK, "u1", desk, false);
+    noticeLinked(links, "u1", message, NOW, nextId, { id: "row_1" });
+    noticeLinked(links, "u1", message, NOW, nextId, { covers: ["row_2", "row_3"] });
+    expect(desk.sent.map((frame) => frame.id)).toEqual(["row_1", "n1"]);
+    links.acks.ack(DESK, "n1", NOW);
+    expect(["row_2", "row_3", "row_1"].map((id) => links.acks.has(DESK, id, NOW))).toEqual([true, true, false]);
+  });
+
   it("trims a long title and body to what a PC takes", () => {
     const links = registry();
     const desk = fakeSocket();

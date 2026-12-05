@@ -1,7 +1,7 @@
 /**
  * The pure half of the PC link (DeviceLink.ts): where it connects, how long it waits before trying
- * again, what the API may send, the device file, and how one call from a mate is answered. The
- * protocol itself is described in apps/api/src/pc/pc-link.ts.
+ * again, what the API may send, the device file, the kept device secret, notices already shown, and
+ * how one call from a mate is answered. The protocol itself is described in apps/api/src/pc/pc-link.ts.
  */
 
 export const PING_EVERY_MS = 25_000;
@@ -21,6 +21,8 @@ export const ACTIVE_IDLE_S = 180;
 /** The longest notice the API sends (it trims to these too). */
 export const NOTIFY_TITLE_MAX = 120;
 export const NOTIFY_BODY_MAX = 400;
+/** A notice id already shown is dropped for this long (the API sends the last 15 minutes again on linking). */
+export const SHOWN_KEEP_MS = 30 * 60_000;
 
 export type LinkState = "off" | "connecting" | "online" | "offline";
 export type PcStatus = { state: LinkState; paused: boolean; deviceId: string };
@@ -58,7 +60,7 @@ export function parseDeviceFile(raw: string | null): DeviceFile | null {
 }
 
 export type ServerFrame =
-  | { type: "ready"; grants: Record<string, boolean>; paused: boolean }
+  | { type: "ready"; grants: Record<string, boolean>; paused: boolean; deviceSecret?: string }
   | { type: "grants"; grants: Record<string, boolean> }
   | { type: "call"; id: string; method: string; params: unknown }
   | { type: "paused"; paused: boolean }
@@ -83,8 +85,14 @@ export function parseServerFrame(raw: unknown): ServerFrame | null {
   if (!value || typeof value !== "object") return null;
   const grants = () => (value.grants && typeof value.grants === "object" ? Object.fromEntries(Object.entries(value.grants).filter((entry): entry is [string, boolean] => typeof entry[1] === "boolean")) : {});
   switch (value.type) {
+    // A new device secret comes with a ready that answered a token hello.
     case "ready":
-      return { type: "ready", grants: grants(), paused: value.paused === true };
+      return {
+        type: "ready",
+        grants: grants(),
+        paused: value.paused === true,
+        ...(typeof value.deviceSecret === "string" && value.deviceSecret.length >= 16 && value.deviceSecret.length <= 200 ? { deviceSecret: value.deviceSecret } : {}),
+      };
     // The user changed what mates may use on this PC (the app or the phone), while it's linked.
     case "grants":
       return { type: "grants", grants: grants() };
@@ -113,6 +121,62 @@ export function parseServerFrame(raw: unknown): ServerFrame | null {
 
 /** The API closed the link because this PC's id belongs to another account: make a new one. */
 export const NOT_YOURS_CLOSE = 4409;
+/** The API refused who the hello said it was: a token that ended, or a wrong or revoked secret. */
+export const UNAUTHORIZED_CLOSE = 4401;
+
+/** The kept link: the API it's for, and its device secret, encrypted by the system (base64). */
+export type LinkFile = { apiUrl: string; sealed: string };
+
+/** The kept link file, or null when it's missing or not ours. */
+export function parseLinkFile(raw: string | null): LinkFile | null {
+  if (!raw) return null;
+  try {
+    const value = JSON.parse(raw) as Partial<LinkFile>;
+    if (typeof value.apiUrl !== "string" || !linkUrl(value.apiUrl) || typeof value.sealed !== "string" || !value.sealed) return null;
+    return { apiUrl: value.apiUrl, sealed: value.sealed };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * How the next hello says who it is: with the kept secret when there is one for this API, so no
+ * page is needed; null means ask the page for a token. With no API from the page yet (started in
+ * the tray), the kept one is used.
+ */
+export function helloWithSecret(kept: { apiUrl: string; secret: string } | null, apiUrl: string | null): { apiUrl: string; deviceSecret: string } | null {
+  if (!kept || (apiUrl !== null && apiUrl !== kept.apiUrl)) return null;
+  return { apiUrl: kept.apiUrl, deviceSecret: kept.secret };
+}
+
+/** A hello with the secret was refused: the secret is dropped and the page asked for a token. */
+export const dropsSecret = (code: number, usedSecret: boolean) => usedSecret && code === UNAUTHORIZED_CLOSE;
+
+/** The ids a notice stands for: its own, and the results a batch of them covers. */
+export function noticeIds(frame: { id: string; data: Record<string, unknown> }): string[] {
+  const covered = Array.isArray(frame.data.returnTripIds) ? frame.data.returnTripIds.filter((id): id is string => typeof id === "string" && id.length > 0 && id.length <= 100) : [];
+  return [frame.id, ...covered];
+}
+
+/**
+ * Notices already shown, for 30 minutes, so one the API sends again (after it restarts, or a batch
+ * whose results come one by one) isn't shown twice. `fresh` records the ids and says whether none
+ * was seen before.
+ */
+export class ShownNotices {
+  private readonly shown = new Map<string, number>();
+
+  fresh(ids: readonly string[], now: number): boolean {
+    for (const [id, at] of this.shown) if (now - at > SHOWN_KEEP_MS) this.shown.delete(id);
+    const seen = ids.some((id) => this.shown.has(id));
+    for (const id of ids) {
+      this.shown.delete(id);
+      this.shown.set(id, now);
+    }
+    while (this.shown.size > 500) this.shown.delete(this.shown.keys().next().value!);
+    return !seen;
+  }
+}
 
 export type CallResult = { type: "result"; id: string; ok: true; result: unknown } | { type: "result"; id: string; ok: false; error: string };
 export type Handler = (params: unknown) => Promise<unknown> | unknown;

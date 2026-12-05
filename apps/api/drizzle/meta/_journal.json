@@ -470,6 +470,13 @@
       "when": 1796465604709,
       "tag": "0066_pc_notify",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "7",
+      "when": 1796466642887,
+      "tag": "0067_pc_device_secret",
+      "breakpoints": true
     }
   ]
 }

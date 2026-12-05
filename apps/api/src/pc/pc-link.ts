@@ -1,18 +1,35 @@
 import { verifyToken as verifyClerkToken } from "@clerk/backend";
 import type { WSContext, WSEvents } from "hono/ws";
 import { getEnv } from "../env.js";
-import { logActivity, setDeviceActive, setDevicePaused, touchDevice, upsertDevice } from "./pc-devices.js";
-import { clampTimeout, parseAppFrame, PC_ACTIVE_EVERY_MS, PC_HELLO_MS, PcRegistry, seenDue, type LinkSocket, type ServerFrame } from "./pc-link.logic.js";
+import { logActivity, recentSentNotices, revokeDeviceSecret, secretOf, setDeviceActive, setDevicePaused, touchDevice, upsertDevice } from "./pc-devices.js";
+import {
+  clampTimeout,
+  hashSecret,
+  helloIdentity,
+  newDeviceSecret,
+  noticeText,
+  parseAppFrame,
+  PC_ACTIVE_EVERY_MS,
+  PC_HELLO_MS,
+  PC_REPLAY_MS,
+  PcRegistry,
+  replayable,
+  seenDue,
+  type LinkSocket,
+  type ServerFrame,
+} from "./pc-link.logic.js";
 
 /**
  * The PC link (GET /v1/pc/link, a WebSocket): the desktop app keeps it open while you're signed in,
  * so mates' cloud agent can later use your own computer through it. A WebSocket can't carry an auth
  * header from the app, so the first message says who you are and which PC this is:
  *
- *   app → { type: "hello", token, device: { id, name, platform, appVersion, capabilities }, paused,
- *           timezone?, notifications? }    within 10 s, else the link closes (4408); timezone is the PC's
+ *   app → { type: "hello", token | deviceSecret, device: { id, name, platform, appVersion, capabilities },
+ *           paused, timezone?, notifications? }
+ *                                          within 10 s, else the link closes (4408); timezone is the PC's
  *                                          IANA zone, notifications this PC's own switch (default true)
- *   API → { type: "ready", grants, paused } linked; paused is true if the PC or the phone paused it
+ *   API → { type: "ready", grants, paused, deviceSecret? }
+ *                                          linked; paused is true if the PC or the phone paused it
  *   API → { type: "call", id, method, params }
  *   app → { type: "result", id, ok: true, result } | { type: "result", id, ok: false, error }
  *   app → { type: "state", paused }        the user paused or resumed from the PC
@@ -23,8 +40,21 @@ import { clampTimeout, parseAppFrame, PC_ACTIVE_EVERY_MS, PC_HELLO_MS, PcRegistr
  *                                          are, and activeAt is written at most once a minute
  *   API → { type: "notify", id, title, body, data }  a notice for the person (pc-notify.ts); data is
  *                                          what a tap opens, the same as the phone's push
+ *   app → { type: "notified", id }         the PC got that notice
  *   API → { type: "error", code, message } then closes: 4401 bad sign-in, 4409 the id is another
  *                                          account's (the app makes a new id), 4400 a bad hello
+ *
+ * Device secret: a hello with a Clerk token gets a new random secret in `ready` (the old one stops
+ * working); pc_devices keeps only its SHA-256. The app keeps it, encrypted, and later says hello with
+ * `deviceSecret` instead of a token, so it links again with no page open (closed to the tray, started
+ * at login). A wrong or revoked secret is refused (4401) and the app goes back to asking its page for
+ * a token. Signing out revokes it (DELETE /v1/pc/:id/secret), which also ends a live link (4401).
+ *
+ * Catch-up: once linked, a PC with notifications on is sent again the notices of the last 15 minutes
+ * (sent rows of the proactive outbox, results and unprompted ones, each with the row's id) that it
+ * hasn't said `notified` for. Acks live in this process's memory (PcRegistry.acks), so after a
+ * restart one recent notice may come again; the app drops ids it has already shown. Notices sent
+ * straight through pushToUser with no outbox row (approvals, friends…) aren't sent again.
  *
  * A PC's id is made by the app and kept; it can only ever belong to the account that first linked it.
  * A second hello for the same PC replaces the first socket (4000), failing the calls waiting on it.
@@ -55,6 +85,16 @@ export function callDevice(userId: string, deviceId: string, method: string, par
 export function notifyPaused(deviceId: string, paused: boolean) {
   pcRegistry.setPaused(deviceId, paused);
   pcRegistry.send(deviceId, { type: "paused", paused });
+}
+
+/**
+ * Signing out on a PC: its device secret stops working, and a live link ends (4401), so the app
+ * needs a sign-in again. False when the PC isn't the user's.
+ */
+export async function revokePcSecret(userId: string, deviceId: string) {
+  if (!(await revokeDeviceSecret(userId, deviceId))) return false;
+  if (pcRegistry.online(deviceId, userId)) pcRegistry.close(deviceId, 4401, { type: "error", code: "UNAUTHORIZED", message: "This PC was signed out." });
+  return true;
 }
 
 /** Changed grants from the phone or the app, told to the PC if it's linked: it refuses screen calls without `screen`. */
@@ -94,23 +134,29 @@ export function pcLink(): WSEvents {
   async function greet(ws: WSContext, frame: Extract<NonNullable<ReturnType<typeof parseAppFrame>>, { type: "hello" }>) {
     if (greeting || userId) return;
     greeting = true;
-    let who: string;
-    try {
-      const claims = await verifyClerkToken(frame.token, { secretKey: getEnv().CLERK_SECRET_KEY });
-      if (!claims.sub) throw new Error("No subject");
-      who = claims.sub;
-    } catch {
-      return refuse(ws, 4401, "UNAUTHORIZED", "Your session ended. Sign in again.");
-    }
+    const identity = await helloIdentity(frame, {
+      verifyToken: async (token) => (await verifyClerkToken(token, { secretKey: getEnv().CLERK_SECRET_KEY })).sub || null,
+      secretOf,
+    });
+    const unauthorized = () => refuse(ws, 4401, "UNAUTHORIZED", "Your session ended. Sign in again.");
+    if (!identity) return unauthorized();
+    const who = identity.userId;
     clearTimeout(hello);
+    // A token hello gets a new secret (the old one stops working); a secret hello keeps its own.
+    const secret = identity.viaSecret ? null : newDeviceSecret();
     let row: Awaited<ReturnType<typeof upsertDevice>>;
     try {
-      row = await upsertDevice(who, frame.device, frame.paused, { timezone: frame.timezone, notify: frame.notifications });
+      row = await upsertDevice(who, frame.device, frame.paused, {
+        timezone: frame.timezone,
+        notify: frame.notifications,
+        ...(secret ? { secretHash: hashSecret(secret) } : { requireSecretHash: hashSecret(frame.deviceSecret!) }),
+      });
     } catch (error) {
       warn("pc_link_upsert_failed")(error);
       return refuse(ws, 1011, "UNAVAILABLE", "Couldn't link this PC. Try again.");
     }
-    if (!row) return refuse(ws, 4409, "NOT_YOURS", "This PC is linked to another account.");
+    // With a secret, no row means it was revoked meanwhile; that PC is the owner's, never another's.
+    if (!row) return identity.viaSecret ? unauthorized() : refuse(ws, 4409, "NOT_YOURS", "This PC is linked to another account.");
     if (closed) return;
     userId = who;
     deviceId = frame.device.id;
@@ -118,7 +164,18 @@ export function pcLink(): WSEvents {
     seenAt = Date.now();
     pcRegistry.attach(deviceId, userId, socket, row.paused, { notify: frame.notifications, activeAt: row.activeAt?.getTime() ?? 0 });
     const grants = Object.fromEntries(Object.entries(row.grants ?? {}).filter((entry): entry is [string, boolean] => typeof entry[1] === "boolean"));
-    reply(ws, { type: "ready", grants, paused: row.paused });
+    reply(ws, { type: "ready", grants, paused: row.paused, ...(secret ? { deviceSecret: secret } : {}) });
+    if (frame.notifications) void catchUp(ws, userId, deviceId).catch(warn("pc_link_catch_up_failed"));
+  }
+
+  /** Sends again the last 15 minutes' notices this PC hasn't acknowledged. */
+  async function catchUp(ws: WSContext, user: string, device: string) {
+    const now = Date.now();
+    const rows = await recentSentNotices(user, new Date(now - PC_REPLAY_MS));
+    if (closed) return;
+    for (const notice of replayable(rows, (id) => pcRegistry.acks.has(device, id, now), now)) {
+      reply(ws, { type: "notify", id: notice.id, ...noticeText(notice) });
+    }
   }
 
   return {
@@ -145,6 +202,8 @@ export function pcLink(): WSEvents {
           seenAt = now;
           void touchDevice(userId, deviceId).catch(warn("pc_link_seen_failed"));
         }
+      } else if (frame.type === "notified") {
+        pcRegistry.acks.ack(deviceId, frame.id, Date.now());
       } else if (frame.type === "active") {
         const now = Date.now();
         pcRegistry.markActive(deviceId, now);

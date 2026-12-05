@@ -1,5 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { activityDetail, clampTimeout, errorFromApp, parseAppFrame, PcError, PcRegistry, seenDue, type CallLog, type LinkSocket } from "./pc-link.logic.js";
+import {
+  activityDetail,
+  clampTimeout,
+  errorFromApp,
+  hashSecret,
+  helloIdentity,
+  newDeviceSecret,
+  NoticeAcks,
+  parseAppFrame,
+  PC_REPLAY_MS,
+  PcError,
+  PcRegistry,
+  replayable,
+  secretMatches,
+  seenDue,
+  type CallLog,
+  type LinkSocket,
+} from "./pc-link.logic.js";
 
 const DEVICE = "6f1c2b0e-4a0d-4d8e-9b3e-1f2a3b4c5d6e";
 
@@ -226,5 +243,93 @@ describe("PC registry", () => {
     expect(registry.notifyState(DEVICE)).toEqual({ notify: true, activeAt: 5_000 });
     registry.attach(DEVICE, "u1", fakeSocket(), false, { notify: false, activeAt: 9_000 });
     expect(registry.notifyState(DEVICE)).toEqual({ notify: false, activeAt: 9_000 });
+  });
+});
+
+describe("device secrets", () => {
+  const secret = newDeviceSecret();
+  const tokenDeps = (userId: string | null) => ({ verifyToken: async () => userId, secretOf: async () => null });
+  const secretDeps = (row: { userId: string; secretHash: string | null } | null) => ({ verifyToken: async () => "nobody", secretOf: async () => row });
+
+  it("reads a hello with a device secret instead of a token, and refuses one with neither", () => {
+    expect(parseAppFrame(JSON.stringify({ type: "hello", deviceSecret: secret, device: { id: DEVICE } }))).toMatchObject({ type: "hello", deviceSecret: secret });
+    expect(parseAppFrame(JSON.stringify({ type: "hello", device: { id: DEVICE } }))).toBeNull();
+    expect(parseAppFrame(JSON.stringify({ type: "hello", deviceSecret: "short", device: { id: DEVICE } }))).toBeNull();
+  });
+
+  it("reads the notified frame", () => {
+    expect(parseAppFrame(JSON.stringify({ type: "notified", id: "n1" }))).toEqual({ type: "notified", id: "n1" });
+    expect(parseAppFrame(JSON.stringify({ type: "notified" }))).toBeNull();
+  });
+
+  it("makes a long random secret, kept only as its hash", () => {
+    expect(secret).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(newDeviceSecret()).not.toBe(secret);
+    expect(hashSecret(secret)).toMatch(/^[0-9a-f]{64}$/);
+    expect(secretMatches(secret, hashSecret(secret))).toBe(true);
+    expect(secretMatches(`${secret}x`, hashSecret(secret))).toBe(false);
+    expect(secretMatches(secret, null)).toBe(false);
+    expect(secretMatches(secret, "not-a-hash")).toBe(false);
+  });
+
+  it("knows a hello by its token", async () => {
+    expect(await helloIdentity({ token: "t", device: { id: DEVICE } }, tokenDeps("u1"))).toEqual({ userId: "u1", viaSecret: false });
+    expect(await helloIdentity({ token: "t", device: { id: DEVICE } }, tokenDeps(null))).toBeNull();
+    const throwing = { verifyToken: async () => { throw new Error("expired"); }, secretOf: async () => null };
+    expect(await helloIdentity({ token: "t", device: { id: DEVICE } }, throwing)).toBeNull();
+  });
+
+  it("knows a hello by its secret: the PC's owner when it matches, nobody when it's wrong or revoked", async () => {
+    const frame = { deviceSecret: secret, device: { id: DEVICE } };
+    expect(await helloIdentity(frame, secretDeps({ userId: "u1", secretHash: hashSecret(secret) }))).toEqual({ userId: "u1", viaSecret: true });
+    expect(await helloIdentity(frame, secretDeps({ userId: "u1", secretHash: hashSecret(newDeviceSecret()) }))).toBeNull();
+    expect(await helloIdentity(frame, secretDeps({ userId: "u1", secretHash: null }))).toBeNull();
+    expect(await helloIdentity(frame, secretDeps(null))).toBeNull();
+  });
+});
+
+describe("catching up on notices", () => {
+  const NOW = 10_000_000;
+  const row = (id: string, agoMs: number | null) => ({ id, title: id, body: "", data: {}, sentAt: agoMs === null ? null : new Date(NOW - agoMs) });
+
+  it("sends again the last 15 minutes' notices the PC hasn't acknowledged, oldest first", () => {
+    const rows = [row("new", 1_000), row("acked", 2_000), row("old", 5 * 60_000), row("stale", PC_REPLAY_MS + 1), row("unsent", null)];
+    expect(replayable(rows, (id) => id === "acked", NOW).map((notice) => notice.id)).toEqual(["old", "new"]);
+  });
+
+  it("sends at most the newest ten", () => {
+    const rows = Array.from({ length: 15 }, (_, i) => row(`n${i}`, i * 1_000));
+    expect(replayable(rows, () => false, NOW).map((notice) => notice.id)).toEqual(["n9", "n8", "n7", "n6", "n5", "n4", "n3", "n2", "n1", "n0"]);
+  });
+
+  it("keeps each PC's acks for the window, and a batch's ack acknowledges its rows", () => {
+    const acks = new NoticeAcks();
+    acks.cover("batch", ["r1", "r2"], NOW);
+    acks.ack("desk", "batch", NOW);
+    acks.ack("desk", "r3", NOW);
+    expect(["batch", "r1", "r2", "r3"].map((id) => acks.has("desk", id, NOW))).toEqual([true, true, true, true]);
+    expect(acks.has("laptop", "r1", NOW)).toBe(false);
+    expect(acks.has("desk", "r1", NOW + PC_REPLAY_MS + 1)).toBe(false);
+  });
+
+  it("forgets old acks and covers", () => {
+    const acks = new NoticeAcks();
+    acks.cover("batch", ["r1"], NOW);
+    acks.ack("desk", "r2", NOW);
+    // A minute past the window: the next write prunes both.
+    acks.ack("laptop", "x", NOW + PC_REPLAY_MS + 60_001);
+    acks.ack("desk", "batch", NOW + PC_REPLAY_MS + 60_001);
+    expect(acks.has("desk", "r1", NOW + PC_REPLAY_MS + 60_001)).toBe(false);
+    expect(acks.has("desk", "batch", NOW + PC_REPLAY_MS + 60_001)).toBe(true);
+  });
+
+  it("closes a linked PC with a reason", () => {
+    const { registry } = setup();
+    expect(registry.close(DEVICE, 4401, { type: "error", code: "UNAUTHORIZED", message: "Signed out." })).toBe(false);
+    const socket = fakeSocket();
+    registry.attach(DEVICE, "u1", socket, false);
+    expect(registry.close(DEVICE, 4401, { type: "error", code: "UNAUTHORIZED", message: "Signed out." })).toBe(true);
+    expect(socket.sent).toEqual([{ type: "error", code: "UNAUTHORIZED", message: "Signed out." }]);
+    expect(socket.closes).toEqual([{ code: 4401, reason: "UNAUTHORIZED" }]);
   });
 });

@@ -1,6 +1,25 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ACTIVE_IDLE_S, answerCall, BACKOFF_CAP_MS, backoffDelay, fromAppPage, inUse, linkUrl, parseDeviceFile, parseServerFrame, type Handler } from "./DeviceLink.logic.ts";
+import {
+  ACTIVE_IDLE_S,
+  answerCall,
+  BACKOFF_CAP_MS,
+  backoffDelay,
+  dropsSecret,
+  fromAppPage,
+  helloWithSecret,
+  inUse,
+  linkUrl,
+  noticeIds,
+  NOT_YOURS_CLOSE,
+  parseDeviceFile,
+  parseLinkFile,
+  parseServerFrame,
+  SHOWN_KEEP_MS,
+  ShownNotices,
+  UNAUTHORIZED_CLOSE,
+  type Handler,
+} from "./DeviceLink.logic.ts";
 
 const ID = "6f1c2b0e-4a0d-4d8e-9b3e-1f2a3b4c5d6e";
 
@@ -89,4 +108,53 @@ test("the PC is in use with input in the last 3 minutes", () => {
   assert.equal(inUse(0), true);
   assert.equal(inUse(ACTIVE_IDLE_S - 1), true);
   assert.equal(inUse(ACTIVE_IDLE_S), false);
+});
+
+test("ready may carry a new device secret", () => {
+  const secret = "s".repeat(43);
+  assert.deepEqual(parseServerFrame(JSON.stringify({ type: "ready", grants: {}, paused: false, deviceSecret: secret })), { type: "ready", grants: {}, paused: false, deviceSecret: secret });
+  assert.deepEqual(parseServerFrame(JSON.stringify({ type: "ready", grants: {}, paused: false, deviceSecret: "short" })), { type: "ready", grants: {}, paused: false });
+  assert.deepEqual(parseServerFrame(JSON.stringify({ type: "ready", grants: {}, paused: false, deviceSecret: 42 })), { type: "ready", grants: {}, paused: false });
+});
+
+test("the kept link file needs an http(s) API and a sealed secret", () => {
+  assert.deepEqual(parseLinkFile(JSON.stringify({ apiUrl: "https://api.example.com", sealed: "abc" })), { apiUrl: "https://api.example.com", sealed: "abc" });
+  assert.equal(parseLinkFile(JSON.stringify({ apiUrl: "file:///x", sealed: "abc" })), null);
+  assert.equal(parseLinkFile(JSON.stringify({ apiUrl: "https://api.example.com", sealed: "" })), null);
+  assert.equal(parseLinkFile("not json"), null);
+  assert.equal(parseLinkFile(null), null);
+});
+
+test("a reconnect uses the kept secret for its API, and asks the page for a token otherwise", () => {
+  const kept = { apiUrl: "https://api.example.com", secret: "the-secret" };
+  // Started in the tray: no API from the page yet, so the kept one.
+  assert.deepEqual(helloWithSecret(kept, null), { apiUrl: "https://api.example.com", deviceSecret: "the-secret" });
+  assert.deepEqual(helloWithSecret(kept, "https://api.example.com"), { apiUrl: "https://api.example.com", deviceSecret: "the-secret" });
+  // The page is on another API: its own token.
+  assert.equal(helloWithSecret(kept, "http://localhost:3000"), null);
+  assert.equal(helloWithSecret(null, "https://api.example.com"), null);
+  assert.equal(helloWithSecret(null, null), null);
+});
+
+test("a refused secret is dropped; a refused token or any other close keeps it", () => {
+  assert.equal(dropsSecret(UNAUTHORIZED_CLOSE, true), true);
+  assert.equal(dropsSecret(UNAUTHORIZED_CLOSE, false), false);
+  assert.equal(dropsSecret(NOT_YOURS_CLOSE, true), false);
+  assert.equal(dropsSecret(1006, true), false);
+  assert.equal(dropsSecret(4000, true), false);
+});
+
+test("a notice stands for its own id and the results a batch covers", () => {
+  assert.deepEqual(noticeIds({ id: "n1", data: {} }), ["n1"]);
+  assert.deepEqual(noticeIds({ id: "n1", data: { returnTripIds: ["r1", 2, "", "r2"] } }), ["n1", "r1", "r2"]);
+});
+
+test("a notice already shown in the last 30 minutes isn't passed on again", () => {
+  const shown = new ShownNotices();
+  assert.equal(shown.fresh(["batch", "r1", "r2"], 0), true);
+  assert.equal(shown.fresh(["batch"], 1_000), false);
+  // Sent again one by one after the API restarted: already shown in the batch.
+  assert.equal(shown.fresh(["r2"], 2_000), false);
+  assert.equal(shown.fresh(["r3"], 3_000), true);
+  assert.equal(shown.fresh(["r3"], 3_000 + SHOWN_KEEP_MS + 1), true);
 });

@@ -75,7 +75,7 @@ describe("the desktop app as a notification channel", () => {
     db.selects.push([{ token }]);
 
     expect(await pushToUser("user_1", message)).toBe(true);
-    expect(desktop.notice).toHaveBeenCalledWith("user_1", message);
+    expect(desktop.notice).toHaveBeenCalledWith("user_1", message, undefined, {});
     expect(fetch).not.toHaveBeenCalled();
     expect(db.selects).toHaveLength(1);
   });
@@ -112,6 +112,8 @@ describe("the desktop app as a notification channel", () => {
     db.executes = [[{ status: "sending" }]];
 
     expect(await proactive()).toBe(true);
+    // Under the outbox row's id, so a PC that links again later doesn't show it twice.
+    expect(desktop.notice).toHaveBeenCalledWith("user_1", expect.anything(), undefined, { id: noticeId });
     expect(texting.notice).not.toHaveBeenCalled();
     expect(fetch).not.toHaveBeenCalled();
     expect(db.writes).toContainEqual(expect.objectContaining({ status: "sent" }));
