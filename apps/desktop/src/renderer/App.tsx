@@ -8,6 +8,7 @@ import type { SampleProfile } from "./data/sampleCrew.ts";
 import { useCrew } from "./remote/crew.ts";
 import { DataProvider, useForgetData } from "./remote/DataProvider.tsx";
 import { forgetMessagePins } from "./remote/messagePins.ts";
+import { useSignOutPc } from "./remote/pc.ts";
 import { forgetSeen } from "./remote/seen.ts";
 import { preferenceFromOnboarding } from "./settings/coding.logic.ts";
 import { startCoding } from "./settings/coding.ts";
@@ -78,6 +79,7 @@ function SignedIn({ userId }: { userId: string }) {
   const { signOut } = useAuth();
   const { user } = useUser();
   const forget = useForgetData();
+  const signOutPc = useSignOutPc();
   const client = useQueryClient();
   const setup = useLeaderSetup();
   const [joined, setJoined] = useState<Joined | null>(null);
@@ -90,6 +92,8 @@ function SignedIn({ userId }: { userId: string }) {
   }, [user, userId, you, email]);
   // Signing out leaves nothing of this account on this device: its cache, then its session.
   const leave = async () => {
+    // This PC first: its device secret is revoked while the session still works.
+    await signOutPc();
     await forget();
     forgetAccount();
     forgetSeen(userId);

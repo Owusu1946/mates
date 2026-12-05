@@ -21,3 +21,11 @@ test("shortcuts read in each system's style", () => {
   assert.equal(shortcutLabel("Control+Shift+Space", "win32"), "Ctrl+Shift+Space");
   assert.equal(shortcutLabel("Alt+Space", "darwin"), "⌥Space");
 });
+
+test("a new install opens at login, in the tray; a choice saved before is kept", () => {
+  assert.equal(DEFAULT_PREFERENCES.desktop.openAtLogin, true);
+  assert.equal(DEFAULT_PREFERENCES.desktop.startHidden, true);
+  const before = parsePreferences(JSON.stringify({ desktop: { openAtLogin: false, keepRunning: true, summonShortcut: "Alt+Space", notch: true } }));
+  assert.equal(before.desktop.openAtLogin, false);
+  assert.equal(before.desktop.startHidden, true, "saved before there was a choice: the default");
+});

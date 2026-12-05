@@ -44,6 +44,25 @@ export function usePcLinkStatus(): PcLinkStatus | null {
 }
 
 /**
+ * Signing out on this PC: unlink it (the main process forgets its device secret), then revoke the
+ * secret with the API (DELETE /v1/pc/:id/secret), while the session can still say who you are.
+ * Unlinking goes first, so the API ending the link can't make it ask for a token again. A failure
+ * to revoke doesn't stop signing out: the secret is gone from this PC, and the next sign-in here
+ * replaces it.
+ */
+export function useSignOutPc() {
+  const { getToken } = useAuth();
+  return useStableCallback(async () => {
+    const pc = window.mates?.pc;
+    if (!pc) return;
+    const status = await pc.status().catch(() => null);
+    pc.disconnect();
+    if (!status?.deviceId) return;
+    await apiFetch(() => getToken(), `/v1/pc/${encodeURIComponent(status.deviceId)}/secret`, { method: "DELETE" }).catch(() => undefined);
+  });
+}
+
+/**
  * Keeps this PC linked while you're signed in. Mounted once, in the signed-in layout: it hands the
  * main process a fresh token now, again whenever the main process asks (each reconnect) and when the
  * network comes back, and unlinks on signing out (the layout unmounting, or Clerk signing out).
