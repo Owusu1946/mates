@@ -96,7 +96,7 @@ export function SettingsDialog({ open, onOpenChange, you, onSignOut, mates, acti
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Backdrop className="motion-backdrop fixed inset-0 z-50 bg-black/25 backdrop-blur-[2px] dark:bg-black/55" />
-        <Dialog.Popup className="motion-dialog fixed top-1/2 left-1/2 z-50 flex h-[min(42rem,calc(100dvh-3rem))] w-[min(60rem,calc(100vw-2.5rem))] -translate-1/2 flex-col overflow-hidden rounded-2xl border border-line bg-raised text-ink shadow-2xl shadow-black/20 outline-none">
+        <Dialog.Popup initialFocus={false} className="motion-dialog fixed top-1/2 left-1/2 z-50 flex h-[min(42rem,calc(100dvh-3rem))] w-[min(60rem,calc(100vw-2.5rem))] -translate-1/2 flex-col overflow-hidden rounded-2xl border border-line bg-raised text-ink shadow-2xl shadow-black/20 outline-none">
           <SettingsTabs key={open ? section : "closed"} {...{ you, onSignOut, mates, activityMode, onActivityMode, profile, codingShown, section }} />
         </Dialog.Popup>
       </Dialog.Portal>
