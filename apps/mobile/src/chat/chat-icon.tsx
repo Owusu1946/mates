@@ -1,62 +1,60 @@
-import {
-  Add01Icon,
-  Activity01Icon,
-  AiBrain01Icon,
-  Clock01Icon,
-  DiceFaces03Icon,
-  ArrowLeft01Icon,
-  ArrowRight01Icon,
-  ArrowUp02Icon,
-  Attachment01Icon,
-  Camera01Icon,
-  CameraRotated01Icon,
-  Cancel01Icon,
-  Cursor02Icon,
-  KeyboardIcon,
-  Maximize02Icon,
-  Minimize02Icon,
-  PowerIcon,
-  CheckIcon,
-  ClipboardIcon,
-  Copy01Icon,
-  Edit02Icon,
-  FlashIcon,
-  FlashOffIcon,
-  Image01Icon,
-  MenuTwoLineIcon,
-  Mic01Icon,
-  Link01Icon,
-  MessageAdd01Icon,
-  MoreHorizontalIcon,
-  RefreshIcon,
-  ScanIcon,
-  Search01Icon,
-  Globe02Icon,
-  Settings01Icon,
-  SentIcon,
-  StopIcon,
-  ThumbsDownIcon,
-  ThumbsUpIcon,
-  Call02FreeIcons,
-  ComputerFreeIcons,
-  CallEnd01Icon,
-  MicOff01Icon,
-  VolumeHighIcon,
-  VolumeOffIcon,
-  UserAdd01Icon,
-  ClosedCaptionIcon,
-  ArrowDown01Icon,
-  ArrowDown02Icon,
-  Presentation01Icon,
-  Share08Icon,
-  Undo02Icon,
-  CubeIcon,
-  SparklesIcon,
-  Delete02Icon,
-  Pin02Icon,
-  PinOffIcon,
-} from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react-native";
+import Add01Icon from "@hugeicons/core-free-icons/Add01Icon";
+import Activity01Icon from "@hugeicons/core-free-icons/Activity01Icon";
+import AiBrain01Icon from "@hugeicons/core-free-icons/AiBrain01Icon";
+import Clock01Icon from "@hugeicons/core-free-icons/Clock01Icon";
+import DiceFaces03Icon from "@hugeicons/core-free-icons/DiceFaces03Icon";
+import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
+import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
+import ArrowUp02Icon from "@hugeicons/core-free-icons/ArrowUp02Icon";
+import Attachment01Icon from "@hugeicons/core-free-icons/Attachment01Icon";
+import Camera01Icon from "@hugeicons/core-free-icons/Camera01Icon";
+import CameraRotated01Icon from "@hugeicons/core-free-icons/CameraRotated01Icon";
+import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
+import Cursor02Icon from "@hugeicons/core-free-icons/Cursor02Icon";
+import KeyboardIcon from "@hugeicons/core-free-icons/KeyboardIcon";
+import Maximize02Icon from "@hugeicons/core-free-icons/Maximize02Icon";
+import Minimize02Icon from "@hugeicons/core-free-icons/Minimize02Icon";
+import PowerIcon from "@hugeicons/core-free-icons/PowerIcon";
+import CheckIcon from "@hugeicons/core-free-icons/CheckIcon";
+import ClipboardIcon from "@hugeicons/core-free-icons/ClipboardIcon";
+import Copy01Icon from "@hugeicons/core-free-icons/Copy01Icon";
+import Edit02Icon from "@hugeicons/core-free-icons/Edit02Icon";
+import FlashIcon from "@hugeicons/core-free-icons/FlashIcon";
+import FlashOffIcon from "@hugeicons/core-free-icons/FlashOffIcon";
+import Image01Icon from "@hugeicons/core-free-icons/Image01Icon";
+import MenuTwoLineIcon from "@hugeicons/core-free-icons/MenuTwoLineIcon";
+import Mic01Icon from "@hugeicons/core-free-icons/Mic01Icon";
+import Link01Icon from "@hugeicons/core-free-icons/Link01Icon";
+import MessageAdd01Icon from "@hugeicons/core-free-icons/MessageAdd01Icon";
+import MoreHorizontalIcon from "@hugeicons/core-free-icons/MoreHorizontalIcon";
+import RefreshIcon from "@hugeicons/core-free-icons/RefreshIcon";
+import ScanIcon from "@hugeicons/core-free-icons/ScanIcon";
+import Search01Icon from "@hugeicons/core-free-icons/Search01Icon";
+import Globe02Icon from "@hugeicons/core-free-icons/Globe02Icon";
+import Settings01Icon from "@hugeicons/core-free-icons/Settings01Icon";
+import SentIcon from "@hugeicons/core-free-icons/SentIcon";
+import StopIcon from "@hugeicons/core-free-icons/StopIcon";
+import ThumbsDownIcon from "@hugeicons/core-free-icons/ThumbsDownIcon";
+import ThumbsUpIcon from "@hugeicons/core-free-icons/ThumbsUpIcon";
+import Call02FreeIcons from "@hugeicons/core-free-icons/Call02Icon";
+import ComputerFreeIcons from "@hugeicons/core-free-icons/ComputerIcon";
+import CallEnd01Icon from "@hugeicons/core-free-icons/CallEnd01Icon";
+import MicOff01Icon from "@hugeicons/core-free-icons/MicOff01Icon";
+import VolumeHighIcon from "@hugeicons/core-free-icons/VolumeHighIcon";
+import VolumeOffIcon from "@hugeicons/core-free-icons/VolumeOffIcon";
+import UserAdd01Icon from "@hugeicons/core-free-icons/UserAdd01Icon";
+import ClosedCaptionIcon from "@hugeicons/core-free-icons/ClosedCaptionIcon";
+import ArrowDown01Icon from "@hugeicons/core-free-icons/ArrowDown01Icon";
+import ArrowDown02Icon from "@hugeicons/core-free-icons/ArrowDown02Icon";
+import Presentation01Icon from "@hugeicons/core-free-icons/Presentation01Icon";
+import Share08Icon from "@hugeicons/core-free-icons/Share08Icon";
+import Undo02Icon from "@hugeicons/core-free-icons/Undo02Icon";
+import CubeIcon from "@hugeicons/core-free-icons/CubeIcon";
+import SparklesIcon from "@hugeicons/core-free-icons/SparklesIcon";
+import Delete02Icon from "@hugeicons/core-free-icons/Delete02Icon";
+import Pin02Icon from "@hugeicons/core-free-icons/Pin02Icon";
+import PinOffIcon from "@hugeicons/core-free-icons/PinOffIcon";
+import { HugeiconsIcon } from "@/components/ui/hugeicon";
 
 const icons = {
   add: Add01Icon,
@@ -129,12 +127,10 @@ export function ChatIcon({
   color: string;
   size?: number;
 }) {
-  return (
-    <HugeiconsIcon
+  return <HugeiconsIcon
       icon={icons[name]}
       size={size}
       color={color}
       strokeWidth={1.8}
-    />
-  );
+    />;
 }

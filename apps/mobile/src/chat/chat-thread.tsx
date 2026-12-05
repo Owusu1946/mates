@@ -1,3 +1,5 @@
+import { SVG } from "@mhaadi/svg/react-native";
+import { escapeSvgAttribute } from "@muse-clone/client-core/svg";
 import {
   ActionBarPrimitive,
   AuiIf,
@@ -96,7 +98,6 @@ import { ActionApproval } from "./action-approval";
 import { AppLogo } from "../connections/app-connection";
 import { createApiClient } from "../data/api";
 import type { AppConnection } from "@expojet/api-contract";
-import Svg, { Defs, LinearGradient as SvgGradient, Rect, Stop } from "react-native-svg";
 import { GlassContainer, GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from "expo-glass-effect";
 import { LiquidGlassButton } from "../components/ui/liquid-glass-button";
 import * as Haptics from "expo-haptics";
@@ -2239,16 +2240,7 @@ function TopFade({ height, solid }: { height: number; solid: number }) {
     <>
       <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, height: solid, backgroundColor: colors.background }} />
       {fadeHeight > 0 && (
-        <Svg pointerEvents="none" width="100%" height={fadeHeight} style={{ position: "absolute", top: solid, left: 0, right: 0 }}>
-          <Defs>
-            <SvgGradient id="chat-top-fade" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor={colors.background} stopOpacity={1} />
-              <Stop offset="0.45" stopColor={colors.background} stopOpacity={0.72} />
-              <Stop offset="1" stopColor={colors.background} stopOpacity={0} />
-            </SvgGradient>
-          </Defs>
-          <Rect width="100%" height={fadeHeight} fill="url(#chat-top-fade)" />
-        </Svg>
+        <SVG src={`<svg pointer-events="none"><defs><linearGradient id="chat-top-fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${escapeSvgAttribute(colors.background)}" stop-opacity="${escapeSvgAttribute(1)}"></stop><stop offset="0.45" stop-color="${escapeSvgAttribute(colors.background)}" stop-opacity="${escapeSvgAttribute(0.72)}"></stop><stop offset="1" stop-color="${escapeSvgAttribute(colors.background)}" stop-opacity="${escapeSvgAttribute(0)}"></stop></linearGradient></defs><rect width="100%" height="${escapeSvgAttribute(fadeHeight)}" fill="url(#chat-top-fade)"></rect></svg>`} width="100%" height={fadeHeight} style={{ position: "absolute", top: solid, left: 0, right: 0 }} accessible={false} />
       )}
     </>
   );
@@ -2263,17 +2255,7 @@ function BottomFade() {
   const colors = useChatColors();
   return (
     <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: -28, bottom: 0 }}>
-      <Svg width="100%" height="100%">
-        <Defs>
-          <SvgGradient id="chat-bottom-fade" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor={colors.background} stopOpacity={0} />
-            <Stop offset="0.35" stopColor={colors.background} stopOpacity={0.72} />
-            <Stop offset="0.7" stopColor={colors.background} stopOpacity={0.9} />
-            <Stop offset="1" stopColor={colors.background} stopOpacity={1} />
-          </SvgGradient>
-        </Defs>
-        <Rect width="100%" height="100%" fill="url(#chat-bottom-fade)" />
-      </Svg>
+      <SVG src={`<svg><defs><linearGradient id="chat-bottom-fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${escapeSvgAttribute(colors.background)}" stop-opacity="${escapeSvgAttribute(0)}"></stop><stop offset="0.35" stop-color="${escapeSvgAttribute(colors.background)}" stop-opacity="${escapeSvgAttribute(0.72)}"></stop><stop offset="0.7" stop-color="${escapeSvgAttribute(colors.background)}" stop-opacity="${escapeSvgAttribute(0.9)}"></stop><stop offset="1" stop-color="${escapeSvgAttribute(colors.background)}" stop-opacity="${escapeSvgAttribute(1)}"></stop></linearGradient></defs><rect width="100%" height="100%" fill="url(#chat-bottom-fade)"></rect></svg>`} width="100%" height="100%" accessible={false} />
     </View>
   );
 }

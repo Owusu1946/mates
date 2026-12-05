@@ -9,14 +9,17 @@
   },
   "scripts": {
     "typecheck": "tsrs --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "icons:generate": "node scripts/icons.mjs"
   },
   "dependencies": {
     "@muse-clone/decks": "workspace:*",
     "zod": "4.4.3"
   },
   "devDependencies": {
+    "svgo": "4.0.1",
     "tsrs": "7.1.0-beta.tsrs5",
-    "vitest": "^3.2.4"
+    "vitest": "^3.2.4",
+    "@hugeicons/core-free-icons": "4.3.4"
   }
 }

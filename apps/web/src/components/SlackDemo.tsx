@@ -1,4 +1,17 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
+import HeadphonesIcon from "@hugeicons/core-free-icons/HeadphonesIcon";
+import Tick01Icon from "@hugeicons/core-free-icons/Tick01Icon";
+import Add01Icon from "@hugeicons/core-free-icons/Add01Icon";
+import Mic01Icon from "@hugeicons/core-free-icons/Mic01Icon";
+import Home01Icon from "@hugeicons/core-free-icons/Home01Icon";
+import MessageMultiple01Icon from "@hugeicons/core-free-icons/MessageMultiple01Icon";
+import Notification03Icon from "@hugeicons/core-free-icons/Notification03Icon";
+import MoreHorizontalIcon from "@hugeicons/core-free-icons/MoreHorizontalIcon";
+import Search01Icon from "@hugeicons/core-free-icons/Search01Icon";
+import { SVG } from "@mhaadi/svg/react";
+import { iconSource } from "@muse-clone/client-core/svg";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode,
+} from "react";
 import type { PolygonState } from "@muse-clone/mascot";
 import { mate, type Gradient } from "../palette";
 import type { ShapeName } from "../shapes";
@@ -25,12 +38,15 @@ const SLOTS: Slot[] = [
 ];
 const CHANNEL = "launch-plan";
 // Slack's aubergine and mention blue, taken from the mates' own colours.
-const TINTS = { "--sd-home": mate("purple")[2], "--sd-mention": mate("blue")[0], "--sd-mention-ink": mate("blue")[2] } as CSSProperties;
+const TINTS = { "--sd-home": mate("purple")[2], "--sd-mention": mate("blue")[0], "--sd-mention-ink": mate("blue")[2],
+} as CSSProperties;
 
 // The thread plays forward one step at a time; the approval card waits at "asking".
-const STEPS = ["empty", "you", "checking", "asking", "approved", "sent", "drafting", "done"] as const;
+const STEPS = ["empty", "you", "checking", "asking", "approved", "sent", "drafting", "done",
+] as const;
 type Step = (typeof STEPS)[number];
-const AFTER: Partial<Record<Step, number>> = { empty: 700, you: 900, checking: 1900, approved: 800, sent: 1000, drafting: 2200 };
+const AFTER: Partial<Record<Step, number>> = { empty: 700, you: 900, checking: 1900, approved: 800, sent: 1000, drafting: 2200,
+};
 const AUTO_APPROVE_MS = 4200;
 
 export default function SlackDemo() {
@@ -50,7 +66,8 @@ export default function SlackDemo() {
     }
     const node = root.current;
     if (!node) return;
-    const observer = new IntersectionObserver(([entry]) => setVisible(!!entry?.isIntersecting), { threshold: 0.35 });
+    const observer = new IntersectionObserver(([entry]) => setVisible(!!entry?.isIntersecting), { threshold: 0.35,
+    });
     observer.observe(node);
     return () => observer.disconnect();
   }, []);
@@ -89,14 +106,16 @@ export default function SlackDemo() {
     <div className="slack-demo" ref={root} style={TINTS}>
       <header className="sd-bar">
         <span className="sd-round" aria-hidden="true">
-          <svg width="10" height="16" viewBox="0 0 10 16"><path d="M8.5 1.5 2 8l6.5 6.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          <SVG src={iconSource(ArrowLeft01Icon)} width="10" height="16" />
         </span>
         <div className="sd-channel">
-          <b><span className="sd-hash">#</span> {CHANNEL}</b>
+          <b>
+            <span className="sd-hash">#</span> {CHANNEL}
+          </b>
           <span>3 members · 2 tabs</span>
         </div>
         <span className="sd-round" aria-hidden="true">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M4 15v-3a8 8 0 0 1 16 0v3" /><rect x="3" y="14" width="4" height="7" rx="2" /><rect x="17" y="14" width="4" height="7" rx="2" /></svg>
+          <SVG src={iconSource(HeadphonesIcon)} width="20" height="20" />
         </span>
       </header>
 
@@ -105,7 +124,8 @@ export default function SlackDemo() {
 
         {at("you") && (
           <Message author="Kenneth" avatar={<span className="sd-you">K</span>} time="9:41">
-            <span className="sd-mention">@Mates</span> Nova, find a time with Ivy next week and send the invite
+            <span className="sd-mention">@Mates</span> Nova, find a time with Ivy next week and send
+            the invite
           </Message>
         )}
 
@@ -123,7 +143,7 @@ export default function SlackDemo() {
                   </span>
                   {at("approved") ? (
                     <span className="sd-approved">
-                      <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.4 2.9 2.9 6.1-6.6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                      <SVG src={iconSource(Tick01Icon)} width="14" height="14" aria-hidden="true" />
                       Approved by you
                     </span>
                   ) : (
@@ -184,40 +204,42 @@ export default function SlackDemo() {
 
       <div className="sd-composer" aria-hidden="true">
         <span className="sd-plus">
-          <svg width="14" height="14" viewBox="0 0 14 14"><path d="M7 1v12M1 7h12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
+          <SVG src={iconSource(Add01Icon)} width="14" height="14" />
         </span>
         <span className="sd-field">Message #{CHANNEL}</span>
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
+        <SVG src={iconSource(Mic01Icon)} width="18" height="18" />
       </div>
 
       <nav className="sd-tabs" aria-hidden="true">
         <div className="sd-tabset">
           <span className="sd-tab on">
-            <svg width="20" height="20" viewBox="0 0 24 24"><path d="M4 10.5 12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19z" fill="currentColor" /><rect x="10" y="12" width="4" height="4" rx="1" fill="var(--bg)" /></svg>
+            <SVG src={iconSource(Home01Icon)} width="20" height="20" />
             Home
           </span>
           <span className="sd-tab">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M14 9a5 5 0 1 0-9.4 2.4L4 14l2.6-.6A5 5 0 0 0 14 9z" /><path d="M10.5 16.5A5 5 0 0 0 19.4 18l.6 2.5-2.6-.6" /></svg>
+            <SVG src={iconSource(MessageMultiple01Icon)} width="20" height="20" />
             DMs
           </span>
           <span className="sd-tab">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" /><path d="M10 20.5a2 2 0 0 0 4 0" /></svg>
+            <SVG src={iconSource(Notification03Icon)} width="20" height="20" />
             Activity
           </span>
           <span className="sd-tab">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
+            <SVG src={iconSource(MoreHorizontalIcon)} width="20" height="20" />
             More
           </span>
         </div>
         <span className="sd-search">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.5 15.5 5 5" /></svg>
+          <SVG src={iconSource(Search01Icon)} width="22" height="22" />
         </span>
       </nav>
     </div>
   );
 }
 
-function Message({ author, avatar, time, app, children }: { author: string; avatar: ReactNode; time: string; app?: boolean; children: ReactNode }) {
+function Message({ author, avatar, time, app, children,
+}: { author: string; avatar: ReactNode; time: string; app?: boolean; children: ReactNode;
+}) {
   return (
     <div className="sd-msg">
       <div className="sd-avatar">{avatar}</div>

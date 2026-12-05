@@ -11,7 +11,7 @@ import Tick01Icon from "@hugeicons/core-free-icons/Tick01Icon";
 import UserIcon from "@hugeicons/core-free-icons/UserIcon";
 import EyeIcon from "@hugeicons/core-free-icons/EyeIcon";
 import EyeClosedIcon from "@hugeicons/core-free-icons/EyeClosedIcon";
-import { HugeiconsIcon } from "@hugeicons/react-native";
+import { HugeiconsIcon } from "@/components/ui/hugeicon";
 type IconSvgObject = readonly (readonly [string, { readonly [key: string]: string | number }])[];
 
 export type IconName =
@@ -50,7 +50,9 @@ const ICON_MAP: Record<IconName, IconSvgObject> = {
 
 export function Icon({ name, size = 24, color = "#000", strokeWidth = 1.5 }: IconProps) {
   const icon = ICON_MAP[name] ?? Home01Icon;
-  return <HugeiconsIcon icon={icon} size={size} color={color as string} strokeWidth={strokeWidth} />;
+  return (
+    <HugeiconsIcon icon={icon} size={size} color={color as string} strokeWidth={strokeWidth} />
+  );
 }
 
 export { HugeiconsIcon };

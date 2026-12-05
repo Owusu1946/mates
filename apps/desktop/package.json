@@ -59,6 +59,8 @@
     "vite": "^8.3.6"
   },
   "dependencies": {
+    "@hugeicons/core-free-icons": "4.3.4",
+    "@mhaadi/svg": "0.5.1",
     "@trycua/cua-driver": "0.73.1"
   }
 }
