@@ -1,0 +1,35 @@
+import { describe, expect, it } from "vitest";
+import { failedReadTools, providerFailure, providerOutcomes, providerProblem } from "./provider-recovery.js";
+
+describe("provider recovery", () => {
+  it.each([
+    [{ status: 401 }, "authentication"], [{ status: 403 }, "permission"],
+    [{ status: 429 }, "rate_limit"], [{ status: 504 }, "timeout"],
+    [{ status: 503 }, "unavailable"], [{ status: 422 }, "invalid_request"],
+    [new Error("fetch failed"), "unavailable"], [new SyntaxError("bad JSON"), "malformed_response"],
+  ])("classifies %o without exposing raw provider text", (error, expected) => {
+    expect(providerProblem(error)).toBe(expected);
+  });
+  it("keeps empty lookups successful and ignores message content", () => {
+    expect(providerOutcomes(["GMAIL_FETCH_EMAILS"], { data: { messages: [] } })[0]?.problem).toBeUndefined();
+    expect(providerFailure({ data: { messages: [{ error: "words in an email" }] } })).toBe(false);
+    expect(providerFailure({ response_data: { successful: false } })).toBe(true);
+  });
+  it("preserves successful siblings and retries only failed reads", () => {
+    const tools = [{ tool_slug: "GMAIL_FETCH_EMAILS" }, { tool_slug: "GOOGLECALENDAR_LIST_EVENTS" }, { tool_slug: "GMAIL_SEND_EMAIL" }];
+    const outcomes = providerOutcomes(tools.map(t => t.tool_slug), { successful: false, data: { results: [
+      { tool_slug: tools[0]!.tool_slug, response: { successful: true, data: { messages: [{ id: "mail1" }] } } },
+      { tool_slug: tools[1]!.tool_slug, response: { successful: false, error: { status: 429 } } },
+      { tool_slug: tools[2]!.tool_slug, response: { successful: false, error: "timeout" } },
+    ] } });
+    expect(outcomes[0]?.problem).toBeUndefined();
+    expect(outcomes[1]?.problem).toBe("rate_limit");
+    expect(failedReadTools(tools, outcomes)).toEqual([tools[1]]);
+  });
+  it("does not turn missing or mismatched results into successful actions", () => {
+    expect(providerOutcomes(["GMAIL_SEND_EMAIL", "GMAIL_FETCH_EMAILS"], { data: { results: [
+      { tool_slug: "GMAIL_FETCH_EMAILS", successful: true },
+    ] } }).every(o => o.problem === "malformed_response")).toBe(true);
+    expect(providerOutcomes(["GMAIL_SEND_EMAIL"], null)[0]?.problem).toBe("malformed_response");
+  });
+});
