@@ -1,6 +1,8 @@
 import { chatSettings } from "./model-settings.js";
 import { agentInstructions as instructions, lookupInstructions, resultInstructions } from "./chat-instructions.js";
 import { and, eq } from "drizzle-orm";
+import { activityCard } from "./run-activity.js";
+import { createHash } from "node:crypto";
 import { conversationCache } from "./prompt-cache.js";
 import { getDb } from "./db/client.js";
 import { agentRuns, browserSessions } from "./db/schema.js";
@@ -608,14 +610,12 @@ export async function createAgentResponse(
       const activity = (label: string, app?: string) => {
         const last = activitySteps.at(-1);
         if (last?.label === label && last.state === "running") return;
-        if (last) last.state = "done";
-        activitySteps.push({ label, state: "running", ...(app ? { app } : {}) });
-        card(progressId, { kind: "step", phase: "running", label, activity: activitySteps.map((s) => ({ ...s })), startedAt });
+        if (last) last.state = "observed"; // A later stage does not prove this provider call succeeded.
+        activitySteps.push({ label, state: "running", startedAt: new Date().toISOString(), ...(app ? { app } : {}) });
+        card(progressId, { kind: "step", phase: "running", activityStatus: "running", label, activity: activitySteps.map((s) => ({ ...s })), startedAt });
       };
-      const finishActivity = () => {
-        if (!activitySteps.length) return;
-        for (const step of activitySteps) step.state = "done";
-        card(progressId, { kind: "step", phase: "done", label: "Done", activity: activitySteps.map((s) => ({ ...s })), startedAt, finishedAt: new Date().toISOString() });
+      const finishActivity = (status: "completed" | "waiting" | "failed" | "cancelled" = "completed") => {
+        card(progressId, activityCard({ kind: "step", phase: "running", label: activitySteps.at(-1)?.label ?? "Working on your request", activity: activitySteps.map((step) => ({ ...step })), startedAt }, status, new Date().toISOString()));
       };
       // What Cooper did without asking, each with its links and Undo.
       const doneActions: NonNullable<WorkflowCard["plan"]>["actions"] = [];
@@ -1627,7 +1627,7 @@ export async function createAgentResponse(
             })
             .where(eq(agentRuns.id, runId));
           if (waiting) {
-            finishActivity();
+            finishActivity("waiting");
             return;
           }
         }
@@ -1647,12 +1647,7 @@ export async function createAgentResponse(
         } else {
           const reason = error instanceof Error ? error.message : String(error);
           if (!signal.aborted) console.error("agent_run_failed", { runId, message: reason });
-          // TEMPORARY while pages are debugged: the real reason shows in the chat. Take it out once they work.
-          card(progressId, {
-            kind: "step",
-            phase: "error",
-            label: signal.aborted ? "Stopped" : `Couldn’t finish this request: ${reason.slice(0, 300)}`,
-          });
+          finishActivity(signal.aborted && signal.reason instanceof Error && signal.reason.message === "User cancelled" ? "cancelled" : "failed");
           if (!signal.aborted)
             send({
               error: {

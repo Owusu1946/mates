@@ -22,7 +22,7 @@ export const isMessageLive = (s: { message: { status?: { type?: string }; metada
  * (its own label is never shown), so the pulsing dot stands in for it.
  */
 export function isWaitingPlaceholder(card: WorkflowCard | undefined) {
-  return !!card && card.kind === "step" && card.phase === "running" && !card.activity?.length && !card.stage && !card.logo;
+  return !!card && card.kind === "step" && card.phase === "running" && !card.activityStatus && !card.activity?.length && !card.stage && !card.logo;
 }
 
 export function useQuietChatActivity() {
@@ -36,6 +36,7 @@ export function ToolWorkflowCard({ state }: { state: WorkflowCard }) {
   const aui = useAui();
   const running = useAuiState((s) => s.thread.isRunning);
   const messageRunning = useAuiState(isMessageLive);
+  const messageStatus = useAuiState(s => s.message.status);
   const hasAction = useAuiState((s) =>
     s.message.content.some(
       (part) =>
@@ -167,8 +168,8 @@ export function ToolWorkflowCard({ state }: { state: WorkflowCard }) {
   // Nothing specific is happening yet: the reply's pulsing dot says it instead of a generic line.
   if (messageRunning && isWaitingPlaceholder(state)) return null;
   if (quiet && isRoutineActivity(state, messageRunning)) return null;
-  if (state.kind === "step" && state.activity?.length && state.phase !== "waiting")
-    return <ActivityLine state={state} messageRunning={messageRunning} isDark={isDark} />;
+  if (state.kind === "step" && (state.activityStatus || state.activity?.length))
+    return <ActivityLine state={state} messageRunning={messageRunning} messageStatus={messageStatus} isDark={isDark} />;
   if (state.kind === "call" && state.call) return <CallCard call={state.call} meeting={state.label === "Meeting"} />;
   if (hasAction || state.phase === "done") return null;
   const interrupted = state.phase === "running" && !messageRunning;
