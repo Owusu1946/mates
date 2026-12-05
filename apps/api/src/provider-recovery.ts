@@ -58,7 +58,7 @@ export function providerOutcomes(slugs: string[], value: unknown): ProviderOutco
   return slugs.map((slug, index) => {
     const result = results ? results[index] : slugs.length === 1 ? value : undefined;
     const entry = record(result);
-    if (!entry || (typeof entry.tool_slug === "string" && entry.tool_slug !== slug))
+    if (!entry || (results && results.length !== slugs.length) || (typeof entry.tool_slug === "string" && entry.tool_slug !== slug))
       return { slug, index, problem: "malformed_response" };
     if (providerFailure(result)) return { slug, index, result, problem: providerProblem(result) };
     // An overall failure without per-tool results cannot confirm any action.
@@ -90,7 +90,7 @@ export type PendingProviderRecovery = {
   id: string; call?: SavedProviderCall; expiresAt: string; attempt: number; retryAt?: string;
 };
 
-export function savedRecovery(call: SavedProviderCall, failedTools: { tool_slug?: string; arguments?: Record<string, unknown> }[], problem: ProviderProblem, attempt: number, now = Date.now()): PendingProviderRecovery {
+export function savedRecovery(call: SavedProviderCall, failedTools: { tool_slug?: string; arguments?: Record<string, unknown> }[], problem: ProviderProblem, attempt: number, now = Date.now(), retryDelayMs = 30_000): PendingProviderRecovery {
   const args = JSON.parse(call.function.arguments) as Record<string, unknown>;
   const retryCall = call.function.name === "COMPOSIO_MULTI_EXECUTE_TOOL" && failedTools.length
     ? { ...call, function: { ...call.function, arguments: JSON.stringify({ ...args, tools: failedTools }) } }
@@ -98,7 +98,7 @@ export function savedRecovery(call: SavedProviderCall, failedTools: { tool_slug?
   return {
     id: randomUUID(), attempt, expiresAt: new Date(now + 30 * 60_000).toISOString(),
     ...(retryCall && attempt < 3 && problem !== "invalid_request" ? { call: retryCall } : {}),
-    ...(problem === "rate_limit" ? { retryAt: new Date(now + 30_000).toISOString() } : {}),
+    ...(problem === "rate_limit" ? { retryAt: new Date(now + Math.max(30_000, retryDelayMs)).toISOString() } : {}),
   };
 }
 
@@ -115,8 +115,38 @@ export function recoveryChoice(pending: PendingProviderRecovery, choice: string 
 }
 
 /** Argument key order must not let a model replay an action in this task. */
-export function providerWriteKey(slug: string, args: unknown): string {
+export function providerWriteKey(slug: string, args: unknown, sessionId = ""): string {
   const canonical = (value: unknown): unknown => Array.isArray(value) ? value.map(canonical)
     : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => [k, canonical(v)])) : value;
-  return createHash("sha256").update(JSON.stringify([slug, canonical(args)])).digest("hex");
+  return createHash("sha256").update(JSON.stringify([sessionId, slug, canonical(args)])).digest("hex");
+}
+
+/** Respect a supplied Retry-After; absent guidance uses a conservative 30-second wait. */
+export function providerRetryDelay(value: unknown, now = Date.now()): number {
+  const item = record(value);
+  if (!item) return 30_000;
+  const headers = item.headers;
+  const raw = headers instanceof Headers ? headers.get("retry-after") : record(headers)?.["retry-after"] ?? record(headers)?.["Retry-After"];
+  if (typeof raw === "string" || typeof raw === "number") {
+    const seconds = Number(raw);
+    const delay = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(String(raw)) - now;
+    if (Number.isFinite(delay) && delay > 0) return Math.min(delay, 30 * 60_000);
+  }
+  return 30_000;
+}
+
+/** One provider attempt. No internal retries: reads wait for a user choice; writes may have committed. */
+export async function runProviderCall(call: SavedProviderCall, execute: (call: SavedProviderCall) => Promise<string>) {
+  const args = JSON.parse(call.function.arguments) as { tools?: { tool_slug?: string }[] };
+  const batch = Array.isArray(args.tools) ? args.tools : [];
+  let parsed: unknown;
+  let error: unknown;
+  try { parsed = JSON.parse(await execute(call)); } catch (caught) { error = caught; }
+  const outcomes: ProviderOutcome[] = batch.length
+    ? error ? batch.map((tool, index) => ({ slug: tool.tool_slug ?? "", index, problem: providerProblem(error) }))
+      : providerOutcomes(batch.map(tool => tool.tool_slug ?? ""), parsed)
+    : [];
+  const failed = Boolean(error) || providerFailure(parsed) || outcomes.some(o => o.problem !== undefined) || !parsed || typeof parsed !== "object";
+  const problem = error ? providerProblem(error) : outcomes.find(o => o.problem)?.problem ?? providerProblem(parsed);
+  return { parsed, outcomes, failed, problem, retryDelayMs: providerRetryDelay(error ?? parsed) };
 }

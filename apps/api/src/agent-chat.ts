@@ -1,4 +1,4 @@
-import { providerFailure as toolFailed, providerOutcomes, providerProblem, providerProblemCopy, failedReadTools, savedRecovery, recoveryChoice, providerWriteKey, type PendingProviderRecovery } from "./provider-recovery.js";
+import { providerProblemCopy, failedReadTools, savedRecovery, recoveryChoice, providerWriteKey, runProviderCall, type PendingProviderRecovery } from "./provider-recovery.js";
 import { chatSettings } from "./model-settings.js";
 import { agentInstructions as instructions, lookupInstructions, resultInstructions } from "./chat-instructions.js";
 import { and, eq } from "drizzle-orm";
@@ -256,7 +256,7 @@ export async function createAgentResponse(
       let pending: PendingProviderRecovery | undefined;
       try { pending = JSON.parse(String(held?.content)).pendingProviderRecovery; } catch {}
       const selected = pending && recoveryChoice(pending, choice);
-      if (!pending || !selected) return Response.json({ error: "This recovery choice expired or is not ready. Use the latest card, or ask again." }, { status: 409 });
+      if (!pending || pending.id !== run.pendingToolkit || !selected) return Response.json({ error: "This recovery choice expired or is not ready. Use the latest card, or ask again." }, { status: 409 });
       if (selected === "retry" && pending.call?.function.name === "COMPOSIO_MULTI_EXECUTE_TOOL") {
         const tools = JSON.parse(pending.call.function.arguments).tools as { tool_slug: string }[];
         const apps = await Promise.all([...new Set(tools.map(t => toolkitOf(t.tool_slug)))].map(slug => getApp(session, slug)));
@@ -377,6 +377,7 @@ export async function createAgentResponse(
           eq(agentRuns.id, run.id),
           eq(agentRuns.clerkUserId, userId),
           eq(agentRuns.status, run.status),
+          ...(run.status === "waiting_provider" ? [eq(agentRuns.pendingToolkit, run.pendingToolkit)] : []),
         ),
       )
       .returning({ id: agentRuns.id });
@@ -633,6 +634,35 @@ export async function createAgentResponse(
         doneActions.push(action);
         card(`done_${runId}`, doneCard(doneActions));
       };
+      const recordProviderSuccesses = async (call: ToolCall, batch: { tool_slug?: string; arguments?: Record<string, unknown> }[], outcomes: Awaited<ReturnType<typeof runProviderCall>>["outcomes"]) => {
+        for (const [i, tool] of batch.entries()) {
+          const slug = tool.tool_slug ?? "";
+          if (actionTier(slug) !== "write") continue;
+          const outcome = outcomes[i];
+          if (!outcome || outcome.problem) continue;
+          const result = outcome.result;
+          const inverse = undoFor(slug, tool.arguments ?? {}, result);
+          const undoId = inverse ? await saveUndo(userId, session.sessionId, inverse).catch(() => null) : null;
+          const app = await appFor(slug.split("_")[0]!.toLowerCase());
+          recordDone({
+            id: `${call.id}_${i}`,
+            kind: "app",
+            ...describeAction(slug, tool.arguments ?? {}, true),
+            app: app?.name,
+            logo: app?.logo,
+            status: "done",
+            links: [...extractLinks(result)].map(([label, url]) => ({ label, url })),
+            ...(undoId ? { undo: { kind: "app" as const, id: undoId } } : {}),
+          });
+        }
+        for (const outcome of outcomes.filter(o => !o.problem)) {
+          const slug = toolkitOf(outcome.slug);
+          const map = sources.get(slug) ?? new Map();
+          collectSources(outcome.result, map);
+          sources.set(slug, map);
+          if (isEmptyLookup(outcome.result)) emptyLookups.add(slug);
+        }
+      };
       try {
         if (providerResume) card(`provider_${runId}`, { kind: "step", phase: providerResume.retry ? "running" : "done", label: providerResume.retry ? "Retrying the saved lookup" : "Using confirmed results" });
         // Executing an approved plan happens before the model speaks, so it can report the results.
@@ -653,6 +683,8 @@ export async function createAgentResponse(
             });
             message.content = JSON.stringify({
               planExecuted: true,
+              providerWriteUncertain: results.some(result => result.status === "failed"),
+              providerWriteKeys: pending.pendingPlan.actions.filter(action => action.kind === "app" && approved.has(action.id)).map(action => action.kind === "app" ? providerWriteKey(action.tool_slug, cleanArguments(action.arguments), session.sessionId) : ""),
               results: results.map((r) => ({ ...r, title: pending.pendingPlan.actions.find((a) => a.id === r.id)?.title })),
             });
           }
@@ -671,12 +703,13 @@ export async function createAgentResponse(
             if (always) await saveGrants(userId, keys).catch(() => console.warn("grant_save_failed", { runId }));
             await execution?.checkpoint({ id: call.id, name: call.function.name, approved: true });
             try {
-              const result = await getComposio().provider.executeToolCall(session, call);
-              const parsed: unknown = JSON.parse(result);
-              const failed = toolFailed(parsed);
-              message.content = JSON.stringify({ result: parsed, approvedActionExecuted: !failed, approvedKeys: keys, providerWriteUncertain: failed, providerWriteKeys: (() => {
+              const { parsed, failed, outcomes } = await runProviderCall(call, saved => getComposio().provider.executeToolCall(session, saved));
+              const args = JSON.parse(call.function.arguments);
+              const receiptStart = doneActions.length;
+              await recordProviderSuccesses(call, Array.isArray(args.tools) ? args.tools : [], outcomes);
+              message.content = JSON.stringify({ result: parsed, cooperOutcomes: outcomes.filter(o => !o.problem).map(o => ({ slug: o.slug, result: o.result })), providerReceipts: doneActions.slice(receiptStart), approvedActionExecuted: !failed, approvedKeys: keys, providerWriteUncertain: failed, providerWriteKeys: (() => {
                 const args = JSON.parse(call.function.arguments);
-                return Array.isArray(args.tools) ? args.tools.filter((t: { tool_slug?: string }) => actionTier(t.tool_slug ?? "") === "write").map((t: { tool_slug?: string; arguments?: unknown }) => providerWriteKey(t.tool_slug ?? "", t.arguments ?? {})) : [providerWriteKey(call.function.name, args)];
+                return Array.isArray(args.tools) ? args.tools.filter((t: { tool_slug?: string }) => actionTier(t.tool_slug ?? "") === "write").map((t: { tool_slug?: string; arguments?: unknown }) => providerWriteKey(t.tool_slug ?? "", t.arguments ?? {}, session.sessionId)) : [providerWriteKey(call.function.name, args, session.sessionId)];
               })() });
               answered(failed ? "error" : "done", always ? "always" : "allow");
             } catch {
@@ -950,7 +983,7 @@ export async function createAgentResponse(
               messages.push({
                 role: "tool",
                 tool_call_id: call.id,
-                content: waiting === "__approval__" ? "Deferred until the user answers the held action." : "Deferred until the requested app is connected.",
+                content: waitingProvider ? "Deferred until the user chooses how to recover the failed app step." : waiting === "__approval__" ? "Deferred until the user answers the held action." : "Deferred until the requested app is connected.",
               });
               continue;
             }
@@ -1450,10 +1483,10 @@ export async function createAgentResponse(
                   ? batchTier(batch.map((tool) => tool.tool_slug ?? ""))
                   : isReadOnlyComposioCall(call.function.name, batch) ? "read" : "write";
               const mutationKeys = tier === "write"
-                ? batch.length ? batch.filter(t => actionTier(t.tool_slug ?? "") === "write").map(t => providerWriteKey(t.tool_slug ?? "", t.arguments ?? {}))
-                  : [providerWriteKey(call.function.name, args)]
+                ? batch.length ? batch.filter(t => actionTier(t.tool_slug ?? "") === "write").map(t => providerWriteKey(t.tool_slug ?? "", t.arguments ?? {}, session.sessionId))
+                  : [providerWriteKey(call.function.name, args, session.sessionId)]
                 : [];
-              if (mutationKeys.length && (uncertainProviderWrite || mutationKeys.some(key => writeKeys.has(key)))) {
+              if (mutationKeys.length && (uncertainProviderWrite || mutationKeys.length !== new Set(mutationKeys).size || mutationKeys.some(key => writeKeys.has(key)))) {
                 messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ blocked: true, note: "An earlier write in this task is already confirmed or has an uncertain outcome. Verify it in the app. Do not repeat it or try another write." }) });
                 stopProviderTools = true;
                 continue;
@@ -1551,52 +1584,15 @@ export async function createAgentResponse(
               if (batch.length) for (const tool of batch) activity(describeStep(tool.tool_slug ?? "", tool.arguments ?? {}), appOf(tool.tool_slug ?? ""));
               else activity(describeStep(call.function.name, args), appOf(call.function.name));
               const receiptStart = doneActions.length;
-              let parsed: unknown;
-              let caught: unknown;
-              try {
-                const output = await getComposio().provider.executeToolCall(session, call);
-                parsed = JSON.parse(output);
-              } catch (error) { caught = error; }
-              const outcomes = batch.length
-                ? caught ? batch.map((tool, index) => ({ slug: tool.tool_slug ?? "", index, problem: providerProblem(caught), result: undefined }))
-                  : providerOutcomes(batch.map(t => t.tool_slug ?? ""), parsed)
-                : [];
-              const failed = Boolean(caught) || toolFailed(parsed) || outcomes.some(o => o.problem !== undefined) || !parsed || typeof parsed !== "object";
+              const { parsed, outcomes, failed, problem, retryDelayMs } = await runProviderCall(call,
+                saved => getComposio().provider.executeToolCall(session, saved));
               const succeeded = outcomes.filter(o => !o.problem);
               const failedWrites = outcomes.some(o => o.problem && actionTier(o.slug) === "write");
               if (mutationKeys.length) {
                 for (const key of mutationKeys) writeKeys.add(key);
                 if (failedWrites || failed && !batch.length) uncertainProviderWrite = true;
               }
-              if (tier === "write") {
-                for (const [i, tool] of batch.entries()) {
-                  const slug = tool.tool_slug ?? "";
-                  if (actionTier(slug) !== "write") continue;
-                  const outcome = outcomes[i];
-                  if (!outcome || outcome.problem) continue;
-                  const result = outcome.result;
-                  const inverse = undoFor(slug, tool.arguments ?? {}, result);
-                  const undoId = inverse ? await saveUndo(userId, session.sessionId, inverse).catch(() => null) : null;
-                  const app = await appFor(slug.split("_")[0]!.toLowerCase());
-                  recordDone({
-                    id: `${call.id}_${i}`,
-                    kind: "app",
-                    ...describeAction(slug, tool.arguments ?? {}, true),
-                    app: app?.name,
-                    logo: app?.logo,
-                    status: "done",
-                    links: [...extractLinks(result)].map(([label, url]) => ({ label, url })),
-                    ...(undoId ? { undo: { kind: "app" as const, id: undoId } } : {}),
-                  });
-                }
-              }
-              for (const outcome of succeeded) {
-                const slug = toolkitOf(outcome.slug);
-                const map = sources.get(slug) ?? new Map();
-                collectSources(outcome.result, map);
-                sources.set(slug, map);
-                if (isEmptyLookup(outcome.result)) emptyLookups.add(slug);
-              }
+              await recordProviderSuccesses(call, batch, outcomes);
               if (!failed && call.function.name.includes("WORKBENCH")) {
                 const inspected = new Map<string, Record<string, unknown>>();
                 collectSources(parsed, inspected);
@@ -1615,24 +1611,28 @@ export async function createAgentResponse(
                 card(`provider_${runId}`, { kind: "step", phase: "done", label: "Saved lookup complete" });
               let pending: PendingProviderRecovery | undefined;
               if (failed) {
-                const problem = caught ? providerProblem(caught) : outcomes.find(o => o.problem)?.problem ?? providerProblem(parsed);
                 const failedTools = failedReadTools(batch, outcomes);
-                pending = savedRecovery(call, failedTools, problem, providerResume?.retry && turn === 0 ? providerResume.pending.attempt + 1 : 1);
-                waiting = "__provider__";
+                pending = savedRecovery(call, failedTools, problem, providerResume?.retry && turn === 0 ? providerResume.pending.attempt + 1 : 1, Date.now(), retryDelayMs);
+                waiting = pending.id;
                 waitingProvider = true;
                 const recoveryToolkit = failedTools[0]?.tool_slug ? toolkitOf(failedTools[0].tool_slug) : toolkit;
                 const app = recoveryToolkit ? await appFor(recoveryToolkit).catch(() => null) : null;
                 card(`provider_${runId}`, {
-                  kind: "step", phase: "waiting", label: succeeded.length ? "Some steps need attention" : "The app could not finish this step",
+                  // Existing clients can use ordinary choices; updated mobile renders recovery controls.
+                  kind: "choice", phase: "waiting", label: succeeded.length ? "Some steps need attention" : "The app could not finish this step",
+                  options: [
+                    ...(pending.call ? [{ id: `retry_provider:${pending.id}`, label: "Retry failed lookup", toolkit: recoveryToolkit ?? "provider", ...(pending.retryAt ? { detail: "Wait for the app's rate limit before retrying." } : {}) }] : []),
+                    { id: `skip_provider:${pending.id}`, label: "Use available results", toolkit: recoveryToolkit ?? "provider" },
+                  ],
                   detail: `${providerProblemCopy[problem]}${uncertainProviderWrite ? " A change may have gone through. Check the app before making it again." : " Your request is saved."}`,
                   name: app?.name, logo: app?.logo, toolkit: recoveryToolkit, resumeRunId: runId,
-                  recovery: { id: pending.id, retryable: Boolean(pending.call), attempt: pending.attempt, retryAt: pending.retryAt, partial: succeeded.length > 0, uncertainWrite: uncertainProviderWrite, connectionRequired: problem === "authentication" || problem === "permission" },
+                  recovery: { id: pending.id, retryable: Boolean(pending.call), attempt: pending.attempt, retryAt: pending.retryAt, partial: succeeded.length > 0 || sources.size > 0 || doneActions.length > 0, uncertainWrite: uncertainProviderWrite, connectionRequired: problem === "authentication" || problem === "permission" },
                 });
               }
               messages.push({
                 role: "tool", tool_call_id: call.id,
                 content: JSON.stringify({
-                  // Keep the provider payload bounded without truncating the recovery checkpoint JSON.
+                  // Omit a large duplicate envelope; keep structured outcomes and checkpoint JSON intact.
                   ...(JSON.stringify(parsed ?? null).length <= 80_000 ? { result: parsed } : { resultOmitted: true }),
                   cooperOutcomes: succeeded.map(o => ({ slug: o.slug, result: o.result })),
                   providerReceipts: doneActions.slice(receiptStart),

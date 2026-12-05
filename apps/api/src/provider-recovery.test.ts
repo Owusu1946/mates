@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { failedReadTools, providerFailure, providerOutcomes, providerProblem, savedRecovery, recoveryChoice, providerWriteKey } from "./provider-recovery.js";
+import { describe, expect, it, vi } from "vitest";
+import { failedReadTools, providerFailure, providerOutcomes, providerProblem, savedRecovery, recoveryChoice, providerWriteKey, runProviderCall, providerRetryDelay } from "./provider-recovery.js";
 
 describe("provider recovery", () => {
   it.each([
@@ -62,10 +62,51 @@ describe("saved provider choices", () => {
   });
   it("treats reordered write arguments as the same action, without conflating different writes", () => {
     expect(providerWriteKey("GMAIL_SEND_EMAIL", { body: "Hello", to: "a" })).toBe(providerWriteKey("GMAIL_SEND_EMAIL", { to: "a", body: "Hello" }));
+    expect(providerWriteKey("GMAIL_SEND_EMAIL", { body: "Hello" }, "account-a")).not.toBe(providerWriteKey("GMAIL_SEND_EMAIL", { body: "Hello" }, "account-b"));
     expect(providerWriteKey("GMAIL_SEND_EMAIL", { to: "b", body: "Hello" })).not.toBe(providerWriteKey("GMAIL_SEND_EMAIL", { to: "a", body: "Hello" }));
   });
   it("does not confirm an ambiguous write response", () => {
     expect(providerOutcomes(["GMAIL_SEND_EMAIL"], { data: {} })[0]?.problem).toBe("malformed_response");
     expect(providerOutcomes(["GMAIL_SEND_EMAIL"], { successful: true, data: { id: "sent" } })[0]?.problem).toBeUndefined();
+  });
+});
+
+describe("provider attempts with local mocks", () => {
+  const read = { tool_slug: "GOOGLECALENDAR_LIST_EVENTS", arguments: { calendar_id: "work", time_min: "2026-12-05T09:00:00Z", time_max: "2026-12-05T17:00:00Z" } };
+  const send = { tool_slug: "GMAIL_SEND_EMAIL", arguments: { recipient_email: "ama@example.test", body: "Sent once" } };
+  const call = { id: "batch", type: "function" as const, function: { name: "COMPOSIO_MULTI_EXECUTE_TOOL", arguments: JSON.stringify({ tools: [send, read] }) } };
+  it("keeps the sent receipt and retries only the calendar read, with the same time range", async () => {
+    const execute = vi.fn().mockResolvedValueOnce(JSON.stringify({ successful: false, data: { results: [
+      { tool_slug: send.tool_slug, response: { successful: true, data: { id: "sent1" } } },
+      { tool_slug: read.tool_slug, response: { successful: false, error: { status: 504 } } },
+    ] } })).mockResolvedValueOnce(JSON.stringify({ successful: true, data: { results: [
+      { tool_slug: read.tool_slug, response: { successful: true, data: { events: [{ id: "event1" }] } } },
+    ] } }));
+    const first = await runProviderCall(call, execute);
+    expect(first.failed).toBe(true);
+    expect(first.outcomes[0]?.problem).toBeUndefined();
+    const pending = savedRecovery(call, failedReadTools([send, read], first.outcomes), first.problem, 1);
+    expect(recoveryChoice(pending, `retry_provider:${pending.id}`)).toBe("retry");
+    const second = await runProviderCall(pending.call!, execute);
+    expect(second.failed).toBe(false);
+    expect(JSON.parse(execute.mock.calls[1]![0].function.arguments).tools).toEqual([read]);
+    expect(execute).toHaveBeenCalledTimes(2);
+  });
+  it.each([new Error("network offline"), new SyntaxError("malformed JSON")])("does not silently repeat an uncertain send: %o", async error => {
+    const execute = vi.fn().mockRejectedValue(error);
+    const result = await runProviderCall(call, execute);
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(result.outcomes.every(o => o.problem)).toBe(true);
+    const pending = savedRecovery(call, failedReadTools([send, read], result.outcomes), result.problem, 1);
+    expect(JSON.parse(pending.call!.function.arguments).tools).toEqual([read]);
+  });
+  it("honours provider backoff and never treats permission errors as empty results", async () => {
+    const execute = vi.fn().mockRejectedValue({ status: 429, headers: { "retry-after": "120" } });
+    const result = await runProviderCall(call, execute);
+    expect(result.retryDelayMs).toBe(120_000);
+    expect(providerRetryDelay({ headers: { "retry-after": "Thu, 01 Jan 1970 00:02:00 GMT" } }, 0)).toBe(120_000);
+    execute.mockRejectedValue({ status: 403 });
+    const forbidden = await runProviderCall(call, execute);
+    expect(forbidden.outcomes.every(o => o.problem === "permission")).toBe(true);
   });
 });
