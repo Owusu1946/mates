@@ -1011,3 +1011,13 @@ html[data-surface="notch"] body {
   .memory-index { max-height: 26rem; border-right: 1px solid var(--color-line); padding-right: 1rem; }
   .memory-detail { border-top: 0; padding-top: 0.5rem; }
 }
+
+/* The composer's placeholder is a decoration, so it leaves with the first character, not a frame later. */
+.ProseMirror p.composer-empty:first-child::before {
+  content: attr(data-placeholder);
+  position: absolute;
+  top: 0.75rem;
+  left: 1rem;
+  pointer-events: none;
+  color: color-mix(in oklab, var(--color-ink-soft) 70%, transparent);
+}
