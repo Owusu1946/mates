@@ -1,11 +1,12 @@
-import { beta, inference, llm, voice } from '@livekit/agents';
+import { beta, llm, voice } from '@livekit/agents';
 import { z } from 'zod';
 import type { CallApi, CallContext, CallMate, TranscriptLine } from './api.ts';
 import { goToSlide, isSlideCue, presentDeck, type Presenting, stopPresentingTool } from './presenting.ts';
 import { addressedReply, greeting, mateInstructions, meetingInstructions } from './prompts.ts';
+import { ttsFor } from './voices.ts';
 
 /**
- * One agent per mate on the call, each speaking in its own Inworld voice. The session holds one
+ * One agent per mate on the call, each speaking in its own voice (voices.ts). The session holds one
  * call state; the mates pass the conversation between themselves with handoffs.
  */
 
@@ -74,7 +75,7 @@ export class MateAgent extends voice.Agent<CallState> {
   constructor(mate: CallMate, state: CallState) {
     super({
       instructions: instructionsFor(mate, state),
-      tts: new inference.TTS({ model: 'inworld/inworld-tts-2', voice: mate.voice, language: 'en' }),
+      tts: ttsFor(mate.voice),
       tools: [
         ...(state.meeting ? [] : [passTo]),
         startTask,
