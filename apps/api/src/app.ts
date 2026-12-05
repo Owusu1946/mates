@@ -94,6 +94,7 @@ import { recordAppEvent } from "./habits/observers.js";
 import { readEventSchema, recordReads } from "./habits/activity.js";
 import { callDevice, notifyGrants, notifyPaused, pcRegistry } from "./pc/pc-link.js";
 import { internalAuthorized, pcCallSchema, type PcCallReply } from "./pc/pc-call.js";
+import { noticeLinked, pcNotifySchema } from "./pc/pc-notify.js";
 import { listActivity, listDevices, pcUpdateSchema, updateDevice } from "./pc/pc-devices.js";
 import { PcError } from "./pc/pc-link.logic.js";
 import { changeHabit, clearHabits, habitChangeSchema, habitSettingsSchema, HabitSettingsError, listHabits, removeHabit, removeTopic, saveHabitSettings } from "./habits/manage.js";
@@ -1759,6 +1760,14 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
         const status = pc.code === "PC_TIMEOUT" ? 504 : pc.code === "NOT_YOURS" ? 403 : 409;
         return c.json({ ok: false, code: pc.code, message: pc.message } satisfies PcCallReply, status);
       }
+    })
+    // The worker sending a notice to the user's desktop app through the PCs linked here (pc/pc-notify.ts).
+    .post("/internal/pc/notify", bodyLimit({ maxSize: 64_000 }), async (c) => {
+      if (!internalAuthorized(c.req.header("x-mates-internal"))) return c.json(failure("UNAUTHORIZED", "Internal secret required", c.get("requestId")), 401);
+      const body = pcNotifySchema.safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json(failure("INVALID_INPUT", "Send userId, title, body and data.", c.get("requestId")), 400);
+      const { userId, ...message } = body.data;
+      return c.json(noticeLinked(pcRegistry, userId, message));
     })
     .use("/internal/*", async (c, next) => {
       if (!adminAuthorized(c.req.header("x-admin-key"))) return c.json(failure("UNAUTHORIZED", "Admin key required", c.get("requestId")), 401);
