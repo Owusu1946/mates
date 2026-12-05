@@ -1,3 +1,4 @@
+import { measureOperation, toolFlow } from "./performance.js";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { WorkflowCard } from "./integrations.js";
@@ -185,7 +186,7 @@ async function runAction(action: Action, input: { session: Session; userId: stri
       const source = action.link_from ? done.find((r) => r.id === action.link_from) : undefined;
       if (source && source.status !== "done") return { id: action.id, status: "skipped", error: "Its event was not created." };
       const link = source?.links?.find((l) => l.label === "Join Meet")?.url ?? source?.links?.[0]?.url;
-      const reminder = await createReminder(input.userId, input.chatId, { title: action.title, body: action.message, link, remindAt: action.remind_at });
+      const reminder = await measureOperation({ stage: "reminder_write", flow: "reminder" }, () => createReminder(input.userId, input.chatId, { title: action.title, body: action.message, link, remindAt: action.remind_at }));
       return { id: action.id, status: "done", output: JSON.stringify({ reminderId: reminder.id, remindAt: reminder.remindAt }) };
     } catch (error) {
       return { id: action.id, status: "failed", error: error instanceof Error ? error.message : "Could not set the reminder." };
@@ -200,7 +201,11 @@ async function runAction(action: Action, input: { session: Session; userId: stri
     },
   };
   try {
-    const parsed: unknown = JSON.parse(await getComposio().provider.executeToolCall(input.session, call));
+    const parsed: unknown = JSON.parse(await measureOperation(
+      { stage: "provider_call", flow: toolFlow(action.tool_slug) },
+      () => getComposio().provider.executeToolCall(input.session, call),
+      output => failure(JSON.parse(output)) ? "error" : "ok",
+    ));
     const error = failure(parsed);
     if (error) return { id: action.id, status: "failed", error: error.slice(0, 300), output: JSON.stringify(parsed).slice(0, 1_500) };
     const links = [...extractLinks(parsed)].map(([label, url]) => ({ label, url }));

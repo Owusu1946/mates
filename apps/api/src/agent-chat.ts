@@ -1,3 +1,4 @@
+import { measureOperation, toolFlow } from "./performance.js";
 import { chatSettings } from "./model-settings.js";
 import { agentInstructions as instructions, lookupInstructions, resultInstructions } from "./chat-instructions.js";
 import { and, eq } from "drizzle-orm";
@@ -660,7 +661,11 @@ export async function createAgentResponse(
             if (always) await saveGrants(userId, keys).catch(() => console.warn("grant_save_failed", { runId }));
             await execution?.checkpoint({ id: call.id, name: call.function.name, approved: true });
             try {
-              const result = await getComposio().provider.executeToolCall(session, call);
+              const result = await measureOperation(
+                { stage: "provider_call", flow: toolFlow(call.function.name), ref: execution?.runId ?? runId },
+                () => getComposio().provider.executeToolCall(session, call),
+                output => toolFailed(JSON.parse(output)) ? "error" : "ok",
+              );
               const parsed: unknown = JSON.parse(result);
               const failed = toolFailed(parsed);
               message.content = JSON.stringify({ result: parsed, approvedActionExecuted: !failed, approvedKeys: keys });
@@ -945,9 +950,9 @@ export async function createAgentResponse(
               }
               activity(activityLabel("cooper_rides"));
               let resolvedTrip: Parameters<typeof rideCard>[3];
-              const result = await executeRideConversation(args, { signal, onResolvedTrip: (trip) => { resolvedTrip = trip; }, onSailCall: () => {
+              const result = await measureOperation({ stage: "rides_lookup", flow: "rides", ref: execution?.runId ?? runId }, () => executeRideConversation(args, { signal, onResolvedTrip: (trip) => { resolvedTrip = trip; }, onSailCall: () => {
                 void recordUsage({ userId, source: "rides", provider: "sail", costMicros: 0, ref: execution?.runId, key: `rides:${runId}:${call.id}` });
-              } });
+              } }), result => "error" in result ? "error" : "needs" in result ? "waiting" : "ok");
               const state = rideCard(args, result, turns[lastUserIndex]?.content ?? "", resolvedTrip);
               if (state) card(call.id, state);
               if (state?.kind === "rides" && "provider" in result) {
@@ -1102,7 +1107,7 @@ export async function createAgentResponse(
               } else messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ error: result.error, ...("notFriend" in result && result.notFriend ? { notFriend: true } : {}) }) });
             } else if (call.function.name === "cooper_set_reminder") {
               activity(activityLabel("cooper_set_reminder"));
-              const result = await runReminderTool(userId, execution?.chatId ?? null, args);
+              const result = await measureOperation({ stage: "reminder_write", flow: "reminder", ref: execution?.runId ?? runId }, () => runReminderTool(userId, execution?.chatId ?? null, args), result => "error" in result ? "error" : "ok");
               const reminder = "reminder" in result ? result.reminder : undefined;
               if (reminder) {
                 recordDone({
@@ -1511,9 +1516,10 @@ export async function createAgentResponse(
               if (batch.length) for (const tool of batch) activity(describeStep(tool.tool_slug ?? "", tool.arguments ?? {}), appOf(tool.tool_slug ?? ""));
               else activity(describeStep(call.function.name, args), appOf(call.function.name));
               try {
-                const output = await getComposio().provider.executeToolCall(
-                  session,
-                  call,
+                const output = await measureOperation(
+                  { stage: "provider_call", flow: toolFlow(call.function.name, batch), ref: execution?.runId ?? runId },
+                  () => getComposio().provider.executeToolCall(session, call),
+                  output => toolFailed(JSON.parse(output)) ? "error" : "ok",
                 );
                 const parsed: unknown = JSON.parse(output);
                 const failed = toolFailed(parsed);

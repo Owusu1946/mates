@@ -2,7 +2,7 @@ import type { ChatModelRunResult } from "@assistant-ui/react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { fetch } from "expo/fetch";
 import { resolveApiUrl } from "./chat-model";
-import { bindRunTiming } from "./chat-timing";
+import { bindRunTiming, markRunTerminal } from "./chat-timing";
 import { readRunStreamEvents } from "./run-stream";
 
 export type RunView = { id: string; chatId: string | null; status: string; sequence: number; content: Record<string, unknown>[]; error: string | null; assistantMessageId: string; parentId: string | null; createdAt: string; updatedAt: string };
@@ -167,6 +167,7 @@ export async function* backgroundChat(getToken: () => Promise<string | null>, in
         if (content.length) yield { content: content as unknown as NonNullable<ChatModelRunResult["content"]>, metadata: { custom: { delegationId: id } } };
         const status = typeof payload.status === "string" ? payload.status : "running";
         if (["completed", "waiting", "failed", "cancelled"].includes(status)) {
+          markRunTerminal(runId, status);
           usageChanged();
           if (status === "cancelled") yield { content: content as unknown as NonNullable<ChatModelRunResult["content"]>, status: { type: "incomplete", reason: "cancelled" }, metadata: { custom: { delegationId: id } } };
           if (status === "failed") yield { content: [...content, { type: "text", text: typeof payload.error === "string" ? payload.error : "This task couldn’t finish. Earlier findings are saved." }] as unknown as NonNullable<ChatModelRunResult["content"]>, status: { type: "incomplete", reason: "error" }, metadata: { custom: { delegationId: id } } };
@@ -188,6 +189,7 @@ export async function* backgroundChat(getToken: () => Promise<string | null>, in
           if (run.content.length) yield { content: run.content as unknown as NonNullable<ChatModelRunResult["content"]>, metadata: { custom: { delegationId: id } } };
         }
         if (["completed", "waiting", "failed", "cancelled"].includes(run.status)) {
+          markRunTerminal(runId, run.status);
           usageChanged();
           // Stopped elsewhere (another device, or before this screen saw it): show it as cancelled.
           if (run.status === "cancelled") {
