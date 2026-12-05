@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lookupScopes } from "./lookup-scope.js";
+import { lookupScopes, lookupResultState, lookupHistory } from "./lookup-scope.js";
 const checkedAt = "2026-12-05T14:00:00.000Z";
 const run = (slug: string, args: Record<string, unknown>, result: unknown) => lookupScopes({ callId: "call", tools: [{ tool_slug: slug, arguments: args }], result, checkedAt });
 
@@ -35,5 +35,21 @@ describe("executed lookup scope", () => {
   it("does not attach scope to writes or mistake missing batch entries for empty lookups", () => {
     expect(run("GMAIL_SEND_EMAIL", {}, { successful: true })).toEqual([]);
     expect(lookupScopes({ callId: "batch", checkedAt, tools: [{ tool_slug: "GMAIL_FETCH_EMAILS" }, { tool_slug: "CALCOM_GET_BOOKINGS" }], result: { data: { messages: [] } } }).every(s => s.outcome === "unconfirmed")).toBe(true);
+  });
+});
+
+describe("scope persistence and result state", () => {
+  it("keeps a partial lookup partial even if the successful part is empty", () => {
+    const scopes = [run("GMAIL_FETCH_EMAILS", {}, { data: { messages: [] } })[0]!, run("GMAIL_FETCH_EMAILS", {}, { error: "Forbidden" })[0]!];
+    expect(lookupResultState(scopes)).toBe("partial");
+    expect(lookupResultState([scopes[1]!])).toBe("unavailable");
+  });
+  it("keeps scope JSON intact on oversized results and after a resume round trip", () => {
+    const scopes = run("GMAIL_FETCH_EMAILS", { max_results: 20 }, { data: { messages: [] } });
+    const saved = JSON.parse(lookupHistory({ data: "x".repeat(100_000) }, scopes, ["GMAIL_FETCH_EMAILS"]));
+    expect(saved.cooperLookupScopes).toEqual(scopes);
+    expect(saved.resultOmitted).toBe(true);
+    expect(saved.result).toBeUndefined();
+    expect(lookupResultState(saved.cooperLookupScopes)).toBe("empty");
   });
 });

@@ -29,6 +29,7 @@ function failed(value: unknown, depth = 0): boolean {
 
 /** Read only recognised provider envelopes; a nested empty attendee/attachment list is not an empty lookup. */
 function resultFacts(value: unknown, depth = 0): { records?: unknown[]; more: boolean; remote: boolean } {
+  if (Array.isArray(value)) return { records: value, more: false, remote: false };
   const item = object(value);
   if (!item || depth > 6) return { more: false, remote: false };
   const own = ["messages", "emails", "events", "items", "bookings", "places", "results", "documents", "records"].map(k => item[k]).find(Array.isArray) as unknown[] | undefined;
@@ -79,7 +80,7 @@ export function lookupScopes(input: {
       timezone: text(args.timezone ?? args.time_zone ?? args.timeZone),
       limit: numericLimit,
       coverage: numericLimit || facts.more || args.page_token || args.pageToken || args.cursor ? "limited" : "unverified",
-      outcome: input.threw || failed(result) || !results && failed(input.result) ? "unavailable"
+      outcome: input.threw || matched && failed(result) || !results && failed(input.result) ? "unavailable"
         : !confirmed || facts.remote || !facts.records ? "unconfirmed"
         : facts.records.length ? "returned" : "empty",
     }];
@@ -88,4 +89,31 @@ export function lookupScopes(input: {
 
 export function scopeForToolkit(scopes: LookupScope[], toolkit: string): LookupScope[] {
   return scopes.filter(s => s.toolkit === toolkit);
+}
+
+export function lookupResultState(scopes: LookupScope[]): "partial" | LookupScope["outcome"] {
+  const returned = scopes.some(s => s.outcome === "returned" || s.outcome === "empty");
+  const missing = scopes.some(s => s.outcome === "unavailable" || s.outcome === "unconfirmed");
+  if (returned && missing) return "partial";
+  if (scopes.some(s => s.outcome === "unavailable")) return "unavailable";
+  if (scopes.some(s => s.outcome === "unconfirmed") || !scopes.length) return "unconfirmed";
+  return scopes.some(s => s.outcome === "returned") ? "returned" : "empty";
+}
+
+export const lookupResultCopy = {
+  returned: "Results from the lookups listed here. Search completeness is not verified.",
+  empty: "No matches were returned for these lookups. This does not establish that other sources have no matches.",
+  partial: "Some lookups returned a response; others could not be verified. These results are incomplete.",
+  unavailable: "This source could not be checked. No conclusion can be drawn about matching records.",
+  unconfirmed: "The lookup response could not be verified. This is not a confirmed empty result.",
+};
+
+/** Keep scope JSON valid even when the provider envelope exceeds the model-history budget. */
+export function lookupHistory(result: unknown, scopes: LookupScope[], slugs: string[]) {
+  const serialised = JSON.stringify(result);
+  return JSON.stringify({
+    ...(serialised.length <= 80_000 ? { result } : { resultOmitted: true, note: "The raw provider response was too large for tool history. Scope is retained; omitted data must not be invented." }),
+    ...(slugs.length ? { cooperTools: slugs } : {}),
+    cooperLookupScopes: scopes,
+  });
 }
