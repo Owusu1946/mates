@@ -2,6 +2,7 @@ import { useEffect, useImperativeHandle, type Ref } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { Markdown } from "@tiptap/markdown";
+import { Button } from "../components/ui/Button.tsx";
 
 export type ComposerEditorHandle = {
   focus: () => void;
@@ -101,14 +102,25 @@ export function ComposerEditor({ ref, draft, placeholder, onDraft, onBeforeCaret
     },
   }), [editor, onBeforeCaret]);
 
-  // Either signal is enough to hide it: the draft updates on every keystroke, while `editor.isEmpty`
-  // covers a programmatic population that hasn't reached the draft yet.
-  const empty = draft.length === 0 && editor?.isEmpty !== false;
+  const formats = editor ? [
+    { label: "Bold", text: <strong>B</strong>, active: editor.isActive("bold"), run: () => editor.chain().focus().toggleBold().run() },
+    { label: "Italic", text: <em>I</em>, active: editor.isActive("italic"), run: () => editor.chain().focus().toggleItalic().run() },
+    { label: "Inline code", text: "</>", active: editor.isActive("code"), run: () => editor.chain().focus().toggleCode().run() },
+    { label: "Bullet list", text: "•", active: editor.isActive("bulletList"), run: () => editor.chain().focus().toggleBulletList().run() },
+    { label: "Numbered list", text: "1.", active: editor.isActive("orderedList"), run: () => editor.chain().focus().toggleOrderedList().run() },
+    { label: "Quote", text: "❝", active: editor.isActive("blockquote"), run: () => editor.chain().focus().toggleBlockquote().run() },
+    { label: "Code block", text: "```", active: editor.isActive("codeBlock"), run: () => editor.chain().focus().toggleCodeBlock().run() },
+  ] : [];
 
   return (
-    <div className="relative">
-      {empty && <span aria-hidden="true" className="pointer-events-none absolute top-3 left-4 text-ink-soft/70">{placeholder}</span>}
-      <EditorContent editor={editor} />
+    <div>
+      <div className="relative">
+        {editor?.isEmpty && <span aria-hidden="true" className="pointer-events-none absolute top-3 left-4 text-ink-soft/70">{placeholder}</span>}
+        <EditorContent editor={editor} />
+      </div>
+      <div role="group" aria-label="Text formatting" className="flex gap-0.5 px-2 pt-1">
+        {formats.map((format) => <Button key={format.label} size="icon-xs" disabled={disabled} variant={format.active ? "secondary" : "ghost-muted"} aria-label={format.label} aria-pressed={format.active} title={format.label} onMouseDown={(event) => event.preventDefault()} onClick={format.run}>{format.text}</Button>)}
+      </div>
     </div>
   );
 }
