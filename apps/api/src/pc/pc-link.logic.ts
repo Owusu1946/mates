@@ -11,6 +11,14 @@ export const PC_CALL_TIMEOUT_MS = 20_000;
 export const PC_MAX_CALL_TIMEOUT_MS = 120_000;
 /** lastSeenAt is written at most this often, so pings every 25 s don't each touch the database. */
 export const PC_SEEN_EVERY_MS = 60_000;
+/** activeAt is written at most this often; the app says it's in use about once a minute. */
+export const PC_ACTIVE_EVERY_MS = 60_000;
+/** The longest notice the API sends a PC (pc-notify.ts trims to these). */
+export const PC_NOTIFY_TITLE_MAX = 120;
+export const PC_NOTIFY_BODY_MAX = 400;
+
+/** An IANA zone name such as "Europe/London" or "Etc/GMT+1"; checked again against luxon where it's used. */
+const IANA_ZONE = /^[A-Za-z][A-Za-z0-9_+-]*(?:\/[A-Za-z0-9_+-]+){0,2}$/;
 
 export type PcErrorCode = "PC_OFFLINE" | "NOT_YOURS" | "PC_PAUSED" | "PC_TIMEOUT" | "PC_FAILED" | (string & {});
 
@@ -33,11 +41,22 @@ const deviceSchema = z.object({
 });
 
 export const appFrameSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("hello"), token: z.string().min(1).max(8_000), device: deviceSchema, paused: z.boolean().optional().default(false) }),
+  z.object({
+    type: z.literal("hello"),
+    token: z.string().min(1).max(8_000),
+    device: deviceSchema,
+    paused: z.boolean().optional().default(false),
+    // A strange timezone is dropped rather than refusing the link.
+    timezone: z.string().max(64).regex(IANA_ZONE).optional().catch(undefined),
+    // This PC's own switch for notifications.
+    notifications: z.boolean().optional().default(true),
+  }),
   // { ok: true, result } or { ok: false, error }; one shape, since a discriminated union keys on `type` alone.
   z.object({ type: z.literal("result"), id: z.string().min(1).max(100), ok: z.boolean(), result: z.unknown().optional(), error: z.unknown().optional() }),
   z.object({ type: z.literal("state"), paused: z.boolean() }),
   z.object({ type: z.literal("ping") }),
+  // The person is using this PC (input in the last few minutes); sent about once a minute.
+  z.object({ type: z.literal("active") }),
 ]);
 
 export type AppFrame = z.infer<typeof appFrameSchema>;
@@ -50,6 +69,7 @@ export type ServerFrame =
   | { type: "call"; id: string; method: string; params: unknown }
   | { type: "paused"; paused: boolean }
   | { type: "pong" }
+  | { type: "notify"; id: string; title: string; body: string; data: Record<string, unknown> }
   | { type: "error"; code: string; message: string };
 
 /** A frame from the app, or null for anything else (not JSON, an unknown type, the wrong shape). */
@@ -90,7 +110,7 @@ export const clampTimeout = (ms: number | undefined) => Math.min(PC_MAX_CALL_TIM
 export type LinkSocket = { send(data: string): void; close(code?: number, reason?: string): void };
 
 type Pending = { resolve(value: unknown): void; reject(error: PcError): void; timer: unknown };
-type Link = { socket: LinkSocket; userId: string; paused: boolean; pending: Map<string, Pending> };
+type Link = { socket: LinkSocket; userId: string; paused: boolean; notify: boolean; activeAt: number; pending: Map<string, Pending> };
 
 export type RegistryClock = {
   setTimeout(run: () => void, ms: number): unknown;
@@ -116,9 +136,9 @@ export class PcRegistry {
   }
 
   /** The PC said hello: it's linked on this socket. A socket it linked on before is closed, its calls failed. */
-  attach(deviceId: string, userId: string, socket: LinkSocket, paused: boolean) {
+  attach(deviceId: string, userId: string, socket: LinkSocket, paused: boolean, options: { notify?: boolean; activeAt?: number } = {}) {
     const old = this.links.get(deviceId);
-    this.links.set(deviceId, { socket, userId, paused, pending: new Map() });
+    this.links.set(deviceId, { socket, userId, paused, notify: options.notify ?? true, activeAt: options.activeAt ?? 0, pending: new Map() });
     if (old && old.socket !== socket) {
       this.failAll(old, new PcError("PC_OFFLINE", "The PC linked again."));
       try {
@@ -152,6 +172,23 @@ export class PcRegistry {
   setPaused(deviceId: string, paused: boolean) {
     const link = this.links.get(deviceId);
     if (link) link.paused = paused;
+  }
+
+  /** The PC said the person is using it. */
+  markActive(deviceId: string, at: number) {
+    const link = this.links.get(deviceId);
+    if (link) link.activeAt = Math.max(link.activeAt, at);
+  }
+
+  /** The user's PCs linked here. */
+  devicesOf(userId: string): string[] {
+    return [...this.links].filter(([, link]) => link.userId === userId).map(([deviceId]) => deviceId);
+  }
+
+  /** Whether a linked PC takes notifications, and when it was last in use (0 when not since linking). */
+  notifyState(deviceId: string): { notify: boolean; activeAt: number } | null {
+    const link = this.links.get(deviceId);
+    return link ? { notify: link.notify, activeAt: link.activeAt } : null;
   }
 
   /** Whether the PC is linked here; with a user, also that it's theirs. */

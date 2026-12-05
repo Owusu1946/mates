@@ -1,16 +1,17 @@
 import { verifyToken as verifyClerkToken } from "@clerk/backend";
 import type { WSContext, WSEvents } from "hono/ws";
 import { getEnv } from "../env.js";
-import { logActivity, setDevicePaused, touchDevice, upsertDevice } from "./pc-devices.js";
-import { clampTimeout, parseAppFrame, PC_HELLO_MS, PcRegistry, seenDue, type LinkSocket, type ServerFrame } from "./pc-link.logic.js";
+import { logActivity, setDeviceActive, setDevicePaused, touchDevice, upsertDevice } from "./pc-devices.js";
+import { clampTimeout, parseAppFrame, PC_ACTIVE_EVERY_MS, PC_HELLO_MS, PcRegistry, seenDue, type LinkSocket, type ServerFrame } from "./pc-link.logic.js";
 
 /**
  * The PC link (GET /v1/pc/link, a WebSocket): the desktop app keeps it open while you're signed in,
  * so mates' cloud agent can later use your own computer through it. A WebSocket can't carry an auth
  * header from the app, so the first message says who you are and which PC this is:
  *
- *   app → { type: "hello", token, device: { id, name, platform, appVersion, capabilities }, paused }
- *                                          within 10 s, else the link closes (4408)
+ *   app → { type: "hello", token, device: { id, name, platform, appVersion, capabilities }, paused,
+ *           timezone?, notifications? }    within 10 s, else the link closes (4408); timezone is the PC's
+ *                                          IANA zone, notifications this PC's own switch (default true)
  *   API → { type: "ready", grants, paused } linked; paused is true if the PC or the phone paused it
  *   API → { type: "call", id, method, params }
  *   app → { type: "result", id, ok: true, result } | { type: "result", id, ok: false, error }
@@ -18,6 +19,10 @@ import { clampTimeout, parseAppFrame, PC_HELLO_MS, PcRegistry, seenDue, type Lin
  *   API → { type: "paused", paused }       the user paused or resumed from the phone or the app
  *   API → { type: "grants", grants }       the user changed what mates may use (screen, chrome, internet)
  *   app → { type: "ping" }  API → { type: "pong" }   every 25 s; lastSeenAt is written once a minute
+ *   app → { type: "active" }               the person is using this PC; about once a minute while they
+ *                                          are, and activeAt is written at most once a minute
+ *   API → { type: "notify", id, title, body, data }  a notice for the person (pc-notify.ts); data is
+ *                                          what a tap opens, the same as the phone's push
  *   API → { type: "error", code, message } then closes: 4401 bad sign-in, 4409 the id is another
  *                                          account's (the app makes a new id), 4400 a bad hello
  *
@@ -25,8 +30,17 @@ import { clampTimeout, parseAppFrame, PC_HELLO_MS, PcRegistry, seenDue, type Lin
  * A second hello for the same PC replaces the first socket (4000), failing the calls waiting on it.
  *
  * The registry lives in this process's memory, which assumes ONE API replica (Railway replicas = 1).
- * The Trigger worker can't hold sockets; it reaches a PC through POST /internal/pc/:id/call (pc-call.ts).
+ * The Trigger worker can't hold sockets; it reaches a PC through POST /internal/pc/:id/call (pc-call.ts)
+ * and sends notices through POST /internal/pc/notify (pc-notify.ts).
  */
+
+let hosting = false;
+/** Called by the API's server (index.ts): this process holds the PC links. The worker never does. */
+export function hostPcLinks() {
+  hosting = true;
+}
+/** Whether this process holds the PC links, so a PC not linked here isn't linked anywhere. */
+export const hostsPcLinks = () => hosting;
 
 export const pcRegistry = new PcRegistry({
   log: (entry) => void logActivity(entry).catch((error) => console.warn("pc_activity_failed", { message: error instanceof Error ? error.message : String(error) })),
@@ -57,6 +71,7 @@ export function pcLink(): WSEvents {
   let greeting = false;
   let closed = false;
   let seenAt = Date.now();
+  let activeWrittenAt = 0;
   let hello: ReturnType<typeof setTimeout> | undefined;
 
   const reply = (ws: WSContext, frame: ServerFrame) => {
@@ -90,7 +105,7 @@ export function pcLink(): WSEvents {
     clearTimeout(hello);
     let row: Awaited<ReturnType<typeof upsertDevice>>;
     try {
-      row = await upsertDevice(who, frame.device, frame.paused);
+      row = await upsertDevice(who, frame.device, frame.paused, { timezone: frame.timezone, notify: frame.notifications });
     } catch (error) {
       warn("pc_link_upsert_failed")(error);
       return refuse(ws, 1011, "UNAVAILABLE", "Couldn't link this PC. Try again.");
@@ -101,7 +116,7 @@ export function pcLink(): WSEvents {
     deviceId = frame.device.id;
     socket = { send: (data) => ws.send(data), close: (code, reason) => ws.close(code, reason) };
     seenAt = Date.now();
-    pcRegistry.attach(deviceId, userId, socket, row.paused);
+    pcRegistry.attach(deviceId, userId, socket, row.paused, { notify: frame.notifications, activeAt: row.activeAt?.getTime() ?? 0 });
     const grants = Object.fromEntries(Object.entries(row.grants ?? {}).filter((entry): entry is [string, boolean] => typeof entry[1] === "boolean"));
     reply(ws, { type: "ready", grants, paused: row.paused });
   }
@@ -129,6 +144,13 @@ export function pcLink(): WSEvents {
         if (seenDue(seenAt, now)) {
           seenAt = now;
           void touchDevice(userId, deviceId).catch(warn("pc_link_seen_failed"));
+        }
+      } else if (frame.type === "active") {
+        const now = Date.now();
+        pcRegistry.markActive(deviceId, now);
+        if (now - activeWrittenAt >= PC_ACTIVE_EVERY_MS) {
+          activeWrittenAt = now;
+          void setDeviceActive(userId, deviceId, new Date(now)).catch(warn("pc_link_active_failed"));
         }
       }
     },

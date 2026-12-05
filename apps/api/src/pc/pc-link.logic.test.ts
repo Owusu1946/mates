@@ -48,8 +48,27 @@ const codeOf = (promise: Promise<unknown>) => promise.then(() => "resolved", (er
 describe("PC link frames", () => {
   it("reads a hello with the device, filling what's optional", () => {
     const frame = parseAppFrame(JSON.stringify({ type: "hello", token: "t", device: { id: DEVICE, name: "Desk", platform: "win32", appVersion: "0.1.0", capabilities: [] }, paused: true }));
-    expect(frame).toEqual({ type: "hello", token: "t", device: { id: DEVICE, name: "Desk", platform: "win32", appVersion: "0.1.0", capabilities: [] }, paused: true });
+    expect(frame).toEqual({ type: "hello", token: "t", device: { id: DEVICE, name: "Desk", platform: "win32", appVersion: "0.1.0", capabilities: [] }, paused: true, notifications: true });
     expect(parseAppFrame(JSON.stringify({ type: "hello", token: "t", device: { id: DEVICE } }))).toMatchObject({ paused: false, device: { name: "", capabilities: [] } });
+  });
+
+  it("reads the hello's timezone and notifications switch, dropping a strange timezone", () => {
+    const hello = (extra: Record<string, unknown>) => parseAppFrame(JSON.stringify({ type: "hello", token: "t", device: { id: DEVICE }, ...extra }));
+    expect(hello({ timezone: "Europe/London", notifications: false })).toMatchObject({ timezone: "Europe/London", notifications: false });
+    expect(hello({ timezone: "America/Argentina/Buenos_Aires" })).toMatchObject({ timezone: "America/Argentina/Buenos_Aires", notifications: true });
+    expect(hello({ timezone: "Etc/GMT+1" })).toMatchObject({ timezone: "Etc/GMT+1" });
+    expect(hello({})).toMatchObject({ type: "hello", notifications: true });
+    expect(hello({})).not.toHaveProperty("timezone", expect.anything());
+    for (const timezone of ["../etc/passwd", "Europe/London; DROP", "x".repeat(65), 42]) {
+      const frame = hello({ timezone });
+      expect(frame?.type).toBe("hello");
+      expect(frame && "timezone" in frame ? frame.timezone : undefined).toBeUndefined();
+    }
+    expect(hello({ notifications: "yes" })).toBeNull();
+  });
+
+  it("reads the active frame", () => {
+    expect(parseAppFrame(JSON.stringify({ type: "active" }))).toEqual({ type: "active" });
   });
 
   it("reads results, state and pings", () => {
@@ -180,5 +199,32 @@ describe("PC registry", () => {
     registry.attach(DEVICE, "u1", socket, false);
     expect(registry.send(DEVICE, { type: "paused", paused: true })).toBe(true);
     expect(socket.sent).toEqual([{ type: "paused", paused: true }]);
+  });
+
+  it("lists a user's linked PCs, and only theirs", () => {
+    const { registry } = setup();
+    const other = "7f1c2b0e-4a0d-4d8e-9b3e-1f2a3b4c5d6e";
+    const third = "8f1c2b0e-4a0d-4d8e-9b3e-1f2a3b4c5d6e";
+    expect(registry.devicesOf("u1")).toEqual([]);
+    registry.attach(DEVICE, "u1", fakeSocket(), false);
+    registry.attach(other, "u2", fakeSocket(), false);
+    const socket = fakeSocket();
+    registry.attach(third, "u1", socket, false);
+    expect(registry.devicesOf("u1")).toEqual([DEVICE, third]);
+    expect(registry.devicesOf("u2")).toEqual([other]);
+    registry.detach(third, socket);
+    expect(registry.devicesOf("u1")).toEqual([DEVICE]);
+  });
+
+  it("keeps each PC's notifications switch and when it was last in use", () => {
+    const { registry } = setup();
+    expect(registry.notifyState(DEVICE)).toBeNull();
+    registry.attach(DEVICE, "u1", fakeSocket(), false);
+    expect(registry.notifyState(DEVICE)).toEqual({ notify: true, activeAt: 0 });
+    registry.markActive(DEVICE, 5_000);
+    registry.markActive(DEVICE, 4_000);
+    expect(registry.notifyState(DEVICE)).toEqual({ notify: true, activeAt: 5_000 });
+    registry.attach(DEVICE, "u1", fakeSocket(), false, { notify: false, activeAt: 9_000 });
+    expect(registry.notifyState(DEVICE)).toEqual({ notify: false, activeAt: 9_000 });
   });
 });
