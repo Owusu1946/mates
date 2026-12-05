@@ -8,6 +8,8 @@ export type ComposerEditorHandle = {
   focus: () => void;
   focusEnd: () => void;
   removeMention: (length: number) => void;
+  /** Whether Enter edits here (continues a list item, starts a line in code) rather than sending. */
+  ownsEnter: () => boolean;
 };
 
 type Props = {
@@ -100,6 +102,7 @@ export function ComposerEditor({ ref, draft, placeholder, onDraft, onBeforeCaret
       editor.chain().focus().deleteRange({ from: from - length, to: from }).run();
       onBeforeCaret("");
     },
+    ownsEnter: () => Boolean(editor && (editor.isActive("listItem") || editor.isActive("codeBlock"))),
   }), [editor, onBeforeCaret]);
 
   // Either signal is enough to hide it: the draft updates on every keystroke, while `editor.isEmpty`
