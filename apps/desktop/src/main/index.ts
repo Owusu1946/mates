@@ -17,6 +17,7 @@ import { installApplicationMenu } from "./window/DesktopApplicationMenu.ts";
 import { createMainWindow, followAppearance } from "./window/DesktopWindow.ts";
 import { installPageView, isPageContents } from "./window/DesktopPageView.ts";
 import { installComputerView, isComputerContents } from "./window/DesktopComputerView.ts";
+import { installDeviceLink } from "./pc/DeviceLink.ts";
 
 /** Where the app is put together. Each module owns one concern; this only wires them in order. */
 
@@ -44,7 +45,10 @@ const primary = startLifecycle({
     const openInMates = (handoff: Parameters<typeof handoffs.deliver>[1]) => handoffs.deliver(showMain(), handoff);
     // On a MacBook with a notch, the shortcut opens the notch on that screen; elsewhere, the pill.
     // "Look at my screen" from the bar or the notch: their pages, on the app's own origins, only.
-    installScreenCapture([...new Set([APP_ORIGIN, url].map((origin) => { const parsed = new URL(origin); return `${parsed.protocol}//${parsed.host}`; }))]);
+    const appOrigins = [...new Set([APP_ORIGIN, url].map((origin) => { const parsed = new URL(origin); return `${parsed.protocol}//${parsed.host}`; }))];
+    installScreenCapture(appOrigins);
+    // This PC's link to Mates (pc/DeviceLink.ts): connects once the main page signs in.
+    installDeviceLink(appOrigins);
     const notch = installNotch({ preload, url }, { openInMates });
     const summon = installSummon({ preload, url }, { openInMates, intercept: notch.toggle });
     void installTray({ showMain, summon: summon.toggle, summonLabel: summon.shortcut && shortcutLabel(summon.shortcut, process.platform) });
