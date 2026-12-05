@@ -107,25 +107,28 @@ export const ChatComposer = memo(function ChatComposer({ ref, draft, placeholder
 
   // Typing on the idle chat surface starts a draft without stealing keys from controls or overlays.
   useEffect(() => {
-    if (disabled || dictating) return;
+    if (disabled || submitting || dictating) return;
     const typeToFocus = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.key.length !== 1) return;
       const target = event.target;
-      if (!(target instanceof HTMLElement) || target.closest('input, textarea, select, button, a, [contenteditable], [role="textbox"], [role="button"], [role="combobox"], [data-focus-area="terminal"], [data-focus-area="panel"]')) return;
+      if (!(target instanceof HTMLElement) || target.closest('input, textarea, select, button, a, [contenteditable], [role="textbox"], [role="button"], [role="combobox"], [data-focus-area="terminal"], [data-focus-area="panel"], [data-focus-area="sidebar"], [role="slider"], [role="spinbutton"], [role="checkbox"], [role="switch"], [role="tab"]')) return;
       if (window.getSelection()?.toString()) return;
       const overlay = [...document.querySelectorAll<HTMLElement>('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]')].some((element) => element.getClientRects().length > 0);
       if (overlay) return;
-      const textarea = surface.current?.querySelector("textarea");
-      if (!textarea || !textarea.getClientRects().length) return;
+      const field = surface.current?.querySelector<HTMLElement>('[data-focus-area="composer"]');
+      if (!field || !field.getClientRects().length) return;
       event.preventDefault();
-      textarea.focus({ preventScroll: true });
-      onDraft(draft + event.key);
-      setCaret(draft.length + event.key.length);
-      requestAnimationFrame(() => textarea.setSelectionRange(textarea.value.length, textarea.value.length));
+      field.focus({ preventScroll: true });
+      if (field instanceof HTMLTextAreaElement) {
+        onDraft(draft + event.key);
+        requestAnimationFrame(() => field.setSelectionRange(field.value.length, field.value.length));
+      } else {
+        field.dispatchEvent(new CustomEvent("composer-type", { detail: event.key }));
+      }
     };
     window.addEventListener("keydown", typeToFocus);
     return () => window.removeEventListener("keydown", typeToFocus);
-  }, [disabled, dictating, draft, onDraft]);
+  }, [disabled, submitting, dictating, draft, onDraft]);
 
   // While dictating, keys go to the composer: Escape cancels, Enter is Done.
   useEffect(() => {
