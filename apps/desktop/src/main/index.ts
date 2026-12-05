@@ -4,7 +4,7 @@ import * as Electron from "electron";
 import * as NodeURL from "node:url";
 import { applyAppIdentity } from "./app/DesktopAppIdentity.ts";
 import { startLifecycle } from "./app/DesktopLifecycle.ts";
-import { installDesktopPrefs } from "./app/DesktopPrefs.ts";
+import { installDesktopPrefs, launchedHidden } from "./app/DesktopPrefs.ts";
 import { APP_HOST, APP_ORIGIN, APP_SCHEME } from "./app/DesktopScheme.logic.ts";
 import { registerDevProtocolClient, serveRenderer } from "./app/DesktopScheme.ts";
 import { installTray } from "./app/DesktopTray.ts";
@@ -47,7 +47,8 @@ const primary = startLifecycle({
     // "Look at my screen" from the bar or the notch: their pages, on the app's own origins, only.
     const appOrigins = [...new Set([APP_ORIGIN, url].map((origin) => { const parsed = new URL(origin); return `${parsed.protocol}//${parsed.host}`; }))];
     installScreenCapture(appOrigins);
-    // This PC's link to Mates (pc/DeviceLink.ts): connects once the main page signs in.
+    // This PC's link to Mates (pc/DeviceLink.ts): connects once the main page signs in, or at once
+    // with the device secret it kept, so it works with no window (started at login, in the tray).
     installDeviceLink(appOrigins);
     const notch = installNotch({ preload, url }, { openInMates });
     const summon = installSummon({ preload, url }, { openInMates, intercept: notch.toggle });
@@ -55,6 +56,8 @@ const primary = startLifecycle({
     prefs = installDesktopPrefs({ summon, notch });
   },
   quitOnClose: () => prefs?.quitOnClose() ?? false,
+  // Started at login: the tray and the PC link, no window until it's opened from the tray.
+  startHidden: launchedHidden,
   openWindow: () => createMainWindow({ preload, url, icon }),
 });
 
