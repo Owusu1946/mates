@@ -28,9 +28,10 @@ pnpm typecheck && pnpm test
 
 Validated on 2026-12-05:
 
-- API: 778 tests across 86 files; typecheck passed.
-- Mobile: 78 tests; typecheck passed.
+- API: 892 tests across 97 files; typecheck passed.
+- Mobile: 89 tests; typecheck passed.
 - iOS production bundle export passed.
+- These totals were rechecked after the collaborator’s `main` merge (`a624b12`). The feature-only checkout had previously passed 778 API tests and 78 mobile tests. Dependencies were synced with the frozen lockfile; no lockfile change was needed.
 - Regression coverage includes waiting/failure/cancellation, replay idempotence, resumed segments, elapsed-time continuity, quiet mode, and malformed/missing timestamps.
 - The real background-chat generator is tested against local SSE and polling fixtures: stream closure, waiting recovery and cancellation at an unchanged cursor. Stop is tested with repeated 503 responses and must report failure after three attempts.
 
