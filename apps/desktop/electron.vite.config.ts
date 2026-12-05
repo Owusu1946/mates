@@ -59,7 +59,12 @@ function contentSecurityPolicy(): Plugin {
 
 export default defineConfig({
   main: {
-    build: { outDir: "dist/main" },
+    build: {
+      outDir: "dist/main",
+      // Native packages are never bundled: `dependencies` stay external (electron-vite's default, named
+      // here so it isn't lost) and ship from node_modules (electron-builder.yml asarUnpack).
+      externalizeDeps: { include: ["@trycua/cua-driver"] },
+    },
   },
   preload: {
     build: {
