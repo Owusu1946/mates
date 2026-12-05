@@ -4,9 +4,11 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import {
+  ACTIVE_EVERY_MS,
   answerCall,
   backoffDelay,
   fromAppPage,
+  inUse,
   linkUrl,
   NOT_YOURS_CLOSE,
   parseDeviceFile,
@@ -18,6 +20,7 @@ import {
   type DeviceFile,
   type Handler,
   type LinkState,
+  type NotifyFrame,
   type PcStatus,
 } from "./DeviceLink.logic.ts";
 import { createPcDesktop, screenSupported } from "./PcDesktop.ts";
@@ -35,6 +38,10 @@ import { refuseScreen } from "./PcDesktop.logic.ts";
  * `mates:pc-token-needed`, and the page answers by calling connect again. With no page open
  * (the window closed to the tray), the link waits for one and retries on its backoff.
  * Signing out calls `window.mates.pc.disconnect()`, which closes it and stops retrying.
+ *
+ * Notifications: the hello carries this PC's timezone and its notifications switch, the app says
+ * `active` about once a minute while the person is using the PC (so their phone stays quiet), and
+ * the API's `notify` frames go to whoever subscribed with `onNotify` (native notifications, later).
  *
  * The PC's id is made once and kept in pc-device.json under userData, with paused, so a pause
  * survives restarts. If the API says the id belongs to another account (someone else signed in on
@@ -76,6 +83,8 @@ export function installDeviceLink(appOrigins: string[]) {
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let readyTimer: ReturnType<typeof setTimeout> | undefined;
   let pingTimer: ReturnType<typeof setInterval> | undefined;
+  let activeTimer: ReturnType<typeof setInterval> | undefined;
+  const notifyListeners = new Set<(frame: NotifyFrame) => void>();
   // A reconnect waiting for the page's token: a token, null when none came in time, undefined when superseded.
   let tokenWait: { resolve: (token: string | null | undefined) => void; timer: ReturnType<typeof setTimeout> } | null = null;
 
@@ -124,7 +133,8 @@ export function installDeviceLink(appOrigins: string[]) {
     clearTimeout(retryTimer);
     clearTimeout(readyTimer);
     clearInterval(pingTimer);
-    retryTimer = readyTimer = pingTimer = undefined;
+    clearInterval(activeTimer);
+    retryTimer = readyTimer = pingTimer = activeTimer = undefined;
   };
 
   /** Drops the socket without retrying from its close. */
@@ -194,6 +204,9 @@ export function installDeviceLink(appOrigins: string[]) {
         token,
         device: { id: device.id, name: NodeOS.hostname(), platform: process.platform, appVersion: Electron.app.getVersion(), capabilities: screen ? ["screen"] : [] },
         paused: device.paused,
+        timezone: localTimezone(),
+        // This PC's own switch; a setting later.
+        notifications: true,
       }));
       readyTimer = setTimeout(() => ws.close(4408), READY_MS);
     };
@@ -213,6 +226,21 @@ export function installDeviceLink(appOrigins: string[]) {
           if (Date.now() - heardAt > SILENT_MS) return ws.close(4000);
           send({ type: "ping" });
         }, PING_EVERY_MS);
+        // In use: tell the API now and about once a minute, so the phone stays quiet meanwhile.
+        const sayActive = () => {
+          if (state === "online" && inUse(Electron.powerMonitor.getSystemIdleTime())) send({ type: "active" });
+        };
+        sayActive();
+        clearInterval(activeTimer);
+        activeTimer = setInterval(sayActive, ACTIVE_EVERY_MS);
+      } else if (frame.type === "notify") {
+        for (const listener of notifyListeners) {
+          try {
+            listener(frame);
+          } catch {
+            // One listener failing doesn't stop the others.
+          }
+        }
       } else if (frame.type === "paused") setPaused(frame.paused, false);
       else if (frame.type === "grants") grants = frame.grants;
       else if (frame.type === "call") void answerCall(frame, handlers, device.paused, undefined, guard).then(send);
@@ -304,5 +332,20 @@ export function installDeviceLink(appOrigins: string[]) {
     void pcDesktop.shutdown();
   });
 
-  return { status };
+  /** Notices from the API, for native notifications. Returns the unsubscribe. */
+  const onNotify = (listener: (frame: NotifyFrame) => void) => {
+    notifyListeners.add(listener);
+    return () => void notifyListeners.delete(listener);
+  };
+
+  return { status, onNotify };
+}
+
+/** This PC's IANA timezone, or nothing when the runtime can't say. */
+function localTimezone(): string | undefined {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
+  } catch {
+    return undefined;
+  }
 }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { answerCall, BACKOFF_CAP_MS, backoffDelay, fromAppPage, linkUrl, parseDeviceFile, parseServerFrame, type Handler } from "./DeviceLink.logic.ts";
+import { ACTIVE_IDLE_S, answerCall, BACKOFF_CAP_MS, backoffDelay, fromAppPage, inUse, linkUrl, parseDeviceFile, parseServerFrame, type Handler } from "./DeviceLink.logic.ts";
 
 const ID = "6f1c2b0e-4a0d-4d8e-9b3e-1f2a3b4c5d6e";
 
@@ -71,4 +71,22 @@ test("only the app's own main page may drive the link", () => {
   assert.equal(fromAppPage("mates://app/summon.html", origins), false);
   assert.equal(fromAppPage("https://evil.example/index.html", origins), false);
   assert.equal(fromAppPage(undefined, origins), false);
+});
+
+test("a notice from the API keeps its id, title, body and data, trimmed", () => {
+  const data = { chatId: "mate_1", messageId: "m1" };
+  assert.deepEqual(parseServerFrame(JSON.stringify({ type: "notify", id: "n1", title: "Ada", body: "Ready.", data })), { type: "notify", id: "n1", title: "Ada", body: "Ready.", data });
+  assert.deepEqual(parseServerFrame(JSON.stringify({ type: "notify", id: "n1", title: "Ada", body: "Ready." })), { type: "notify", id: "n1", title: "Ada", body: "Ready.", data: {} });
+  assert.deepEqual(parseServerFrame(JSON.stringify({ type: "notify", id: "n1", title: "Ada", body: "Ready.", data: ["x"] })), { type: "notify", id: "n1", title: "Ada", body: "Ready.", data: {} });
+  const long = parseServerFrame(JSON.stringify({ type: "notify", id: "n1", title: "t".repeat(300), body: "b".repeat(900), data: {} }));
+  assert.equal(long?.type === "notify" && long.title.length, 120);
+  assert.equal(long?.type === "notify" && long.body.length, 400);
+  assert.equal(parseServerFrame(JSON.stringify({ type: "notify", title: "Ada", body: "Ready." })), null);
+  assert.equal(parseServerFrame(JSON.stringify({ type: "notify", id: "n1", title: 1, body: "Ready." })), null);
+});
+
+test("the PC is in use with input in the last 3 minutes", () => {
+  assert.equal(inUse(0), true);
+  assert.equal(inUse(ACTIVE_IDLE_S - 1), true);
+  assert.equal(inUse(ACTIVE_IDLE_S), false);
 });

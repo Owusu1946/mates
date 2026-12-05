@@ -14,6 +14,13 @@ export const TOKEN_WAIT_MS = 20_000;
 export const CALL_DEADLINE_MS = 20_000;
 export const BACKOFF_FIRST_MS = 1_000;
 export const BACKOFF_CAP_MS = 30_000;
+/** While the person is using this PC, the app says so this often (the API keeps the phone quiet). */
+export const ACTIVE_EVERY_MS = 60_000;
+/** Input within this many seconds counts as using the PC. */
+export const ACTIVE_IDLE_S = 180;
+/** The longest notice the API sends (it trims to these too). */
+export const NOTIFY_TITLE_MAX = 120;
+export const NOTIFY_BODY_MAX = 400;
 
 export type LinkState = "off" | "connecting" | "online" | "offline";
 export type PcStatus = { state: LinkState; paused: boolean; deviceId: string };
@@ -56,7 +63,13 @@ export type ServerFrame =
   | { type: "call"; id: string; method: string; params: unknown }
   | { type: "paused"; paused: boolean }
   | { type: "pong" }
+  | { type: "notify"; id: string; title: string; body: string; data: Record<string, unknown> }
   | { type: "error"; code: string; message: string };
+
+export type NotifyFrame = Extract<ServerFrame, { type: "notify" }>;
+
+/** Whether the person is using this PC: input within the last few minutes. */
+export const inUse = (idleSeconds: number) => idleSeconds < ACTIVE_IDLE_S;
 
 /** A frame from the API, or null for anything else. */
 export function parseServerFrame(raw: unknown): ServerFrame | null {
@@ -81,6 +94,16 @@ export function parseServerFrame(raw: unknown): ServerFrame | null {
       return typeof value.paused === "boolean" ? { type: "paused", paused: value.paused } : null;
     case "pong":
       return { type: "pong" };
+    // A notice for the person: what a click opens is in data, the same as the phone's push.
+    case "notify":
+      if (typeof value.id !== "string" || !value.id || typeof value.title !== "string" || typeof value.body !== "string") return null;
+      return {
+        type: "notify",
+        id: value.id.slice(0, 100),
+        title: value.title.slice(0, NOTIFY_TITLE_MAX),
+        body: value.body.slice(0, NOTIFY_BODY_MAX),
+        data: value.data && typeof value.data === "object" && !Array.isArray(value.data) ? (value.data as Record<string, unknown>) : {},
+      };
     case "error":
       return { type: "error", code: String(value.code ?? "ERROR"), message: String(value.message ?? "") };
     default:
