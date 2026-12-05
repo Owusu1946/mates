@@ -48,6 +48,7 @@ export function createCallActivityController<Props extends { callId: string }>(
 
   return {
     getCallId: () => callId,
+    getActivityId: () => callId === null ? null : active?.getId() ?? null,
     start(props: Props) {
       callId = props.callId;
       const attempt = ++generation;

@@ -14,7 +14,8 @@ import { runRequest } from "../chat/background-chat";
 import { haptic } from "../haptics";
 import { useSession } from "../session/provider";
 import { useTheme } from "../theme/provider";
-import { clearOrphanedCallActivities, endCallActivity, startCallActivity, updateCallActivity } from "./call-activity";
+import { clearOrphanedCallActivities, endCallActivity, getCurrentCallActivityId, listenForCallActivityActions, startCallActivity, updateCallActivity } from "./call-activity";
+import { callActivityAction } from "./call-activity-actions";
 import { asMember, type BotMate, type CallMember, type CallPhase, type CallRoster, type CallSession, type CallSummary, type Caption } from "./call-types";
 
 // A real call: the API creates it and signs a LiveKit token that dispatches the voice agent, which
@@ -65,6 +66,7 @@ export function useLiveCallSession(roster: CallRoster): CallSession {
   const [members, setMembers] = useState<CallMember[]>([]);
   const [muted, setMuted] = useState(false);
   const [speakerOn, setSpeakerOn] = useState(true);
+  const speakerChangeInFlight = useRef(false);
   const [captionsOn, setCaptionsOn] = useState(true);
   const [captions, setCaptions] = useState<Caption[]>([]);
   const [elapsed, setElapsed] = useState(0);
@@ -330,10 +332,25 @@ export function useLiveCallSession(roster: CallRoster): CallSession {
     void room.current?.localParticipant.setMicrophoneEnabled(!next).catch(() => setMuted(!next));
   };
   const toggleSpeaker = () => {
+    if (!loaded || !room.current || speakerChangeInFlight.current) return;
+    speakerChangeInFlight.current = true;
+    const currentRoom = room.current;
     const next = !speakerOn;
     setSpeakerOn(next);
-    if (loaded) void loaded.AudioSession.selectAudioOutput(outputFor(next)).catch(() => setSpeakerOn(!next));
+    void loaded.AudioSession.selectAudioOutput(outputFor(next))
+      .catch(() => { if (room.current === currentRoom) setSpeakerOn(!next); })
+      .finally(() => { speakerChangeInFlight.current = false; });
   };
+
+  // Keep one native subscription while letting it use the latest session and audio state.
+  const activityActions = useRef({ end, toggleSpeaker, phase });
+  activityActions.current = { end, toggleSpeaker, phase };
+  useEffect(() => listenForCallActivityActions((event) => {
+    if (activityActions.current.phase !== "live" || leaving.current) return;
+    const action = callActivityAction(event, callId.current, getCurrentCallActivityId());
+    if (action === "end") activityActions.current.end();
+    if (action === "speaker") activityActions.current.toggleSpeaker();
+  }), []);
 
   useEffect(() => {
     if (phase !== "live") return;
@@ -367,7 +384,7 @@ export function useLiveCallSession(roster: CallRoster): CallSession {
     const state = {
       callId: id,
       leadId,
-      mates: activityMates.map(({ id, name }) => ({ id, name })),
+      mates: activityMates.map(({ id, name, shape }) => ({ id, name, shape })),
       speakerId: activityMates.find((member) => member.speaking)?.id ?? null,
       startedAtMs,
       isMuted: muted,
