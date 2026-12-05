@@ -1,5 +1,5 @@
 import { Tooltip } from "../components/ui/Tooltip.tsx";
-import { memo, useEffect, useRef, useState, type DragEvent, type ReactNode, type Ref } from "react";
+import { memo, useEffect, useImperativeHandle, useRef, useState, type DragEvent, type ReactNode, type Ref } from "react";
 import { Button } from "../components/ui/Button.tsx";
 import { Icon } from "../components/ui/Icon.tsx";
 import { cn } from "../lib/utils.ts";
@@ -11,11 +11,12 @@ import type { Mate, Quote } from "../data/sampleCrew.ts";
 import { admitFiles, formatBytes, kindOf, type Attachment } from "./attachments.logic.ts";
 import { ImagePreview } from "./ImagePreview.tsx";
 import { MentionChips, MentionMenu, type MentionLookups } from "./MentionMenu.tsx";
-import { addPick, hasPicks, mentionQuery, NO_PICKS, withoutMention, type MentionChoice, type MentionPicks } from "./mentions.logic.ts";
+import { addPick, hasPicks, mentionQuery, NO_PICKS, type MentionChoice, type MentionPicks } from "./mentions.logic.ts";
+import { ComposerEditor, type ComposerEditorHandle } from "./ComposerEditor.tsx";
 import { ReplyQuote } from "./ReplyQuote.tsx";
 
 type ChatComposerProps = {
-  ref?: Ref<HTMLTextAreaElement>;
+  ref?: Ref<ComposerEditorHandle>;
   draft: string;
   placeholder: string;
   /** A reply is on its way: sending waits, and the button stops it instead. */
@@ -62,26 +63,21 @@ export const ChatComposer = memo(function ChatComposer({ ref, draft, placeholder
   const dictation = useLiveDictation();
   const dictating = dictation.active;
   const [picks, setPicks] = useState<MentionPicks>(NO_PICKS);
-  const [caret, setCaret] = useState(0);
+  const editor = useRef<ComposerEditorHandle>(null);
+  useImperativeHandle(ref, () => ({ focus: () => editor.current?.focus(), focusEnd: () => editor.current?.focusEnd(), removeMention: (length) => editor.current?.removeMention(length) }), []);
+  const [beforeCaret, setBeforeCaret] = useState("");
   const [active, setActive] = useState(0);
   // Escape closes the menu for this word; typing opens it again.
   const [dismissed, setDismissed] = useState(false);
-  const query = mentions && !dictating && !dismissed ? mentionQuery(draft.slice(0, caret)) : null;
+  const query = mentions && !dictating && !dismissed ? mentionQuery(beforeCaret) : null;
   const choices = query === null ? [] : mentions!.choicesFor(query, picks);
   const menuOpen = choices.length > 0;
   const activeIndex = Math.min(active, Math.max(0, choices.length - 1));
 
   const pick = (choice: MentionChoice) => {
-    const head = withoutMention(draft.slice(0, caret), caret);
-    onDraft(withoutMention(draft, caret));
+    editor.current?.removeMention((query?.length ?? 0) + 1);
     setPicks(addPick(picks, choice));
     setActive(0);
-    requestAnimationFrame(() => {
-      const textarea = surface.current?.querySelector("textarea");
-      textarea?.focus();
-      textarea?.setSelectionRange(head.length, head.length);
-      setCaret(head.length);
-    });
   };
 
   const canSend = (draft.trim().length > 0 || files.length > 0 || hasPicks(picks)) && !busy && !disabled && !submitting;
@@ -183,12 +179,7 @@ export const ChatComposer = memo(function ChatComposer({ ref, draft, placeholder
     })();
   };
   // The field is back on the next frame, with the cursor after the words.
-  const focusField = () =>
-    requestAnimationFrame(() => {
-      const textarea = surface.current?.querySelector("textarea");
-      textarea?.focus();
-      textarea?.setSelectionRange(textarea.value.length, textarea.value.length);
-    });
+  const focusField = () => requestAnimationFrame(() => editor.current?.focusEnd());
   const finishDictation = () => {
     void dictation.stop().then((text) => {
       onDraft(joinDictation(draft, text));
@@ -278,42 +269,25 @@ export const ChatComposer = memo(function ChatComposer({ ref, draft, placeholder
         {dictating ? (
           <LiveDictationText dictation={dictation} before={draft} className="max-h-50 min-h-8 overflow-y-auto px-4 pt-3 pb-1 leading-5 text-ink-soft" />
         ) : (
-          <textarea
-            ref={ref}
-            data-focus-area="composer"
-            rows={1}
-            value={draft}
-            disabled={disabled || submitting}
+          <ComposerEditor
+            ref={editor}
+            draft={draft}
             placeholder={placeholder}
-            aria-label={placeholder}
-            aria-expanded={menuOpen}
-            aria-autocomplete={mentions ? "list" : undefined}
-            className="block max-h-[min(12.5rem,calc(var(--composer-viewport-height,17rem)_-_6.5rem))] min-h-8 w-full resize-none bg-transparent px-4 pt-3 pb-1 leading-5 outline-none field-sizing-content placeholder:text-ink-soft/70"
-            onChange={(event) => {
-              onDraft(event.target.value);
-              setCaret(event.target.selectionStart);
+            disabled={disabled || submitting}
+            menuOpen={menuOpen}
+            canAttach={canAttach}
+            onPasteFiles={add}
+            onBeforeCaret={setBeforeCaret}
+            onDraft={(text) => {
+              onDraft(text);
               setDismissed(false);
               setActive(0);
-            }}
-            onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
-            onPaste={(event) => {
-              if (!canAttach || disabled || submitting) return;
-              const items = Array.from(event.clipboardData.items).flatMap((item) => {
-                const file = item.kind === "file" ? item.getAsFile() : null;
-                return file ? [file] : [];
-              });
-              const pasted = items.length ? items : Array.from(event.clipboardData.files);
-              if (pasted.length > 0) {
-                // Preserve text when the clipboard contains both text and files.
-                if (!event.clipboardData.getData("text/plain")) event.preventDefault();
-                add(pasted);
-              }
             }}
             onKeyDown={(event) => {
               if (menuOpen && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
                 event.preventDefault();
                 setActive((activeIndex + (event.key === "ArrowDown" ? 1 : choices.length - 1)) % choices.length);
-              } else if (menuOpen && (event.key === "Enter" || event.key === "Tab") && !event.nativeEvent.isComposing) {
+              } else if (menuOpen && (event.key === "Enter" || event.key === "Tab") && !event.isComposing) {
                 event.preventDefault();
                 pick(choices[activeIndex]!);
               } else if (menuOpen && event.key === "Escape") {
@@ -324,7 +298,7 @@ export const ChatComposer = memo(function ChatComposer({ ref, draft, placeholder
                 // Backspace in an empty box takes back the last pick, as chips usually do.
                 event.preventDefault();
                 setPicks(picks.chief ? { ...picks, chief: false } : picks.web ? { ...picks, web: false } : picks.app ? { ...picks, app: null } : { ...picks, mates: picks.mates.slice(0, -1) });
-              } else if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+              } else if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
                 event.preventDefault();
                 send();
               } else if (event.key === "Escape" && busy) {

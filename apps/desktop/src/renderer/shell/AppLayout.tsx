@@ -1,3 +1,4 @@
+import type { ComposerEditorHandle } from "../chat/ComposerEditor.tsx";
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ChatActivityMode } from "../chat/activityModes.ts";
@@ -121,7 +122,7 @@ export function AppLayout({ you, email, crew, unread, onSeen, profile, hasProjec
       // The selected mode still applies for this session.
     }
   };
-  const composerRef = useRef<HTMLTextAreaElement>(null);
+  const composerRef = useRef<ComposerEditorHandle>(null);
   // The Code view: every run's playback, drafts per run or repo, and the panels you keep open.
   const [runs, setRuns] = useState<Run[]>(RUNS);
   const [runStates, runDispatch] = useRunPlayer(RUNS);
