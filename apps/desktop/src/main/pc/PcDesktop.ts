@@ -34,7 +34,10 @@ import {
   toElements,
   type DriverElement,
   type PcWindow,
+  centre,
+  toScreenPoint,
 } from "./PcDesktop.logic.ts";
+import { createMateCursor } from "./MateCursor.ts";
 
 /**
  * This PC's screen, for mates (PR 2 of docs/desktop "This PC"): the device methods the API's
@@ -63,6 +66,9 @@ type Session = {
   /** The last screenshot's scaling, to map the mate's x/y back to the driver's pixels. */
   shrink: number;
   usedAt: number;
+  /** The last screenshot's place on screen and its controls, so the mate's cursor can glide to them. */
+  map?: { origin: { x: number; y: number }; scale: number };
+  boxes?: Map<string, { x: number; y: number; width: number; height: number }>;
 };
 
 /** Sessions nobody has used for this long are dropped (a goal whose worker died never ends its own). */
@@ -118,6 +124,7 @@ export function createPcDesktop() {
   let loading: Promise<{ sdk: Sdk; driver: Driver }> | null = null;
   let closed = false;
   const sessions = new Map<string, Session>();
+  const cursor = createMateCursor();
 
   const load = () => {
     if (closed) return Promise.reject(new Error("PC_UNAVAILABLE"));
@@ -198,6 +205,12 @@ export function createPcDesktop() {
     return { ok: true as const, route: "foreground" as const };
   };
 
+  /** Glides the mate's cursor to a point in its last screenshot (nothing to do before the first look). */
+  const glideTo = async (session: Session, point: { x: number; y: number } | null) => {
+    if (!point || !session.map) return;
+    await cursor.moveTo(toScreenPoint(point.x, point.y, session.map)).catch(() => undefined);
+  };
+
   /** The generic tool call, for the explicit foreground retry the typed inputs don't carry. */
   const tool = (driver: Driver, name: string, args: Record<string, unknown>) => driver.callTool(name, JSON.stringify(args));
   const windowArgs = (session: Session, target: Target) => ({ pid: target.pid, window_id: Number(target.windowId), session: session.name });
@@ -209,6 +222,7 @@ export function createPcDesktop() {
     const { sdk, driver } = await load();
     const session = sessionFor(params.goalId);
     session.name = params.mateName;
+    cursor.show(params.mateName.replace(/ · Mates$/, ""), params.color);
     // The mate's name rides on the cursor's badge. Cua's cursor colour comes from installed themes
     // only (no per-session colour yet), so the default theme it is; reduced motion follows Windows.
     await driver.startSession(sdk.StartSessionInput.new({
@@ -223,6 +237,7 @@ export function createPcDesktop() {
     const { goalId } = readGoal(raw);
     const session = sessions.get(goalId);
     sessions.delete(goalId);
+    cursor.hide();
     if (!session || !loading) return { ok: true };
     const { sdk, driver } = await load();
     await driver.endSession(sdk.EndSessionInput.new({ session: session.name })).catch(() => undefined);
@@ -266,6 +281,8 @@ export function createPcDesktop() {
     if (map.shrink < 1) picture = picture.resize({ width: map.width, height: map.height, quality: "good" });
     session.shrink = map.shrink;
     const elements = toElements((read.elements ?? []) as DriverElement[], map, MAX_ELEMENTS);
+    session.map = { origin: map.origin, scale: map.scale };
+    session.boxes = new Map(elements.map((element) => [element.id, element.bounds]));
     return {
       jpegBase64: picture.toJPEG(JPEG_QUALITY).toString("base64"),
       width: map.width,
@@ -286,6 +303,9 @@ export function createPcDesktop() {
     const position = params.element
       ? new sdk.ClickPosition.Element({ elementToken: params.element })
       : new sdk.ClickPosition.Coordinates(toDriverPoint(params.x!, params.y!, session.shrink));
+    const box = params.element ? session.boxes?.get(params.element) : undefined;
+    await glideTo(session, box ? centre(box) : params.x !== undefined ? { x: params.x, y: params.y! } : null);
+    cursor.pulse();
     const button = params.button === "right" ? sdk.ClickButton.Right : params.button === "middle" ? sdk.ClickButton.Middle : sdk.ClickButton.Left;
     const send = (deliveryMode: Cua.InputDeliveryMode) =>
       driver.click(sdk.ClickInput.new({ target: windowTarget(sdk, target), position, deliveryMode, session: session.name, button, count: params.double ? 2 : 1 }));
@@ -367,6 +387,7 @@ export function createPcDesktop() {
     const { sdk, driver } = await load();
     const session = sessionFor(params.goalId);
     const target = await targetOf(session, driver, sdk);
+    await glideTo(session, { x: params.x, y: params.y });
     const point = toDriverPoint(params.x, params.y, session.shrink);
     const direction = { up: sdk.ScrollDirection.Up, down: sdk.ScrollDirection.Down, left: sdk.ScrollDirection.Left, right: sdk.ScrollDirection.Right }[params.direction];
     const send = (deliveryMode: Cua.InputDeliveryMode) =>
@@ -381,6 +402,9 @@ export function createPcDesktop() {
     const target = await targetOf(session, driver, sdk);
     const from = toDriverPoint(params.fx, params.fy, session.shrink);
     const to = toDriverPoint(params.tx, params.ty, session.shrink);
+    await glideTo(session, { x: params.fx, y: params.fy });
+    cursor.pulse();
+    void glideTo(session, { x: params.tx, y: params.ty });
     return withFallback(
       () => driver.drag(sdk.DragInput.new({ fromX: from.x, fromY: from.y, toX: to.x, toY: to.y, target: windowTarget(sdk, target), session: session.name })),
       () => tool(driver, "drag", { from_x: from.x, from_y: from.y, to_x: to.x, to_y: to.y, ...windowArgs(session, target), delivery_mode: "foreground" }),
@@ -393,6 +417,7 @@ export function createPcDesktop() {
     const { sdk, driver } = await load();
     const session = sessionFor(params.goalId);
     const target = await targetOf(session, driver, sdk);
+    await glideTo(session, { x: params.x, y: params.y });
     const point = toDriverPoint(params.x, params.y, session.shrink);
     await driver.moveCursor(sdk.MoveCursorInput.new({ ...point, target: windowTarget(sdk, target), session: session.name }));
     return { ok: true };
