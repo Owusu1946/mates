@@ -45,5 +45,5 @@ export function isTravelConversation(turns: { role: string; content: string }[])
 }
 
 export function isTravelRequest(text: string): boolean {
-  return /\b(?:ride|uber|taxi|cab|trotro|transit|public transport|bus|train|directions?|route|commute|pickup|drop[- ]?off|fare|traffic)\b|\bfrom\s+.{2,50}\s+to\s+.{2,50}/i.test(text);
+  return /\b(?:ride|couriers?|deliver(?:y|ies)?|parcels?|uber|taxi|cab|trotro|transit|public transport|bus|train|directions?|route|commute|pickup|drop[- ]?off|fare|traffic)\b|\b(?:send|ship)\b.{0,60}\b(?:packages?|parcels?|items?)\b|\bfrom\s+.{2,50}\s+to\s+.{2,50}/i.test(text);
 }

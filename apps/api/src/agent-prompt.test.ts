@@ -40,6 +40,10 @@ describe("agent prompt cache prefix", () => {
   it("selects ride tools for travel requests", () => {
     expect(isTravelRequest("How do I get from Accra to Tema?")).toBe(true);
     expect(isTravelRequest("What is on my calendar today?")).toBe(false);
+    expect(isTravelRequest("Compare courier quotes")).toBe(true);
+    expect(isTravelRequest("Send a package to Kofi")).toBe(true);
+    expect(isTravelRequest("Can you deliver flowers?")).toBe(true);
+    expect(isTravelRequest("Upgrade the npm package")).toBe(false);
   });
 
   it("keeps ride tools for the rest of a ride conversation", () => {

@@ -86,7 +86,7 @@ describe("ride conversation", () => {
     ]);
     const result = await executeRideConversation({ from: "Osu", to: "Airport", country: "gh" }, { run });
     expect(result).toMatchObject({ status: "partial", rides: [{ provider: "yango", price: { amount: 40, currency: "GHS" } }], transit: [] });
-    expect(result).not.toHaveProperty("transitStatus");
+    expect(result).toHaveProperty("transitStatus", "failed");
     expect(JSON.stringify(result)).not.toContain("5.556123");
     expect(JSON.stringify(result)).not.toContain("private detail");
     const card = rideCard({ from: "Osu", to: "Airport", country: "gh" }, result, "Check ride prices from Osu to Airport");
@@ -189,8 +189,54 @@ describe("ride conversation", () => {
     expect(result.transit).toEqual([]);
   });
 
+  it("carries explicit delivery intent through the summary and card without passenger handoffs", async () => {
+    const point = { lat: 5.6, lng: -0.2 };
+    const { callTool, run } = setup([
+      { places: [{ placeId: "a", name: "Osu", location: point }] },
+      { places: [{ placeId: "b", name: "Airport", location: point }] },
+      { options: [
+        { provider: "uber", name: "UberX", category: "ride", available: true, price: { amount: 10, currency: "GHS" } },
+        { provider: "yango", name: "Express", category: "courier", available: true, price: { amount: 20, currency: "GHS" } },
+      ] },
+    ]);
+    const args = { from: "Osu", to: "Airport", country: "gh", service: "delivery" };
+    const result = await executeRideConversation(args, { run });
+    expect(result).toMatchObject({ service: "delivery", mode: "rides", rides: [{ name: "Express" }] });
+    expect(callTool).toHaveBeenLastCalledWith("compare_rides", { pickup: expect.objectContaining(point), destination: expect.objectContaining(point) });
+    if (!("provider" in result)) throw new Error("Expected delivery summary");
+    expect(rideResultReply(result)).toContain("yango Express");
+    expect(rideResultReply(result)).not.toContain("UberX");
+    const card = rideCard(args, result, "Send a package", { from: point, to: point });
+    expect(card).toMatchObject({ label: "Delivery quotes", rides: { service: "delivery" } });
+    expect(card?.rides).not.toHaveProperty("handoffs");
+  });
+
+  it("preserves delivery intent when asking permission to use location", async () => {
+    const args = { from: "here", to: "Accra Mall", country: "gh", service: "delivery" };
+    const result = await executeRideConversation(args);
+    expect(rideCard(args, result, "Send a package from here to Accra Mall")).toMatchObject({
+      kind: "ride_location", rideLocation: { service: "delivery" },
+    });
+  });
+
+  it("preserves incomplete direct transit results", async () => {
+    const point = { lat: 5.6, lng: -0.2 };
+    const { run } = setup([
+      { places: [{ placeId: "a", name: "Osu", location: point }] },
+      { places: [{ placeId: "b", name: "Airport", location: point }] },
+      { complete: false, routes: [] },
+    ]);
+    const result = await executeRideConversation({ from: "Osu", to: "Airport", country: "gh", mode: "transit" }, { run });
+    expect(result).toMatchObject({ transitComplete: false });
+    if (!("provider" in result)) throw new Error("Expected transit summary");
+    expect(rideResultReply(result)).toContain("couldn't fully check");
+  });
+
   it("returns a safe message when Sail fails", async () => {
     const result = await executeRideConversation({ from: "Osu", to: "Airport", country: "gh" }, { run: async () => { throw new Error("private detail"); } });
-    expect(result).toEqual({ error: "Ride and transit information isn't available right now. Please try again." });
+    expect(result).toEqual({ status: "unavailable", error: "Ride and transit information isn't available right now. Please try again." });
+    const card = rideCard({ from: "Osu", to: "Airport", country: "gh" }, result, "Compare rides");
+    expect(card).toMatchObject({ kind: "rides", phase: "error", rides: { status: "unavailable", from: "Osu", to: "Airport", rides: [], transit: [] } });
+    expect(JSON.stringify(card)).not.toContain("private detail");
   });
 });
