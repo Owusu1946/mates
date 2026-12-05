@@ -4,7 +4,7 @@ import { and, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import { getDb } from "./db/client.js";
 import { chats, computerGoals, delegations, deliveries, deviceTokens, findings, morningBriefs, proactiveNotifications } from "./db/schema.js";
 import { canBeTexted, textNotice } from "./texting/texting.js";
-import { canNotifyDesktop, desktopNotice } from "./pc/pc-notify.js";
+import { canNotifyDesktop, desktopNotice, type NoticeRef } from "./pc/pc-notify.js";
 import { getMateNotificationSettings, isWithinQuietHours, MATE_DAILY_UNPROMPTED_LIMIT, nextQuietHoursEnd, resolveMateIdForChat, USER_DAILY_UNPROMPTED_LIMIT } from "./notification-settings.js";
 
 /** A reply still going after this is long enough to notify even while the app is open. */
@@ -172,8 +172,8 @@ type PushMessage = { title: string; body: string; data: Record<string, unknown> 
  * Sends one notification to the user's desktop app and every enabled phone. While the desktop got it
  * and was in use in the last few minutes, the phone stays quiet (`desktopActive`, also no text).
  */
-async function pushToUserDetailed(userId: string, message: PushMessage) {
-  const desktop = await desktopNotice(userId, message);
+async function pushToUserDetailed(userId: string, message: PushMessage, ref: NoticeRef = {}) {
+  const desktop = await desktopNotice(userId, message, undefined, ref);
   if (desktop.delivered && desktop.active) return { accepted: true, desktopActive: true };
   const devices = await getDb().select().from(deviceTokens).where(and(eq(deviceTokens.clerkUserId, userId), eq(deviceTokens.enabled, true)));
   let pushed = false;
@@ -309,7 +309,8 @@ async function dispatchReturnTripBatch(userId: string, now: Date) {
   const message = claimed.length === 1
     ? { title: claimed[0]!.title, body: claimed[0]!.body, data: claimed[0]!.data }
     : { title: "Mates", body: `${claimed.length} updates from your mates. Open to see them.`, data: { url: "/return-trips", returnTripIds: claimed.map((item) => item.id) } };
-  const pushed = await pushToUserDetailed(userId, message);
+  // The desktop gets the row's id, or, for a batch, a notice that covers each row (pc/pc-notify.ts).
+  const pushed = await pushToUserDetailed(userId, message, claimed.length === 1 ? { id: claimed[0]!.id } : { covers: claimed.map((item) => item.id) });
   // Also as a text to a linked phone (texting/), unless they're at the desktop; one result opens its chat from the text.
   const single = claimed.length === 1 ? claimed[0]! : null;
   const texted = !pushed.desktopActive && await textNotice(userId, {
@@ -401,7 +402,7 @@ async function dispatchProactiveNotification(id: string, now: Date) {
   const status = claim.rows?.[0]?.status;
   if (status !== "sending") return false;
 
-  const pushed = await pushToUserDetailed(notice.clerkUserId, { title: notice.title, body: notice.body, data: notice.data });
+  const pushed = await pushToUserDetailed(notice.clerkUserId, { title: notice.title, body: notice.body, data: notice.data }, { id: notice.id });
   // Also as a text to a linked phone (texting/), unless they're at the desktop; something that needs them links to its chat.
   const texted = !pushed.desktopActive && await textNotice(notice.clerkUserId, {
     key: notice.id, mateId: notice.mateId, items: [{ title: notice.title, body: notice.body }],

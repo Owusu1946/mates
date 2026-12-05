@@ -4,7 +4,7 @@ import { getDb } from "../db/client.js";
 import { pcDevices } from "../db/schema.js";
 import { publicUrl } from "./pc-call.js";
 import { hostsPcLinks, pcRegistry } from "./pc-link.js";
-import { PC_NOTIFY_BODY_MAX, PC_NOTIFY_TITLE_MAX, type PcRegistry } from "./pc-link.logic.js";
+import { noticeText, PC_NOTIFY_BODY_MAX, PC_NOTIFY_TITLE_MAX, type PcRegistry } from "./pc-link.logic.js";
 
 /**
  * The desktop app as a notification channel, next to the phone's push and texting. A notice goes
@@ -13,6 +13,10 @@ import { PC_NOTIFY_BODY_MAX, PC_NOTIFY_TITLE_MAX, type PcRegistry } from "./pc-l
  *
  * `active` says a PC that got it was in use in the last 3 minutes: then the phone stays quiet
  * (delivery.ts skips Expo push and the text).
+ *
+ * Each notice has an id, so the app shows it once and acknowledges it (`notified`): the outbox row's
+ * id when there is one (the same id a PC gets if it's sent again on linking), otherwise a random one.
+ * A batch of results has its own id and `covers` its rows, so its ack acknowledges each of them.
  */
 
 /** A PC in use this recently counts as active: the phone stays quiet. */
@@ -22,6 +26,8 @@ export const PC_REACHABLE_MS = 2 * 60_000;
 
 export type DesktopMessage = { title: string; body: string; data: Record<string, unknown> };
 export type DesktopNoticeResult = { delivered: boolean; active: boolean };
+/** Which notice this is: its outbox row's id, or the rows a batch stands for. */
+export type NoticeRef = { id?: string; covers?: string[] };
 
 const NONE: DesktopNoticeResult = { delivered: false, active: false };
 
@@ -30,28 +36,26 @@ export const pcNotifySchema = z.object({
   title: z.string().max(PC_NOTIFY_TITLE_MAX),
   body: z.string().max(PC_NOTIFY_BODY_MAX),
   data: z.record(z.string(), z.unknown()).optional().default({}),
+  id: z.string().min(1).max(100).optional(),
+  covers: z.array(z.string().min(1).max(100)).max(50).optional(),
 });
 
 const replySchema = z.object({ delivered: z.boolean(), active: z.boolean() });
 
-const trim = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
-
 /** The message cut to what a PC takes. */
-export const desktopMessage = (message: DesktopMessage): DesktopMessage => ({
-  title: trim(message.title, PC_NOTIFY_TITLE_MAX),
-  body: trim(message.body, PC_NOTIFY_BODY_MAX),
-  data: message.data ?? {},
-});
+export const desktopMessage = (message: DesktopMessage): DesktopMessage => noticeText(message);
 
-/** Sends the notice to the user's PCs linked in this registry that take notifications. */
-export function noticeLinked(registry: PcRegistry, userId: string, message: DesktopMessage, now = Date.now(), nextId: () => string = () => crypto.randomUUID()): DesktopNoticeResult {
+/** Sends the notice to the user's PCs linked in this registry that take notifications, under one id. */
+export function noticeLinked(registry: PcRegistry, userId: string, message: DesktopMessage, now = Date.now(), nextId: () => string = () => crypto.randomUUID(), ref: NoticeRef = {}): DesktopNoticeResult {
   const { title, body, data } = desktopMessage(message);
+  const id = ref.id ?? nextId();
+  if (ref.covers?.length) registry.acks.cover(id, ref.covers, now);
   let delivered = false;
   let active = false;
   for (const deviceId of registry.devicesOf(userId)) {
     const state = registry.notifyState(deviceId);
     if (!state?.notify) continue;
-    if (!registry.send(deviceId, { type: "notify", id: nextId(), title, body, data })) continue;
+    if (!registry.send(deviceId, { type: "notify", id, title, body, data })) continue;
     delivered = true;
     if (now - state.activeAt <= PC_ACTIVE_MS) active = true;
   }
@@ -67,13 +71,13 @@ async function recentlySeen(userId: string, now: number) {
 }
 
 /** From the worker: the API sends it to the PCs it holds. */
-async function noticeThroughApi(userId: string, message: DesktopMessage, now: number): Promise<DesktopNoticeResult> {
+async function noticeThroughApi(userId: string, message: DesktopMessage, now: number, ref: NoticeRef): Promise<DesktopNoticeResult> {
   const secret = process.env.PC_LINK_SECRET;
   if (!secret || !(await recentlySeen(userId, now))) return NONE;
   const response = await fetch(`${publicUrl()}/internal/pc/notify`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-mates-internal": secret },
-    body: JSON.stringify({ userId, ...desktopMessage(message) }),
+    body: JSON.stringify({ userId, ...desktopMessage(message), ...ref }),
     signal: AbortSignal.timeout(5_000),
   });
   if (!response.ok) throw new Error(`The API answered ${response.status}.`);
@@ -86,10 +90,10 @@ async function noticeThroughApi(userId: string, message: DesktopMessage, now: nu
  * Sends a notice to the user's desktop app: `delivered` when any PC got it, `active` when one that
  * did was in use in the last 3 minutes. Never throws; a failure is nothing delivered.
  */
-export async function desktopNotice(userId: string, message: DesktopMessage, now = Date.now()): Promise<DesktopNoticeResult> {
+export async function desktopNotice(userId: string, message: DesktopMessage, now = Date.now(), ref: NoticeRef = {}): Promise<DesktopNoticeResult> {
   try {
-    if (hostsPcLinks() || pcRegistry.devicesOf(userId).length) return noticeLinked(pcRegistry, userId, message, now);
-    return await noticeThroughApi(userId, message, now);
+    if (hostsPcLinks() || pcRegistry.devicesOf(userId).length) return noticeLinked(pcRegistry, userId, message, now, undefined, ref);
+    return await noticeThroughApi(userId, message, now, ref);
   } catch (error) {
     console.warn("desktop_notice_failed", { message: error instanceof Error ? error.message : String(error) });
     return NONE;
