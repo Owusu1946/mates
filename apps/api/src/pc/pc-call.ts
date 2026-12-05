@@ -25,7 +25,8 @@ export function internalAuthorized(header: string | undefined, secret = process.
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
-const publicUrl = () => (process.env.API_PUBLIC_URL ?? "https://mates-production.up.railway.app").replace(/\/$/, "");
+/** The API's own address, for the worker's calls into it. */
+export const publicUrl = () => (process.env.API_PUBLIC_URL ?? "https://mates-production.up.railway.app").replace(/\/$/, "");
 
 /** The internal route's answer. */
 export type PcCallReply = { ok: true; result: unknown } | { ok: false; code: string; message: string };

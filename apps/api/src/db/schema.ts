@@ -1461,6 +1461,12 @@ export const pcDevices = pgTable("pc_devices", {
   /** Paused from the PC, the app or the phone: mates may not use it until it's resumed. */
   paused: boolean("paused").notNull().default(false),
   lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+  /** The PC's IANA timezone, from its hello: quiet hours fall back to it when there's no phone. */
+  timezone: text("timezone"),
+  /** This PC's own switch for notifications (the desktop as a notification channel, pc/pc-notify.ts). */
+  notify: boolean("notify").notNull().default(true),
+  /** Last time the person used this PC (input in the last few minutes); while recent, the phone stays quiet. */
+  activeAt: timestamp("active_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [index("pc_devices_user_idx").on(t.clerkUserId)]);
 

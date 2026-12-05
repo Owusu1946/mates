@@ -15,16 +15,21 @@ export type PcUpdate = z.infer<typeof pcUpdateSchema>;
 /**
  * Records the PC's hello. Its row is created or refreshed, but only for its owner: the id taken by
  * another account gives null. Paused is kept if either side paused it (the phone may have paused it
- * while the PC was off); the app then adopts what `ready` says.
+ * while the PC was off); the app then adopts what `ready` says. Its timezone is kept when the hello
+ * leaves it out, and its notifications switch is whatever the hello says.
  */
-export async function upsertDevice(userId: string, device: HelloDevice, paused: boolean) {
+export async function upsertDevice(userId: string, device: HelloDevice, paused: boolean, extra: { timezone?: string; notify?: boolean } = {}) {
   const now = new Date();
-  const fields = { name: device.name || null, platform: device.platform || null, appVersion: device.appVersion || null, capabilities: device.capabilities, lastSeenAt: now };
+  const fields = {
+    name: device.name || null, platform: device.platform || null, appVersion: device.appVersion || null, capabilities: device.capabilities, lastSeenAt: now,
+    notify: extra.notify ?? true,
+    ...(extra.timezone ? { timezone: extra.timezone } : {}),
+  };
   const [row] = await getDb()
     .insert(pcDevices)
     .values({ id: device.id, clerkUserId: userId, ...fields, paused })
     .onConflictDoUpdate({ target: pcDevices.id, set: { ...fields, paused: sql`${pcDevices.paused} OR ${paused}` }, setWhere: eq(pcDevices.clerkUserId, userId) })
-    .returning({ grants: pcDevices.grants, paused: pcDevices.paused });
+    .returning({ grants: pcDevices.grants, paused: pcDevices.paused, activeAt: pcDevices.activeAt });
   return row ?? null;
 }
 
@@ -34,6 +39,11 @@ export async function setDevicePaused(userId: string, deviceId: string, paused: 
 
 export async function touchDevice(userId: string, deviceId: string) {
   await getDb().update(pcDevices).set({ lastSeenAt: new Date() }).where(and(eq(pcDevices.id, deviceId), eq(pcDevices.clerkUserId, userId)));
+}
+
+/** The person is using this PC: while recent, the phone stays quiet (pc-notify.ts). */
+export async function setDeviceActive(userId: string, deviceId: string, at: Date) {
+  await getDb().update(pcDevices).set({ activeAt: at }).where(and(eq(pcDevices.id, deviceId), eq(pcDevices.clerkUserId, userId)));
 }
 
 export async function listDevices(userId: string, online: (deviceId: string) => boolean) {
