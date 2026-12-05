@@ -1,3 +1,4 @@
+import type { LookupScope } from "./lookup-scope.js";
 import { Composio } from "@composio/core";
 import { OpenAIProvider } from "@composio/openai";
 import { eq } from "drizzle-orm";
@@ -20,6 +21,7 @@ export type WorkflowCard = {
   phase: "running" | "done" | "error" | "waiting";
   label: string;
   detail?: string;
+  lookupScopes?: LookupScope[];
   rides?: RideSummary & { handoffs?: (RideHandoff | null)[] };
   rideLocation?: { destination: string; country: "gh" | "gb"; mode: "best" | "rides" | "transit"; service?: "passenger" | "delivery" };
   routineId?: string;
