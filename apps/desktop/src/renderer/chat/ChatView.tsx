@@ -1,3 +1,4 @@
+import type { ComposerEditorHandle } from "./ComposerEditor.tsx";
 import type { Dispatch, ReactNode, Ref } from "react";
 import { RightPanel } from "../code/RightPanel.tsx";
 import { PanelBoundary } from "../components/PanelBoundary.tsx";
@@ -33,7 +34,7 @@ type ChatViewProps = {
   timelineMates: Record<string, Mate>;
   flow: ChatFlow;
   dispatch: Dispatch<ChatAction>;
-  composerRef: Ref<HTMLTextAreaElement>;
+  composerRef: Ref<ComposerEditorHandle>;
   quiet: boolean;
   /** The Call or Computer panel beside the chat, drawn by the layout. */
   side: SidePanel;
