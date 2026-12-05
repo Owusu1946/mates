@@ -242,22 +242,35 @@ function parseInline(editor: Editor, text: string): Fragment {
   return Fragment.from(schema.text(text));
 }
 
+/** The document as JSON, without the empty paragraphs it trails a list or a code block with. */
+function draftJson(doc: ProseMirrorNode): JSONContent {
+  const json = doc.toJSON();
+  const content: JSONContent[] | undefined = json.content;
+  if (!content) return json;
+  let end = content.length;
+  while (end > 1 && content[end - 1]!.type === "paragraph" && !content[end - 1]!.content?.length) end -= 1;
+  return end === content.length ? json : { ...json, content: content.slice(0, end) };
+}
+
 /**
  * The draft for the current document. Shown source is parsed back first, because the plain text of a
  * Markdown source would otherwise be escaped (`\*\*bold\*\*`) instead of kept as Markdown.
+ *
+ * The empty paragraph the editor keeps after a list or a code block isn't part of what you wrote: the
+ * Markdown serializer writes it as `&nbsp;`, so it's dropped here, and the caret still has its line.
  */
 export function composerMarkdown(editor: Editor): string {
   const manager = editor.markdown;
   const type = editor.schema.marks[SOURCE_MARK];
   if (!manager || !type) return editor.getMarkdown();
   const ranges = sourceRanges(editor.state.doc, type);
-  if (ranges.length === 0) return editor.getMarkdown();
+  if (ranges.length === 0) return manager.serialize(draftJson(editor.state.doc));
   const tr = editor.state.tr;
   for (const range of [...ranges].reverse()) {
     const text = tr.doc.textBetween(range.from, range.to, undefined, ATOM_TEXT);
     tr.replaceWith(range.from, range.to, parseInline(editor, text));
   }
-  return manager.serialize(tr.doc.toJSON());
+  return manager.serialize(draftJson(tr.doc));
 }
 
 /** Parses shown source back into styles, except the ranges `keep` says are still in use. */
