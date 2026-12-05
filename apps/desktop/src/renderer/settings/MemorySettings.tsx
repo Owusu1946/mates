@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Button } from "../components/ui/Button.tsx";
 import { Icon } from "../components/ui/Icon.tsx";
 import { Menu, MenuItem, MenuSeparator } from "../components/ui/Menu.tsx";
@@ -9,9 +9,9 @@ import { timeAgo } from "../places/places.logic.ts";
 import {
   editMemory,
   forgetAllMemories,
+  FORGET_AFTER_MS,
   forgetMemory,
   restoreMemory,
-  seedFromProfile,
   shareMemory,
   useMemories,
 } from "./memories.ts";
@@ -32,13 +32,18 @@ const UPDATED = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeSt
 
 /** Browse a compact index and inspect one memory at a time, using the existing memory store. */
 export function MemorySettings({ mates, profile }: { mates: Mate[]; profile?: SampleProfile }) {
-  useState(() => seedFromProfile(profile));
   const { memory: settings } = usePreferences();
   const memories = useMemories();
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [controlsOpen, setControlsOpen] = useState(false);
   const [forgotten, setForgotten] = useState<Memory | null>(null);
+  // Undo lasts as long as the forget waits before reaching the server (memories.ts).
+  useEffect(() => {
+    if (!forgotten) return;
+    const timer = setTimeout(() => setForgotten(null), FORGET_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [forgotten]);
   const [confirmAll, setConfirmAll] = useState(false);
   const [copied, setCopied] = useState(false);
   const detailId = useId();
