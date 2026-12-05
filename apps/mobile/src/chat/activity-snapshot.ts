@@ -7,9 +7,11 @@ export const isActivityStatus = (value: unknown): value is RunStatus => typeof v
 /** Reconcile old API/cache cards with a confirmed run snapshot, using server timestamps only. */
 export function activitySnapshot(content: Record<string, unknown>[], status: RunStatus, info: { id: string; createdAt?: string; updatedAt?: string }) {
   const rootId = `run_activity_${info.id}`;
-  const tracked = content.map((part, index) => ({ part, index, card: part.result as WorkflowCard | undefined }))
+  const isFallback = (part: Record<string, unknown>) => typeof part.toolCallId === "string" && (part.toolCallId.startsWith("run_activity_") || part.toolCallId.startsWith("queued_"));
+  const fallback = content.findLast(isFallback)?.result as WorkflowCard | undefined;
+  const tracked = content.filter(part => !isFallback(part)).map(part => ({ part, card: part.result as WorkflowCard | undefined }))
     .filter(({ part, card }) => part.type === "tool-call" && card?.kind === "step" && (card.activityStatus || card.activity?.length));
-  const lastStage = tracked.findLast(entry => entry.part.toolCallId !== rootId);
+  const lastStage = tracked.at(-1);
   const active = status === "queued" || status === "running";
   const normalize = (card: WorkflowCard): WorkflowCard => {
     const { finishedAt: _end, ...previous } = card;
@@ -25,15 +27,16 @@ export function activitySnapshot(content: Record<string, unknown>[], status: Run
       }) } : {}),
     };
   };
-  const result = content.filter(part => !(lastStage && part.toolCallId === rootId)).map(part => {
+  const result = content.filter(part => !isFallback(part)).map(part => {
     const card = part.result as WorkflowCard | undefined;
     if (part.type !== "tool-call" || card?.kind !== "step") return part;
-    if (part.toolCallId === rootId || card.phase === "running" || (part === lastStage?.part && !card.activityStatus)) return { ...part, result: normalize(card) };
+    const resumed = part === lastStage?.part && status === "running" && card.phase === "waiting" && !!card.finishedAt && !!info.createdAt && Date.parse(card.finishedAt) <= Date.parse(info.createdAt);
+    if (card.phase === "running" || resumed || (part === lastStage?.part && !card.activityStatus)) return { ...part, result: normalize(card) };
     return part;
   });
-  if (!tracked.length) {
+  if (!result.some(part => part.type === "tool-call" && (part.result as WorkflowCard | undefined)?.kind === "step" && (part.result as WorkflowCard).activityStatus === status)) {
     // No provider stage is invented when the run has only text or is still queued.
-    result.unshift({ type: "tool-call", toolCallId: rootId, toolName: "cooper_workflow", args: {}, argsText: "{}", result: normalize({ kind: "step", phase: "running", label: labels[status] }) });
+    result.unshift({ type: "tool-call", toolCallId: rootId, toolName: "cooper_workflow", args: {}, argsText: "{}", result: normalize({ ...fallback, kind: "step", phase: "running", label: labels[status], ...(fallback?.activityStatus !== status ? { finishedAt: undefined } : {}) }) });
   }
   return result;
 }

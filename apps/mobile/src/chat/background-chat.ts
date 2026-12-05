@@ -116,14 +116,17 @@ async function createDurableRun(getToken: () => Promise<string | null>, input: R
  * has already fired by the time someone taps Stop.
  */
 async function stopRun(getToken: () => Promise<string | null>, id: string) {
+  let failure: unknown;
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
       await runRequest(getToken, `runs/${id}/cancel`, {});
       return;
-    } catch {
-      await new Promise((resolve) => setTimeout(resolve, 800 * (attempt + 1)));
+    } catch (error) {
+      failure = error;
+      if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 800 * (attempt + 1)));
     }
   }
+  throw failure ?? new Error("Couldn’t confirm cancellation.");
 }
 
 export async function* backgroundChat(getToken: () => Promise<string | null>, input: Record<string, unknown>, signal: AbortSignal): AsyncGenerator<ChatModelRunResult> {
@@ -147,7 +150,7 @@ export async function* backgroundChat(getToken: () => Promise<string | null>, in
   const runId = id;
   if (!input.resumeRunId) bindRunTiming(runId);
   if (signal.aborted) {
-    if (stopRequested.has(chatId)) void stopRun(getToken, runId);
+    if (stopRequested.has(chatId)) void stopRun(getToken, runId).catch(() => {});
     stopRequested.delete(chatId);
     return;
   }

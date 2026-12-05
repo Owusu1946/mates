@@ -1,6 +1,6 @@
 import type { WorkflowCard } from "@expojet/api-contract";
 
-export type ActivityStatus = NonNullable<WorkflowCard["activityStatus"]> | "unknown";
+export type ActivityStatus = NonNullable<WorkflowCard["activityStatus"]> | "unknown" | "stopping";
 export type ActivityMessageStatus = { type?: string; reason?: string };
 
 /** A detached transport is not evidence that server-side work was cancelled. */
@@ -9,8 +9,8 @@ export function activityStatus(card: WorkflowCard, live: boolean, message?: Acti
   if (card.phase === "waiting") return "waiting";
   if (card.phase === "error") return card.label === "Stopped" ? "cancelled" : "failed";
   if (card.phase === "done") return "completed";
-  if (message?.type === "incomplete" && message.reason === "cancelled") return "cancelled";
-  if (message?.type === "incomplete" && message.reason === "error") return "failed";
+  if (message?.type === "incomplete" && message.reason === "cancelled") return "stopping";
+  if (message?.type === "incomplete" && message.reason === "error") return "unknown";
   if (!live) return "unknown";
   return card.activityStatus === "queued" ? "queued" : "running";
 }
@@ -24,6 +24,7 @@ export function activityLabel(card: WorkflowCard, status: ActivityStatus) {
     case "failed": return "Couldn’t finish";
     case "cancelled": return "Stopped";
     case "unknown": return "Status unavailable";
+    case "stopping": return "Stopping…";
   }
 }
 

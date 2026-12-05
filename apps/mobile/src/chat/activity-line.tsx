@@ -62,10 +62,10 @@ export function ActivityLine({ state, messageRunning, messageStatus, isDark }: {
   const steps = state.activity ?? [];
   const label = activityLabel(state, status);
   const elapsed = activityElapsed(state, status, now);
-  const detail = status === "unknown" ? "Reopen this chat to refresh the saved status. Work may still be running." : state.detail;
+  const detail = status === "unknown" ? "Reopen this chat to refresh the saved status. Work may still be running." : status === "stopping" ? "Waiting for the server to confirm cancellation." : state.detail;
   const hasDetails = steps.length > 0 || !!detail;
   const live = status === "queued" || status === "running";
-  const stepLabels = { running: "In progress", done: "Completed", waiting: "Waiting", error: "Failed", cancelled: "Stopped" };
+  const stepLabels = { observed: "Reported", running: "In progress", done: "Completed", waiting: "Waiting", error: "Failed", cancelled: "Stopped" };
   return (
     <View testID="chat-activity" style={{ paddingVertical: 4, gap: 6 }}>
       <Pressable

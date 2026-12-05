@@ -42,3 +42,19 @@ test('specialist results, answers and approval controls are preserved verbatim',
   assert.equal(result[3].result.activity[1].state, 'cancelled');
   assert.equal(isActivityStatus('unknown'), false); assert.equal(isActivityStatus('constructor'), false);
 });
+
+test('resumed runs replace obsolete generic receipts and retain the original elapsed origin', () => {
+  const paused = activitySnapshot([], 'waiting', info);
+  const next = activitySnapshot(paused, 'running', { ...info, id: 'B', createdAt: '2026-12-04T10:01:00Z' });
+  assert.equal(next.length, 1);
+  assert.equal(next[0].toolCallId, 'run_activity_B');
+  assert.equal(next[0].result.startedAt, info.createdAt);
+  assert.equal(next[0].result.finishedAt, undefined);
+});
+test('a failed run still gets a failure receipt when earlier observed work completed', () => {
+  const complete = { ...observed, result: { ...observed.result, activityStatus: 'completed' } };
+  const result = activitySnapshot([complete], 'failed', info);
+  assert.equal(result.length, 2);
+  assert.equal(result[0].result.activityStatus, 'failed');
+  assert.equal(result[1], complete);
+});

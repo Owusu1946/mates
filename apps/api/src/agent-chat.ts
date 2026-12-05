@@ -609,8 +609,8 @@ export async function createAgentResponse(
       const activity = (label: string, app?: string) => {
         const last = activitySteps.at(-1);
         if (last?.label === label && last.state === "running") return;
-        if (last) last.state = "done";
-        activitySteps.push({ label, state: "running", ...(app ? { app } : {}) });
+        if (last) last.state = "observed"; // A later stage does not prove this provider call succeeded.
+        activitySteps.push({ label, state: "running", startedAt: new Date().toISOString(), ...(app ? { app } : {}) });
         card(progressId, { kind: "step", phase: "running", activityStatus: "running", label, activity: activitySteps.map((s) => ({ ...s })), startedAt });
       };
       const finishActivity = (status: "completed" | "waiting" | "failed" | "cancelled" = "completed") => {
@@ -1634,7 +1634,7 @@ export async function createAgentResponse(
         } else {
           const reason = error instanceof Error ? error.message : String(error);
           if (!signal.aborted) console.error("agent_run_failed", { runId, message: reason });
-          finishActivity(signal.aborted ? "cancelled" : "failed");
+          finishActivity(signal.aborted && signal.reason instanceof Error && signal.reason.message === "User cancelled" ? "cancelled" : "failed");
           if (!signal.aborted)
             send({
               error: {

@@ -9,8 +9,8 @@ test('detaching or loading an old running card does not claim it stopped or comp
   assert.equal(activityStatus(card, false), 'unknown');
   assert.equal(activityStatus(card, true), 'running');
   assert.equal(activityStatus({ ...card, activityStatus: 'queued' }, true), 'queued');
-  assert.equal(activityStatus(card, false, { type: 'incomplete', reason: 'cancelled' }), 'cancelled');
-  assert.equal(activityStatus(card, false, { type: 'incomplete', reason: 'error' }), 'failed');
+  assert.equal(activityStatus(card, false, { type: 'incomplete', reason: 'cancelled' }), 'stopping');
+  assert.equal(activityStatus(card, false, { type: 'incomplete', reason: 'error' }), 'unknown');
 });
 test('authoritative outcomes survive message imports and legacy cards remain readable', () => {
   for (const status of ['waiting', 'completed', 'failed', 'cancelled']) assert.equal(activityStatus({ ...card, activityStatus: status }, false), status);
@@ -31,4 +31,9 @@ test('elapsed time comes from timestamps and freezes on waiting or completion', 
   assert.equal(activityElapsed(card, 'running', Date.parse(start) - 1), null);
   assert.equal(activityDuration(65), '1m 5s');
   assert.equal(activityDuration(3601), '1h 0m');
+});
+
+test('confirmed server outcomes take priority over a local Stop or transport error', () => {
+  assert.equal(activityStatus({ ...card, activityStatus: 'cancelled' }, false, { type: 'incomplete', reason: 'cancelled' }), 'cancelled');
+  assert.equal(activityStatus({ ...card, activityStatus: 'completed', phase: 'done' }, false, { type: 'incomplete', reason: 'error' }), 'completed');
 });

@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
-import { runActivity } from "./run-activity.js";
+import { mergeActivity, runActivity } from "./run-activity.js";
+import type { WorkflowCard } from "./integrations.js";
 import { and, desc, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { tasks, idempotencyKeys } from "@trigger.dev/sdk";
 import { z } from "zod";
@@ -153,7 +154,11 @@ function mergePayload(content: Content, payload: Record<string, unknown>) {
   if (tool) {
     const part = { type: "tool-call", toolCallId: tool.id, toolName: "cooper_workflow", args: {}, argsText: "{}", result: tool.state };
     const index = content.findIndex(p => p.type === "tool-call" && p.toolCallId === tool.id);
-    if (index >= 0) content[index] = part; else content.push(part);
+    if (index >= 0) {
+      const previous = content[index]!.result as WorkflowCard | undefined;
+      if (previous?.kind === "step" && (tool.state as WorkflowCard)?.kind === "step") part.result = mergeActivity(previous, tool.state as WorkflowCard);
+      content[index] = part;
+    } else content.push(part);
   }
 }
 
@@ -715,9 +720,10 @@ export async function executeDelegation(
       if (run.agentRunId) await getDb().update(agentRuns).set({ status: "checkpointed", updatedAt: new Date() }).where(and(eq(agentRuns.id, run.agentRunId), eq(agentRuns.status, "running")));
       const [handedOff] = await getDb().update(delegations).set({ status: "queued", executionOwner: null, executionGeneration: sql`${delegations.executionGeneration} + 1`, resumeCheckpoint: true, pendingTool: null, error: null, updatedAt: new Date() }).where(and(eq(delegations.id, id), eq(delegations.status, "running"), eq(delegations.executionOwner, "api"), eq(delegations.cancelRequested, false))).returning({ sequence: delegations.sequence });
       if (handedOff) {
+        content = runActivity(content, id, "queued", run.createdAt.toISOString(), new Date().toISOString());
         const sequence = handedOff.sequence + 1;
         await getDb().batch([
-          getDb().update(delegations).set({ sequence }).where(eq(delegations.id, id)),
+          getDb().update(delegations).set({ sequence, content: structuredClone(content) }).where(eq(delegations.id, id)),
           getDb().update(submissionOutbox).set({ submittedAt: null, leaseUntil: null, nextAttemptAt: new Date() }).where(eq(submissionOutbox.delegationId, id)),
           getDb().insert(runEvents).values({ delegationId: id, sequence, type: "progress", payload: { content: structuredClone(content), status: "queued", handoff: requestedHandoff.reason } }),
         ]);
