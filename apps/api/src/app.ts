@@ -92,7 +92,7 @@ import { findDecks, present, presentationDeck, presentationState, PresentError, 
 import { controlWatch, handleWatchEvent, listWatches, watchCard, watchHistory } from "./watches.js";
 import { recordAppEvent } from "./habits/observers.js";
 import { readEventSchema, recordReads } from "./habits/activity.js";
-import { callDevice, notifyPaused, pcRegistry } from "./pc/pc-link.js";
+import { callDevice, notifyGrants, notifyPaused, pcRegistry } from "./pc/pc-link.js";
 import { internalAuthorized, pcCallSchema, type PcCallReply } from "./pc/pc-call.js";
 import { listActivity, listDevices, pcUpdateSchema, updateDevice } from "./pc/pc-devices.js";
 import { PcError } from "./pc/pc-link.logic.js";
@@ -1609,6 +1609,7 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       const device = await updateDevice(userId, c.req.param("id"), update);
       if (!device) return c.json(failure("NOT_FOUND", "PC not found", c.get("requestId")), 404);
       if (update.paused !== undefined && pcRegistry.online(device.id, userId)) notifyPaused(device.id, device.paused);
+      if (update.grants && pcRegistry.online(device.id, userId)) notifyGrants(device.id, device.grants);
       return c.json({ device: { ...device, online: pcRegistry.online(device.id, userId) } });
     })
     .get("/v1/computer", auth, async (c) => {

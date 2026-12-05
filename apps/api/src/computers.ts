@@ -1,9 +1,11 @@
-import { and, eq, inArray, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, lt, or, sql } from "drizzle-orm";
 import { getDb } from "./db/client.js";
-import { computerGoals, computers, type ComputerGoalStatus } from "./db/schema.js";
+import { computerGoals, computers, pcDevices, type ComputerGoalStatus, type PcGrants } from "./db/schema.js";
 import * as daytona from "./desktop/daytona.js";
 import * as e2b from "./desktop/e2b.js";
+import { connectPcDesktop, PcDesktopError } from "./desktop/pc.js";
 import type { Desktop } from "./desktop/types.js";
+import { callPc } from "./pc/pc-call.js";
 import { computerUsageLeft, userPlan } from "./usage/gate.js";
 import { canUseComputer, type PlanId } from "./usage/plans.js";
 import { perMinute } from "./usage/prices.js";
@@ -110,8 +112,9 @@ export const dbComputerStore: ComputerStore = {
     const [row] = await getDb().update(computers).set(activityOnly ? values : { ...values, updatedAt: new Date() }).where(and(...where)).returning();
     return row ?? null;
   },
+  // The cloud computer's own goal: one on the user's PC (place "pc") never holds or shows on it.
   liveGoal: async (computerId) =>
-    (await getDb().select().from(computerGoals).where(and(eq(computerGoals.computerId, computerId), inArray(computerGoals.status, LIVE_GOAL))))[0] ?? null,
+    (await getDb().select().from(computerGoals).where(and(eq(computerGoals.computerId, computerId), eq(computerGoals.place, "cloud"), inArray(computerGoals.status, LIVE_GOAL))))[0] ?? null,
   async updateGoal(id, values, expect) {
     const where = [eq(computerGoals.id, id)];
     if (expect?.status) where.push(eq(computerGoals.status, expect.status));
@@ -126,7 +129,7 @@ export const dbComputerStore: ComputerStore = {
         and(lt(sql`COALESCE(${computers.lastActiveAt}, ${computers.updatedAt})`, before), lt(sql`COALESCE(${computers.lastViewedAt}, ${computers.updatedAt})`, before)),
         lt(computers.onSince, onBefore),
       ),
-      sql`NOT EXISTS (SELECT 1 FROM ${computerGoals} WHERE ${computerGoals.computerId} = ${computers.id} AND ${computerGoals.status} IN ('running','waiting'))`,
+      sql`NOT EXISTS (SELECT 1 FROM ${computerGoals} WHERE ${computerGoals.computerId} = ${computers.id} AND ${computerGoals.place} = 'cloud' AND ${computerGoals.status} IN ('running','waiting'))`,
     )),
   running: () => getDb().select().from(computers).where(eq(computers.state, "on")),
 };
@@ -505,6 +508,84 @@ export async function deleteComputerFor(userId: string) {
   if (!computer?.providerId) return;
   const provider = desktopProviders[computer.provider as ProviderName];
   if (provider?.configured()) await provider.delete(computer.providerId);
+}
+
+// ── This PC: the user's own computer, through the desktop app ────────────────────────────
+
+/**
+ * A goal on the user's PC runs on the desktop app's link (pc/pc-link.ts), not on a provider: nothing
+ * is created, started, stopped or charged per minute (the model's own usage is metered as always).
+ */
+
+export type PcCandidate = { id: string; paused: boolean; grants: PcGrants; capabilities: string[] };
+/** How the PC answered just now: online, offline (not linked), or paused (linked, but the user paused mates). */
+export type PcReach = "online" | "offline" | "paused";
+
+export const PC_NOT_CONNECTED = "Your PC isn't connected. Open Mates on your PC and sign in.";
+export const PC_PAUSED = "Your PC is paused. Resume it in Mates on your PC.";
+export const PC_NO_SCREEN = "Your PC hasn't allowed screen use. Turn on See the screen in Mates on your PC.";
+export const PC_NO_DRIVER = "Mates on your PC can't use its screen yet (Windows only for now, on the latest app).";
+
+/**
+ * The PC a goal runs on: the most recently seen one (rows come newest first) that's online, not
+ * paused, able to drive its screen and allowed to. Otherwise the plainest reason it can't.
+ */
+export function choosePcDevice(rows: readonly PcCandidate[], reach: ReadonlyMap<string, PcReach>): { deviceId: string } | { error: string } {
+  const linked = rows.filter((row) => reach.get(row.id) === "online" || reach.get(row.id) === "paused");
+  if (!linked.length) return { error: PC_NOT_CONNECTED };
+  const running = linked.filter((row) => !row.paused && reach.get(row.id) === "online");
+  if (!running.length) return { error: PC_PAUSED };
+  const capable = running.filter((row) => row.capabilities.includes("screen"));
+  if (!capable.length) return { error: PC_NO_DRIVER };
+  const allowed = capable.find((row) => row.grants.screen === true);
+  return allowed ? { deviceId: allowed.id } : { error: PC_NO_SCREEN };
+}
+
+/** At most this many of the user's PCs are asked whether they're there, newest first. */
+const PC_PROBE_LIMIT = 3;
+const PC_PROBE_TIMEOUT_MS = 5_000;
+
+export type PcDeps = {
+  devices(userId: string): Promise<PcCandidate[]>;
+  call(userId: string, deviceId: string, method: string, params: unknown, timeoutMs?: number): Promise<unknown>;
+};
+
+export const realPcDeps = (): PcDeps => ({
+  devices: async (userId) =>
+    (await getDb().select({ id: pcDevices.id, paused: pcDevices.paused, grants: pcDevices.grants, capabilities: pcDevices.capabilities })
+      .from(pcDevices).where(eq(pcDevices.clerkUserId, userId)).orderBy(desc(pcDevices.lastSeenAt)).limit(PC_PROBE_LIMIT))
+      .map((row) => ({ ...row, grants: (row.grants ?? {}) as PcGrants, capabilities: row.capabilities ?? [] })),
+  call: callPc,
+});
+
+/**
+ * Which of the user's PCs a goal can use right now. The worker can't see the API's sockets, so each
+ * PC is asked (`info`, which answers while paused) through the link, as every later call will be.
+ */
+export async function findPcDevice(userId: string, deps: PcDeps = realPcDeps()): Promise<{ deviceId: string } | { error: string }> {
+  const rows = await deps.devices(userId);
+  const reach = new Map<string, PcReach>();
+  await Promise.all(rows.map(async (row) => {
+    try {
+      await deps.call(userId, row.id, "info", {}, PC_PROBE_TIMEOUT_MS);
+      reach.set(row.id, "online");
+    } catch (error) {
+      reach.set(row.id, (error as { code?: unknown })?.code === "PC_PAUSED" ? "paused" : "offline");
+    }
+  }));
+  return choosePcDevice(rows, reach);
+}
+
+/** The user's PC as the goal's Desktop, with the mate's session started; a PcDesktopError says why not. */
+export async function ensurePcDesktop(userId: string, goalId: string, mateName: string, deps: PcDeps = realPcDeps()): Promise<Desktop> {
+  const found = await findPcDevice(userId, deps);
+  if ("error" in found) throw new PcDesktopError(found.error);
+  return connectPcDesktop({
+    deviceId: found.deviceId,
+    goalId,
+    mateName,
+    call: (method, params, timeoutMs) => deps.call(userId, found.deviceId, method, params, timeoutMs),
+  });
 }
 
 export async function computerAvailableFor(userId: string) {

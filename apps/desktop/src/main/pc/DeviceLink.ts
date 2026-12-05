@@ -20,11 +20,14 @@ import {
   type LinkState,
   type PcStatus,
 } from "./DeviceLink.logic.ts";
+import { createPcDesktop, screenSupported } from "./PcDesktop.ts";
+import { refuseScreen } from "./PcDesktop.logic.ts";
 
 /**
  * This PC's link to Mates (apps/api/src/pc/pc-link.ts, where the protocol is written down): a
- * WebSocket the app keeps open while you're signed in, so mates can later use this computer. In
- * this first step it only links, stays linked and answers `info` and `ping`.
+ * WebSocket the app keeps open while you're signed in, so mates can use this computer. It answers
+ * `info` and `ping`, and on Windows the screen methods in PcDesktop.ts, but those only once the user
+ * has let mates see the screen (the `screen` grant, sent with `ready` and again when it changes).
  *
  * Sign-in: the main process never holds the Clerk session, only a short-lived token per connect.
  * The page calls `window.mates.pc.connect({ apiUrl, token })` once signed in. Each later connect
@@ -76,10 +79,18 @@ export function installDeviceLink(appOrigins: string[]) {
   // A reconnect waiting for the page's token: a token, null when none came in time, undefined when superseded.
   let tokenWait: { resolve: (token: string | null | undefined) => void; timer: ReturnType<typeof setTimeout> } | null = null;
 
+  // What the user lets mates use on this PC, as the API last said. Nothing until it says so.
+  let grants: Record<string, boolean> = {};
+  // Checked once: whether this PC can drive its screen (Windows, with the driver's native package).
+  const screen = screenSupported();
+  const pcDesktop = createPcDesktop();
   const handlers = new Map<string, Handler>([
-    ["info", () => ({ name: NodeOS.hostname(), platform: process.platform, appVersion: Electron.app.getVersion(), paused: device.paused })],
+    ["info", () => ({ name: NodeOS.hostname(), platform: process.platform, appVersion: Electron.app.getVersion(), paused: device.paused, capabilities: screen ? ["screen"] : [] })],
     ["ping", () => ({ pong: true, at: new Date().toISOString() })],
+    // No `exec`: mates never get a shell or the files on this PC.
+    ...pcDesktop.handlers,
   ]);
+  const guard = (method: string) => refuseScreen(method, { supported: screen, granted: grants.screen === true });
 
   const status = (): PcStatus => ({ state, paused: device.paused, deviceId: device.id });
   const broadcast = (channel: string, ...args: unknown[]) => {
@@ -181,7 +192,7 @@ export function installDeviceLink(appOrigins: string[]) {
       ws.send(JSON.stringify({
         type: "hello",
         token,
-        device: { id: device.id, name: NodeOS.hostname(), platform: process.platform, appVersion: Electron.app.getVersion(), capabilities: [] },
+        device: { id: device.id, name: NodeOS.hostname(), platform: process.platform, appVersion: Electron.app.getVersion(), capabilities: screen ? ["screen"] : [] },
         paused: device.paused,
       }));
       readyTimer = setTimeout(() => ws.close(4408), READY_MS);
@@ -193,6 +204,7 @@ export function installDeviceLink(appOrigins: string[]) {
       if (frame.type === "ready") {
         clearTimeout(readyTimer);
         attempt = 0;
+        grants = frame.grants;
         setPaused(frame.paused, false);
         setState("online");
         clearInterval(pingTimer);
@@ -202,7 +214,8 @@ export function installDeviceLink(appOrigins: string[]) {
           send({ type: "ping" });
         }, PING_EVERY_MS);
       } else if (frame.type === "paused") setPaused(frame.paused, false);
-      else if (frame.type === "call") void answerCall(frame, handlers, device.paused).then(send);
+      else if (frame.type === "grants") grants = frame.grants;
+      else if (frame.type === "call") void answerCall(frame, handlers, device.paused, undefined, guard).then(send);
     };
     ws.onerror = () => {
       // onclose follows.
@@ -287,6 +300,8 @@ export function installDeviceLink(appOrigins: string[]) {
     clearInterval(watchNetwork);
     enabled = false;
     drop();
+    // Ends the mates' sessions and stops the driver, if a screen call ever loaded it.
+    void pcDesktop.shutdown();
   });
 
   return { status };

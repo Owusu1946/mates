@@ -53,5 +53,8 @@
     "tailwindcss": "~4.3.5",
     "tsrs": "7.1.0-beta.tsrs5",
     "vite": "^8.3.6"
+  },
+  "dependencies": {
+    "@trycua/cua-driver": "0.73.1"
   }
 }

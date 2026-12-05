@@ -46,6 +46,7 @@ export type HelloDevice = z.infer<typeof deviceSchema>;
 /** What the API sends the app. */
 export type ServerFrame =
   | { type: "ready"; grants: Record<string, boolean>; paused: boolean }
+  | { type: "grants"; grants: Record<string, boolean> }
   | { type: "call"; id: string; method: string; params: unknown }
   | { type: "paused"; paused: boolean }
   | { type: "pong" }

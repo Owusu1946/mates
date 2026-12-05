@@ -16,6 +16,7 @@ import { clampTimeout, parseAppFrame, PC_HELLO_MS, PcRegistry, seenDue, type Lin
  *   app → { type: "result", id, ok: true, result } | { type: "result", id, ok: false, error }
  *   app → { type: "state", paused }        the user paused or resumed from the PC
  *   API → { type: "paused", paused }       the user paused or resumed from the phone or the app
+ *   API → { type: "grants", grants }       the user changed what mates may use (screen, chrome, internet)
  *   app → { type: "ping" }  API → { type: "pong" }   every 25 s; lastSeenAt is written once a minute
  *   API → { type: "error", code, message } then closes: 4401 bad sign-in, 4409 the id is another
  *                                          account's (the app makes a new id), 4400 a bad hello
@@ -40,6 +41,11 @@ export function callDevice(userId: string, deviceId: string, method: string, par
 export function notifyPaused(deviceId: string, paused: boolean) {
   pcRegistry.setPaused(deviceId, paused);
   pcRegistry.send(deviceId, { type: "paused", paused });
+}
+
+/** Changed grants from the phone or the app, told to the PC if it's linked: it refuses screen calls without `screen`. */
+export function notifyGrants(deviceId: string, grants: Record<string, unknown>) {
+  pcRegistry.send(deviceId, { type: "grants", grants: Object.fromEntries(Object.entries(grants).filter((entry): entry is [string, boolean] => typeof entry[1] === "boolean")) });
 }
 
 const warn = (event: string) => (error: unknown) => console.warn(event, { message: error instanceof Error ? error.message : String(error) });

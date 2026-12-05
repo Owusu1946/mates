@@ -1,7 +1,7 @@
 import { tasks } from "@trigger.dev/sdk";
 import { and, desc, eq, inArray, lt } from "drizzle-orm";
 import { z } from "zod";
-import { computerConfigured, dbComputerStore, type ComputerGoal } from "./computers.js";
+import { computerConfigured, dbComputerStore, findPcDevice, type ComputerGoal } from "./computers.js";
 import { getDb } from "./db/client.js";
 import { chatMessages, chats, computerGoals } from "./db/schema.js";
 import { pushReturnTripToUser } from "./delivery.js";
@@ -31,6 +31,7 @@ export const computerUseTool = {
       type: "object",
       properties: {
         goal: { type: "string", description: "The goal in one or two sentences, with every detail needed and what counts as done." },
+        place: { type: "string", enum: ["cloud", "pc"], description: "Where to do it: cloud (the mates' computer, the default) or pc (the user's own PC through the Mates desktop app). pc only when the user asks to use their own computer/PC and it's connected." },
       },
       required: ["goal"],
       additionalProperties: false,
@@ -38,8 +39,14 @@ export const computerUseTool = {
   },
 };
 
-/** A model may write a long, detailed goal: it's kept (to a sensible length), never refused for that. */
-export const computerToolArgs = z.object({ goal: z.string().trim().min(3).transform((goal) => goal.slice(0, 1_500)) });
+/**
+ * A model may write a long, detailed goal: it's kept (to a sensible length), never refused for that.
+ * The place is the cloud computer unless the model clearly says "pc".
+ */
+export const computerToolArgs = z.object({
+  goal: z.string().trim().min(3).transform((goal) => goal.slice(0, 1_500)),
+  place: z.unknown().optional().transform((place): "cloud" | "pc" => (place === "pc" ? "pc" : "cloud")),
+});
 
 /** "2nd in line", for a task waiting behind others on the one computer. */
 export const queueLabel = (ahead: number) => {
@@ -52,12 +59,13 @@ export const queueLabel = (ahead: number) => {
 export function computerCard(goal: ComputerGoal, ahead = 0): WorkflowCard {
   const phase: WorkflowCard["phase"] =
     goal.status === "done" ? "done" : goal.status === "failed" || goal.status === "cancelled" ? "error" : goal.status === "waiting" ? "waiting" : "running";
+  const pc = goal.place === "pc";
   const label =
-    goal.status === "queued" ? ahead > 0 ? queueLabel(ahead) : "Waiting for the computer"
-      : goal.status === "running" ? goal.steps.at(-1)?.label ?? "Starting the computer"
+    goal.status === "queued" ? ahead > 0 ? queueLabel(ahead) : pc ? "Waiting for your PC" : "Waiting for the computer"
+      : goal.status === "running" ? goal.steps.at(-1)?.label ?? (pc ? "Connecting to your PC" : "Starting the computer")
         : goal.status === "waiting" ? goal.waitingFor === "user_control" ? "You have the mouse" : goal.waitingFor === "approval" ? "Needs your OK" : goal.waitingFor === "login" ? "Sign in to continue" : "Has a question"
-          : goal.status === "done" ? "Done on the computer"
-            : goal.status === "cancelled" ? "Stopped" : "Couldn’t finish on the computer";
+          : goal.status === "done" ? pc ? "Done on your PC" : "Done on the computer"
+            : goal.status === "cancelled" ? "Stopped" : pc ? "Couldn’t finish on your PC" : "Couldn’t finish on the computer";
   return {
     kind: "computer",
     phase,
@@ -65,6 +73,8 @@ export function computerCard(goal: ComputerGoal, ahead = 0): WorkflowCard {
     computer: {
       goalId: goal.id,
       goal: goal.goal,
+      // Only said for the PC, so the cloud's cards stay as they were.
+      ...(pc ? { place: "pc" as const } : {}),
       status: goal.status,
       ...(goal.waitingFor ? { waitingFor: goal.waitingFor } : {}),
       ...(goal.question ? { question: goal.question } : {}),
@@ -79,16 +89,23 @@ export function computerCard(goal: ComputerGoal, ahead = 0): WorkflowCard {
 
 /** Starts a goal from the chat. Returns the card, or an error the mate can relay. */
 export async function startComputerGoal(userId: string, chatId: string | null, mateId: string | null, raw: unknown) {
-  if (!computerConfigured()) return { error: "The computer isn't set up on this server." };
+  const { goal, place } = computerToolArgs.parse(raw);
+  // The user's own PC needs no cloud computer set up here, only a linked PC that's allowed.
+  if (place === "cloud" && !computerConfigured()) return { error: "The computer isn't set up on this server." };
   if (!canUseComputer(await userPlan(userId))) return { error: "The computer comes with Pro and Max.", upgrade: true };
-  const { goal } = computerToolArgs.parse(raw);
   await assertComputerUsage(userId);
+  if (place === "pc") {
+    // Told now, not after the goal starts: the mate can say so (or offer the cloud computer).
+    const found = await findPcDevice(userId);
+    if ("error" in found) return { error: found.error };
+  }
+  // A PC goal still belongs to the user's computer row (it's never started for one): one goal at a time either way.
   const computer = (await dbComputerStore.byUser(userId)) ?? (await dbComputerStore.create(userId));
   // One mouse: a task behind others waits its turn (the worker runs one per user at a time).
   const ahead = await getDb().$count(computerGoals, and(eq(computerGoals.computerId, computer.id), inArray(computerGoals.status, ACTIVE_GOAL)));
-  const [row] = await getDb().insert(computerGoals).values({ clerkUserId: userId, computerId: computer.id, chatId, mateId, goal }).returning();
+  const [row] = await getDb().insert(computerGoals).values({ clerkUserId: userId, computerId: computer.id, chatId, mateId, goal, place }).returning();
   await tasks.trigger("computer-goal", { goalId: row!.id }, { concurrencyKey: userId, idempotencyKey: `computer_${row!.id}` });
-  return { started: true as const, goalId: row!.id, ahead, card: computerCard(row!, ahead) };
+  return { started: true as const, goalId: row!.id, place, ahead, card: computerCard(row!, ahead) };
 }
 
 export async function ownedGoal(userId: string, id: string) {

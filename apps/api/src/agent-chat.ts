@@ -1010,7 +1010,9 @@ export async function createAgentResponse(
               });
               if ("card" in result && result.card) {
                 card(`computer_${result.goalId}`, result.card);
-                messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ started: true, goalId: result.goalId, next: "The work continues on the user's computer, which they can watch live; the result arrives as a new message. Tell the user in one short sentence; don't describe steps or claim anything is done." }) });
+                messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ started: true, goalId: result.goalId, next: result.place === "pc"
+                  ? "The work continues on the user's own PC, in the background; the result arrives as a new message. Tell the user in one short sentence; don't describe steps or claim anything is done."
+                  : "The work continues on the user's computer, which they can watch live; the result arrives as a new message. Tell the user in one short sentence; don't describe steps or claim anything is done." }) });
               } else messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
             } else if (call.function.name === "cooper_make_deck" || call.function.name === "cooper_edit_deck") {
               const making = call.function.name === "cooper_make_deck";

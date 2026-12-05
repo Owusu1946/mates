@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { executeComputerGoal, gate, MAX_STEPS, repeats, retyped, type Action, type AgentDeps, type ThinkInput } from "./computer-agent.js";
-import { computerToolArgs, queueLabel } from "./computer-goals.js";
+import { executeComputerGoal, focusAfter, gate, MAX_STEPS, repeats, retyped, systemPrompt, toolsFor, type Action, type AgentDeps, type ThinkInput } from "./computer-agent.js";
+import { computerCard, computerToolArgs, queueLabel } from "./computer-goals.js";
+import { choosePcDevice, ensurePcDesktop, findPcDevice, PC_NO_DRIVER, PC_NO_SCREEN, PC_NOT_CONNECTED, PC_PAUSED, type PcCandidate, type PcDeps, type PcReach } from "./computers.js";
 import type { Computer, ComputerGoal } from "./computers.js";
+import { PcDesktopError } from "./desktop/pc.js";
+import { PcError } from "./pc/pc-link.logic.js";
 import type { Desktop, ScreenElement } from "./desktop/types.js";
 import { COMPUTER_HARD_MODEL, COMPUTER_MODEL } from "./models.js";
 
@@ -15,7 +18,7 @@ const button = (name: string): ScreenElement => ({ id: name, role: "push button"
 type Harness = { goal: ComputerGoal; actions: string[] };
 
 /** A fake desktop, a scripted model and an in-memory goal, so a whole run can be driven in a test. */
-function harness(script: (Action | Error | ((input: ThinkInput) => Action))[], options: { elements?: ScreenElement[]; watching?: boolean; controller?: Computer["controller"]; onSleep?: (h: Harness) => void; busy?: number } = {}) {
+function harness(script: (Action | Error | ((input: ThinkInput) => Action))[], options: { elements?: ScreenElement[]; watching?: boolean; controller?: Computer["controller"]; onSleep?: (h: Harness) => void; busy?: number; place?: "cloud" | "pc"; screen?: { width: number; height: number } } = {}) {
   // Claims refused this many times first, as when another task holds the computer.
   let busy = options.busy ?? 0;
   let clock = 1_000_000;
@@ -24,18 +27,21 @@ function harness(script: (Action | Error | ((input: ThinkInput) => Action))[], o
   const announced: string[] = [];
   const notified: ComputerGoal[] = [];
   let goal: ComputerGoal = {
-    id: "g1", clerkUserId: "u1", computerId: "c1", chatId: "chat1", mateId: null, goal: "Find the price of rice on jumia", place: "cloud", status: "queued",
+    id: "g1", clerkUserId: "u1", computerId: "c1", chatId: "chat1", mateId: null, goal: "Find the price of rice on jumia", place: options.place ?? "cloud", status: "queued",
     waitingFor: null, question: null, reply: null, approvals: [], cancelRequested: false, steps: [], summary: null, evidence: [],
     recordingPath: null, model: null, costUsd: null, error: null, files: [], createdAt: new Date(0), updatedAt: new Date(0),
   };
   const computer = { id: "c1", lastViewedAt: options.watching ? new Date(clock) : null, controller: options.controller ?? "mate" } as Computer;
   const touched: Partial<Computer>[] = [];
+  const inputs: ThinkInput[] = [];
+  const clicks: { x: number; y: number; element?: string }[] = [];
+  let ended = 0;
   const desktop: Desktop = {
     id: "sbx",
-    screenshot: async () => ({ jpegBase64: "x", width: 1024, height: 768 }),
+    screenshot: async () => ({ jpegBase64: "x", ...(options.screen ?? { width: 1024, height: 768 }) }),
     elements: async () => options.elements ?? [field(), button("Search")],
     move: async (x, y) => { actions.push(`move ${x},${y}`); },
-    click: async (x, y) => { actions.push(`click ${x},${y}`); },
+    click: async (x, y, clickOptions) => { actions.push(`click ${x},${y}`); clicks.push({ x, y, ...(clickOptions?.element ? { element: clickOptions.element } : {}) }); },
     drag: async () => { actions.push("drag"); },
     scroll: async () => { actions.push("scroll"); },
     type: async (text, delay) => { actions.push(`type ${text}${delay ? ` @${delay}ms` : ""}`); },
@@ -45,12 +51,22 @@ function harness(script: (Action | Error | ((input: ThinkInput) => Action))[], o
     caption: async () => {},
     startRecording: async () => "rec1",
     stopRecording: async () => "/home/daytona/rec1.mp4",
+    ...(options.place === "pc" ? {
+      startRecording: async () => null,
+      stopRecording: async () => null,
+      exec: async () => { throw new Error("No shell on your PC"); },
+      windows: async () => [{ id: "65812", title: "Notes", app: "Notepad" }, { id: "1234", title: "Inbox", app: "Outlook" }],
+      openApp: async (name: string) => { actions.push(`open ${name}`); return `opened ${name}`; },
+      focusWindow: async (id: string) => { actions.push(`focus ${id}`); return `now working in ${id}`; },
+      end: async () => { ended++; },
+    } : {}),
   };
   const queue = [...script];
   const h = {
     get goal() { return goal; },
     set goal(next: ComputerGoal) { goal = next; },
-    actions, models, announced, notified, touched,
+    actions, models, announced, notified, touched, inputs, clicks,
+    get ended() { return ended; },
     deps: {
       store: {
         load: async () => goal,
@@ -64,8 +80,10 @@ function harness(script: (Action | Error | ((input: ThinkInput) => Action))[], o
         touchComputer: async (_id, values) => { touched.push(values); },
       },
       ensure: async () => ({ computer, desktop }),
+      ensurePc: async () => desktop,
       think: async (input) => {
         models.push(input.model);
+        inputs.push(input);
         const next = queue.shift() ?? { name: "fail", args: { reason: "script ran out" } };
         if (next instanceof Error) throw next;
         return { action: typeof next === "function" ? next(input) : next, model: input.model, costUsd: 0.01 };
@@ -367,5 +385,175 @@ describe("staying on", () => {
     await executeComputerGoal("g1", signal(), { ...h.deps, now: () => (clock += 1_000), keepAlive: async () => { kept++; } });
     expect(kept).toBeGreaterThan(1);
     expect(kept).toBeLessThan(30);
+  });
+});
+
+// ── The user's own PC (place "pc") ─────────────────────────────────────────────────────────
+
+const secretField = (over: Partial<ScreenElement> = {}): ScreenElement => ({ id: "s1:2", role: "password text", name: "Password", bounds: { x: 20, y: 140, width: 200, height: 20 }, focused: false, secret: true, ...over });
+
+describe("gates for secret fields", () => {
+  it("counts an element marked secret as a password field, whatever its role or name", () => {
+    const pin = field({ role: "entry", name: "Field 3278926", focused: true, secret: true });
+    expect(gate({ name: "type", args: { text: "x" } }, [pin], [])).toMatchObject({ allow: false, ask: "login" });
+    // The AT-SPI rule still holds without the flag.
+    expect(gate({ name: "type", args: { text: "x" } }, [field({ role: "password text", focused: true })], [])).toMatchObject({ allow: false, ask: "login" });
+  });
+
+  it("on the PC, guards typing by the field last clicked, or any secret field when focus is unknown", () => {
+    const user = field({ name: "Username" });
+    const password = secretField();
+    const type: Action = { name: "type", args: { text: "kofi" } };
+    expect(gate(type, [user, password], [], user)).toEqual({ allow: true });
+    expect(gate(type, [user, password], [], password)).toMatchObject({ allow: false, ask: "login" });
+    expect(gate(type, [user, password], [], null)).toMatchObject({ allow: false, ask: "login" });
+    expect(gate(type, [user], [], null)).toEqual({ allow: true });
+  });
+
+  it("tracks focus from the mate's clicks: by number, by the smallest control under x/y, lost after a key", () => {
+    const user = field({ id: "u", name: "Username", bounds: { x: 0, y: 0, width: 300, height: 300 } });
+    const password = secretField({ bounds: { x: 20, y: 140, width: 200, height: 20 } });
+    expect(focusAfter({ name: "click", args: { element: 2 } }, [user, password], null)).toBe(password);
+    expect(focusAfter({ name: "click", args: { x: 30, y: 150 } }, [user, password], null)).toBe(password);
+    expect(focusAfter({ name: "type", args: { text: "x" } }, [user, password], user)).toBe(user);
+    expect(focusAfter({ name: "key", args: { key: "tab" } }, [user, password], user)).toBeNull();
+  });
+});
+
+describe("prompts and tools per place", () => {
+  it("tells the mate it's on the user's real Windows PC, with no terminal", () => {
+    const cloud = systemPrompt("Kofi");
+    const pc = systemPrompt("Kofi", "pc");
+    expect(cloud).toContain("Linux desktop, 1024×768");
+    expect(systemPrompt("Kofi", "cloud")).toBe(cloud);
+    expect(pc).toContain("Windows PC");
+    expect(pc).toContain("real computer");
+    expect(pc).toContain("no shell");
+    expect(pc).not.toContain("~/Shared");
+  });
+
+  it("hides the shell on the PC and offers opening and switching apps instead", () => {
+    const names = (place?: "cloud" | "pc") => toolsFor(place).map((tool) => tool.function.name);
+    expect(names()).toContain("shell");
+    expect(names("cloud")).toEqual(names());
+    expect(names("pc")).not.toContain("shell");
+    expect(names("pc")).toEqual(expect.arrayContaining(["open_app", "switch_window", "click", "type", "done"]));
+    expect(names()).not.toContain("open_app");
+  });
+});
+
+describe("a goal on the user's PC", () => {
+  it("runs on the PC's desktop: no cloud computer touched, no recording or files, its session ended", async () => {
+    const h = harness([
+      { name: "open_app", args: { label: "Opening Notepad", name: "Notepad" } },
+      { name: "click", args: { label: "Clicking Save", element: 2, intent: "save the list" } },
+      { name: "done", args: { label: "Done", summary: "Saved.", evidence: [{ label: "Notepad shows the list" }] } },
+    ], { place: "pc", screen: { width: 1366, height: 700 } });
+    let ensured = 0;
+    (h.deps as AgentDeps).ensure = async () => { ensured++; throw new Error("the cloud computer must not start"); };
+    const saved: string[] = [];
+    (h.deps as AgentDeps).saveFile = async (_goal, file) => { saved.push(file.name); return "att"; };
+    await executeComputerGoal("g1", signal(), h.deps);
+    expect(h.goal).toMatchObject({ status: "done", summary: "Saved.", recordingPath: null });
+    expect(ensured).toBe(0);
+    expect(h.touched).toEqual([]);
+    expect(saved).toEqual([]);
+    expect(h.ended).toBe(1);
+    expect(h.actions).toEqual(["open Notepad", "click 450,320"]);
+    // A numbered control is clicked by its token on the PC.
+    expect(h.clicks).toEqual([{ x: 450, y: 320, element: "Search" }]);
+    expect(h.inputs[0]).toMatchObject({ place: "pc", windows: [{ id: "65812", title: "Notes", app: "Notepad" }, { id: "1234", title: "Inbox", app: "Outlook" }] });
+    expect(h.inputs[0]!.system).toContain("Windows PC");
+  });
+
+  it("switches to a window by its number in the list", async () => {
+    const h = harness([{ name: "switch_window", args: { label: "Going to Outlook", window: 2 } }, done()], { place: "pc" });
+    await executeComputerGoal("g1", signal(), h.deps);
+    expect(h.actions).toEqual(["focus 1234"]);
+  });
+
+  it("keeps x/y clicks on the screenshot's own size, not 1024×768", async () => {
+    const far: Action = { name: "click", args: { label: "Click", x: 5_000, y: 5_000, intent: "open the menu" } };
+    const pc = harness([far, done()], { place: "pc", screen: { width: 1366, height: 700 } });
+    await executeComputerGoal("g1", signal(), pc.deps);
+    expect(pc.actions).toEqual(["click 1365,699"]);
+    expect(pc.clicks).toEqual([{ x: 1365, y: 699 }]);
+    const cloud = harness([far, done()]);
+    await executeComputerGoal("g1", signal(), cloud.deps);
+    expect(cloud.actions).toEqual(["click 1023,767"]);
+    expect(cloud.clicks).toEqual([{ x: 1023, y: 767 }]);
+  });
+
+  it("asks the user to sign in when typing after clicking a password field on the PC", async () => {
+    const h = harness([
+      { name: "click", args: { label: "Password", element: 2, intent: "focus the password" } },
+      { name: "type", args: { label: "Signing in", text: "hunter2" } },
+      done(),
+    ], {
+      place: "pc",
+      elements: [field({ name: "Username" }), secretField()],
+      onSleep: (x) => { if (x.goal.status === "waiting") x.goal = { ...x.goal, status: "running", reply: "continue", waitingFor: null }; },
+    });
+    await executeComputerGoal("g1", signal(), h.deps);
+    expect(h.actions.some((a) => a.includes("hunter2"))).toBe(false);
+    expect(h.notified[0]).toMatchObject({ waitingFor: "login" });
+  });
+
+  it("fails clearly when the PC can't be used", async () => {
+    const h = harness([done()], { place: "pc" });
+    (h.deps as AgentDeps).ensurePc = async () => { throw new PcDesktopError(PC_PAUSED); };
+    await executeComputerGoal("g1", signal(), h.deps);
+    expect(h.goal).toMatchObject({ status: "failed", error: PC_PAUSED });
+  });
+
+  it("says on its card that it's on the user's PC, and leaves cloud cards as they were", () => {
+    const base = { id: "g1", goal: "Write a list", status: "running", steps: [], waitingFor: null, question: null, summary: null, evidence: [], files: [], error: null } as unknown as ComputerGoal;
+    expect(computerCard({ ...base, place: "pc" })).toMatchObject({ label: "Connecting to your PC", computer: { place: "pc" } });
+    const cloud = computerCard({ ...base, place: "cloud" });
+    expect(cloud.label).toBe("Starting the computer");
+    expect(cloud.computer).not.toHaveProperty("place");
+  });
+
+  it("takes place from the chat tool only when it says pc", () => {
+    expect(computerToolArgs.parse({ goal: "Open Notepad", place: "pc" }).place).toBe("pc");
+    expect(computerToolArgs.parse({ goal: "Open Notepad" }).place).toBe("cloud");
+    expect(computerToolArgs.parse({ goal: "Open Notepad", place: "laptop" }).place).toBe("cloud");
+  });
+});
+
+describe("choosing the user's PC", () => {
+  const row = (id: string, over: Partial<PcCandidate> = {}): PcCandidate => ({ id, paused: false, grants: { screen: true }, capabilities: ["screen"], ...over });
+  const reach = (entries: [string, PcReach][]) => new Map(entries);
+
+  it("picks the newest PC that's online, unpaused, able and allowed", () => {
+    expect(choosePcDevice([row("a"), row("b")], reach([["a", "offline"], ["b", "online"]]))).toEqual({ deviceId: "b" });
+    expect(choosePcDevice([row("a"), row("b")], reach([["a", "online"], ["b", "online"]]))).toEqual({ deviceId: "a" });
+  });
+
+  it("says plainly why not: not connected, paused, can't drive its screen, or not allowed", () => {
+    expect(choosePcDevice([], reach([]))).toEqual({ error: PC_NOT_CONNECTED });
+    expect(choosePcDevice([row("a")], reach([["a", "offline"]]))).toEqual({ error: PC_NOT_CONNECTED });
+    expect(choosePcDevice([row("a")], reach([["a", "paused"]]))).toEqual({ error: PC_PAUSED });
+    expect(choosePcDevice([row("a", { paused: true })], reach([["a", "online"]]))).toEqual({ error: PC_PAUSED });
+    expect(choosePcDevice([row("a", { capabilities: [] })], reach([["a", "online"]]))).toEqual({ error: PC_NO_DRIVER });
+    expect(choosePcDevice([row("a", { grants: {} })], reach([["a", "online"]]))).toEqual({ error: PC_NO_SCREEN });
+  });
+
+  it("asks each PC whether it's there over the link, and builds the Desktop on the one chosen", async () => {
+    const asked: string[] = [];
+    const deps: PcDeps = {
+      devices: async () => [row("old"), row("new")],
+      call: async (_userId, deviceId, method) => {
+        asked.push(`${deviceId}:${method}`);
+        if (deviceId === "old") throw new PcError("PC_OFFLINE");
+        return { ok: true };
+      },
+    };
+    expect(await findPcDevice("u1", deps)).toEqual({ deviceId: "new" });
+    const desktop = await ensurePcDesktop("u1", "g1", "Kofi", deps);
+    expect(desktop.id).toBe("pc:new");
+    expect(asked).toContain("new:pc.session.start");
+    const paused: PcDeps = { devices: async () => [row("a")], call: async () => { throw new PcError("PC_PAUSED"); } };
+    await expect(ensurePcDesktop("u1", "g1", "Kofi", paused)).rejects.toThrow(PC_PAUSED);
   });
 });
