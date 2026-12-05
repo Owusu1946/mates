@@ -52,6 +52,7 @@ export function parseDeviceFile(raw: string | null): DeviceFile | null {
 
 export type ServerFrame =
   | { type: "ready"; grants: Record<string, boolean>; paused: boolean }
+  | { type: "grants"; grants: Record<string, boolean> }
   | { type: "call"; id: string; method: string; params: unknown }
   | { type: "paused"; paused: boolean }
   | { type: "pong" }
@@ -67,11 +68,13 @@ export function parseServerFrame(raw: unknown): ServerFrame | null {
     return null;
   }
   if (!value || typeof value !== "object") return null;
+  const grants = () => (value.grants && typeof value.grants === "object" ? Object.fromEntries(Object.entries(value.grants).filter((entry): entry is [string, boolean] => typeof entry[1] === "boolean")) : {});
   switch (value.type) {
-    case "ready": {
-      const grants = value.grants && typeof value.grants === "object" ? Object.fromEntries(Object.entries(value.grants).filter((entry): entry is [string, boolean] => typeof entry[1] === "boolean")) : {};
-      return { type: "ready", grants, paused: value.paused === true };
-    }
+    case "ready":
+      return { type: "ready", grants: grants(), paused: value.paused === true };
+    // The user changed what mates may use on this PC (the app or the phone), while it's linked.
+    case "grants":
+      return { type: "grants", grants: grants() };
     case "call":
       return typeof value.id === "string" && typeof value.method === "string" ? { type: "call", id: value.id, method: value.method, params: value.params ?? null } : null;
     case "paused":
@@ -95,19 +98,23 @@ export type Handler = (params: unknown) => Promise<unknown> | unknown;
 export const ALLOWED_WHILE_PAUSED = new Set(["info"]);
 
 /**
- * Answers one call: an unknown method or a paused PC is refused; every handler races its deadline,
- * and whatever it throws comes back as a short error, never a stack.
+ * Answers one call: an unknown method or a paused PC is refused, then whatever `guard` refuses (the
+ * screen methods without the platform or the user's grant); every handler races its deadline, and
+ * whatever it throws comes back as a short error, never a stack.
  */
 export async function answerCall(
   frame: { id: string; method: string; params: unknown },
   handlers: ReadonlyMap<string, Handler>,
   paused: boolean,
   deadlineMs = CALL_DEADLINE_MS,
+  guard: (method: string) => string | null = () => null,
 ): Promise<CallResult> {
   const refuse = (error: string): CallResult => ({ type: "result", id: frame.id, ok: false, error });
   const handler = handlers.get(frame.method);
   if (!handler) return refuse("UNKNOWN_METHOD");
   if (paused && !ALLOWED_WHILE_PAUSED.has(frame.method)) return refuse("PC_PAUSED");
+  const refusal = guard(frame.method);
+  if (refusal) return refuse(refusal);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const deadline = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error("PC_TIMEOUT")), deadlineMs);
