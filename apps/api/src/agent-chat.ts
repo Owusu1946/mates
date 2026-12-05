@@ -1,3 +1,4 @@
+import { lookupScopes as captureLookupScopes, scopeForToolkit, lookupResultState, lookupResultCopy, lookupHistory, lookupCardPresentation, type LookupScope } from "./lookup-scope.js";
 import { chatSettings } from "./model-settings.js";
 import { agentInstructions as instructions, lookupInstructions, resultInstructions } from "./chat-instructions.js";
 import { and, eq } from "drizzle-orm";
@@ -133,6 +134,20 @@ function toolFailed(value: unknown): boolean {
     return true;
   if (Array.isArray(item.results) && item.results.some(toolFailed)) return true;
   return toolFailed(item.data) || toolFailed(item.response);
+}
+
+function accountLabelsFromHistory(messages: { role?: unknown; content?: unknown }[]): Record<string, string> {
+  const labels: Record<string, string> = {};
+  for (const message of messages) {
+    if (message.role !== "system" || typeof message.content !== "string") continue;
+    try {
+      const saved = JSON.parse(message.content).cooperAccountLabels;
+      if (saved && typeof saved === "object") for (const [key, label] of Object.entries(saved)) {
+        if (typeof label === "string") labels[key] = label;
+      }
+    } catch {}
+  }
+  return labels;
 }
 
 /** Options to pick from when a toolkit has several connected accounts and none is pinned yet. */
@@ -341,7 +356,7 @@ export async function createAgentResponse(
         });
         run.messages.push({
           role: "system",
-          content: JSON.stringify({ cooperAccounts: pinned }),
+          content: JSON.stringify({ cooperAccounts: pinned, cooperAccountLabels: { ...accountLabelsFromHistory(run.messages), [selected.toolkit]: owned.items.find(account => account.id === selected.accountId)?.alias ?? "Selected connected account" } }),
         });
       }
       resumeInstruction = `The user selected ${selected.label} (${selected.toolkit}). Use that app/account for the original request. Do not ask them to repeat the task.`;
@@ -495,6 +510,9 @@ export async function createAgentResponse(
   });
   const sources = new Map<string, Map<string, Record<string, unknown>>>();
   const emptyLookups = new Set<string>();
+  const lookupScopeHistory: LookupScope[] = [];
+  const shownResultToolkits = new Set<string>();
+  const selectedAccountLabels = accountLabelsFromHistory(messages);
   // Pages seen earlier in this run keep their ids when it resumes.
   const ledger = new SourceLedger(
     messages.flatMap((message) => {
@@ -514,6 +532,7 @@ export async function createAgentResponse(
     if (message.role === "tool" && message.content) {
       try {
         const saved = JSON.parse(message.content);
+        if (Array.isArray(saved.cooperLookupScopes)) lookupScopeHistory.push(...saved.cooperLookupScopes);
         const groups = Array.isArray(saved.cooperTools)
           ? appSourceGroups(saved.cooperTools, saved.result)
           : saved.cooperToolkit ? [{ toolkit: saved.cooperToolkit, result: saved.result }] : [];
@@ -851,33 +870,33 @@ export async function createAgentResponse(
               await getDb().update(agentRuns).set({ status: "waiting_browser", pendingToolkit: paused.id, messages: [...messages, { role: "assistant", content: text }] as unknown as Record<string, unknown>[], updatedAt: new Date() }).where(eq(agentRuns.id, runId));
               return;
             }
-            if (!hasResults)
-              for (const [toolkit, evidence] of sources) {
-                if (toolkit === "web" && ledger.size) continue; // Shown as the Sources pill instead.
-                const items = fallbackItems(toolkit, evidence);
-                if (!items.length && !emptyLookups.has(toolkit)) continue;
-                const app = toolkit === "web" ? null : await getApp(session, toolkit);
-                card(`results_${runId}_${toolkit}`, {
-                  kind: "results",
-                  phase: "done",
-                  label: items.length
-                    ? `${app?.name ?? toolkit} results`
-                    : "Nothing found",
-                  detail: items.length
-                    ? "From the records checked for this request."
-                    : "No matching records were returned for this search.",
-                  toolkit,
-                  name: app?.name,
-                  logo: app?.logo,
-                  items,
-                  followUps: [
-                    {
-                      label: "Refine search",
-                      prompt: `Refine the previous ${app?.name ?? toolkit} search.`,
-                    },
-                  ],
-                });
-              }
+            for (const toolkit of new Set([...sources.keys(), ...lookupScopeHistory.map(scope => scope.toolkit)])) {
+              if (shownResultToolkits.has(toolkit)) continue;
+              const evidence = sources.get(toolkit) ?? new Map<string, Record<string, unknown>>();
+              const scopes = scopeForToolkit(lookupScopeHistory, toolkit);
+              if (toolkit === "web" && ledger.size) continue; // Shown as the Sources pill instead.
+              const items = fallbackItems(toolkit, evidence);
+              if (!items.length && !emptyLookups.has(toolkit) && !scopes.length) continue;
+              const app = toolkit === "web" ? null : await appFor(toolkit);
+              card(`results_${runId}_${toolkit}`, {
+                kind: "results",
+                phase: "done",
+                ...(scopes.length ? lookupCardPresentation(scopes, items.length) : {}),
+                label: scopes.length ? `${app?.name ?? toolkit} lookup` : items.length ? `${app?.name ?? toolkit} results` : "Nothing found",
+                detail: scopes.length ? lookupCardPresentation(scopes, items.length).detail : items.length ? "From the records checked for this request." : "No matching records were returned for this search.",
+                ...(scopes.length ? { lookupScopes: scopes } : {}),
+                toolkit,
+                name: app?.name,
+                logo: app?.logo,
+                items,
+                followUps: [
+                  {
+                    label: "Refine search",
+                    prompt: `Refine the previous ${app?.name ?? toolkit} search.`,
+                  },
+                ],
+              });
+            }
             if (ledger.size) card(`sources_${runId}`, sourcesCard(ledger.forAnswer(text)));
             finishActivity();
             await getDb()
@@ -1212,19 +1231,22 @@ export async function createAgentResponse(
                   throw new Error(
                     "Read this app's data successfully before showing results.",
                   );
-                if (!data.items.length && !emptyLookups.has(data.toolkit))
+                const scopes = scopeForToolkit(lookupScopeHistory, data.toolkit);
+                if (!data.items.length && (scopes.length ? lookupResultState(scopes) !== "empty" : !emptyLookups.has(data.toolkit)))
                   throw new Error(
                     "An empty lookup has not been verified. Inspect the returned data; do not claim nothing was found.",
                   );
                 const items = groundedItems(data, evidence);
                 hasResults = true;
+                shownResultToolkits.add(data.toolkit);
                 finishWithResults = true;
-                const app = data.toolkit === "web" ? null : await getApp(session, data.toolkit);
+                const app = data.toolkit === "web" ? null : await appFor(data.toolkit);
                 card(call.id, {
                   kind: "results",
                   phase: "done",
-                  label: data.title,
-                  detail: data.summary,
+                  label: scopes.length ? `${app?.name ?? data.toolkit} results` : data.title,
+                  detail: scopes.length ? lookupResultCopy[lookupResultState(scopes)] : data.summary,
+                  ...(scopes.length ? { lookupScopes: scopes } : {}),
                   toolkit: data.toolkit,
                   name: app?.name,
                   logo: app?.logo,
@@ -1237,7 +1259,8 @@ export async function createAgentResponse(
                   content: JSON.stringify({
                     displayed: true,
                     items,
-                    summary: data.summary,
+                    summary: scopes.length ? lookupResultCopy[lookupResultState(scopes)] : data.summary,
+                    ...(scopes.length ? { displayedLookupScopes: scopes } : {}),
                     ...(pageAppsEnabled() ? { next: "If the user asked for a page, tracker or app built from this, build it now with cooper_show_html in this same reply, using these items; otherwise answer briefly." } : {}),
                   }),
                 });
@@ -1510,12 +1533,16 @@ export async function createAgentResponse(
               const appOf = (slug: string) => (slug && !slug.startsWith("COMPOSIO_") ? toolkitOf(slug) : undefined);
               if (batch.length) for (const tool of batch) activity(describeStep(tool.tool_slug ?? "", tool.arguments ?? {}), appOf(tool.tool_slug ?? ""));
               else activity(describeStep(call.function.name, args), appOf(call.function.name));
+              const scopeTime = new Date().toISOString();
+              let callScopes: LookupScope[] | undefined;
               try {
                 const output = await getComposio().provider.executeToolCall(
                   session,
                   call,
                 );
                 const parsed: unknown = JSON.parse(output);
+                const scopes = callScopes = captureLookupScopes({ callId: call.id, tools: batch, result: parsed, checkedAt: scopeTime, accounts: selectedAccountLabels, sessionId: session.sessionId });
+                lookupScopeHistory.push(...scopes);
                 const failed = toolFailed(parsed);
                 if (failed && toolkit) {
                   const status = await getApp(session, toolkit);
@@ -1580,18 +1607,12 @@ export async function createAgentResponse(
                 messages.push({
                   role: "tool",
                   tool_call_id: call.id,
-                  content: JSON.stringify({
-                    result: parsed,
-                    ...(!failed && batch.length ? { cooperTools: batch.map(tool => tool.tool_slug) } : {}),
-                  }).slice(0, 100_000),
+                  content: lookupHistory(parsed, scopes, !failed ? batch.map(tool => tool.tool_slug ?? "").filter(Boolean) : []),
                 });
               } catch {
-                messages.push({
-                  role: "tool",
-                  tool_call_id: call.id,
-                  content:
-                    "Tool execution failed. Explain honestly and offer a useful next step.",
-                });
+                const scopes = callScopes ?? captureLookupScopes({ callId: call.id, tools: batch, threw: true, checkedAt: scopeTime, accounts: selectedAccountLabels, sessionId: session.sessionId });
+                if (!callScopes) lookupScopeHistory.push(...scopes);
+                messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ error: "Tool execution failed. Explain honestly and offer a useful next step.", cooperLookupScopes: scopes }) });
               }
             }
           }
