@@ -1,4 +1,5 @@
 import { Button } from "../components/ui/Button.tsx";
+import { Icon } from "../components/ui/Icon.tsx";
 import { Tooltip } from "../components/ui/Tooltip.tsx";
 import type { Chat, Mate } from "../data/sampleCrew.ts";
 import { cn } from "../lib/utils.ts";
@@ -29,24 +30,21 @@ export function ChatHeader({ chat, lead, mates, side, inCall, computerBusy, onCa
   const subtitle = chat.kind === "group" ? mates.map((mate) => mate.name).join(", ") : chat.kind === "thread" ? `${lead.name} · ${status}` : status;
   return (
     <header className="workspace-page-header relative flex h-13 shrink-0 items-center gap-2.5 px-6">
-      {chat.kind !== "group" ? (
-        <MateAvatar mate={lead} size={32} />
-      ) : (
-        <div className="flex -space-x-1.5">
-          {mates.slice(0, 3).map((mate) => (
-            <MateAvatar key={mate.id} mate={{ ...mate, status: "idle" }} size={20} />
-          ))}
-        </div>
-      )}
-      <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 items-center gap-1">
-          <h2 className="truncate text-sm font-semibold">{chat.title}</h2>
-          <Tooltip side="bottom" content={chat.kind === "group" ? "Edit group" : `Edit ${lead.name}`}>
-            <Button variant="ghost-muted" size="icon-xs" icon="edit" aria-label={chat.kind === "group" ? "Edit group" : `Edit ${lead.name}`} onClick={onEdit} />
-          </Tooltip>
-        </div>
-        <p className="truncate text-2xs text-ink-soft">{subtitle}</p>
-      </div>
+      <Tooltip side="bottom" content={chat.kind === "group" ? "Edit group" : `Edit ${lead.name}`}>
+        <button type="button" onClick={onEdit} aria-label={chat.kind === "group" ? "Edit group" : `Edit ${lead.name}`} className="group flex min-w-0 items-center gap-2.5 rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-brand">
+          {chat.kind !== "group" ? <MateAvatar mate={lead} size={36} /> : (
+            <span className="flex shrink-0 -space-x-1.5">
+              {mates.slice(0, 3).map((mate) => <MateAvatar key={mate.id} mate={{ ...mate, status: "idle" }} size={24} />)}
+            </span>
+          )}
+          <span className="flex min-w-0 flex-col gap-0.5">
+            <span role="heading" aria-level={2} className="truncate text-sm leading-5 font-semibold">{chat.title}</span>
+            <span className="truncate text-xs leading-4 text-ink-soft">{subtitle}</span>
+          </span>
+          <Icon name="edit" size={12} className="shrink-0 text-ink-soft opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
+        </button>
+      </Tooltip>
+      <span className="min-w-0 flex-1" />
       <Tooltip side="bottom" content={inCall ? "Back to the call" : chat.kind === "group" ? `Call ${chat.title}` : `Call ${lead.name}`}>
         <Button variant={side === "call" ? "secondary" : "ghost-muted"} size="icon-sm" icon="phone" aria-label="Call" aria-pressed={side === "call"} onClick={onCall} className={cn(inCall && "text-ok-ink")} />
       </Tooltip>
