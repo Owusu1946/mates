@@ -66,6 +66,7 @@
 }
 
 .wl-mascot {
+  pointer-events: none;
   position: relative;
   display: flex;
   align-items: center;

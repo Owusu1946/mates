@@ -32,7 +32,7 @@ const { title = "", faces = [], header = "stack", screen = "chat", background } 
 const full = screen === "full";
 ---
 
-<div class:list={["device", { full }]} aria-hidden={full ? undefined : "true"} style={background ? `--screen-bg: ${background}` : undefined}>
+<div data-demo-surface inert class:list={["device", { full }]} aria-hidden={full ? undefined : "true"} style={background ? `--screen-bg: ${background}` : undefined}>
   <span class="btn action"></span>
   <span class="btn vol-up"></span>
   <span class="btn vol-down"></span>

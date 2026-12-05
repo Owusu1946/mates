@@ -15438,6 +15438,36 @@ snapshots:
     dependencies:
       event-target-shim: 5.0.1
 
+  '@trycua/cua-driver-darwin-arm64@0.73.1':
+    optional: true
+
+  '@trycua/cua-driver-darwin-x64@0.73.1':
+    optional: true
+
+  '@trycua/cua-driver-linux-arm64-gnu@0.73.1':
+    optional: true
+
+  '@trycua/cua-driver-linux-x64-gnu@0.73.1':
+    optional: true
+
+  '@trycua/cua-driver-win32-arm64-msvc@0.73.1':
+    optional: true
+
+  '@trycua/cua-driver-win32-x64-msvc@0.73.1':
+    optional: true
+
+  '@trycua/cua-driver@0.73.1':
+    dependencies:
+      '@ubjs/core': 0.31.0-3
+      '@ubjs/node': 0.31.0-3
+    optionalDependencies:
+      '@trycua/cua-driver-darwin-arm64': 0.73.1
+      '@trycua/cua-driver-darwin-x64': 0.73.1
+      '@trycua/cua-driver-linux-arm64-gnu': 0.73.1
+      '@trycua/cua-driver-linux-x64-gnu': 0.73.1
+      '@trycua/cua-driver-win32-arm64-msvc': 0.73.1
+      '@trycua/cua-driver-win32-x64-msvc': 0.73.1
+
   accepts@1.3.8:
     dependencies:
       mime-types: 2.1.35

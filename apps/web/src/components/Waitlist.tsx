@@ -127,7 +127,7 @@ export default function Waitlist({ api }: { api: string }) {
   return (
     <>
       <button ref={trigger} type="button" className="pill-button dark wl-trigger" onClick={() => show(trigger.current)}>
-        Notify me
+        Join the waitlist
       </button>
 
       {open &&
@@ -145,8 +145,8 @@ export default function Waitlist({ api }: { api: string }) {
 
             {phase !== "done" ? (
               <form className="wl-body" onSubmit={submit} noValidate>
-                <h2 id="wl-title">Get a launch email</h2>
-                <p>Drop your address. We’ll write once.</p>
+                <h2 id="wl-title">Join the waitlist</h2>
+                <p>Leave your email. We’ll let you know when Mates is ready.</p>
                 <div className={`wl-field${error ? " invalid" : ""}`}>
                   <input
                     ref={input}
@@ -188,7 +188,7 @@ export default function Waitlist({ api }: { api: string }) {
                       <i />
                     </span>
                   ) : (
-                    "Notify me"
+                    "Join the waitlist"
                   )}
                 </button>
 

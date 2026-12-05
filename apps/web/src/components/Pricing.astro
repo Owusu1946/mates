@@ -1,6 +1,9 @@
 ---
 // USD monthly defaults match usage/plans.ts. Annual pricing matches docs/plans/in-app-purchase-progress.md.
 // Mobile displays localized RevenueCat product prices.
+const annualMonths = 10;
+const annualSavingPercent = ((1 - annualMonths / 12) * 100).toFixed(1);
+
 const plans = [
   { name: "Starter", price: 8, benefit: "Up to 5 mates and 3 routines." },
   { name: "Plus", price: 15, benefit: "Watch for changes across the week." },
@@ -23,8 +26,8 @@ const comparison = [
   <p>Prices in USD. Local prices are shown in the app.</p>
   <input class="billing" type="radio" name="billing" id="billing-monthly" aria-label="Monthly billing" checked />
   <input class="billing" type="radio" name="billing" id="billing-yearly" aria-label="Yearly billing" />
-  <div class="switch"><label for="billing-monthly">Monthly</label><label for="billing-yearly">Yearly <span class="saving">2 months free</span></label></div>
-  <div class="plans">{plans.map(plan => <article><h3>{plan.name}</h3><div class="monthly"><strong>${plan.price}</strong><span> / month</span><small>Billed monthly</small></div><div class="yearly"><strong>${plan.price * 10}</strong><span> / year</span></div><p>{plan.benefit}</p></article>)}</div>
+  <div class="switch"><label for="billing-monthly">Monthly</label><label for="billing-yearly">Yearly <span class="saving">Save {annualSavingPercent}%</span></label></div>
+  <div class="plans">{plans.map(plan => <article><h3>{plan.name}</h3><div class="monthly"><strong>${plan.price}</strong><span> / month</span><small>Billed monthly</small></div><div class="yearly"><strong>${plan.price * annualMonths}</strong><span> / year</span><small>Save ${plan.price * (12 - annualMonths)} a year vs monthly</small></div><p>{plan.benefit}</p></article>)}</div>
   <div class="comparison" role="region" aria-label="Plan comparison" tabindex="0">
     <table aria-describedby="plan-comparison-note">
       <caption>Compare plan limits</caption>
