@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  chooseTimezone,
   DEFAULT_MATE_NOTIFICATION_SETTINGS,
   isWithinQuietHours,
   mateNotificationSettingsInput,
@@ -8,6 +9,13 @@ import {
 } from "./notification-settings.js";
 
 describe("mate notification settings", () => {
+  it("takes the phone's timezone, then the desktop's, then Accra", () => {
+    expect(chooseTimezone("Europe/London", "Asia/Tokyo")).toBe("Europe/London");
+    expect(chooseTimezone(null, "Asia/Tokyo")).toBe("Asia/Tokyo");
+    expect(chooseTimezone("not/a-zone", "Asia/Tokyo")).toBe("Asia/Tokyo");
+    expect(chooseTimezone(undefined, null)).toBe("Africa/Accra");
+  });
+
   it("uses normal notifications and 22:00–07:00 as the defaults", () => {
     expect(DEFAULT_MATE_NOTIFICATION_SETTINGS).toEqual({ mode: "normal", quietStart: "22:00", quietEnd: "07:00" });
     expect(mateNotificationSettingsInput.safeParse(DEFAULT_MATE_NOTIFICATION_SETTINGS).success).toBe(true);

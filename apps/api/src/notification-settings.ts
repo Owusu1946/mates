@@ -1,8 +1,8 @@
 import { DateTime, IANAZone } from "luxon";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "./db/client.js";
-import { chats, deviceTokens, mateNotificationSettings, mates } from "./db/schema.js";
+import { chats, deviceTokens, mateNotificationSettings, mates, pcDevices } from "./db/schema.js";
 import { MateError } from "./mates.js";
 
 export const mateNotificationModes = ["normal", "urgent_only", "off"] as const;
@@ -77,6 +77,13 @@ function timeToMinutes(value: string) {
   return hour! * 60 + minute!;
 }
 
+export const DEFAULT_TIMEZONE = "Africa/Accra";
+
+/** The first valid zone of the phone's, then the desktop's, else the default. */
+export function chooseTimezone(...zones: (string | null | undefined)[]) {
+  return zones.find((zone): zone is string => !!zone && IANAZone.isValidZone(zone)) ?? DEFAULT_TIMEZONE;
+}
+
 async function timezoneForUser(userId: string) {
   const [device] = await getDb()
     .select({ timezone: deviceTokens.timezone })
@@ -84,7 +91,15 @@ async function timezoneForUser(userId: string) {
     .where(and(eq(deviceTokens.clerkUserId, userId), eq(deviceTokens.enabled, true)))
     .orderBy(desc(deviceTokens.updatedAt))
     .limit(1);
-  return device?.timezone && IANAZone.isValidZone(device.timezone) ? device.timezone : "Africa/Accra";
+  if (device?.timezone && IANAZone.isValidZone(device.timezone)) return device.timezone;
+  // No phone: the desktop app's zone, from the PC seen most recently.
+  const [pc] = await getDb()
+    .select({ timezone: pcDevices.timezone })
+    .from(pcDevices)
+    .where(and(eq(pcDevices.clerkUserId, userId), isNotNull(pcDevices.timezone)))
+    .orderBy(sql`${pcDevices.lastSeenAt} DESC NULLS LAST`)
+    .limit(1);
+  return chooseTimezone(pc?.timezone);
 }
 
 async function assertOwnedMate(userId: string, mateId: string) {
