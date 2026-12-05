@@ -2,6 +2,7 @@ import { useEffect, useImperativeHandle, type Ref } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { Markdown } from "@tiptap/markdown";
+import { ComposerMarkdownSource, composerMarkdown } from "./composerMarkdownSource.ts";
 
 export type ComposerEditorHandle = {
   focus: () => void;
@@ -25,7 +26,7 @@ type Props = {
 /** Rich editing stays local; persisted drafts and outgoing messages remain Markdown. */
 export function ComposerEditor({ ref, draft, placeholder, onDraft, onBeforeCaret, onKeyDown, onPasteFiles, canAttach, menuOpen, disabled }: Props) {
   const editor = useEditor({
-    extensions: [StarterKit.configure({ underline: false, link: { openOnClick: false } }), Markdown],
+    extensions: [StarterKit.configure({ underline: false, link: { openOnClick: false } }), Markdown, ComposerMarkdownSource],
     editable: !disabled,
     content: draft,
     contentType: "markdown",
@@ -56,7 +57,7 @@ export function ComposerEditor({ ref, draft, placeholder, onDraft, onBeforeCaret
         return true;
       },
     },
-    onUpdate: ({ editor }) => onDraft(editor.isEmpty ? "" : editor.getMarkdown()),
+    onUpdate: ({ editor }) => onDraft(editor.isEmpty ? "" : composerMarkdown(editor)),
     onSelectionUpdate: ({ editor }) => {
       const { $from } = editor.state.selection;
       onBeforeCaret($from.parent.textBetween(0, $from.parentOffset, "\n", "\ufffc"));
@@ -68,7 +69,7 @@ export function ComposerEditor({ ref, draft, placeholder, onDraft, onBeforeCaret
   }, [editor, disabled]);
 
   useEffect(() => {
-    if (editor && (editor.isEmpty ? "" : editor.getMarkdown()) !== draft) {
+    if (editor && (editor.isEmpty ? "" : composerMarkdown(editor)) !== draft) {
       editor.commands.setContent(draft, { contentType: "markdown", emitUpdate: false });
     }
   }, [editor, draft]);
