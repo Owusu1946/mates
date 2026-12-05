@@ -20,6 +20,8 @@ export type WorkflowCard = {
   phase: "running" | "done" | "error" | "waiting";
   label: string;
   detail?: string;
+  /** Saved provider recovery; arguments and account identifiers remain server-side. */
+  recovery?: { id: string; retryable: boolean; attempt: number; retryAt?: string; partial: boolean; uncertainWrite: boolean; connectionRequired?: boolean };
   rides?: RideSummary & { handoffs?: (RideHandoff | null)[] };
   rideLocation?: { destination: string; country: "gh" | "gb"; mode: "best" | "rides" | "transit"; service?: "passenger" | "delivery" };
   routineId?: string;
