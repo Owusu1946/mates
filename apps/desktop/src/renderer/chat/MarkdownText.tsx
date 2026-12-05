@@ -1,6 +1,7 @@
 import { visibleMentionText } from "@expojet/api-contract/chat-mentions";
 import { memo } from "react";
-import Markdown, { type Components } from "react-markdown";
+import Markdown, { type Components, type Options } from "react-markdown";
+import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
 import type { Source } from "../data/sampleCrew.ts";
 import { citationFor, linkCitations } from "./citations.logic.ts";
@@ -52,27 +53,33 @@ function componentsFor(sources: readonly Source[]): Components {
 }
 
 /** One block, memoised on its text and its reply's sources: while a reply streams, only the block being written renders again. */
-const Block = memo(function Block({ text, components }: { text: string; components: Components }) {
+const Block = memo(function Block({ text, components, plugins }: { text: string; components: Components; plugins: NonNullable<Options["remarkPlugins"]> }) {
   return (
-    <Markdown remarkPlugins={[remarkGfm]} components={components}>
+    <Markdown remarkPlugins={plugins} components={components}>
       {text}
     </Markdown>
   );
 });
 
 const NO_SOURCES: Source[] = [];
+/** A reply writes paragraphs; a message you sent keeps the line breaks you typed. */
+const REPLY_PLUGINS: NonNullable<Options["remarkPlugins"]> = [remarkGfm];
+const SENT_PLUGINS: NonNullable<Options["remarkPlugins"]> = [remarkGfm, remarkBreaks];
 
 /**
- * A mate's words as markdown: lists, emphasis, code, links and tables, with @-mentions shown as
+ * Markdown as the app reads it: lists, emphasis, code, links and tables, with @-mentions shown as
  * names and its web citations as chips (citations.logic.ts): saved [s1] ids and live links alike.
+ * `breaks` keeps the single newlines of a message you sent, the way chat writes them (T3 Code's
+ * user messages).
  */
-export function MarkdownText({ text, sources = NO_SOURCES }: { text: string; sources?: readonly Source[] }) {
+export function MarkdownText({ text, sources = NO_SOURCES, breaks = false }: { text: string; sources?: readonly Source[]; breaks?: boolean }) {
   const components = componentsFor(sources);
+  const plugins = breaks ? SENT_PLUGINS : REPLY_PLUGINS;
   const blocks = splitBlocks(visibleMentionText(linkCitations(text, sources)));
   return (
     <div className="flex flex-col gap-3 wrap-anywhere select-text">
       {blocks.map((block, index) => (
-        <Block key={index} text={block} components={components} />
+        <Block key={index} text={block} components={components} plugins={plugins} />
       ))}
     </div>
   );

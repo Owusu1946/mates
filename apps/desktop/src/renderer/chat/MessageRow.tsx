@@ -157,7 +157,7 @@ export const MessageRow = memo(function MessageRow({ message, mate, showAuthor, 
                       />
                     </div>
                   )}
-                  <p className="leading-relaxed wrap-anywhere whitespace-pre-wrap select-text">{message.text}</p>
+                  <MarkdownText text={message.text} breaks />
                 </div>
               )
             )}
