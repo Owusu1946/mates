@@ -219,9 +219,11 @@ export type WorkflowCard = {
       logo?: string;
       details: { label: string; value: string }[];
       status: "proposed" | "running" | "done" | "failed" | "skipped";
+      verification?: "confirmed" | "failed" | "unconfirmed";
+      completedAt?: string;
       error?: string;
       links?: { label: string; url: string }[];
-      undo?: { kind: "app" | "reminder"; id: string };
+      undo?: { kind: "app" | "reminder"; id: string; expiresAt?: string };
     }[];
   };
   toolkit?: string;

@@ -1,15 +1,15 @@
 import { useAuth } from "@clerk/expo";
 import { useAui, useAuiState } from "@assistant-ui/react-native";
 import type { WorkflowCard } from "@expojet/api-contract";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Linking, Pressable, Text, View } from "react-native";
-import Animated, { FadeIn, useAnimatedStyle, withTiming } from "react-native-reanimated";
+import Animated, { FadeIn, useAnimatedStyle, useReducedMotion, withTiming } from "react-native-reanimated";
 import { AppLogo } from "../connections/app-connection";
 import { haptic } from "../haptics";
 import { useTheme } from "../theme/provider";
 import { runRequest } from "./background-chat";
 import { ChatIcon } from "./chat-icon";
-import { doneHeadline, planRows, type Action, type Row } from "./plan-rows";
+import { doneHeadline, planRows, receiptControls, receiptStatus, type Action, type Row } from "./plan-rows";
 import { ShimmerText } from "./shimmer-text";
 
 const GREEN = "#30A46C";
@@ -31,6 +31,8 @@ export function PlanCard({ state }: { state: WorkflowCard }) {
   const [answered, setAnswered] = useState<"approved" | "declined" | null>(null);
   const [undone, setUndone] = useState<Undone>({});
   const [open, setOpen] = useState(true);
+  const undoClaims = useRef(new Set<string>());
+  const reducedMotion = useReducedMotion();
   const zone = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone, []);
   if (!plan) return null;
 
@@ -41,7 +43,8 @@ export function PlanCard({ state }: { state: WorkflowCard }) {
   const rows = planRows(plan.actions, { group: finished && !declined, zone });
 
   const undo = async (action: Action) => {
-    if (!action.undo || undone[action.id] === "busy" || undone[action.id] === "done") return;
+    if (!action.undo || !receiptControls(action).undoable || undoClaims.current.has(action.id)) return;
+    undoClaims.current.add(action.id);
     setUndone((current) => ({ ...current, [action.id]: "busy" }));
     try {
       await runRequest(getToken, action.undo.kind === "reminder" ? `reminders/${action.undo.id}/cancel` : `undo/${action.undo.id}`, {});
@@ -64,7 +67,7 @@ export function PlanCard({ state }: { state: WorkflowCard }) {
     });
 
   const headline = declined ? "Plan declined" : working ? "Working on it…" : finished ? doneHeadline(plan.actions) : state.label;
-  const failedSome = finished && plan.actions.some((a) => a.status === "failed");
+  const failedSome = finished && plan.actions.some((a) => ["Failed", "Not confirmed"].includes(receiptStatus(a)));
   const lineStyle = { fontFamily: "DMSans_500Medium", fontSize: 14.5, letterSpacing: 0.1 } as const;
 
   return (
@@ -79,9 +82,9 @@ export function PlanCard({ state }: { state: WorkflowCard }) {
           setOpen((value) => !value);
         }}
         hitSlop={6}
-        style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 7, alignSelf: "flex-start", opacity: pressed ? 0.6 : 1 })}
+        style={({ pressed }) => ({ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 7, alignSelf: "flex-start", opacity: pressed ? 0.6 : 1 })}
       >
-        {finished && !declined && <ChatIcon name={failedSome ? "close" : "check"} color={failedSome ? colors.error : GREEN} size={16} />}
+        {finished && !declined && (failedSome || plan.actions.some(a => receiptStatus(a) === "Completed")) && <ChatIcon name={failedSome ? "close" : "check"} color={failedSome ? colors.error : GREEN} size={16} />}
         {working ? (
           <ShimmerText text={headline} active style={lineStyle} />
         ) : (
@@ -92,7 +95,7 @@ export function PlanCard({ state }: { state: WorkflowCard }) {
       {reviewing && !!plan.summary && <Text style={{ color: colors.text, fontFamily: "DMSans_500Medium", fontSize: 15.5, lineHeight: 22 }}>{plan.summary}</Text>}
 
       {(open || !finished) && !declined && (
-        <Animated.View entering={FadeIn.duration(160)} style={{ gap: 12 }}>
+        <Animated.View entering={reducedMotion ? undefined : FadeIn.duration(160)} style={{ gap: 12 }}>
           {rows.map((row) => (
             <ActionRow key={row.key} row={row} reviewing={reviewing} selected={selected} onToggle={toggle} undone={undone} onUndo={undo} zone={zone} />
           ))}
@@ -110,106 +113,72 @@ export function PlanCard({ state }: { state: WorkflowCard }) {
   );
 }
 
-/** One action, or a run of the same action folded into one row that unfolds. */
-function ActionRow({ row, reviewing, selected, onToggle, undone, onUndo, zone }: { row: Row; reviewing: boolean; selected: Set<string>; onToggle: (id: string) => void; undone: Undone; onUndo: (action: Action) => void; zone: string }) {
+/** Existing receipt rows retain their grouping; each completed action exposes its own supported controls. */
+export function ActionRow({ row, reviewing, selected, onToggle, undone, onUndo, zone }: { row: Row; reviewing: boolean; selected: Set<string>; onToggle: (id: string) => void; undone: Undone; onUndo: (action: Action) => void; zone: string }) {
   const { colors } = useTheme();
   const [open, setOpen] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [linkError, setLinkError] = useState("");
+  const [now, setNow] = useState(Date.now);
+  const opening = useRef(false);
+  const reducedMotion = useReducedMotion();
   const first = row.actions[0]!;
   const group = row.actions.length > 1;
-  const on = selected.has(first.id);
-  const allUndone = row.actions.every((a) => undone[a.id] === "done");
-  const undoable = row.actions.filter((a) => a.undo && a.status === "done" && undone[a.id] !== "done");
-  const busy = row.actions.some((a) => undone[a.id] === "busy");
-  const failedUndo = row.actions.some((a) => undone[a.id] === "failed");
-  const link = !group ? first.links?.[0] : undefined;
-  const dim = (reviewing && !on) || first.status === "skipped";
-
+  const checked = selected.has(first.id);
+  const allUndone = row.actions.every(action => undone[action.id] === "done");
+  const busy = undone[first.id] === "busy";
+  const failedUndo = undone[first.id] === "failed";
+  const controls = receiptControls(first, now);
+  const status = receiptStatus(first);
+  useEffect(() => {
+    const deadlines = row.actions.flatMap(action => action.undo?.expiresAt ? [Date.parse(action.undo.expiresAt)] : []).filter(time => Number.isFinite(time) && time > now);
+    if (!deadlines.length) return;
+    const timer = setTimeout(() => setNow(Date.now()), Math.min(2_147_000_000, Math.max(1, Math.min(...deadlines) - Date.now() + 1)));
+    return () => clearTimeout(timer);
+  }, [row.actions, now]);
+  const openLink = async (url: string) => {
+    if (opening.current) return;
+    opening.current = true;
+    setLinkError("");
+    try { await Linking.openURL(url); }
+    catch { setLinkError("Couldn’t open this link. Try again or open the app directly."); }
+    finally { opening.current = false; }
+  };
   const body = (
-    <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10, opacity: dim ? 0.5 : 1 }}>
-      {reviewing ? (
-        <View style={{ width: 20, height: 20, marginTop: 1, borderRadius: 6, borderWidth: 1.5, borderColor: on ? colors.text : colors.border, backgroundColor: on ? colors.text : "transparent", alignItems: "center", justifyContent: "center" }}>
-          {on && <ChatIcon name="check" color={colors.background} size={13} />}
-        </View>
-      ) : null}
-      <View style={{ width: 20, alignItems: "center", marginTop: 1 }}>
-        {first.kind === "app" && first.app ? <AppLogo name={first.app} logo={first.logo} size={20} /> : <ChatIcon name="tasks" color={colors.textSecondary} size={18} />}
+    <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10, opacity: reviewing && !checked || first.status === "skipped" ? 0.5 : 1 }}>
+      {reviewing ? <View style={{ width: 20, height: 20, marginTop: 1, borderRadius: 6, borderWidth: 1.5, borderColor: checked ? colors.text : colors.border, backgroundColor: checked ? colors.text : "transparent", alignItems: "center", justifyContent: "center" }}>{checked ? <ChatIcon name="check" color={colors.background} size={13} /> : null}</View> : null}
+      <View style={{ width: 20, alignItems: "center", marginTop: 1 }}>{first.kind === "app" && first.app ? <AppLogo name={first.app} logo={first.logo} size={20} /> : <ChatIcon name="tasks" color={colors.textSecondary} size={18} />}</View>
+      <View style={{ flex: 1, gap: 4 }}>
+        <Text numberOfLines={2} style={{ color: colors.text, fontFamily: "DMSans_500Medium", fontSize: 14.5, lineHeight: 20, textDecorationLine: allUndone ? "line-through" : "none" }}>{row.primary}</Text>
+        {["Failed", "Not confirmed"].includes(status) ? <Text style={{ color: colors.error, fontFamily: "DMSans_400Regular", fontSize: 13, lineHeight: 19 }}>{first.error ?? "The action was not confirmed. Check the app before trying again."}</Text> : row.secondary ? <Text numberOfLines={2} style={{ color: colors.textMuted, fontFamily: "DMSans_400Regular", fontSize: 13, lineHeight: 19 }}>{row.secondary}</Text> : null}
       </View>
-      <View style={{ flex: 1, gap: 1 }}>
-        <Text numberOfLines={2} style={{ color: colors.text, fontFamily: "DMSans_500Medium", fontSize: 14.5, lineHeight: 20, textDecorationLine: allUndone ? "line-through" : "none" }}>
-          {row.primary}
-        </Text>
-        {first.status === "failed" && first.error ? (
-          <Text numberOfLines={2} style={{ color: colors.error, fontFamily: "DMSans_400Regular", fontSize: 13, lineHeight: 18 }}>{first.error}</Text>
-        ) : row.secondary ? (
-          <Text numberOfLines={1} style={{ color: colors.textMuted, fontFamily: "DMSans_400Regular", fontSize: 13, lineHeight: 18 }}>{row.secondary}</Text>
-        ) : null}
-        {failedUndo && <Text style={{ color: colors.error, fontFamily: "DMSans_400Regular", fontSize: 12.5 }}>Couldn’t undo. Check the app directly.</Text>}
-      </View>
-      {/* Quiet actions on the right: status while it runs, Open and Undo once done. */}
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginTop: 1 }}>
-        {first.status === "running" && <ActivityIndicator size="small" color={colors.textMuted} />}
-        {first.status === "skipped" && <Text style={{ color: colors.textMuted, fontFamily: "DMSans_500Medium", fontSize: 12.5 }}>Skipped</Text>}
-        {allUndone ? (
-          <Text style={{ color: colors.textMuted, fontFamily: "DMSans_500Medium", fontSize: 12.5 }}>Undone</Text>
-        ) : (
-          <>
-            {link && <TextLink label="Open" onPress={() => void Linking.openURL(link.url)} />}
-            {undoable.length > 0 && <TextLink label={busy ? "Undoing…" : "Undo"} muted disabled={busy} onPress={() => undoable.forEach((a) => onUndo(a))} />}
-            {group && <Chevron open={open} />}
-          </>
-        )}
-      </View>
+      {first.status === "running" ? <ActivityIndicator size="small" color={colors.textMuted} /> : first.status === "skipped" ? <Text style={{ color: colors.textMuted, fontSize: 12.5 }}>Skipped</Text> : group ? <Chevron open={open} /> : null}
     </View>
   );
-
   return (
-    <View style={{ gap: 8 }}>
-      {reviewing ? (
-        <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={row.primary} onPress={() => onToggle(first.id)}>
-          {body}
-        </Pressable>
-      ) : group ? (
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${row.primary}. ${open ? "Hide" : "Show"} each`} onPress={() => setOpen((value) => !value)}>
-          {body}
-        </Pressable>
-      ) : (
-        body
-      )}
-      {group && open && (
-        // Each one in the group, with its own Open and Undo.
-        <Animated.View entering={FadeIn.duration(160)} style={{ marginLeft: 9.5, paddingLeft: 20.5, borderLeftWidth: 1, borderLeftColor: colors.border, gap: 8 }}>
-          {row.actions.map((action) => {
-            const when = action.details.find((d) => d.label === "When")?.value;
-            const struck = undone[action.id] === "done";
-            return (
-              <View key={action.id} style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-                <Text numberOfLines={1} style={{ flex: 1, color: colors.textSecondary, fontFamily: "DMSans_400Regular", fontSize: 13.5, textDecorationLine: struck ? "line-through" : "none" }}>
-                  {(when ? when.replace(` (${zone})`, "") : null) ?? action.title}
-                </Text>
-                {struck ? (
-                  <Text style={{ color: colors.textMuted, fontFamily: "DMSans_500Medium", fontSize: 12.5 }}>Undone</Text>
-                ) : (
-                  <>
-                    {action.links?.[0] && <TextLink label="Open" onPress={() => void Linking.openURL(action.links![0]!.url)} />}
-                    {action.undo && action.status === "done" && <TextLink label={undone[action.id] === "busy" ? "Undoing…" : "Undo"} muted disabled={undone[action.id] === "busy"} onPress={() => onUndo(action)} />}
-                  </>
-                )}
-              </View>
-            );
-          })}
-        </Animated.View>
-      )}
+    <View testID="action-receipt-row" style={{ gap: 6 }}>
+      {reviewing ? <Pressable accessibilityRole="checkbox" accessibilityState={{ checked }} accessibilityLabel={row.primary} onPress={() => onToggle(first.id)} style={{ minHeight: 44 }}>{body}</Pressable>
+        : group ? <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${row.primary}. ${open ? "Hide" : "Show"} each`} onPress={() => setOpen(value => !value)} style={{ minHeight: 44 }}>{body}</Pressable> : body}
+      {!group ? <View style={{ marginLeft: reviewing ? 60 : 30, gap: 6 }}>
+        {!reviewing && first.details.length > 0 ? <TextLink label={detailsOpen ? "Hide details" : "Show details"} expanded={detailsOpen} onPress={() => setDetailsOpen(value => !value)} /> : null}
+        {detailsOpen ? <View style={{ gap: 5 }}>{first.details.map((detail, index) => <Text selectable key={`${detail.label}_${index}`} style={{ color: colors.textSecondary, fontFamily: "DMSans_400Regular", fontSize: 13, lineHeight: 20 }}><Text style={{ fontFamily: "DMSans_500Medium" }}>{detail.label}: </Text>{detail.value}</Text>)}</View> : null}
+        {!reviewing && status === "Completed" && detailsOpen && first.completedAt && Number.isFinite(Date.parse(first.completedAt)) ? <Text style={{ color: colors.textMuted, fontSize: 12.5 }}>Confirmed: {new Date(first.completedAt).toLocaleString()}</Text> : null}
+        {!reviewing && !allUndone ? <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          {controls.links.map(link => <TextLink key={link.url} label={link.label || "Open"} onPress={() => void openLink(link.url)} />)}
+          {controls.undoable && !failedUndo ? <TextLink label={busy ? "Undoing…" : "Undo"} disabled={busy} onPress={() => onUndo(first)} /> : null}
+        </View> : null}
+        {allUndone ? <Text style={{ color: colors.textSecondary, fontSize: 13 }}>Undone</Text> : null}
+        {failedUndo ? <Text style={{ color: colors.error, fontSize: 13, lineHeight: 19 }}>Undo was not confirmed. Check the app directly before making another change.</Text> : null}
+        {linkError ? <Text accessibilityRole="alert" style={{ color: colors.error, fontSize: 13 }}>{linkError}</Text> : null}
+      </View> : null}
+      {group && open ? <Animated.View entering={reducedMotion ? undefined : FadeIn.duration(160)} style={{ marginLeft: 9.5, paddingLeft: 20.5, borderLeftWidth: 1, borderColor: colors.border, gap: 14 }}>{row.actions.map(action => <ActionRow key={action.id} row={planRows([action], { group: false, zone })[0]!} reviewing={false} selected={selected} onToggle={onToggle} undone={undone} onUndo={onUndo} zone={zone} />)}</Animated.View> : null}
     </View>
   );
 }
 
-function TextLink({ label, muted, disabled, onPress }: { label: string; muted?: boolean; disabled?: boolean; onPress: () => void }) {
+function TextLink({ label, disabled, expanded, onPress }: { label: string; disabled?: boolean; expanded?: boolean; onPress: () => void }) {
   const { colors } = useTheme();
-  return (
-    <Pressable accessibilityRole="button" hitSlop={8} disabled={disabled} onPress={onPress} style={({ pressed }) => ({ opacity: disabled ? 0.4 : pressed ? 0.5 : 1 })}>
-      <Text style={{ color: muted ? colors.textSecondary : colors.text, fontFamily: "DMSans_600SemiBold", fontSize: 13 }}>{label}</Text>
-    </Pressable>
-  );
+  return <Pressable accessibilityRole="button" accessibilityState={{ disabled, ...(expanded !== undefined ? { expanded } : {}) }} disabled={disabled} onPress={onPress} style={({ pressed }) => ({ minHeight: 44, paddingHorizontal: 8, marginLeft: -8, justifyContent: "center", alignSelf: "flex-start", opacity: disabled ? 0.4 : pressed ? 0.5 : 1 })}><Text style={{ color: colors.textSecondary, fontFamily: "DMSans_600SemiBold", fontSize: 13 }}>{label}</Text></Pressable>;
 }
 
 export function Pill({ label, strong, disabled, onPress }: { label: string; strong?: boolean; disabled?: boolean; onPress: () => void }) {
@@ -229,7 +198,8 @@ export function Pill({ label, strong, disabled, onPress }: { label: string; stro
 /** Points right when folded, down when open. */
 function Chevron({ open }: { open: boolean }) {
   const { colors } = useTheme();
-  const style = useAnimatedStyle(() => ({ transform: [{ rotate: withTiming(open ? "0deg" : "-90deg", { duration: 180 }) }] }));
+  const reducedMotion = useReducedMotion();
+  const style = useAnimatedStyle(() => ({ transform: [{ rotate: withTiming(open ? "0deg" : "-90deg", { duration: reducedMotion ? 0 : 180 }) }] }));
   return (
     <Animated.View style={style}>
       <ChatIcon name="chevronDown" color={colors.textMuted} size={15} />
