@@ -196,7 +196,7 @@ function SettingsTabs({ you, onSignOut, mates, activityMode, onActivityMode, pro
             <SharedPagesSettings />
           </Tabs.Panel>
           <Tabs.Panel value="notifications" className={PANEL}>
-            <NotificationsSettings />
+            <NotificationsSettings mates={mates} />
           </Tabs.Panel>
           <Tabs.Panel value="appearance" className={PANEL}>
             <AppearanceSettings activityMode={activityMode} onActivityMode={onActivityMode} />
