@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { dockBadge, overlayLabel, parseBadgeCount, redDot, shouldFlash } from "./DesktopBadge.logic.ts";
+import { dockBadge, overlayLabel, parseBadgeCount, redDot, shouldFlash, shownCount } from "./DesktopBadge.logic.ts";
 
 test("only whole, non-negative counts are taken from the page", () => {
   assert.equal(parseBadgeCount(3), 3);
@@ -12,6 +12,11 @@ test("the Dock shows nothing at zero and caps big counts", () => {
   assert.equal(dockBadge(0), "");
   assert.equal(dockBadge(4), "4");
   assert.equal(dockBadge(120), "99+");
+});
+
+test("with the badge off in Settings, the icon shows no count", () => {
+  assert.equal(shownCount(4, true), 4);
+  assert.equal(shownCount(4, false), 0);
 });
 
 test("the taskbar dot reads as how many need you", () => {

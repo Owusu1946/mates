@@ -19,7 +19,7 @@ import { installPageView, isPageContents } from "./window/DesktopPageView.ts";
 import { installComputerView, isComputerContents } from "./window/DesktopComputerView.ts";
 import { installDeviceLink } from "./pc/DeviceLink.ts";
 import { installBadge } from "./app/DesktopBadge.ts";
-import { installNotifications } from "./app/DesktopNotifications.ts";
+import { installNotifications, readNotificationPrefs } from "./app/DesktopNotifications.ts";
 
 /** Where the app is put together. Each module owns one concern; this only wires them in order. */
 
@@ -53,11 +53,13 @@ const primary = startLifecycle({
     installScreenCapture(appOrigins);
     // This PC's link to Mates (pc/DeviceLink.ts): connects once the main page signs in, or at once
     // with the device secret it kept, so it works with no window (started at login, in the tray).
-    const link = installDeviceLink(appOrigins);
+    // Its hello carries this PC's notifications switch, kept by the notifications below.
+    const link = installDeviceLink(appOrigins, { notifyOn: () => (notifications?.prefs() ?? readNotificationPrefs()).show });
     // Its notices as system notifications; a click opens Mates where the notice points.
-    notifications = installNotifications({ appOrigins, onNotify: link.onNotify, openInMates: (target) => openInMates({ mateId: null, target }) });
+    const native = installNotifications({ appOrigins, onNotify: link.onNotify, openInMates: (target) => openInMates({ mateId: null, target }) });
+    notifications = native;
     // How many results need you, on the taskbar button or the Dock.
-    installBadge(appOrigins);
+    installBadge(appOrigins, { badgeOn: () => native.prefs().badge, onChange: (listener) => native.onPrefs(listener) });
     const notch = installNotch({ preload, url }, { openInMates });
     const summon = installSummon({ preload, url }, { openInMates, intercept: notch.toggle });
     void installTray({ showMain, summon: summon.toggle, summonLabel: summon.shortcut && shortcutLabel(summon.shortcut, process.platform) });

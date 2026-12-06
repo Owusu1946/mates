@@ -3,7 +3,10 @@ import { test } from "node:test";
 import { DEFAULT_NOTIFICATION_PREFS, RecentOpens, alreadySeen, escapeXml, externalOf, noticeAllowed, parseNotificationPrefs, targetChat, toastXml } from "./DesktopNotifications.logic.ts";
 
 test("the page's notification settings are checked; anything else is refused", () => {
-  assert.deepEqual(parseNotificationPrefs({ done: true, needsYou: false, friends: true, sound: false, quietHours: true }), { done: true, needsYou: false, friends: true, sound: false });
+  assert.deepEqual(parseNotificationPrefs({ show: false, done: true, needsYou: false, friends: true, sound: false, badge: false, quietHours: true }), { show: false, done: true, needsYou: false, friends: true, sound: false, badge: false });
+  // Saved before the master switch and the badge switch: both on.
+  assert.deepEqual(parseNotificationPrefs({ done: true, needsYou: false, friends: true, sound: false }), { show: true, done: true, needsYou: false, friends: true, sound: false, badge: true });
+  assert.equal(parseNotificationPrefs({ show: "no", done: true, needsYou: true, friends: true, sound: true })?.show, true);
   assert.equal(parseNotificationPrefs({ done: "yes", needsYou: true, friends: true, sound: true }), null);
   assert.equal(parseNotificationPrefs(null), null);
 });
@@ -15,6 +18,12 @@ test("friends' notices follow Friends; the rest show while done or needs-you is 
   assert.equal(noticeAllowed({ chatId: "mate_esi" }, off), true);
   assert.equal(noticeAllowed({ chatId: "mate_esi" }, { ...off, done: false, needsYou: false }), false);
   assert.equal(noticeAllowed({ chatId: "mate_esi" }, { ...off, done: false }), true);
+});
+
+test("with notifications off on this computer, nothing shows", () => {
+  const hidden = { ...DEFAULT_NOTIFICATION_PREFS, show: false };
+  assert.equal(noticeAllowed({ chatId: "mate_esi" }, hidden), false);
+  assert.equal(noticeAllowed({ url: "/friends" }, hidden), false);
 });
 
 test("a notice about the chat you're looking at, in the focused window, isn't shown", () => {
