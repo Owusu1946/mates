@@ -21,7 +21,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   memory: { enabled: true, saveAutomatically: true, referenceChats: true },
   noticed: { habits: true, apps: false, meetingPrep: true },
   brief: { on: true, time: "7:00", weekends: false },
-  notifications: { done: true, needsYou: true, friends: true, sound: false, quietHours: true },
+  notifications: { done: true, needsYou: true, friends: true, sound: true, quietHours: true },
   voice: { captions: true, holdSpace: true },
   // SnapShot is off until you turn it on, as the plan says.
   privacy: { snapshot: false },

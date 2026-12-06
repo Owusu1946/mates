@@ -75,6 +75,13 @@ contextBridge.exposeInMainWorld("mates", {
     onTokenNeeded: (listener: () => void) => subscribe("mates:pc-token-needed", listener),
   },
   setDesktopPrefs: (prefs: unknown) => ipcRenderer.send("mates:desktop-prefs", prefs),
+  /** Native notifications (main/app/DesktopNotifications.ts) and the badge (main/app/DesktopBadge.ts). */
+  notifications: {
+    setPrefs: (prefs: unknown) => ipcRenderer.send("mates:notification-prefs", prefs),
+    setCurrentChat: (chatId: string | null) => ipcRenderer.send("mates:current-chat", chatId),
+    setBadge: (count: number) => ipcRenderer.send("mates:badge", count),
+    onNotice: (listener: () => void) => subscribe("mates:notice", listener),
+  },
   appInfo: () => ipcRenderer.invoke("mates:app-info"),
   takeHandoff: () => ipcRenderer.invoke("mates:take-handoff"),
   onHandoff: (listener: () => void) => subscribe("mates:handoff-ready", listener),
