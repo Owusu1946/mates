@@ -96,6 +96,7 @@ import { callDevice, notifyGrants, notifyPaused, pcRegistry, revokePcSecret } fr
 import { internalAuthorized, pcCallSchema, type PcCallReply } from "./pc/pc-call.js";
 import { noticeLinked, pcNotifySchema } from "./pc/pc-notify.js";
 import { listActivity, listDevices, pcUpdateSchema, updateDevice } from "./pc/pc-devices.js";
+import { deviceStore, listSignedInDevices, signOutPhone, type DeviceStore } from "./devices.js";
 import { PcError } from "./pc/pc-link.logic.js";
 import { changeHabit, clearHabits, habitChangeSchema, habitSettingsSchema, HabitSettingsError, listHabits, removeHabit, removeTopic, saveHabitSettings } from "./habits/manage.js";
 
@@ -115,6 +116,7 @@ type Dependencies = {
   executeLiveRun(id: string, signal: AbortSignal, shouldHandoff: () => "disconnect" | "deadline" | null): Promise<void>;
   runSnapshot(userId: string, id: string, after?: number): ReturnType<typeof runSnapshot>;
   chats: ChatStore;
+  devices: DeviceStore;
 };
 
 const defaults: Dependencies = {
@@ -141,6 +143,7 @@ const defaults: Dependencies = {
   },
   runSnapshot,
   chats: createChatStore(),
+  devices: deviceStore,
 };
 
 const failure = (code: string, message: string, requestId: string) => ({
@@ -768,6 +771,14 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       await getDb().insert(deviceTokens).values({ ...settings, clerkUserId: c.get("userId"), updatedAt: new Date() }).onConflictDoUpdate({ target: deviceTokens.token, set: { ...settings, updatedAt: new Date() }, setWhere: eq(deviceTokens.clerkUserId, c.get("userId")) });
       return c.json({ ok: true });
     })
+    // Where you're signed in (Settings → Account): phones by a hash of their push token, never the token itself.
+    .get("/v1/devices", auth, async (c) => {
+      const userId = c.get("userId");
+      return c.json(await listSignedInDevices(userId, (deviceId) => pcRegistry.online(deviceId, userId), dependencies.devices));
+    })
+    // Signs a phone out of notifications (turns them off, as the phone's own switch does).
+    .delete("/v1/devices/phone/:id", auth, async (c) =>
+      (await signOutPhone(c.get("userId"), c.req.param("id"), dependencies.devices)) ? c.json({ ok: true }) : c.json(failure("NOT_FOUND", "Phone not found", c.get("requestId")), 404))
     .post("/v1/attachments", bodyLimit({ maxSize: MAX_ATTACHMENT_BYTES + 64_000, onError: (c) => c.json(failure("TOO_LARGE", "Files must be 4 MB or smaller", c.get("requestId")), 413) }), auth, async (c) => {
       const body = await c.req.parseBody().catch(() => null);
       const file = body?.file;
