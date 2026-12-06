@@ -34,6 +34,7 @@ import { CHAT_MODEL, FALLBACK_MODEL } from "./models.js";
 import { isScreenShare, SCREEN_CONTEXT, seeingModel } from "./vision.js";
 import { parsePointScreen, pointLabel, pointScreenTool } from "./screen-point.js";
 import { recoverLeakedCalls } from "./tool-recovery.js";
+import { EMPTY_AFTER_TOOLS_NUDGE, emptyReplyFallback } from "./empty-reply.js";
 import { AnswerStream } from "./answer-stream.js";
 import { stripSpeakerPrefix } from "./groups.js";
 import { saveUndoWithExpiry } from "./undo.js";
@@ -570,6 +571,8 @@ export async function createAgentResponse(
   let searchUnavailable = messages.some(m => m.role === "tool" && m.content?.includes('"searchUnavailable":true'));
   let finishWithResults = providerResume?.retry === false;
   let stopProviderTools = providerResume?.retry === false;
+  // Steps after tools that came back with no reply; one more try is made with tools off (empty-reply.ts).
+  let emptyAfterTools = 0;
   let rideNeedsClarification = false;
   /** Set once the person runs out of usage mid-run: one last step, without tools, to wrap up. */
   let outOfUsage = false;
@@ -812,7 +815,7 @@ export async function createAgentResponse(
                   stream: true,
                   ...conversationCache(stepModel, provider, userId, execution?.chatId ?? runId),
                   // Once results are shown only the page tools remain, so a page asked for from that data is built in this reply.
-                  tools: stopProviderTools || rideNeedsClarification || outOfUsage || turn === 31 ? [] : finishWithResults ? tools.filter((tool) => "function" in tool && PAGE_APP_TOOLS.has(tool.function.name)) : tools,
+                  tools: emptyAfterTools > 0 || stopProviderTools || rideNeedsClarification || outOfUsage || turn === 31 ? [] : finishWithResults ? tools.filter((tool) => "function" in tool && PAGE_APP_TOOLS.has(tool.function.name)) : tools,
                   ...(forced.forced && webOn && turn === 0 && !resumeRunId ? { tool_choice: { type: "function", function: { name: "web_search" } } } : {}),
                   parallel_tool_calls: false,
                 })),
@@ -930,6 +933,17 @@ export async function createAgentResponse(
                   );
                 continue;
               }
+            }
+            // After tools, a step can come back with no words and no further calls: ask once more with
+            // tools off, and if that's empty too, say plainly whether it worked, never a blank reply.
+            if (!calls.size && !text.trim() && !answer.streamed && messages.some((message) => message.role === "tool")) {
+              if (emptyAfterTools === 0) {
+                emptyAfterTools++;
+                messages.push({ role: "system", content: EMPTY_AFTER_TOOLS_NUDGE });
+                continue;
+              }
+              text = emptyReplyFallback(messages);
+              answer.push(text, false);
             }
             if (calls.size || text.trim() || answer.streamed) answer.finish(calls.size > 0);
             if (!calls.size) {
