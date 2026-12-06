@@ -1,4 +1,5 @@
 import { actionConfirmation, appActionReceipt, reminderReceipt, receiptResourceIdentifiers } from "./action-receipts.js";
+import { lookupScopes as captureLookupScopes, scopeForToolkit, lookupResultState, lookupResultCopy, lookupCardPresentation, type LookupScope } from "./lookup-scope.js";
 import { providerProblemCopy, failedReadTools, savedRecovery, recoveryChoice, providerWriteKey, runProviderCall, type PendingProviderRecovery } from "./provider-recovery.js";
 import { chatSettings } from "./model-settings.js";
 import { agentInstructions as instructions, lookupInstructions, resultInstructions } from "./chat-instructions.js";
@@ -125,6 +126,20 @@ const connectTool = {
   },
 };
 
+
+function accountLabelsFromHistory(messages: { role?: unknown; content?: unknown }[]): Record<string, string> {
+  const labels: Record<string, string> = {};
+  for (const message of messages) {
+    if (message.role !== "system" || typeof message.content !== "string") continue;
+    try {
+      const saved = JSON.parse(message.content).cooperAccountLabels;
+      if (saved && typeof saved === "object") for (const [key, label] of Object.entries(saved)) {
+        if (typeof label === "string") labels[key] = label;
+      }
+    } catch {}
+  }
+  return labels;
+}
 
 /** Options to pick from when a toolkit has several connected accounts and none is pinned yet. */
 async function accountChoices(userId: string, toolkit: string, app: { name?: string; logo?: string } | null, messages: ModelMessage[]) {
@@ -348,7 +363,7 @@ export async function createAgentResponse(
         });
         run.messages.push({
           role: "system",
-          content: JSON.stringify({ cooperAccounts: pinned }),
+          content: JSON.stringify({ cooperAccounts: pinned, cooperAccountLabels: { ...accountLabelsFromHistory(run.messages), [selected.toolkit]: owned.items.find(account => account.id === selected.accountId)?.alias ?? "Selected connected account" } }),
         });
       }
       resumeInstruction = `The user selected ${selected.label} (${selected.toolkit}). Use that app/account for the original request. Do not ask them to repeat the task.`;
@@ -503,6 +518,9 @@ export async function createAgentResponse(
   });
   const sources = new Map<string, Map<string, Record<string, unknown>>>();
   const emptyLookups = new Set<string>();
+  const lookupScopeHistory: LookupScope[] = [];
+  const shownResultToolkits = new Set<string>();
+  const selectedAccountLabels = accountLabelsFromHistory(messages);
   // Pages seen earlier in this run keep their ids when it resumes.
   const ledger = new SourceLedger(
     messages.flatMap((message) => {
@@ -522,6 +540,7 @@ export async function createAgentResponse(
     if (message.role === "tool" && message.content) {
       try {
         const saved = JSON.parse(message.content);
+        if (Array.isArray(saved.cooperLookupScopes)) lookupScopeHistory.push(...saved.cooperLookupScopes);
         const groups = Array.isArray(saved.cooperOutcomes)
           ? saved.cooperOutcomes.map((o: { slug: string; result: unknown }) => ({ toolkit: toolkitOf(o.slug), result: o.result }))
           : Array.isArray(saved.cooperTools)
@@ -916,33 +935,33 @@ export async function createAgentResponse(
                 await getDb().update(agentRuns).set({ status: "waiting_browser", pendingToolkit: paused.id, messages: [...messages, { role: "assistant", content: text }] as unknown as Record<string, unknown>[], updatedAt: new Date() }).where(eq(agentRuns.id, runId));
                 return;
               }
-              if (!hasResults)
-                for (const [toolkit, evidence] of sources) {
-                  if (toolkit === "web" && ledger.size) continue; // Shown as the Sources pill instead.
-                  const items = fallbackItems(toolkit, evidence);
-                  if (!items.length && !emptyLookups.has(toolkit)) continue;
-                  const app = toolkit === "web" ? null : await getApp(session, toolkit);
-                  card(`results_${runId}_${toolkit}`, {
-                    kind: "results",
-                    phase: "done",
-                    label: items.length
-                      ? `${app?.name ?? toolkit} results`
-                      : "Nothing found",
-                    detail: items.length
-                      ? "From the records checked for this request."
-                      : "No matching records were returned for this search.",
-                    toolkit,
-                    name: app?.name,
-                    logo: app?.logo,
-                    items,
-                    followUps: [
-                      {
-                        label: "Refine search",
-                        prompt: `Refine the previous ${app?.name ?? toolkit} search.`,
-                      },
-                    ],
-                  });
-                }
+              for (const toolkit of new Set([...sources.keys(), ...lookupScopeHistory.map(scope => scope.toolkit)])) {
+                if (shownResultToolkits.has(toolkit)) continue;
+                const evidence = sources.get(toolkit) ?? new Map<string, Record<string, unknown>>();
+                const scopes = scopeForToolkit(lookupScopeHistory, toolkit);
+                if (toolkit === "web" && ledger.size) continue; // Shown as the Sources pill instead.
+                const items = fallbackItems(toolkit, evidence);
+                if (!items.length && !emptyLookups.has(toolkit) && !scopes.length) continue;
+                const app = toolkit === "web" ? null : await appFor(toolkit);
+                card(`results_${runId}_${toolkit}`, {
+                  kind: "results",
+                  phase: "done",
+                  ...(scopes.length ? lookupCardPresentation(scopes, items.length) : {}),
+                  label: scopes.length ? `${app?.name ?? toolkit} lookup` : items.length ? `${app?.name ?? toolkit} results` : "Nothing found",
+                  detail: scopes.length ? lookupCardPresentation(scopes, items.length).detail : items.length ? "From the records checked for this request." : "No matching records were returned for this search.",
+                  ...(scopes.length ? { lookupScopes: scopes } : {}),
+                  toolkit,
+                  name: app?.name,
+                  logo: app?.logo,
+                  items,
+                  followUps: [
+                    {
+                      label: "Refine search",
+                      prompt: `Refine the previous ${app?.name ?? toolkit} search.`,
+                    },
+                  ],
+                });
+              }
               if (ledger.size) card(`sources_${runId}`, sourcesCard(ledger.forAnswer(text)));
               finishActivity();
               await getDb()
@@ -1275,19 +1294,22 @@ export async function createAgentResponse(
                   throw new Error(
                     "Read this app's data successfully before showing results.",
                   );
-                if (!data.items.length && !emptyLookups.has(data.toolkit))
+                const scopes = scopeForToolkit(lookupScopeHistory, data.toolkit);
+                if (!data.items.length && (scopes.length ? lookupResultState(scopes) !== "empty" : !emptyLookups.has(data.toolkit)))
                   throw new Error(
                     "An empty lookup has not been verified. Inspect the returned data; do not claim nothing was found.",
                   );
                 const items = groundedItems(data, evidence);
                 hasResults = true;
+                shownResultToolkits.add(data.toolkit);
                 finishWithResults = true;
-                const app = data.toolkit === "web" ? null : await getApp(session, data.toolkit);
+                const app = data.toolkit === "web" ? null : await appFor(data.toolkit);
                 card(call.id, {
                   kind: "results",
                   phase: "done",
-                  label: data.title,
-                  detail: data.summary,
+                  label: scopes.length ? `${app?.name ?? data.toolkit} results` : data.title,
+                  detail: scopes.length ? lookupResultCopy[lookupResultState(scopes)] : data.summary,
+                  ...(scopes.length ? { lookupScopes: scopes } : {}),
                   toolkit: data.toolkit,
                   name: app?.name,
                   logo: app?.logo,
@@ -1300,7 +1322,8 @@ export async function createAgentResponse(
                   content: JSON.stringify({
                     displayed: true,
                     items,
-                    summary: data.summary,
+                    summary: scopes.length ? lookupResultCopy[lookupResultState(scopes)] : data.summary,
+                    ...(scopes.length ? { displayedLookupScopes: scopes } : {}),
                     ...(pageAppsEnabled() ? { next: "If the user asked for a page, tracker or app built from this, build it now with cooper_show_html in this same reply, using these items; otherwise answer briefly." } : {}),
                   }),
                 });
@@ -1583,8 +1606,12 @@ export async function createAgentResponse(
               if (batch.length) for (const tool of batch) activity(describeStep(tool.tool_slug ?? "", tool.arguments ?? {}), appOf(tool.tool_slug ?? ""));
               else activity(describeStep(call.function.name, args), appOf(call.function.name));
               const receiptStart = doneActions.length;
+              const scopeTime = new Date().toISOString();
               const { parsed, outcomes, failed, problem, retryDelayMs } = await runProviderCall(call,
                 saved => getComposio().provider.executeToolCall(session, saved));
+              // Scope comes from the arguments actually sent; a thrown or unreadable call is an unavailable lookup.
+              const scopes = captureLookupScopes({ callId: call.id, tools: batch, ...(parsed === undefined ? { threw: true } : { result: parsed }), checkedAt: scopeTime, accounts: selectedAccountLabels, sessionId: session.sessionId });
+              lookupScopeHistory.push(...scopes);
               const succeeded = outcomes.filter(o => !o.problem);
               const failedWrites = outcomes.some(o => o.problem && actionTier(o.slug) === "write");
               if (mutationKeys.length) {
@@ -1637,6 +1664,7 @@ export async function createAgentResponse(
                   providerReceipts: doneActions.slice(receiptStart),
                   providerWriteKeys: mutationKeys,
                   providerWriteUncertain: uncertainProviderWrite,
+                  cooperLookupScopes: scopes,
                   ...(pending ? { pendingProviderRecovery: pending, note: "Wait for the user's recovery choice. Successful steps must not be repeated. Never claim unconfirmed writes succeeded." } : {}),
                 }),
               });
