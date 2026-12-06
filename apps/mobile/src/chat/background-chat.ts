@@ -4,6 +4,7 @@ import { fetch } from "expo/fetch";
 import { resolveApiUrl } from "./chat-model";
 import { bindRunTiming, markRunTerminal } from "./chat-timing";
 import { readRunStreamEvents } from "./run-stream";
+import { activitySnapshot, isActivityStatus } from "./activity-snapshot";
 
 export type RunView = { id: string; chatId: string | null; status: string; sequence: number; content: Record<string, unknown>[]; error: string | null; assistantMessageId: string; parentId: string | null; createdAt: string; updatedAt: string };
 const active = new Map<string, string>();
@@ -115,14 +116,17 @@ async function createDurableRun(getToken: () => Promise<string | null>, input: R
  * has already fired by the time someone taps Stop.
  */
 async function stopRun(getToken: () => Promise<string | null>, id: string) {
+  let failure: unknown;
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
       await runRequest(getToken, `runs/${id}/cancel`, {});
       return;
-    } catch {
-      await new Promise((resolve) => setTimeout(resolve, 800 * (attempt + 1)));
+    } catch (error) {
+      failure = error;
+      if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 800 * (attempt + 1)));
     }
   }
+  throw failure ?? new Error("Couldn’t confirm cancellation.");
 }
 
 export async function* backgroundChat(getToken: () => Promise<string | null>, input: Record<string, unknown>, signal: AbortSignal): AsyncGenerator<ChatModelRunResult> {
@@ -146,7 +150,7 @@ export async function* backgroundChat(getToken: () => Promise<string | null>, in
   const runId = id;
   if (!input.resumeRunId) bindRunTiming(runId);
   if (signal.aborted) {
-    if (stopRequested.has(chatId)) void stopRun(getToken, runId);
+    if (stopRequested.has(chatId)) void stopRun(getToken, runId).catch(() => {});
     stopRequested.delete(chatId);
     return;
   }
@@ -154,7 +158,8 @@ export async function* backgroundChat(getToken: () => Promise<string | null>, in
   active.set(chatId, id);
   let cursor = 0;
   let failures = 0;
-  yield { content: [{ type: "tool-call", toolCallId: `queued_${id}`, toolName: "cooper_workflow", args: {}, argsText: "{}", result: { kind: "step", phase: "running", label: "Cooper is starting", detail: "You can leave the app. Your result will be saved." } }] };
+  let lastStatus: string | undefined;
+  yield { content: [{ type: "tool-call", toolCallId: `queued_${id}`, toolName: "cooper_workflow", args: {}, argsText: "{}", result: { kind: "step", phase: "running", activityStatus: "queued", label: "Queued", detail: "You can leave the app. Your result will be saved." } }] };
   try {
     try {
       const stream = liveStream ?? await runEventStream(getToken, id, cursor, signal);
@@ -162,15 +167,15 @@ export async function* backgroundChat(getToken: () => Promise<string | null>, in
         if (signal.aborted) return;
         if (event.sequence <= cursor) continue;
         cursor = event.sequence;
-        const payload = event.payload as { content?: unknown; status?: unknown; error?: unknown };
-        const content = Array.isArray(payload.content) ? payload.content as Record<string, unknown>[] : [];
-        if (content.length) yield { content: content as unknown as NonNullable<ChatModelRunResult["content"]>, metadata: { custom: { delegationId: id } } };
-        const status = typeof payload.status === "string" ? payload.status : "running";
+        const payload = event.payload as { content?: unknown; status?: unknown; error?: unknown; createdAt?: string; updatedAt?: string };
+        const status = isActivityStatus(payload.status) ? payload.status : "running";
+        const raw = Array.isArray(payload.content) ? payload.content as Record<string, unknown>[] : [];
+        const content = activitySnapshot(raw, status, { id, createdAt: payload.createdAt, updatedAt: payload.updatedAt ?? event.timestamp });
+        lastStatus = status;
+        yield runResult(id, status, content, payload.error);
         if (["completed", "waiting", "failed", "cancelled"].includes(status)) {
           markRunTerminal(runId, status);
           usageChanged();
-          if (status === "cancelled") yield { content: content as unknown as NonNullable<ChatModelRunResult["content"]>, status: { type: "incomplete", reason: "cancelled" }, metadata: { custom: { delegationId: id } } };
-          if (status === "failed") yield { content: [...content, { type: "text", text: typeof payload.error === "string" ? payload.error : "This task couldn’t finish. Earlier findings are saved." }] as unknown as NonNullable<ChatModelRunResult["content"]>, status: { type: "incomplete", reason: "error" }, metadata: { custom: { delegationId: id } } };
           return;
         }
       }
@@ -184,20 +189,15 @@ export async function* backgroundChat(getToken: () => Promise<string | null>, in
       try {
         const { run } = await runRequest<{ run: RunView }>(getToken, `runs/${id}?after=${Math.max(0, cursor)}`, undefined, signal);
         failures = 0;
-        if (run.sequence !== cursor) {
+        if (run.sequence !== cursor || run.status !== lastStatus) {
           cursor = run.sequence;
-          if (run.content.length) yield { content: run.content as unknown as NonNullable<ChatModelRunResult["content"]>, metadata: { custom: { delegationId: id } } };
+          lastStatus = run.status;
+          const status = isActivityStatus(run.status) ? run.status : "running";
+          yield runResult(id, status, activitySnapshot(run.content, status, run), run.error);
         }
         if (["completed", "waiting", "failed", "cancelled"].includes(run.status)) {
           markRunTerminal(runId, run.status);
           usageChanged();
-          // Stopped elsewhere (another device, or before this screen saw it): show it as cancelled.
-          if (run.status === "cancelled") {
-            yield { content: run.content as unknown as NonNullable<ChatModelRunResult["content"]>, status: { type: "incomplete", reason: "cancelled" }, metadata: { custom: { delegationId: id } } };
-          }
-          if (run.status === "failed") {
-            yield { content: [...run.content, { type: "text", text: run.error ?? "This task couldn’t finish. Earlier findings are saved." }] as unknown as NonNullable<ChatModelRunResult["content"]>, status: { type: "incomplete", reason: "error" }, metadata: { custom: { delegationId: id } } };
-          }
           return;
         }
       } catch (cause) {
@@ -212,6 +212,16 @@ export async function* backgroundChat(getToken: () => Promise<string | null>, in
     if (active.get(chatId) === id) active.delete(chatId);
     stopRequested.delete(chatId);
   }
+}
+
+/** SSE and polling publish the same shape, including terminal snapshots at an unchanged cursor. */
+function runResult(id: string, status: string, content: Record<string, unknown>[], error: unknown): ChatModelRunResult {
+  const result = status === "failed" ? [...content, { type: "text", text: typeof error === "string" ? error : "This task couldn’t finish. Earlier findings are saved." }] : content;
+  return {
+    content: result as unknown as NonNullable<ChatModelRunResult["content"]>,
+    metadata: { custom: { delegationId: id, runStatus: status } },
+    ...(status === "failed" || status === "cancelled" ? { status: { type: "incomplete", reason: status === "failed" ? "error" : "cancelled" } as const } : {}),
+  };
 }
 
 function delay(ms: number, signal: AbortSignal) {

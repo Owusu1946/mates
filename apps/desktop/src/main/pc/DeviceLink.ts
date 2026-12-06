@@ -51,7 +51,8 @@ import { refuseScreen } from "./PcDesktop.logic.ts";
  * refused secret (4401: revoked or rotated) is dropped and the page is asked for a token again.
  * Signing out forgets it here, and the page revokes it (DELETE /v1/pc/:id/secret).
  *
- * Notifications: the hello carries this PC's timezone and its notifications switch, the app says
+ * Notifications: the hello carries this PC's timezone and its notifications switch (`notifyOn`,
+ * Settings → Notifications; the page also tells the API at once with PATCH /v1/pc/:id), the app says
  * `active` about once a minute while the person is using the PC (so their phone stays quiet), and
  * the API's `notify` frames go to whoever subscribed with `onNotify` (native notifications, later).
  * Each notice is acknowledged (`notified`), so it isn't sent again when the link comes back, and
@@ -125,7 +126,7 @@ function forgetSecret() {
   }
 }
 
-export function installDeviceLink(appOrigins: string[]) {
+export function installDeviceLink(appOrigins: string[], { notifyOn }: { notifyOn: () => boolean }) {
   let device = readDevice();
   let state: LinkState = "off";
   // A kept secret links at once, with no page.
@@ -267,8 +268,8 @@ export function installDeviceLink(appOrigins: string[]) {
         device: { id: device.id, name: NodeOS.hostname(), platform: process.platform, appVersion: Electron.app.getVersion(), capabilities: screen ? ["screen"] : [] },
         paused: device.paused,
         timezone: localTimezone(),
-        // This PC's own switch; a setting later.
-        notifications: true,
+        // This PC's own switch (Settings → Notifications), as kept in the main process.
+        notifications: notifyOn(),
       }));
       readyTimer = setTimeout(() => ws.close(4408), READY_MS);
     };
