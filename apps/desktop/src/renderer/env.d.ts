@@ -76,9 +76,20 @@ interface Window {
     };
     /** Settings → This computer and Keyboard: open at login, closing, the summon shortcut, the notch. */
     setDesktopPrefs(prefs: { openAtLogin: boolean; startHidden: boolean; keepRunning: boolean; summonShortcut: string; notch: boolean }): void;
+    /**
+     * Native notifications on this computer: Settings → Notifications, the chat on screen (a notice
+     * about it isn't shown while you're in the window), the count of results that need you (the
+     * taskbar or Dock badge), and a notice arriving, so counts can catch up.
+     */
+    notifications: {
+      setPrefs(prefs: { show: boolean; done: boolean; needsYou: boolean; friends: boolean; sound: boolean; badge: boolean }): void;
+      setCurrentChat(chatId: string | null): void;
+      setBadge(count: number): void;
+      onNotice(listener: () => void): () => void;
+    };
     appInfo(): Promise<{ version: string; shortcut: string | null; shortcutChoices: string[] }>;
-    /** A conversation handed over from the summon bar, if one is waiting. */
-    takeHandoff(): Promise<{ mateId: string | null } | null>;
+    /** A conversation handed over from the summon bar, or where a clicked notification points, if one is waiting. */
+    takeHandoff(): Promise<{ mateId: string | null; target?: import("@muse-clone/client-core").NotificationTarget } | null>;
     onHandoff(listener: () => void): () => void;
     /** Whether the main window is full screen (on a Mac, the traffic lights are hidden then). */
     onFullScreen(listener: (fullScreen: boolean) => void): () => void;

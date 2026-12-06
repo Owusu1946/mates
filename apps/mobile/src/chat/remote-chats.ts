@@ -6,6 +6,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createApiClient } from "../data/api";
 import { readCache, readHistoryCache, writeCache, writeHistoryCache } from "../data/offline-cache";
 import { rootPage } from "./history-merge";
+import { activitySnapshot, isActivityStatus } from "./activity-snapshot";
 
 type HistoryItem = Awaited<
   ReturnType<ThreadHistoryAdapter["load"]>
@@ -80,11 +81,16 @@ function toRepository(items: HistoryItem[]): Repository {
     messages: items.map((item) => {
       // Older rows may lack a status or hold malformed parts; one must not break the chat.
       const raw = item.message as unknown as { role: string; content?: unknown; status?: { type?: string }; metadata?: { custom?: Record<string, unknown> } };
-      const content = Array.isArray(raw.content) ? raw.content.filter((part) => typeof (part as { type?: unknown })?.type === "string") : [];
+      let content = Array.isArray(raw.content) ? raw.content.filter((part) => typeof (part as { type?: unknown })?.type === "string") : [];
       // A reply the server is still writing (a mission round, a routine, a run started elsewhere)
       // is marked live rather than running: assistant-ui treats a trailing running message as this
       // phone's own run, which would lock the composer and stop history refreshes.
       const live = raw.role === "assistant" && raw.status?.type === "running";
+      const custom = raw.metadata?.custom;
+      const recordedStatus = custom?.runStatus;
+      if (raw.role === "assistant" && isActivityStatus(recordedStatus) && typeof custom?.delegationId === "string") {
+        content = activitySnapshot(content as Record<string, unknown>[], recordedStatus, { id: custom.delegationId });
+      }
       return {
         ...item,
         message: {

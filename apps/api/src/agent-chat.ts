@@ -1,7 +1,10 @@
-import { appActionReceipt, actionResultAt, reminderReceipt, receiptResourceIdentifiers, receiptHistory } from "./action-receipts.js";
+import { actionConfirmation, appActionReceipt, reminderReceipt, receiptResourceIdentifiers } from "./action-receipts.js";
+import { providerProblemCopy, failedReadTools, savedRecovery, recoveryChoice, providerWriteKey, runProviderCall, type PendingProviderRecovery } from "./provider-recovery.js";
 import { chatSettings } from "./model-settings.js";
 import { agentInstructions as instructions, lookupInstructions, resultInstructions } from "./chat-instructions.js";
 import { and, eq } from "drizzle-orm";
+import { activityCard } from "./run-activity.js";
+import { createHash } from "node:crypto";
 import { conversationCache } from "./prompt-cache.js";
 import { getDb } from "./db/client.js";
 import { agentRuns, browserSessions } from "./db/schema.js";
@@ -123,19 +126,6 @@ const connectTool = {
 };
 
 
-function toolFailed(value: unknown): boolean {
-  if (!value || typeof value !== "object") return false;
-  const item = value as Record<string, unknown>;
-  if (
-    item.successful === false ||
-    item.success === false ||
-    Boolean(item.error)
-  )
-    return true;
-  if (Array.isArray(item.results) && item.results.some(toolFailed)) return true;
-  return toolFailed(item.data) || toolFailed(item.response);
-}
-
 /** Options to pick from when a toolkit has several connected accounts and none is pinned yet. */
 async function accountChoices(userId: string, toolkit: string, app: { name?: string; logo?: string } | null, messages: ModelMessage[]) {
   const chosen = messages.some(
@@ -220,6 +210,7 @@ export async function createAgentResponse(
     volatileContext: [],
   }) as ModelMessage[];
   let runId: string;
+  let providerResume: { pending: PendingProviderRecovery; retry: boolean } | undefined;
   let browserResume: { id: string; choice: string } | undefined;
   let planResume: { pending: PendingPlan; approved: Set<string> | null; message: ModelMessage } | undefined;
   let approvalResume: { call: ToolCall; choice: "approve" | "always" | "decline"; message: ModelMessage; keys: string[]; canAlways: boolean; card?: WorkflowCard } | undefined;
@@ -249,7 +240,7 @@ export async function createAgentResponse(
       );
     if (
       !run ||
-      !["waiting", "waiting_choice", "waiting_browser", "waiting_action"].includes(run.status) ||
+      !["waiting", "waiting_choice", "waiting_browser", "waiting_action", "waiting_provider"].includes(run.status) ||
       !run.pendingToolkit
     )
       return Response.json(
@@ -263,7 +254,22 @@ export async function createAgentResponse(
       ? ([...run.messages].reverse().find(m => m.role === "tool" && typeof m.content === "string" && (m.content.includes('"pendingPlan"') || m.content.includes('"pendingActionCall"'))) as unknown as ModelMessage | undefined)
       : undefined;
     const planMessage = typeof latestHeld?.content === "string" && latestHeld.content.includes('"pendingPlan"') ? latestHeld : undefined;
-    if (planMessage?.content) {
+    if (run.status === "waiting_provider") {
+      const held = [...run.messages].reverse().find(m => m.role === "tool" && typeof m.content === "string" && m.content.includes('"pendingProviderRecovery"'));
+      let pending: PendingProviderRecovery | undefined;
+      try { pending = JSON.parse(String(held?.content)).pendingProviderRecovery; } catch {}
+      const selected = pending && recoveryChoice(pending, choice);
+      if (!pending || pending.id !== run.pendingToolkit || !selected) return Response.json({ error: "This recovery choice expired or is not ready. Use the latest card, or ask again." }, { status: 409 });
+      if (selected === "retry" && pending.call?.function.name === "COMPOSIO_MULTI_EXECUTE_TOOL") {
+        const tools = JSON.parse(pending.call.function.arguments).tools as { tool_slug: string }[];
+        const apps = await Promise.all([...new Set(tools.map(t => toolkitOf(t.tool_slug)))].map(slug => getApp(session, slug)));
+        if (apps.some(app => !app?.connected && !app?.noAuth)) return Response.json({ error: "Reconnect the app in Connections, then retry this saved lookup." }, { status: 409 });
+      }
+      providerResume = { pending, retry: selected === "retry" };
+      resumeInstruction = selected === "retry"
+        ? "Retry only the saved failed lookup. Successful steps are preserved. Do not repeat writes."
+        : "The user chose to continue with confirmed results only. Explain what is missing. Do not call the failed app again, invent missing results, or perform further writes.";
+    } else if (planMessage?.content) {
       const approval = /^approve:([A-Za-z0-9_,-]*)$/.exec(choice ?? "");
       if (choice !== "decline" && !approval) return Response.json({ error: "Approve or decline the plan." }, { status: 409 });
       const pending = JSON.parse(planMessage.content) as PendingPlan;
@@ -374,6 +380,7 @@ export async function createAgentResponse(
           eq(agentRuns.id, run.id),
           eq(agentRuns.clerkUserId, userId),
           eq(agentRuns.status, run.status),
+          ...(run.status === "waiting_provider" ? [eq(agentRuns.pendingToolkit, run.pendingToolkit)] : []),
         ),
       )
       .returning({ id: agentRuns.id });
@@ -515,7 +522,9 @@ export async function createAgentResponse(
     if (message.role === "tool" && message.content) {
       try {
         const saved = JSON.parse(message.content);
-        const groups = Array.isArray(saved.cooperTools)
+        const groups = Array.isArray(saved.cooperOutcomes)
+          ? saved.cooperOutcomes.map((o: { slug: string; result: unknown }) => ({ toolkit: toolkitOf(o.slug), result: o.result }))
+          : Array.isArray(saved.cooperTools)
           ? appSourceGroups(saved.cooperTools, saved.result)
           : saved.cooperToolkit ? [{ toolkit: saved.cooperToolkit, result: saved.result }] : [];
         for (const { toolkit, result: data } of groups) {
@@ -539,7 +548,8 @@ export async function createAgentResponse(
   const executions = new Map<string, number>();
   const browserExecutions = new Map<string, number>();
   let searchUnavailable = messages.some(m => m.role === "tool" && m.content?.includes('"searchUnavailable":true'));
-  let finishWithResults = false;
+  let finishWithResults = providerResume?.retry === false;
+  let stopProviderTools = providerResume?.retry === false;
   let rideNeedsClarification = false;
   /** Set once the person runs out of usage mid-run: one last step, without tools, to wrap up. */
   let outOfUsage = false;
@@ -609,14 +619,12 @@ export async function createAgentResponse(
       const activity = (label: string, app?: string) => {
         const last = activitySteps.at(-1);
         if (last?.label === label && last.state === "running") return;
-        if (last) last.state = "done";
-        activitySteps.push({ label, state: "running", ...(app ? { app } : {}) });
-        card(progressId, { kind: "step", phase: "running", label, activity: activitySteps.map((s) => ({ ...s })), startedAt });
+        if (last) last.state = "observed"; // A later stage does not prove this provider call succeeded.
+        activitySteps.push({ label, state: "running", startedAt: new Date().toISOString(), ...(app ? { app } : {}) });
+        card(progressId, { kind: "step", phase: "running", activityStatus: "running", label, activity: activitySteps.map((s) => ({ ...s })), startedAt });
       };
-      const finishActivity = () => {
-        if (!activitySteps.length) return;
-        for (const step of activitySteps) step.state = "done";
-        card(progressId, { kind: "step", phase: "done", label: "Done", activity: activitySteps.map((s) => ({ ...s })), startedAt, finishedAt: new Date().toISOString() });
+      const finishActivity = (status: "completed" | "waiting" | "failed" | "cancelled" = "completed") => {
+        card(progressId, activityCard({ kind: "step", phase: "running", label: activitySteps.at(-1)?.label ?? "Working on your request", activity: activitySteps.map((step) => ({ ...step })), startedAt }, status, new Date().toISOString()));
       };
       // What Cooper did without asking, each with its links and Undo.
       const doneActions: NonNullable<WorkflowCard["plan"]>["actions"] = messages.flatMap(message => {
@@ -627,11 +635,14 @@ export async function createAgentResponse(
         doneActions.push(action);
         card(`done_${runId}`, doneCard(doneActions));
       };
-      const recordAppActions = async (call: ToolCall, batch: { tool_slug?: string; arguments?: Record<string, unknown> }[], parsed: unknown) => {
+      /** A receipt for every write: confirmed ones from #241's checked outcomes, the rest as failed or unconfirmed. */
+      const recordProviderOutcomes = async (call: ToolCall, batch: { tool_slug?: string; arguments?: Record<string, unknown> }[], outcomes: Awaited<ReturnType<typeof runProviderCall>>["outcomes"]) => {
         for (const [index, tool] of batch.entries()) {
           const slug = tool.tool_slug ?? "";
           if (actionTier(slug) !== "write") continue;
-          const result = actionResultAt(parsed, batch.map(tool => tool.tool_slug ?? ""), index);
+          const outcome = outcomes[index];
+          // A problem outcome never yields a "done" receipt, whatever its envelope says.
+          const result = !outcome ? undefined : !outcome.problem ? outcome.result : actionConfirmation(outcome.result) === "failed" ? outcome.result : undefined;
           const app = await appFor(toolkitOf(slug));
           const receipt = appActionReceipt({ id: `${call.id}_${index}`, slug, args: tool.arguments ?? {}, result, app: app?.name, logo: app?.logo });
           if (receipt.status === "done") {
@@ -641,8 +652,16 @@ export async function createAgentResponse(
           }
           recordAction(receipt);
         }
+        for (const outcome of outcomes.filter(o => !o.problem)) {
+          const slug = toolkitOf(outcome.slug);
+          const map = sources.get(slug) ?? new Map();
+          collectSources(outcome.result, map);
+          sources.set(slug, map);
+          if (isEmptyLookup(outcome.result)) emptyLookups.add(slug);
+        }
       };
       try {
+        if (providerResume) card(`provider_${runId}`, { kind: "step", phase: providerResume.retry ? "running" : "done", label: providerResume.retry ? "Retrying the saved lookup" : "Using confirmed results" });
         // Executing an approved plan happens before the model speaks, so it can report the results.
         if (planResume) {
           const { pending, approved, message } = planResume;
@@ -662,6 +681,8 @@ export async function createAgentResponse(
             });
             message.content = JSON.stringify({
               planExecuted: true,
+              providerWriteUncertain: results.some(result => result.status === "failed"),
+              providerWriteKeys: pending.pendingPlan.actions.filter(action => action.kind === "app" && approved.has(action.id)).map(action => action.kind === "app" ? providerWriteKey(action.tool_slug, cleanArguments(action.arguments), session.sessionId) : ""),
               results: results.map((r) => ({ ...r, title: pending.pendingPlan.actions.find((a) => a.id === r.id)?.title })),
             });
           }
@@ -683,16 +704,18 @@ export async function createAgentResponse(
             const approvedBatch = (JSON.parse(call.function.arguments).tools ?? []) as { tool_slug?: string; arguments?: Record<string, unknown> }[];
             let recorded = false;
             try {
-              const result = await getComposio().provider.executeToolCall(session, call);
-              const parsed: unknown = JSON.parse(result);
-              let failed = toolFailed(parsed);
-              await recordAppActions(call, approvedBatch, parsed);
-              failed ||= doneActions.slice(receiptStart).some(receipt => receipt.status === "failed");
+              const { parsed, failed: callFailed, outcomes } = await runProviderCall(call, saved => getComposio().provider.executeToolCall(session, saved));
+              const args = JSON.parse(call.function.arguments);
+              await recordProviderOutcomes(call, Array.isArray(args.tools) ? args.tools : [], outcomes);
               recorded = true;
-              message.content = receiptHistory(parsed, doneActions.slice(receiptStart), { approvedActionExecuted: !failed, approvedKeys: keys });
+              const failed = callFailed || doneActions.slice(receiptStart).some(receipt => receipt.status === "failed");
+              message.content = JSON.stringify({ result: parsed, cooperOutcomes: outcomes.filter(o => !o.problem).map(o => ({ slug: o.slug, result: o.result })), providerReceipts: doneActions.slice(receiptStart), approvedActionExecuted: !failed, approvedKeys: keys, providerWriteUncertain: failed, providerWriteKeys: (() => {
+                const args = JSON.parse(call.function.arguments);
+                return Array.isArray(args.tools) ? args.tools.filter((t: { tool_slug?: string }) => actionTier(t.tool_slug ?? "") === "write").map((t: { tool_slug?: string; arguments?: unknown }) => providerWriteKey(t.tool_slug ?? "", t.arguments ?? {}, session.sessionId)) : [providerWriteKey(call.function.name, args, session.sessionId)];
+              })() });
               answered(failed ? "error" : "done", always ? "always" : "allow");
             } catch {
-              if (!recorded) await recordAppActions(call, approvedBatch, undefined);
+              if (!recorded) await recordProviderOutcomes(call, approvedBatch, []);
               message.content = JSON.stringify({ providerReceipts: doneActions.slice(receiptStart), outcomeUnknown: true, approvedKeys: keys, note: "The approved request failed or timed out. Verify the external outcome before retrying. Do not automatically repeat this action." });
               answered("error", always ? "always" : "allow");
             }
@@ -712,6 +735,16 @@ export async function createAgentResponse(
             }
           }),
         );
+        const writeKeys = new Set<string>();
+        let uncertainProviderWrite = false;
+        for (const message of messages) {
+          if (message.role !== "tool" || !message.content) continue;
+          try {
+            const saved = JSON.parse(message.content);
+            for (const key of saved.providerWriteKeys ?? []) writeKeys.add(key);
+            if (saved.providerWriteUncertain || saved.outcomeUnknown) uncertainProviderWrite = true;
+          } catch {}
+        }
         for (let turn = 0; turn < 32; turn++) {
           const [paused] = await getDb().select().from(browserSessions).where(and(eq(browserSessions.runId, runId), eq(browserSessions.status, "user_control")));
           if (paused) {
@@ -725,202 +758,208 @@ export async function createAgentResponse(
             outOfUsage = true;
             messages.push({ role: "system", content: "The user has just reached their usage limit. Don't call any more tools. Reply now with what you've found or done so far, and say in one short sentence that you paused here because their usage limit was reached and they can pick this up after it resets." });
           }
-          const provider = await expandAttachments(messages, userId, attachmentCache);
-          // A step with a picture goes to a model that can see it.
-          const stepModel = await seeingModel(model, provider);
-          const settings = await chatSettings(stepModel, trivialMessage);
-          if (!modelStartObserved) {
-            modelStartObserved = true;
-            execution?.onModelStart?.();
-          }
-          const modelStartedAt = performance.now();
-          const response = await fetch(
-            "https://openrouter.ai/api/v1/chat/completions",
-            {
-              method: "POST",
-              signal,
-              headers: {
-                authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
-                "content-type": "application/json",
+          let orderedCalls: ToolCall[];
+          let text = "";
+          if (providerResume?.retry && turn === 0) {
+            const saved = providerResume.pending.call!;
+            orderedCalls = [{ ...saved, id: `retry_${providerResume.pending.id}`, function: { ...saved.function } }];
+          } else {
+            const provider = await expandAttachments(messages, userId, attachmentCache);
+            // A step with a picture goes to a model that can see it.
+            const stepModel = await seeingModel(model, provider);
+            const settings = await chatSettings(stepModel, trivialMessage);
+            if (!modelStartObserved) {
+              modelStartObserved = true;
+              execution?.onModelStart?.();
+            }
+            const modelStartedAt = performance.now();
+            const response = await fetch(
+              "https://openrouter.ai/api/v1/chat/completions",
+              {
+                method: "POST",
+                signal,
+                headers: {
+                  authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
+                  "content-type": "application/json",
+                },
+                body: JSON.stringify(metered({
+                  model: stepModel,
+                  ...settings,
+                  stream: true,
+                  ...conversationCache(stepModel, provider, userId, execution?.chatId ?? runId),
+                  // Once results are shown only the page tools remain, so a page asked for from that data is built in this reply.
+                  tools: stopProviderTools || rideNeedsClarification || outOfUsage || turn === 31 ? [] : finishWithResults ? tools.filter((tool) => "function" in tool && PAGE_APP_TOOLS.has(tool.function.name)) : tools,
+                  ...(forced.forced && webOn && turn === 0 && !resumeRunId ? { tool_choice: { type: "function", function: { name: "web_search" } } } : {}),
+                  parallel_tool_calls: false,
+                })),
               },
-              body: JSON.stringify(metered({
-                model: stepModel,
-                ...settings,
-                stream: true,
-                ...conversationCache(stepModel, provider, userId, execution?.chatId ?? runId),
-                // Once results are shown only the page tools remain, so a page asked for from that data is built in this reply.
-                tools: rideNeedsClarification || outOfUsage || turn === 31 ? [] : finishWithResults ? tools.filter((tool) => "function" in tool && PAGE_APP_TOOLS.has(tool.function.name)) : tools,
-                ...(forced.forced && webOn && turn === 0 && !resumeRunId ? { tool_choice: { type: "function", function: { name: "web_search" } } } : {}),
-                parallel_tool_calls: false,
-              })),
-            },
-          );
-          if (!response.ok || !response.body) {
-            // The provider's reason, so a failed reply can be traced in the logs.
-            const reason = await response.text().catch(() => "");
-            throw new Error(`The model is unavailable (${stepModel}, HTTP ${response.status}): ${reason.slice(0, 500)}`);
-          }
-          let stepUsage: OpenRouterUsage | undefined;
-          const stepResponse: { model?: string; provider?: string } = {};
-          let stepFirstTokenAt: number | undefined;
-          let stepCompleted = false;
-          const reader = response.body.getReader();
-          const decoder = new TextDecoder();
-          let buffer = "",
-            text = "";
-          const calls = new Map<number, ToolCall>();
-          // The answer reaches the user as it's written; narration beside a tool call stays hidden.
-          // The user sees citations as source links; the run's own history keeps the [s1] ids.
-          // A reply that opens as another mate ("Ama: …") would speak for them; that opening is dropped.
-          let opening = true;
-          const answer = new AnswerStream(
-            (chunk) => send({ choices: [{ delta: { content: chunk } }] }),
-            (chunk) => {
-              const own = opening && execution?.otherSpeakers?.length ? stripSpeakerPrefix(chunk, execution.otherSpeakers) : chunk;
-              opening = false;
-              return ledger.size ? citeLinks(own, ledger) : own;
-            },
-          );
-          try {
-            while (true) {
-              const { done, value } = await reader.read();
-              buffer += decoder.decode(value, { stream: !done });
-              let boundary = buffer.search(/\r?\n\r?\n/);
-              while (boundary >= 0) {
-                const event = buffer.slice(0, boundary);
-                const separator = buffer
-                  .slice(boundary)
-                  .match(/^\r?\n\r?\n/)![0];
-                buffer = buffer.slice(boundary + separator.length);
-                const data = event
-                  .split(/\r?\n/)
-                  .filter((line) => line.startsWith("data:"))
-                  .map((line) => line.slice(5).trim())
-                  .join("\n");
-                if (data && data !== "[DONE]") {
-                  const chunk = JSON.parse(data) as {
-                    model?: string;
-                    provider?: string;
-                    error?: unknown;
-                    usage?: OpenRouterUsage;
-                    choices?: {
-                      delta?: {
-                        content?: string;
-                        tool_calls?: {
-                          index: number;
-                          id?: string;
-                          function?: { name?: string; arguments?: string };
-                        }[];
-                      };
-                    }[];
-                  };
-                  if (chunk.usage) stepUsage = chunk.usage;
-                  if (chunk.model) stepResponse.model = chunk.model;
-                  if (chunk.provider) stepResponse.provider = chunk.provider;
-                  if (chunk.error)
-                    throw new Error(`The model could not finish this request (${stepModel}): ${JSON.stringify(chunk.error).slice(0, 500)}`);
-                  const delta = chunk.choices?.[0]?.delta;
-                  if (stepFirstTokenAt === undefined && (delta?.content || delta?.tool_calls?.length)) stepFirstTokenAt = performance.now();
-                  if (!firstTokenObserved && (delta?.content || delta?.tool_calls?.length)) {
-                    firstTokenObserved = true;
-                    execution?.onFirstToken?.();
-                  }
-                  if (delta?.content) text += delta.content;
-                  for (const fragment of delta?.tool_calls ?? []) {
-                    const call = calls.get(fragment.index) ?? {
-                      id: "",
-                      type: "function",
-                      function: { name: "", arguments: "" },
+            );
+            if (!response.ok || !response.body) {
+              // The provider's reason, so a failed reply can be traced in the logs.
+              const reason = await response.text().catch(() => "");
+              throw new Error(`The model is unavailable (${stepModel}, HTTP ${response.status}): ${reason.slice(0, 500)}`);
+            }
+            let stepUsage: OpenRouterUsage | undefined;
+            const stepResponse: { model?: string; provider?: string } = {};
+            let stepFirstTokenAt: number | undefined;
+            let stepCompleted = false;
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder();
+            let buffer = "";
+            const calls = new Map<number, ToolCall>();
+            // The answer reaches the user as it's written; narration beside a tool call stays hidden.
+            // The user sees citations as source links; the run's own history keeps the [s1] ids.
+            // A reply that opens as another mate ("Ama: …") would speak for them; that opening is dropped.
+            let opening = true;
+            const answer = new AnswerStream(
+              (chunk) => send({ choices: [{ delta: { content: chunk } }] }),
+              (chunk) => {
+                const own = opening && execution?.otherSpeakers?.length ? stripSpeakerPrefix(chunk, execution.otherSpeakers) : chunk;
+                opening = false;
+                return ledger.size ? citeLinks(own, ledger) : own;
+              },
+            );
+            try {
+              while (true) {
+                const { done, value } = await reader.read();
+                buffer += decoder.decode(value, { stream: !done });
+                let boundary = buffer.search(/\r?\n\r?\n/);
+                while (boundary >= 0) {
+                  const event = buffer.slice(0, boundary);
+                  const separator = buffer
+                    .slice(boundary)
+                    .match(/^\r?\n\r?\n/)![0];
+                  buffer = buffer.slice(boundary + separator.length);
+                  const data = event
+                    .split(/\r?\n/)
+                    .filter((line) => line.startsWith("data:"))
+                    .map((line) => line.slice(5).trim())
+                    .join("\n");
+                  if (data && data !== "[DONE]") {
+                    const chunk = JSON.parse(data) as {
+                      model?: string;
+                      provider?: string;
+                      error?: unknown;
+                      usage?: OpenRouterUsage;
+                      choices?: {
+                        delta?: {
+                          content?: string;
+                          tool_calls?: {
+                            index: number;
+                            id?: string;
+                            function?: { name?: string; arguments?: string };
+                          }[];
+                        };
+                      }[];
                     };
-                    if (fragment.id) call.id = fragment.id;
-                    if (fragment.function?.name)
-                      call.function.name += fragment.function.name;
-                    if (fragment.function?.name && call.function.name === "COMPOSIO_SEARCH_TOOLS") activity(activityLabel("COMPOSIO_SEARCH_TOOLS"));
-                    if (fragment.function?.arguments)
-                      call.function.arguments += fragment.function.arguments;
-                    calls.set(fragment.index, call);
-                    if (fragment.function?.arguments) draftPage(call);
+                    if (chunk.usage) stepUsage = chunk.usage;
+                    if (chunk.model) stepResponse.model = chunk.model;
+                    if (chunk.provider) stepResponse.provider = chunk.provider;
+                    if (chunk.error)
+                      throw new Error(`The model could not finish this request (${stepModel}): ${JSON.stringify(chunk.error).slice(0, 500)}`);
+                    const delta = chunk.choices?.[0]?.delta;
+                    if (stepFirstTokenAt === undefined && (delta?.content || delta?.tool_calls?.length)) stepFirstTokenAt = performance.now();
+                    if (!firstTokenObserved && (delta?.content || delta?.tool_calls?.length)) {
+                      firstTokenObserved = true;
+                      execution?.onFirstToken?.();
+                    }
+                    if (delta?.content) text += delta.content;
+                    for (const fragment of delta?.tool_calls ?? []) {
+                      const call = calls.get(fragment.index) ?? {
+                        id: "",
+                        type: "function",
+                        function: { name: "", arguments: "" },
+                      };
+                      if (fragment.id) call.id = fragment.id;
+                      if (fragment.function?.name)
+                        call.function.name += fragment.function.name;
+                      if (fragment.function?.name && call.function.name === "COMPOSIO_SEARCH_TOOLS") activity(activityLabel("COMPOSIO_SEARCH_TOOLS"));
+                      if (fragment.function?.arguments)
+                        call.function.arguments += fragment.function.arguments;
+                      calls.set(fragment.index, call);
+                      if (fragment.function?.arguments) draftPage(call);
+                    }
+                    if (delta?.content) answer.push(delta.content, calls.size > 0);
                   }
-                  if (delta?.content) answer.push(delta.content, calls.size > 0);
+                  boundary = buffer.search(/\r?\n\r?\n/);
                 }
-                boundary = buffer.search(/\r?\n\r?\n/);
+                if (done) break;
               }
-              if (done) break;
+              stepCompleted = true;
+            } finally {
+              reader.releaseLock();
+              // Charged for whatever was generated, even if the step was cut short.
+              void meterOpenRouter({ userId, source: execution?.usageSource ?? "chat", ref: execution?.runId ?? runId }, stepModel, stepUsage, { startedAt: modelStartedAt, firstTokenAt: stepFirstTokenAt, response: stepResponse, outcome: stepCompleted ? "completed" : "interrupted" });
             }
-            stepCompleted = true;
-          } finally {
-            reader.releaseLock();
-            // Charged for whatever was generated, even if the step was cut short.
-            void meterOpenRouter({ userId, source: execution?.usageSource ?? "chat", ref: execution?.runId ?? runId }, stepModel, stepUsage, { startedAt: modelStartedAt, firstTokenAt: stepFirstTokenAt, response: stepResponse, outcome: stepCompleted ? "completed" : "interrupted" });
-          }
-          const leaked = recoverLeakedCalls(text, toolNames);
-          if (leaked.found) {
-            // The model wrote a tool call as text; run it for real and use the steadier model from here.
-            model = FALLBACK_MODEL;
-            text = leaked.text;
-            for (const recovered of leaked.calls) calls.set(1_000 + calls.size, recovered);
+            const leaked = recoverLeakedCalls(text, toolNames);
+            if (leaked.found) {
+              // The model wrote a tool call as text; run it for real and use the steadier model from here.
+              model = FALLBACK_MODEL;
+              text = leaked.text;
+              for (const recovered of leaked.calls) calls.set(1_000 + calls.size, recovered);
+              if (!calls.size) {
+                // Unreadable: retry this step on the fallback model, continuing anything already shown.
+                if (answer.streamed)
+                  messages.push(
+                    { role: "assistant", content: answer.shownText },
+                    { role: "system", content: "The user has already seen the reply above. Continue straight on from where it stops, without repeating any of it." },
+                  );
+                continue;
+              }
+            }
+            if (calls.size || text.trim() || answer.streamed) answer.finish(calls.size > 0);
             if (!calls.size) {
-              // Unreadable: retry this step on the fallback model, continuing anything already shown.
-              if (answer.streamed)
-                messages.push(
-                  { role: "assistant", content: answer.shownText },
-                  { role: "system", content: "The user has already seen the reply above. Continue straight on from where it stops, without repeating any of it." },
-                );
-              continue;
-            }
-          }
-          if (calls.size || text.trim() || answer.streamed) answer.finish(calls.size > 0);
-          if (!calls.size) {
-            if (searchUnavailable) card(`web_search_${runId}`, { kind: "step", phase: "done", stage: "summary", label: sources.get("web")?.size ? "Alternative sources checked" : "Search finished", detail: sources.get("web")?.size ? undefined : "The answer explains any remaining limits." });
-            const [paused] = await getDb().select().from(browserSessions).where(and(eq(browserSessions.runId, runId), eq(browserSessions.status, "user_control")));
-            if (paused) {
-              card(`browser_${paused.id}`, browserCard(paused));
-              await getDb().update(agentRuns).set({ status: "waiting_browser", pendingToolkit: paused.id, messages: [...messages, { role: "assistant", content: text }] as unknown as Record<string, unknown>[], updatedAt: new Date() }).where(eq(agentRuns.id, runId));
+              if (searchUnavailable) card(`web_search_${runId}`, { kind: "step", phase: "done", stage: "summary", label: sources.get("web")?.size ? "Alternative sources checked" : "Search finished", detail: sources.get("web")?.size ? undefined : "The answer explains any remaining limits." });
+              const [paused] = await getDb().select().from(browserSessions).where(and(eq(browserSessions.runId, runId), eq(browserSessions.status, "user_control")));
+              if (paused) {
+                card(`browser_${paused.id}`, browserCard(paused));
+                await getDb().update(agentRuns).set({ status: "waiting_browser", pendingToolkit: paused.id, messages: [...messages, { role: "assistant", content: text }] as unknown as Record<string, unknown>[], updatedAt: new Date() }).where(eq(agentRuns.id, runId));
+                return;
+              }
+              if (!hasResults)
+                for (const [toolkit, evidence] of sources) {
+                  if (toolkit === "web" && ledger.size) continue; // Shown as the Sources pill instead.
+                  const items = fallbackItems(toolkit, evidence);
+                  if (!items.length && !emptyLookups.has(toolkit)) continue;
+                  const app = toolkit === "web" ? null : await getApp(session, toolkit);
+                  card(`results_${runId}_${toolkit}`, {
+                    kind: "results",
+                    phase: "done",
+                    label: items.length
+                      ? `${app?.name ?? toolkit} results`
+                      : "Nothing found",
+                    detail: items.length
+                      ? "From the records checked for this request."
+                      : "No matching records were returned for this search.",
+                    toolkit,
+                    name: app?.name,
+                    logo: app?.logo,
+                    items,
+                    followUps: [
+                      {
+                        label: "Refine search",
+                        prompt: `Refine the previous ${app?.name ?? toolkit} search.`,
+                      },
+                    ],
+                  });
+                }
+              if (ledger.size) card(`sources_${runId}`, sourcesCard(ledger.forAnswer(text)));
+              finishActivity();
+              await getDb()
+                .update(agentRuns)
+                .set({
+                  status: "completed",
+                  messages: [
+                    ...messages,
+                    { role: "assistant", content: text },
+                  ] as unknown as Record<string, unknown>[],
+                  updatedAt: new Date(),
+                })
+                .where(eq(agentRuns.id, runId));
               return;
             }
-            if (!hasResults)
-              for (const [toolkit, evidence] of sources) {
-                if (toolkit === "web" && ledger.size) continue; // Shown as the Sources pill instead.
-                const items = fallbackItems(toolkit, evidence);
-                if (!items.length && !emptyLookups.has(toolkit)) continue;
-                const app = toolkit === "web" ? null : await getApp(session, toolkit);
-                card(`results_${runId}_${toolkit}`, {
-                  kind: "results",
-                  phase: "done",
-                  label: items.length
-                    ? `${app?.name ?? toolkit} results`
-                    : "Nothing found",
-                  detail: items.length
-                    ? "From the records checked for this request."
-                    : "No matching records were returned for this search.",
-                  toolkit,
-                  name: app?.name,
-                  logo: app?.logo,
-                  items,
-                  followUps: [
-                    {
-                      label: "Refine search",
-                      prompt: `Refine the previous ${app?.name ?? toolkit} search.`,
-                    },
-                  ],
-                });
-              }
-            if (ledger.size) card(`sources_${runId}`, sourcesCard(ledger.forAnswer(text)));
-            finishActivity();
-            await getDb()
-              .update(agentRuns)
-              .set({
-                status: "completed",
-                messages: [
-                  ...messages,
-                  { role: "assistant", content: text },
-                ] as unknown as Record<string, unknown>[],
-                updatedAt: new Date(),
-              })
-              .where(eq(agentRuns.id, runId));
-            return;
+            orderedCalls = [...calls.values()];
           }
-          const orderedCalls = [...calls.values()];
           execution?.onToolStep?.();
           messages.push({
             role: "assistant",
@@ -932,6 +971,7 @@ export async function createAgentResponse(
           const viewed: string[] = [];
           let waitingBrowser = false;
           let waitingAction = false;
+          let waitingProvider = false;
           let directRideReply: string | undefined;
           for (const call of orderedCalls) {
             signal.throwIfAborted();
@@ -946,7 +986,7 @@ export async function createAgentResponse(
               messages.push({
                 role: "tool",
                 tool_call_id: call.id,
-                content: waiting === "__approval__" ? "Deferred until the user answers the held action." : "Deferred until the requested app is connected.",
+                content: waitingProvider ? "Deferred until the user chooses how to recover the failed app step." : waiting === "__approval__" ? "Deferred until the user answers the held action." : "Deferred until the requested app is connected.",
               });
               continue;
             }
@@ -954,7 +994,7 @@ export async function createAgentResponse(
               messages.push({ role: "tool", tool_call_id: call.id, content: "Ask the user for the missing trip information before calling more tools." });
               continue;
             }
-            if (hasResults && finishWithResults && !PAGE_APP_TOOLS.has(call.function.name)) {
+            if (stopProviderTools || hasResults && finishWithResults && !PAGE_APP_TOOLS.has(call.function.name)) {
               messages.push({
                 role: "tool",
                 tool_call_id: call.id,
@@ -1417,7 +1457,7 @@ export async function createAgentResponse(
                 });
                 continue;
               }
-              if (toolkit) {
+              if (toolkit && !(providerResume?.retry && turn === 0)) {
                 const options = await accountChoices(userId, toolkit, lastApp, messages);
                 if (options) {
                   waiting = "__choice__";
@@ -1441,6 +1481,15 @@ export async function createAgentResponse(
                 call.function.name === "COMPOSIO_MULTI_EXECUTE_TOOL"
                   ? batchTier(batch.map((tool) => tool.tool_slug ?? ""))
                   : isReadOnlyComposioCall(call.function.name, batch) ? "read" : "write";
+              const mutationKeys = tier === "write"
+                ? batch.length ? batch.filter(t => actionTier(t.tool_slug ?? "") === "write").map(t => providerWriteKey(t.tool_slug ?? "", t.arguments ?? {}, session.sessionId))
+                  : [providerWriteKey(call.function.name, args, session.sessionId)]
+                : [];
+              if (mutationKeys.length && (uncertainProviderWrite || mutationKeys.length !== new Set(mutationKeys).size || mutationKeys.some(key => writeKeys.has(key)))) {
+                messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ blocked: true, note: "An earlier write in this task is already confirmed or has an uncertain outcome. Verify it in the app. Do not repeat it or try another write." }) });
+                stopProviderTools = true;
+                continue;
+              }
               // Permission grants: money and permanent deletes always ask; while the user is away,
               // sends and shares to anyone but themselves ask too, unless they always allowed it.
               if (call.function.name === "COMPOSIO_MULTI_EXECUTE_TOOL" && tier === "write") {
@@ -1534,65 +1583,63 @@ export async function createAgentResponse(
               if (batch.length) for (const tool of batch) activity(describeStep(tool.tool_slug ?? "", tool.arguments ?? {}), appOf(tool.tool_slug ?? ""));
               else activity(describeStep(call.function.name, args), appOf(call.function.name));
               const receiptStart = doneActions.length;
-              let recorded = false;
-              try {
-                const output = await getComposio().provider.executeToolCall(
-                  session,
-                  call,
-                );
-                const parsed: unknown = JSON.parse(output);
-                let failed = toolFailed(parsed);
-                await recordAppActions(call, batch, parsed);
-                failed ||= doneActions.slice(receiptStart).some(receipt => receipt.status === "failed");
-                recorded = true;
-                if (failed && toolkit) {
-                  const status = await getApp(session, toolkit);
-                  if (status && !status.connected && !status.noAuth) {
-                    waiting = toolkit;
-                    card(call.id, {
-                      kind: "connection",
-                      phase: "waiting",
-                      label: `Reconnect ${status.name}`,
-                      detail:
-                        "Access has expired or been disconnected. Reconnect to continue this saved request.",
-                      toolkit,
-                      name: status.name,
-                      logo: status.logo,
-                      resumeRunId: runId,
-                    });
-                  }
-                }
-                if (!failed) {
-                  for (const group of appSourceGroups(batch.map(tool => tool.tool_slug ?? "").filter(Boolean), parsed)) {
-                    const map = sources.get(group.toolkit) ?? new Map();
-                    collectSources(group.result, map);
-                    sources.set(group.toolkit, map);
-                    if (isEmptyLookup(group.result)) emptyLookups.add(group.toolkit);
-                  }
-                }
-                if (!failed && call.function.name.includes("WORKBENCH")) {
-                  const inspected = new Map<string, Record<string, unknown>>();
-                  collectSources(parsed, inspected);
-                  const stdout = (parsed as { data?: { stdout?: string } }).data?.stdout;
-                  if (stdout) {
-                    try { collectSources(JSON.parse(stdout), inspected); } catch {}
-                  }
-                  // Workbench output carries no app provenance. Only enrich known IDs.
-                  for (const map of sources.values()) {
-                    for (const [id, record] of inspected) {
-                      if (map.has(id)) map.set(id, record);
-                    }
-                  }
-                }
-                messages.push({
-                  role: "tool",
-                  tool_call_id: call.id,
-                  content: receiptHistory(parsed, doneActions.slice(receiptStart), !failed && batch.length ? { cooperTools: batch.map(tool => tool.tool_slug) } : {}),
-                });
-              } catch {
-                if (!recorded) await recordAppActions(call, batch, undefined);
-                messages.push({ role: "tool", tool_call_id: call.id, content: receiptHistory(undefined, doneActions.slice(receiptStart), { error: "Tool execution failed. Explain honestly and offer a useful next step." }) });
+              const { parsed, outcomes, failed, problem, retryDelayMs } = await runProviderCall(call,
+                saved => getComposio().provider.executeToolCall(session, saved));
+              const succeeded = outcomes.filter(o => !o.problem);
+              const failedWrites = outcomes.some(o => o.problem && actionTier(o.slug) === "write");
+              if (mutationKeys.length) {
+                for (const key of mutationKeys) writeKeys.add(key);
+                if (failedWrites || failed && !batch.length) uncertainProviderWrite = true;
               }
+              await recordProviderOutcomes(call, batch, outcomes);
+              if (!failed && call.function.name.includes("WORKBENCH")) {
+                const inspected = new Map<string, Record<string, unknown>>();
+                collectSources(parsed, inspected);
+                const stdout = (parsed as { data?: { stdout?: string } }).data?.stdout;
+                if (stdout) {
+                  try { collectSources(JSON.parse(stdout), inspected); } catch {}
+                }
+                // Workbench output carries no app provenance. Only enrich known IDs.
+                for (const map of sources.values()) {
+                  for (const [id, record] of inspected) {
+                    if (map.has(id)) map.set(id, record);
+                  }
+                }
+              }
+              if (!failed && providerResume?.retry && turn === 0)
+                card(`provider_${runId}`, { kind: "step", phase: "done", label: "Saved lookup complete" });
+              let pending: PendingProviderRecovery | undefined;
+              if (failed) {
+                const failedTools = failedReadTools(batch, outcomes);
+                pending = savedRecovery(call, failedTools, problem, providerResume?.retry && turn === 0 ? providerResume.pending.attempt + 1 : 1, Date.now(), retryDelayMs);
+                waiting = pending.id;
+                waitingProvider = true;
+                const recoveryToolkit = failedTools[0]?.tool_slug ? toolkitOf(failedTools[0].tool_slug) : toolkit;
+                const app = recoveryToolkit ? await appFor(recoveryToolkit).catch(() => null) : null;
+                card(`provider_${runId}`, {
+                  // Existing clients can use ordinary choices; updated mobile renders recovery controls.
+                  kind: "choice", phase: "waiting", label: succeeded.length ? "Some steps need attention" : "The app could not finish this step",
+                  options: [
+                    ...(pending.call ? [{ id: `retry_provider:${pending.id}`, label: "Retry failed lookup", toolkit: recoveryToolkit ?? "provider", ...(pending.retryAt ? { detail: "Wait for the app's rate limit before retrying." } : {}) }] : []),
+                    { id: `skip_provider:${pending.id}`, label: "Use available results", toolkit: recoveryToolkit ?? "provider" },
+                  ],
+                  detail: `${providerProblemCopy[problem]}${uncertainProviderWrite ? " A change may have gone through. Check the app before making it again." : " Your request is saved."}`,
+                  name: app?.name, logo: app?.logo, toolkit: recoveryToolkit, resumeRunId: runId,
+                  recovery: { id: pending.id, retryable: Boolean(pending.call), attempt: pending.attempt, retryAt: pending.retryAt, partial: succeeded.length > 0 || sources.size > 0 || doneActions.length > 0, uncertainWrite: uncertainProviderWrite, connectionRequired: problem === "authentication" || problem === "permission" },
+                });
+              }
+              messages.push({
+                role: "tool", tool_call_id: call.id,
+                content: JSON.stringify({
+                  // Omit a large duplicate envelope; keep structured outcomes and checkpoint JSON intact.
+                  ...(JSON.stringify(parsed ?? null).length <= 80_000 ? { result: parsed } : { resultOmitted: true }),
+                  cooperOutcomes: succeeded.map(o => ({ slug: o.slug, result: o.result })),
+                  providerReceipts: doneActions.slice(receiptStart),
+                  providerWriteKeys: mutationKeys,
+                  providerWriteUncertain: uncertainProviderWrite,
+                  ...(pending ? { pendingProviderRecovery: pending, note: "Wait for the user's recovery choice. Successful steps must not be repeated. Never claim unconfirmed writes succeeded." } : {}),
+                }),
+              });
             }
           }
           // Tool results cannot carry images, so re-opened files ride in a following turn.
@@ -1613,7 +1660,9 @@ export async function createAgentResponse(
             .update(agentRuns)
             .set({
               status: waiting
-                ? waitingAction
+                ? waitingProvider
+                  ? "waiting_provider"
+                  : waitingAction
                   ? "waiting_action"
                   : waitingBrowser
                   ? "waiting_browser"
@@ -1627,7 +1676,7 @@ export async function createAgentResponse(
             })
             .where(eq(agentRuns.id, runId));
           if (waiting) {
-            finishActivity();
+            finishActivity("waiting");
             return;
           }
         }
@@ -1647,12 +1696,7 @@ export async function createAgentResponse(
         } else {
           const reason = error instanceof Error ? error.message : String(error);
           if (!signal.aborted) console.error("agent_run_failed", { runId, message: reason });
-          // TEMPORARY while pages are debugged: the real reason shows in the chat. Take it out once they work.
-          card(progressId, {
-            kind: "step",
-            phase: "error",
-            label: signal.aborted ? "Stopped" : `Couldn’t finish this request: ${reason.slice(0, 300)}`,
-          });
+          finishActivity(signal.aborted && signal.reason instanceof Error && signal.reason.message === "User cancelled" ? "cancelled" : "failed");
           if (!signal.aborted)
             send({
               error: {

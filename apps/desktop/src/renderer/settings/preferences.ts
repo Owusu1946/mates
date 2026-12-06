@@ -3,7 +3,8 @@ import { DEFAULT_PREFERENCES, parsePreferences, type Preferences } from "./prefe
 
 /**
  * Preferences, saved on this device. The ones about the app itself (open at login, closing, the
- * summon shortcut, the notch) go to the main process at start and on every change.
+ * summon shortcut, the notch) go to the main process at start and on every change, and so do
+ * the notification switches, sound and badge, which the app's native notifications follow.
  */
 
 const KEY = "mates.preferences";
@@ -19,6 +20,8 @@ function read() {
 
 let current = read();
 window.mates.setDesktopPrefs(current.desktop);
+const sendNotificationPrefs = () => window.mates.notifications.setPrefs(current.notifications);
+sendNotificationPrefs();
 
 /** Changes one section, e.g. setPreference("notifications", { sound: true }). */
 export function setPreference<K extends keyof Preferences>(section: K, change: Partial<Preferences[K]>) {
@@ -29,6 +32,7 @@ export function setPreference<K extends keyof Preferences>(section: K, change: P
     // Not saved, but it still applies for this session.
   }
   if (section === "desktop") window.mates.setDesktopPrefs(current.desktop);
+  if (section === "notifications") sendNotificationPrefs();
   for (const listener of listeners) listener();
 }
 
