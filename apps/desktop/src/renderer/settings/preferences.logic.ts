@@ -9,7 +9,8 @@ export type Preferences = {
   memory: { enabled: boolean; saveAutomatically: boolean; referenceChats: boolean };
   noticed: { habits: boolean; apps: boolean; meetingPrep: boolean };
   brief: { on: boolean; time: string; weekends: boolean };
-  notifications: { done: boolean; needsYou: boolean; friends: boolean; sound: boolean; quietHours: boolean };
+  /** On this computer only; quiet hours and how often mates reach out are your account's (remote/notificationSettings.ts). */
+  notifications: { show: boolean; done: boolean; needsYou: boolean; friends: boolean; sound: boolean; badge: boolean };
   voice: { captions: boolean; holdSpace: boolean };
   privacy: { snapshot: boolean };
   updates: { automatic: boolean; track: "stable" | "nightly" };
@@ -21,7 +22,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   memory: { enabled: true, saveAutomatically: true, referenceChats: true },
   noticed: { habits: true, apps: false, meetingPrep: true },
   brief: { on: true, time: "7:00", weekends: false },
-  notifications: { done: true, needsYou: true, friends: true, sound: false, quietHours: true },
+  notifications: { show: true, done: true, needsYou: true, friends: true, sound: true, badge: true },
   voice: { captions: true, holdSpace: true },
   // SnapShot is off until you turn it on, as the plan says.
   privacy: { snapshot: false },

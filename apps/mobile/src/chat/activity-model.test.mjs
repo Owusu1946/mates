@@ -1,0 +1,39 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { activityStatus, activityLabel, activityElapsed, activityDuration } from './activity-model.ts';
+const start = '2026-12-04T10:00:00.000Z';
+const end = '2026-12-04T10:00:12.000Z';
+const card = { kind: 'step', phase: 'running', label: 'Checking your calendar', startedAt: start };
+
+test('detaching or loading an old running card does not claim it stopped or completed', () => {
+  assert.equal(activityStatus(card, false), 'unknown');
+  assert.equal(activityStatus(card, true), 'running');
+  assert.equal(activityStatus({ ...card, activityStatus: 'queued' }, true), 'queued');
+  assert.equal(activityStatus(card, false, { type: 'incomplete', reason: 'cancelled' }), 'stopping');
+  assert.equal(activityStatus(card, false, { type: 'incomplete', reason: 'error' }), 'unknown');
+});
+test('authoritative outcomes survive message imports and legacy cards remain readable', () => {
+  for (const status of ['waiting', 'completed', 'failed', 'cancelled']) assert.equal(activityStatus({ ...card, activityStatus: status }, false), status);
+  assert.equal(activityStatus({ ...card, phase: 'waiting' }, false), 'waiting');
+  assert.equal(activityStatus({ ...card, phase: 'done' }, false), 'completed');
+  assert.equal(activityStatus({ ...card, phase: 'error', label: 'Stopped' }, false), 'cancelled');
+  assert.equal(activityLabel(card, 'failed'), 'Couldn’t finish');
+  assert.equal(activityLabel({ ...card, activity: [{ state: 'error' }] }, 'completed'), 'Finished with issues');
+});
+test('elapsed time comes from timestamps and freezes on waiting or completion', () => {
+  const now = Date.parse(start) + 65000;
+  assert.equal(activityElapsed(card, 'running', now), 65);
+  for (const status of ['waiting', 'completed', 'failed', 'cancelled']) assert.equal(activityElapsed({ ...card, finishedAt: end }, status, now), 12);
+  assert.equal(activityElapsed(card, 'unknown', now), null);
+  assert.equal(activityElapsed({ ...card, startedAt: 'bad date' }, 'running', now), null);
+  assert.equal(activityElapsed({ ...card, finishedAt: 'bad date' }, 'completed', now), null);
+  assert.equal(activityElapsed({ ...card, finishedAt: start }, 'completed', now), 0);
+  assert.equal(activityElapsed(card, 'running', Date.parse(start) - 1), null);
+  assert.equal(activityDuration(65), '1m 5s');
+  assert.equal(activityDuration(3601), '1h 0m');
+});
+
+test('confirmed server outcomes take priority over a local Stop or transport error', () => {
+  assert.equal(activityStatus({ ...card, activityStatus: 'cancelled' }, false, { type: 'incomplete', reason: 'cancelled' }), 'cancelled');
+  assert.equal(activityStatus({ ...card, activityStatus: 'completed', phase: 'done' }, false, { type: 'incomplete', reason: 'error' }), 'completed');
+});

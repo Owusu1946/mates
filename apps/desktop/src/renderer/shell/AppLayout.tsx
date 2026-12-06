@@ -1,9 +1,13 @@
 import type { ComposerEditorHandle } from "../chat/ComposerEditor.tsx";
+import type { NotificationTarget } from "@muse-clone/client-core";
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ChatActivityMode } from "../chat/activityModes.ts";
 import type { ChatAction } from "../chat/chatFlow.logic.ts";
 import { ChatView } from "../chat/ChatView.tsx";
+import { jumpToMessage } from "../chat/MessageRow.tsx";
+import { useAuth } from "../auth/account.ts";
+import { apiFetch } from "../lib/api.ts";
 import { MateAvatar } from "../chat/MateAvatar.tsx";
 import { OpenRunContext } from "../chat/openRun.ts";
 import { OpenPageContext } from "../chat/openPage.ts";
@@ -144,6 +148,11 @@ export function AppLayout({ you, email, crew, unread, onSeen, profile, hasProjec
   // The sidebar's counts: results that need you, and friend requests or friends' mates waiting on you.
   const activity = useActivity(mateOf);
   const friendsBadge = useFriendsBadge();
+  // The same count on the taskbar button or the Dock (main/app/DesktopBadge.ts).
+  const needsYouCount = activity.items.filter((item) => item.status === "needsYou").length;
+  useEffect(() => window.mates.notifications.setBadge(needsYouCount), [needsYouCount]);
+  // A notice just arrived (main/app/DesktopNotifications.ts): the counts catch up now, not on the next poll.
+  useEffect(() => window.mates.notifications.onNotice(() => void queryClient.invalidateQueries({ queryKey: ["findings"] })), [queryClient]);
   const replies: Record<string, Reply> = Object.fromEntries(
     Object.entries(live).flatMap(([chatId, state]) => {
       const mateId = leadOf(chatId);
@@ -180,6 +189,11 @@ export function AppLayout({ you, email, crew, unread, onSeen, profile, hasProjec
     dispatch(action);
   };
   const chat = selection.kind === "chat" ? chats.find((candidate) => candidate.id === selection.id) : undefined;
+  // The chat on screen: a notice about it isn't shown while you're in this window.
+  useEffect(() => {
+    window.mates.notifications.setCurrentChat(chat?.id ?? null);
+    return () => window.mates.notifications.setCurrentChat(null);
+  }, [chat?.id]);
   // The chat on screen stays read as messages arrive, but only while you're in this window: a
   // reply that lands while you're in another app is still new when you come back.
   const seeOpenChat = useStableCallback(() => {
@@ -297,7 +311,76 @@ export function AppLayout({ you, email, crew, unread, onSeen, profile, hasProjec
   // A conversation carried over from the summon bar opens in its mate's chat, as if it had been here.
   // From the summon bar or the notch: what you asked there is already in this mate's chat, so it opens
   // that chat and loads it fresh (the bar is its own window, with its own copy of the data).
-  const receiveHandoff = useStableCallback((handoff: { mateId: string | null }) => {
+  const { getToken } = useAuth();
+  /** Scrolls to a message once its chat has loaded it, for a notification about it. */
+  const jumpWhenShown = (messageId: string) => {
+    let tries = 0;
+    const look = () => {
+      if (document.getElementById(`message-${messageId}`)) return jumpToMessage(messageId);
+      if (++tries < 20) setTimeout(look, 250);
+    };
+    setTimeout(look, 100);
+  };
+  /**
+   * Where a clicked notification points (packages/client-core notificationTarget, the phone's
+   * order). Web links never get here: the main process opens them in the browser.
+   */
+  const openTarget = (target: NotificationTarget) => {
+    // A chat this window doesn't know yet (just made elsewhere) falls back to your lead mate's.
+    const showChat = (chatId: string | undefined, messageId?: string) => {
+      const found = chatId ? chats.find((candidate) => candidate.id === chatId) : undefined;
+      const shown = found ?? chats.find((candidate) => candidate.id === leadChatId);
+      if (!shown) return undefined;
+      select({ kind: "chat", id: shown.id });
+      if (found && messageId) jumpWhenShown(messageId);
+      return shown;
+    };
+    switch (target.kind) {
+      case "morningBrief":
+        void apiFetch(() => getToken(), `/v1/morning-brief/${encodeURIComponent(target.id)}/view`, { method: "POST" }).catch(() => undefined);
+        showChat(target.chatId);
+        return;
+      case "reminder":
+        if (target.chatId) showChat(target.chatId);
+        return;
+      case "codeRun":
+        if (target.chatId) showChat(target.chatId, target.messageId);
+        return;
+      case "chat": {
+        const shown = showChat(target.chatId, target.messageId);
+        // A computer task's notice opens the computer beside its chat.
+        if (shown && target.computerGoalId) openSide("computer", shown);
+        return;
+      }
+      case "returnTrips":
+      case "feed":
+        select({ kind: "place", id: "activity" });
+        return;
+      case "appPath": {
+        if (target.path === "/friends") return select({ kind: "place", id: "friends" });
+        if (target.path === "/routines") return select({ kind: "place", id: "routines" });
+        if (target.path === "/feed" || target.path === "/return-trips") return select({ kind: "place", id: "activity" });
+        if (target.path === "/computer") {
+          const shown = showChat(undefined);
+          if (shown) openSide("computer", shown);
+          return;
+        }
+        // Already checked by notificationTarget: /page/ and the page's id.
+        const pageId = target.path.startsWith("/page/") ? target.path.slice("/page/".length) : null;
+        if (pageId && showChat(chat?.id ?? undefined)) openApp({ pageId, title: "Page" });
+        return;
+      }
+      default:
+        return;
+    }
+  };
+
+  const receiveHandoff = useStableCallback((handoff: { mateId: string | null; target?: NotificationTarget }) => {
+    if (handoff.target) {
+      void queryClient.invalidateQueries({ queryKey: ["thread"] });
+      void queryClient.invalidateQueries({ queryKey: ["chats"] });
+      return openTarget(handoff.target);
+    }
     const target = handoff.mateId && crew.chats.find((candidate) => candidate.kind === "mate" && candidate.leadId === handoff.mateId);
     if (!target) return;
     void queryClient.invalidateQueries({ queryKey: ["thread"] });
@@ -410,7 +493,7 @@ export function AppLayout({ you, email, crew, unread, onSeen, profile, hasProjec
               showJumpHints={showJumpHints}
               onSelect={select}
               placeBadges={{
-                activity: activity.items.filter((item) => item.status === "needsYou").length,
+                activity: needsYouCount,
                 friends: friendsBadge,
               }}
               onOpenSettings={() => openSettings()}

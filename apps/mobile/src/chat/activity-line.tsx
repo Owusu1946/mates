@@ -1,6 +1,7 @@
 import type { WorkflowCard } from "@expojet/api-contract";
 import { useEffect, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { AppState, Pressable, Text, View } from "react-native";
+import { activityDuration, activityElapsed, activityLabel, activityStatus, type ActivityMessageStatus } from "./activity-model";
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -17,6 +18,8 @@ function Dot({ index, color }: { index: number; color: string }) {
   const reduced = useReducedMotion();
   const opacity = useSharedValue(0.35);
   useEffect(() => {
+    cancelAnimation(opacity);
+    opacity.set(reduced ? 0.6 : 0.35);
     if (reduced) return;
     opacity.set(withDelay(index * 160, withRepeat(withSequence(withTiming(1, { duration: 360 }), withTiming(0.35, { duration: 360 })), -1)));
     return () => cancelAnimation(opacity);
@@ -34,62 +37,65 @@ export function WorkingDots({ color }: { color: string }) {
   );
 }
 
-function duration(startedAt?: string, finishedAt?: string) {
-  if (!startedAt || !finishedAt) return null;
-  const seconds = Math.max(1, Math.round((Date.parse(finishedAt) - Date.parse(startedAt)) / 1000));
-  return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
-}
-
-/**
- * Cooper's progress as one quiet line, the way ChatGPT and Grok show it: the current step with
- * pulsing dots while working, then "Worked for 12s", which opens the steps it took.
- */
-export function ActivityLine({ state, messageRunning, isDark }: { state: WorkflowCard; messageRunning: boolean; isDark: boolean }) {
+/** One compact receipt, expandable while working or after a recorded outcome. */
+export function ActivityLine({ state, messageRunning, messageStatus, isDark }: { state: WorkflowCard; messageRunning: boolean; messageStatus?: ActivityMessageStatus; isDark: boolean }) {
   const [open, setOpen] = useState(false);
+  const [now, setNow] = useState(Date.now);
+  const status = activityStatus(state, messageRunning, messageStatus);
+  const ticking = (status === "running" || status === "queued") && Number.isFinite(Date.parse(state.startedAt ?? ""));
+  useEffect(() => {
+    if (!ticking) return;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const sync = (appState: string) => {
+      clearInterval(timer);
+      setNow(Date.now());
+      if (appState === "active") timer = setInterval(() => setNow(Date.now()), 1000);
+    };
+    sync(AppState.currentState ?? "active");
+    const subscription = AppState.addEventListener("change", sync);
+    return () => { clearInterval(timer); subscription.remove(); };
+  }, [ticking, state.startedAt]);
+
   const muted = isDark ? "#a1a1aa" : "#71717a";
   const foreground = isDark ? "#fafafa" : "#18181b";
+  const warning = isDark ? "#fda4af" : "#be123c";
   const steps = state.activity ?? [];
-  const working = state.phase === "running" && messageRunning;
-
-  if (working)
-    return (
-      <View accessibilityLiveRegion="polite" accessibilityLabel={`${state.label}…`} style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 8 }}>
-        <Text style={{ fontFamily: "DMSans_500Medium", fontSize: 15, color: muted }}>{state.label}</Text>
-        <View style={{ paddingTop: 3 }}>
-          <WorkingDots color={muted} />
-        </View>
-      </View>
-    );
-
-  const took = duration(state.startedAt, state.finishedAt);
-  const interrupted = state.phase === "running" && !messageRunning;
-  let label = took ? `Worked for ${took}` : "Worked on it";
-  if (interrupted) label = "Stopped";
-  else if (state.phase === "error") label = state.label;
+  const label = activityLabel(state, status);
+  const elapsed = activityElapsed(state, status, now);
+  const detail = status === "unknown" ? "Reopen this chat to refresh the saved status. Work may still be running." : status === "stopping" ? "Waiting for the server to confirm cancellation." : state.detail;
+  const hasDetails = steps.length > 0 || !!detail;
+  const live = status === "queued" || status === "running";
+  const stepLabels = { observed: "Reported", running: "In progress", done: "Completed", waiting: "Waiting", error: "Failed", cancelled: "Stopped" };
   return (
-    <View style={{ paddingVertical: 6, gap: 8 }}>
+    <View testID="chat-activity" style={{ paddingVertical: 4, gap: 6 }}>
       <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        onPress={() => setOpen((value) => !value)}
-        hitSlop={8}
-        style={{ flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start" }}
+        testID="chat-activity-toggle"
+        accessibilityRole={hasDetails ? "button" : undefined}
+        accessibilityLabel={`${label}${hasDetails ? ". Activity details" : ""}`}
+        accessibilityHint={[elapsed !== null ? `${activityDuration(elapsed)} elapsed` : "", hasDetails ? "Shows the stages reported by your mate" : ""].filter(Boolean).join(". ") || undefined}
+        accessibilityLiveRegion="none"
+        accessibilityState={hasDetails ? { expanded: open } : undefined}
+        disabled={!hasDetails}
+        onPress={() => setOpen(value => !value)}
+        style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44, paddingVertical: 8 }}
       >
-        <Text style={{ fontFamily: "DMSans_500Medium", fontSize: 14, color: muted }}>
-          {label}
-        </Text>
-        <View style={{ transform: [{ rotate: open ? "90deg" : "0deg" }] }}>
-          <ChatIcon name="next" color={muted} size={14} />
-        </View>
+        <Text accessibilityLiveRegion="polite" style={{ flexShrink: 1, fontFamily: "DMSans_500Medium", fontSize: 14, lineHeight: 20, color: status === "failed" ? warning : muted }}>{label}</Text>
+        {elapsed !== null && <Text accessible={false} importantForAccessibility="no" style={{ fontFamily: "DMSans_400Regular", fontSize: 12, color: muted, fontVariant: ["tabular-nums"] }}>{activityDuration(elapsed)}</Text>}
+        {live && <View accessible={false} importantForAccessibility="no-hide-descendants"><WorkingDots color={muted} /></View>}
+        {hasDetails && <View accessible={false} style={{ transform: [{ rotate: open ? "90deg" : "0deg" }] }}><ChatIcon name="next" color={muted} size={14} /></View>}
       </Pressable>
-      {open && (
-        <View style={{ gap: 6, paddingLeft: 2 }}>
-          {steps.map((step, i) => (
-            <View key={`${step.label}-${i}`} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-              <ChatIcon name={step.state === "done" ? "check" : "clock"} color={muted} size={13} />
-              <Text style={{ fontFamily: "DMSans_400Regular", fontSize: 14, color: foreground }}>{step.label}</Text>
+      {open && hasDetails && (
+        <View testID="chat-activity-timeline" style={{ gap: 12, paddingLeft: 4, paddingBottom: 8 }}>
+          {steps.map((step, index) => (
+            <View key={`${step.label}-${index}`} accessible accessibilityLabel={`${step.label}. ${stepLabels[step.state]}`} style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
+              <View style={{ paddingTop: 3 }}><ChatIcon name={step.state === "done" ? "check" : step.state === "error" || step.state === "cancelled" ? "stop" : "clock"} color={step.state === "error" ? warning : muted} size={13} /></View>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={{ fontFamily: "DMSans_400Regular", fontSize: 14, lineHeight: 20, color: foreground }}>{step.label}</Text>
+                <Text style={{ fontFamily: "DMSans_400Regular", fontSize: 12, lineHeight: 17, color: muted }}>{stepLabels[step.state]}</Text>
+              </View>
             </View>
           ))}
+          {!!detail && <Text style={{ fontFamily: "DMSans_400Regular", fontSize: 13, lineHeight: 19, color: muted }}>{detail}</Text>}
         </View>
       )}
     </View>

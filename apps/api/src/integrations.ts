@@ -22,6 +22,8 @@ export type WorkflowCard = {
   label: string;
   detail?: string;
   lookupScopes?: LookupScope[];
+  /** Saved provider recovery; arguments and account identifiers remain server-side. */
+  recovery?: { id: string; retryable: boolean; attempt: number; retryAt?: string; partial: boolean; uncertainWrite: boolean; connectionRequired?: boolean };
   rides?: RideSummary & { handoffs?: (RideHandoff | null)[] };
   rideLocation?: { destination: string; country: "gh" | "gb"; mode: "best" | "rides" | "transit"; service?: "passenger" | "delivery" };
   routineId?: string;
@@ -44,7 +46,9 @@ export type WorkflowCard = {
   };
   /** Live progress for the "working" status line; collapses to "Worked for …" when done. */
   /** `app`: the toolkit a step used (gmail, googlecalendar), so clients can show its logo. */
-  activity?: { label: string; state: "running" | "done"; app?: string }[];
+  activity?: { label: string; state: "running" | "done" | "waiting" | "error" | "cancelled" | "observed"; app?: string; startedAt?: string }[];
+  /** Authoritative run lifecycle; optional for older saved cards and clients. */
+  activityStatus?: "queued" | "running" | "waiting" | "completed" | "failed" | "cancelled";
   startedAt?: string;
   finishedAt?: string;
   memory?: { id: string; text: string; action: "saved" | "updated" | "forgotten" };

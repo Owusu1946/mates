@@ -15,6 +15,8 @@ export function quietChatActivity(mode: string | undefined, userId: string | nul
 /** User decisions, errors, and completed outcomes stay where the mate put them. */
 export function isRoutineActivity(card: WorkflowCard | undefined, messageRunning: boolean): boolean {
   return card?.kind === "step"
+    && !card.activityStatus
+    && !card.activity?.length
     && (card.phase === "done" || (card.phase === "running" && messageRunning))
     && card.stage !== "summary"
     && !card.approval
