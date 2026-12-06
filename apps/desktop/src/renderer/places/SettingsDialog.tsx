@@ -5,7 +5,7 @@ import { ACTIVITY_MODES, type ChatActivityMode } from "../chat/activityModes.ts"
 import { ChatActivityPreview } from "../chat/ChatActivityPreview.tsx";
 import { buttonVariants } from "../components/ui/Button.tsx";
 import { Icon } from "../components/ui/Icon.tsx";
-import type { Mate, SampleProfile } from "../data/sampleCrew.ts";
+import type { Mate } from "../data/sampleCrew.ts";
 import { cn } from "../lib/utils.ts";
 import { AboutSettings } from "../settings/AboutSettings.tsx";
 import { AccountSettings } from "../settings/AccountSettings.tsx";
@@ -82,7 +82,6 @@ type SettingsDialogProps = ChatActivitySettingsProps & {
   onSignOut: () => void;
   /** The crew, lead first, for each mate's own memories. */
   mates: Mate[];
-  profile?: SampleProfile;
   /** Whether the coding tools show right now, for the Coding tab's status line. */
   codingShown: boolean;
   /** The tab it opens on, e.g. Usage from the profile menu. */
@@ -91,13 +90,13 @@ type SettingsDialogProps = ChatActivitySettingsProps & {
 
 const PANEL = "motion-swap col-start-1 row-start-1 min-h-0 min-w-0 overflow-y-auto overscroll-contain outline-none";
 
-export function SettingsDialog({ open, onOpenChange, you, onSignOut, mates, activityMode, onActivityMode, profile, codingShown, section = "account" }: SettingsDialogProps) {
+export function SettingsDialog({ open, onOpenChange, you, onSignOut, mates, activityMode, onActivityMode, codingShown, section = "account" }: SettingsDialogProps) {
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Backdrop className="motion-backdrop fixed inset-0 z-50 bg-black/25 backdrop-blur-[2px] dark:bg-black/55" />
         <Dialog.Popup initialFocus={false} className="motion-dialog fixed top-1/2 left-1/2 z-50 flex h-[min(42rem,calc(100dvh-3rem))] w-[min(60rem,calc(100vw-2.5rem))] -translate-1/2 flex-col overflow-hidden rounded-2xl border border-line bg-raised text-ink shadow-2xl shadow-black/20 outline-none">
-          <SettingsTabs key={open ? section : "closed"} {...{ you, onSignOut, mates, activityMode, onActivityMode, profile, codingShown, section }} />
+          <SettingsTabs key={open ? section : "closed"} {...{ you, onSignOut, mates, activityMode, onActivityMode, codingShown, section }} />
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>
@@ -105,7 +104,7 @@ export function SettingsDialog({ open, onOpenChange, you, onSignOut, mates, acti
 }
 
 /** Search stays local to the open dialog; choosing a result opens its settings section. */
-function SettingsTabs({ you, onSignOut, mates, activityMode, onActivityMode, profile, codingShown, section = "account" }: Omit<SettingsDialogProps, "open" | "onOpenChange">) {
+function SettingsTabs({ you, onSignOut, mates, activityMode, onActivityMode, codingShown, section = "account" }: Omit<SettingsDialogProps, "open" | "onOpenChange">) {
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(section);
   const searchInput = useRef<HTMLInputElement>(null);
@@ -184,7 +183,7 @@ function SettingsTabs({ you, onSignOut, mates, activityMode, onActivityMode, pro
             <MatesSettings />
           </Tabs.Panel>
           <Tabs.Panel value="memory" className={PANEL}>
-            <MemorySettings mates={mates} profile={profile} />
+            <MemorySettings mates={mates} />
           </Tabs.Panel>
           <Tabs.Panel value="apps" className={PANEL}>
             <AppsSettings />

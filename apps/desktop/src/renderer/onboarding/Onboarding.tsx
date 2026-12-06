@@ -1,7 +1,6 @@
 import { useEffect, useReducer, useState } from "react";
 import type { ReadError } from "../auth/clerkErrors.logic.ts";
 import { useEmailSignIn, useEmailSignUp, usePasswordMinLength, useSocialSignIn, type AuthStep } from "../auth/useAuthSteps.ts";
-import type { SampleProfile } from "../data/sampleCrew.ts";
 import { useStableCallback } from "../hooks/useStableCallback.ts";
 import { AboutScreen } from "./AboutScreen.tsx";
 import { BrowserScreen } from "./BrowserScreen.tsx";
@@ -18,7 +17,7 @@ import { messageOf, useSetupApi } from "./useSetupApi.ts";
 import { cn } from "../lib/utils.ts";
 
 /** What setup made, for the crew the app opens with. */
-export type OnboardingResult = { leader: Leader; myName: string; profile: SampleProfile; codes: boolean };
+export type OnboardingResult = { leader: Leader; myName: string; codes: boolean };
 
 /**
  * Getting in, and setting up. Signed out it starts at the choice of signing in or creating an
@@ -131,7 +130,7 @@ export function Onboarding({ start = "choose", onFinish }: { start?: Screen; onF
           )
         );
       case "import":
-        return leader && <ImportScreen leader={leader} api={setup} onDone={(memories) => onFinish?.({ leader, myName: about.name, profile: { bio: about.bio, memories }, codes: about.codes })} />;
+        return leader && <ImportScreen leader={leader} api={setup} onDone={() => onFinish?.({ leader, myName: about.name, codes: about.codes })} />;
     }
   }
 

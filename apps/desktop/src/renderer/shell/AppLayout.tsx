@@ -36,7 +36,7 @@ import { RunView, type CodePanels } from "../code/RunView.tsx";
 import { useRunPlayer } from "../code/useRunPlayer.ts";
 import { Icon } from "../components/ui/Icon.tsx";
 import { MOD } from "../components/ui/Kbd.tsx";
-import { REPOS, type Chat, type Mate, type SampleProfile } from "../data/sampleCrew.ts";
+import { REPOS, type Chat, type Mate } from "../data/sampleCrew.ts";
 import type { Crew, CrewChat } from "../data/toDesktop.logic.ts";
 import { useCrewActions } from "../remote/crew.ts";
 import { useActivity } from "../remote/activity.ts";
@@ -78,14 +78,12 @@ type AppLayoutProps = {
   unread: Record<string, boolean>;
   /** You looked at a chat: it stops counting as unread on this device. */
   onSeen: (chatId: string) => void;
-  /** What you told your lead mate at sign-up, until Memory reads the API. */
-  profile?: SampleProfile;
   hasProjects?: boolean;
   onSignOut: () => void;
 };
 
 /** The crew window: title bar, sidebar and whatever's selected (T3 Code's AppSidebarLayout). */
-export function AppLayout({ you, email, crew, unread, onSeen, profile, hasProjects, onSignOut }: AppLayoutProps) {
+export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSignOut }: AppLayoutProps) {
   // Conversations are still the sample's until they read the API (the next change).
   const [flow, dispatch] = useChatFlowFrom(() => initialFlow({}, {}));
   const leadChatId = crew.chats.find((candidate) => candidate.kind === "mate" && candidate.leadId === crew.leadId)?.id ?? crew.chats[0]?.id ?? "";
@@ -621,7 +619,7 @@ export function AppLayout({ you, email, crew, unread, onSeen, profile, hasProjec
       })()}
       <NewMateDialog open={creating === "mate"} onOpenChange={(open) => setCreating(open ? "mate" : null)} onCreate={createMate} />
       <NewGroupDialog open={creating === "group"} onOpenChange={(open) => setCreating(open ? "group" : null)} mates={allMates} onCreate={createGroup} />
-      <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} activityMode={activityMode} onActivityMode={changeActivityMode} you={you} onSignOut={onSignOut} mates={Object.values(liveMates)} profile={profile} codingShown={codingOn} section={settingsSection} />
+      <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} activityMode={activityMode} onActivityMode={changeActivityMode} you={you} onSignOut={onSignOut} mates={Object.values(liveMates)} codingShown={codingOn} section={settingsSection} />
     </>
   );
 }
