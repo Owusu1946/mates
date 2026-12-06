@@ -1,10 +1,12 @@
 import { measureOperation, toolFlow } from "./performance.js";
+import { actionConfirmation, appActionReceipt, actionResultAt, reminderReceipt, receiptResourceIdentifiers, type ActionReceipt } from "./action-receipts.js";
+import { saveUndoWithExpiry } from "./undo.js";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { WorkflowCard } from "./integrations.js";
 import { getComposio, type getIntegrationSession } from "./integrations.js";
 import { createReminder } from "./reminders.js";
-import { cleanArguments } from "./action-policy.js";
+import { cleanArguments, undoFor } from "./action-policy.js";
 
 /** How long an approval stays valid; after this the plan must be proposed again. */
 export const PLAN_TTL_MS = 30 * 60_000;
@@ -36,7 +38,7 @@ export const planSchema = z
   .refine((plan) => new Set(plan.actions.map((a) => a.id)).size === plan.actions.length, "Action ids must be unique");
 export type Plan = z.infer<typeof planSchema>;
 type Action = Plan["actions"][number];
-export type ActionResult = { id: string; status: "done" | "failed" | "skipped"; error?: string; links?: { label: string; url: string }[]; output?: string };
+export type ActionResult = { id: string; status: "done" | "failed" | "skipped"; error?: string; links?: { label: string; url: string }[]; output?: string; receipt?: ActionReceipt };
 
 export const planTool = {
   type: "function" as const,
@@ -96,7 +98,7 @@ export function planCard(plan: Plan, apps: Map<string, { name: string; logo?: st
   return {
     kind: "plan",
     phase: declined ? "done" : !executed ? "waiting" : running ? "running" : results.some((r) => r.status === "failed") ? "error" : "done",
-    label: declined ? "Plan declined" : !executed ? "Review the plan" : running ? "Working on it" : "Plan complete",
+    label: declined ? "Plan declined" : !executed ? "Review the plan" : running ? "Working on it" : results.some(r => r.status === "failed") ? "Some actions need attention" : results.some(r => r.status === "done") ? "Plan complete" : "Nothing was changed",
     plan: {
       summary: plan.summary,
       actions: plan.actions.map((action) => {
@@ -109,9 +111,10 @@ export function planCard(plan: Plan, apps: Map<string, { name: string; logo?: st
           app: action.kind === "reminder" ? "Reminder" : app?.name,
           logo: app?.logo,
           details: action.kind === "reminder" && !action.details.length ? [{ label: "When", value: action.remind_at }] : action.details,
+          ...(result?.receipt ? { ...result.receipt, app: result.receipt.app ?? app?.name ?? (action.kind === "reminder" ? "Reminder" : undefined), logo: result.receipt.logo ?? app?.logo } : {}),
           status: declined ? "skipped" : action.id === running ? "running" : result?.status ?? "proposed",
-          error: result?.error,
-          links: result?.links,
+          error: result?.receipt?.error ?? result?.error,
+          links: result?.status === "done" ? result.receipt?.links ?? result.links : undefined,
         };
       }),
     },
@@ -138,18 +141,6 @@ export function extractLinks(value: unknown, found = new Map<string, string>()) 
   return found;
 }
 
-/** Composio reports failures several ways; any of them means the action did not happen. */
-function failure(value: unknown): string | null {
-  if (!value || typeof value !== "object") return null;
-  const item = value as Record<string, unknown>;
-  if (item.successful === false || item.success === false || item.error) return String(item.error ?? "The app reported a failure.");
-  for (const nested of [item.data, item.response, ...(Array.isArray(item.results) ? item.results : [])]) {
-    const message = failure(nested);
-    if (message) return message;
-  }
-  return null;
-}
-
 type Session = Awaited<ReturnType<typeof getIntegrationSession>>;
 
 /**
@@ -163,6 +154,7 @@ export async function executePlan(input: {
   session: Session;
   userId: string;
   chatId: string | null;
+  timezone?: string;
   onProgress: (results: ActionResult[], running?: string) => void;
 }) {
   const results: ActionResult[] = [];
@@ -180,16 +172,17 @@ export async function executePlan(input: {
   return input.plan.actions.map((a) => results.find((r) => r.id === a.id)!);
 }
 
-async function runAction(action: Action, input: { session: Session; userId: string; chatId: string | null }, done: ActionResult[]): Promise<ActionResult> {
+async function runAction(action: Action, input: { session: Session; userId: string; chatId: string | null; timezone?: string }, done: ActionResult[]): Promise<ActionResult> {
   if (action.kind === "reminder") {
     try {
       const source = action.link_from ? done.find((r) => r.id === action.link_from) : undefined;
-      if (source && source.status !== "done") return { id: action.id, status: "skipped", error: "Its event was not created." };
+      if (action.link_from && (!source || source.status !== "done")) return { id: action.id, status: "skipped", error: "Its event was not created." };
       const link = source?.links?.find((l) => l.label === "Join Meet")?.url ?? source?.links?.[0]?.url;
       const reminder = await measureOperation({ stage: "reminder_write", flow: "reminder" }, () => createReminder(input.userId, input.chatId, { title: action.title, body: action.message, link, remindAt: action.remind_at }));
-      return { id: action.id, status: "done", output: JSON.stringify({ reminderId: reminder.id, remindAt: reminder.remindAt }) };
-    } catch (error) {
-      return { id: action.id, status: "failed", error: error instanceof Error ? error.message : "Could not set the reminder." };
+      return { id: action.id, status: "done", receipt: reminderReceipt(action.id, reminder, input.timezone), output: JSON.stringify({ reminderId: reminder.id, remindAt: reminder.remindAt }) };
+    } catch {
+      const error = "The reminder was not confirmed. Check your reminders before trying again.";
+      return { id: action.id, status: "failed", error, receipt: { id: action.id, kind: "reminder", app: "Reminder", title: "Reminder not confirmed", status: "failed", verification: "unconfirmed", details: [{ label: "Requested title", value: action.title }], error } };
     }
   }
   const call = {
@@ -204,14 +197,19 @@ async function runAction(action: Action, input: { session: Session; userId: stri
     const parsed: unknown = JSON.parse(await measureOperation(
       { stage: "provider_call", flow: toolFlow(action.tool_slug) },
       () => getComposio().provider.executeToolCall(input.session, call),
-      output => failure(JSON.parse(output)) ? "error" : "ok",
+      output => actionConfirmation(JSON.parse(output)) === "failed" ? "error" : "ok",
     ));
-    const error = failure(parsed);
-    if (error) return { id: action.id, status: "failed", error: error.slice(0, 300), output: JSON.stringify(parsed).slice(0, 1_500) };
-    const links = [...extractLinks(parsed)].map(([label, url]) => ({ label, url }));
-    return { id: action.id, status: "done", links, output: JSON.stringify(parsed).slice(0, 2_500) };
+    const result = actionResultAt(parsed, [action.tool_slug], 0);
+    const receipt = appActionReceipt({ id: action.id, slug: action.tool_slug, args: action.arguments, result });
+    if (receipt.status === "done") {
+      const inverse = undoFor(action.tool_slug, action.arguments, receiptResourceIdentifiers(result));
+      const undo = inverse ? await saveUndoWithExpiry(input.userId, input.session.sessionId, inverse).catch(() => null) : null;
+      if (undo) receipt.undo = { kind: "app", ...undo };
+    }
+    return { id: action.id, status: receipt.status === "done" ? "done" : "failed", error: receipt.error, links: receipt.links, receipt, output: JSON.stringify(parsed).slice(0, 2_500) };
   } catch {
-    return { id: action.id, status: "failed", error: "No confirmation came back. Check the app before trying again; it may have gone through." };
+    const receipt = appActionReceipt({ id: action.id, slug: action.tool_slug, args: action.arguments, result: undefined });
+    return { id: action.id, status: "failed", error: receipt.error, receipt };
   }
 }
 
@@ -219,5 +217,6 @@ type ActionView = NonNullable<WorkflowCard["plan"]>["actions"][number];
 
 /** What Cooper did without asking, with links and Undo; one card per reply. */
 export function doneCard(actions: ActionView[]): WorkflowCard {
-  return { kind: "plan", phase: "done", label: "Done", plan: { summary: "", actions } };
+  const failed = actions.some(action => action.status === "failed" || action.verification === "unconfirmed");
+  return { kind: "plan", phase: failed ? "error" : "done", label: failed ? "Some actions need attention" : "Done", plan: { summary: "", actions } };
 }

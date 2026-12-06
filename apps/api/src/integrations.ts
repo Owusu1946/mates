@@ -1,3 +1,4 @@
+import type { LookupScope } from "./lookup-scope.js";
 import { Composio } from "@composio/core";
 import { OpenAIProvider } from "@composio/openai";
 import { eq } from "drizzle-orm";
@@ -20,6 +21,7 @@ export type WorkflowCard = {
   phase: "running" | "done" | "error" | "waiting";
   label: string;
   detail?: string;
+  lookupScopes?: LookupScope[];
   /** Saved provider recovery; arguments and account identifiers remain server-side. */
   recovery?: { id: string; retryable: boolean; attempt: number; retryAt?: string; partial: boolean; uncertainWrite: boolean; connectionRequired?: boolean };
   rides?: RideSummary & { handoffs?: (RideHandoff | null)[] };
@@ -217,9 +219,11 @@ export type WorkflowCard = {
       logo?: string;
       details: { label: string; value: string }[];
       status: "proposed" | "running" | "done" | "failed" | "skipped";
+      verification?: "confirmed" | "failed" | "unconfirmed";
+      completedAt?: string;
       error?: string;
       links?: { label: string; url: string }[];
-      undo?: { kind: "app" | "reminder"; id: string };
+      undo?: { kind: "app" | "reminder"; id: string; expiresAt?: string };
     }[];
   };
   toolkit?: string;

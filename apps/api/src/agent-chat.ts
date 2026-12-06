@@ -1,5 +1,7 @@
 import { measureOperation, toolFlow } from "./performance.js";
 import { providerFailure, providerProblemCopy, failedReadTools, savedRecovery, recoveryChoice, providerWriteKey, runProviderCall, type PendingProviderRecovery } from "./provider-recovery.js";
+import { actionConfirmation, appActionReceipt, reminderReceipt, receiptResourceIdentifiers } from "./action-receipts.js";
+import { lookupScopes as captureLookupScopes, scopeForToolkit, lookupResultState, lookupResultCopy, lookupCardPresentation, type LookupScope } from "./lookup-scope.js";
 import { chatSettings } from "./model-settings.js";
 import { agentInstructions as instructions, lookupInstructions, resultInstructions } from "./chat-instructions.js";
 import { and, eq } from "drizzle-orm";
@@ -34,7 +36,7 @@ import { parsePointScreen, pointLabel, pointScreenTool } from "./screen-point.js
 import { recoverLeakedCalls } from "./tool-recovery.js";
 import { AnswerStream } from "./answer-stream.js";
 import { stripSpeakerPrefix } from "./groups.js";
-import { saveUndo } from "./undo.js";
+import { saveUndoWithExpiry } from "./undo.js";
 import { reminderTool, runReminderTool } from "./reminders.js";
 import { askFriendTool, findTimeTool, runAskFriendTool, runFindTimeTool } from "./mate-requests.js";
 import { joinMeetingTool, meetingsConfigured, runJoinMeeting } from "./meetings.js";
@@ -52,7 +54,7 @@ import { gradientOf, type PersonaMate } from "./mates.js";
 import { checkWithMate, checkWithMateTool, memoryCard, memoryContext, memoryTool, runMemoryTool } from "./memory.js";
 import { RunHandoffRequested } from "./run-handoff.js";
 import { recallContext, recallTool, runRecall } from "./recall.js";
-import { doneCard, executePlan, extractLinks, planCard, planHash, planInstructions, toolkitOf, type Plan } from "./plans.js";
+import { doneCard, executePlan, planCard, planHash, planInstructions, toolkitOf, type Plan } from "./plans.js";
 import { playbookContext } from "./playbooks.js";
 import { embedOne } from "./embeddings.js";
 import type { UsageSource } from "./db/schema.js";
@@ -125,6 +127,20 @@ const connectTool = {
   },
 };
 
+
+function accountLabelsFromHistory(messages: { role?: unknown; content?: unknown }[]): Record<string, string> {
+  const labels: Record<string, string> = {};
+  for (const message of messages) {
+    if (message.role !== "system" || typeof message.content !== "string") continue;
+    try {
+      const saved = JSON.parse(message.content).cooperAccountLabels;
+      if (saved && typeof saved === "object") for (const [key, label] of Object.entries(saved)) {
+        if (typeof label === "string") labels[key] = label;
+      }
+    } catch {}
+  }
+  return labels;
+}
 
 /** Options to pick from when a toolkit has several connected accounts and none is pinned yet. */
 async function accountChoices(userId: string, toolkit: string, app: { name?: string; logo?: string } | null, messages: ModelMessage[]) {
@@ -348,7 +364,7 @@ export async function createAgentResponse(
         });
         run.messages.push({
           role: "system",
-          content: JSON.stringify({ cooperAccounts: pinned }),
+          content: JSON.stringify({ cooperAccounts: pinned, cooperAccountLabels: { ...accountLabelsFromHistory(run.messages), [selected.toolkit]: owned.items.find(account => account.id === selected.accountId)?.alias ?? "Selected connected account" } }),
         });
       }
       resumeInstruction = `The user selected ${selected.label} (${selected.toolkit}). Use that app/account for the original request. Do not ask them to repeat the task.`;
@@ -503,6 +519,9 @@ export async function createAgentResponse(
   });
   const sources = new Map<string, Map<string, Record<string, unknown>>>();
   const emptyLookups = new Set<string>();
+  const lookupScopeHistory: LookupScope[] = [];
+  const shownResultToolkits = new Set<string>();
+  const selectedAccountLabels = accountLabelsFromHistory(messages);
   // Pages seen earlier in this run keep their ids when it resumes.
   const ledger = new SourceLedger(
     messages.flatMap((message) => {
@@ -522,6 +541,7 @@ export async function createAgentResponse(
     if (message.role === "tool" && message.content) {
       try {
         const saved = JSON.parse(message.content);
+        if (Array.isArray(saved.cooperLookupScopes)) lookupScopeHistory.push(...saved.cooperLookupScopes);
         const groups = Array.isArray(saved.cooperOutcomes)
           ? saved.cooperOutcomes.map((o: { slug: string; result: unknown }) => ({ toolkit: toolkitOf(o.slug), result: o.result }))
           : Array.isArray(saved.cooperTools)
@@ -631,30 +651,26 @@ export async function createAgentResponse(
         if (message.role !== "tool" || !message.content) return [];
         try { return JSON.parse(message.content).providerReceipts ?? []; } catch { return []; }
       });
-      const recordDone = (action: (typeof doneActions)[number]) => {
+      const recordAction = (action: (typeof doneActions)[number]) => {
         doneActions.push(action);
         card(`done_${runId}`, doneCard(doneActions));
       };
-      const recordProviderSuccesses = async (call: ToolCall, batch: { tool_slug?: string; arguments?: Record<string, unknown> }[], outcomes: Awaited<ReturnType<typeof runProviderCall>>["outcomes"]) => {
-        for (const [i, tool] of batch.entries()) {
+      /** A receipt for every write: confirmed ones from #241's checked outcomes, the rest as failed or unconfirmed. */
+      const recordProviderOutcomes = async (call: ToolCall, batch: { tool_slug?: string; arguments?: Record<string, unknown> }[], outcomes: Awaited<ReturnType<typeof runProviderCall>>["outcomes"]) => {
+        for (const [index, tool] of batch.entries()) {
           const slug = tool.tool_slug ?? "";
           if (actionTier(slug) !== "write") continue;
-          const outcome = outcomes[i];
-          if (!outcome || outcome.problem) continue;
-          const result = outcome.result;
-          const inverse = undoFor(slug, tool.arguments ?? {}, result);
-          const undoId = inverse ? await saveUndo(userId, session.sessionId, inverse).catch(() => null) : null;
-          const app = await appFor(slug.split("_")[0]!.toLowerCase());
-          recordDone({
-            id: `${call.id}_${i}`,
-            kind: "app",
-            ...describeAction(slug, tool.arguments ?? {}, true),
-            app: app?.name,
-            logo: app?.logo,
-            status: "done",
-            links: [...extractLinks(result)].map(([label, url]) => ({ label, url })),
-            ...(undoId ? { undo: { kind: "app" as const, id: undoId } } : {}),
-          });
+          const outcome = outcomes[index];
+          // A problem outcome never yields a "done" receipt, whatever its envelope says.
+          const result = !outcome ? undefined : !outcome.problem ? outcome.result : actionConfirmation(outcome.result) === "failed" ? outcome.result : undefined;
+          const app = await appFor(toolkitOf(slug));
+          const receipt = appActionReceipt({ id: `${call.id}_${index}`, slug, args: tool.arguments ?? {}, result, app: app?.name, logo: app?.logo });
+          if (receipt.status === "done") {
+            const inverse = undoFor(slug, tool.arguments ?? {}, receiptResourceIdentifiers(result));
+            const undo = inverse ? await saveUndoWithExpiry(userId, session.sessionId, inverse).catch(() => null) : null;
+            if (undo) receipt.undo = { kind: "app", ...undo };
+          }
+          recordAction(receipt);
         }
         for (const outcome of outcomes.filter(o => !o.problem)) {
           const slug = toolkitOf(outcome.slug);
@@ -680,6 +696,7 @@ export async function createAgentResponse(
               session,
               userId,
               chatId: execution?.chatId ?? null,
+              timezone: execution?.timezone,
               onProgress: (done, running) => card(pending.cardId, planCard(pending.pendingPlan, apps, done, running)),
             });
             message.content = JSON.stringify({
@@ -703,22 +720,27 @@ export async function createAgentResponse(
           } else {
             if (always) await saveGrants(userId, keys).catch(() => console.warn("grant_save_failed", { runId }));
             await execution?.checkpoint({ id: call.id, name: call.function.name, approved: true });
+            const receiptStart = doneActions.length;
+            const approvedBatch = (JSON.parse(call.function.arguments).tools ?? []) as { tool_slug?: string; arguments?: Record<string, unknown> }[];
+            let recorded = false;
             try {
-              const { parsed, failed, outcomes } = await runProviderCall(call, saved => measureOperation(
+              const { parsed, failed: callFailed, outcomes } = await runProviderCall(call, saved => measureOperation(
                 { stage: "provider_call", flow: toolFlow(call.function.name), ref: execution?.runId ?? runId },
                 () => getComposio().provider.executeToolCall(session, saved),
                 output => providerFailure(JSON.parse(output)) ? "error" : "ok",
               ));
               const args = JSON.parse(call.function.arguments);
-              const receiptStart = doneActions.length;
-              await recordProviderSuccesses(call, Array.isArray(args.tools) ? args.tools : [], outcomes);
+              await recordProviderOutcomes(call, Array.isArray(args.tools) ? args.tools : [], outcomes);
+              recorded = true;
+              const failed = callFailed || doneActions.slice(receiptStart).some(receipt => receipt.status === "failed");
               message.content = JSON.stringify({ result: parsed, cooperOutcomes: outcomes.filter(o => !o.problem).map(o => ({ slug: o.slug, result: o.result })), providerReceipts: doneActions.slice(receiptStart), approvedActionExecuted: !failed, approvedKeys: keys, providerWriteUncertain: failed, providerWriteKeys: (() => {
                 const args = JSON.parse(call.function.arguments);
                 return Array.isArray(args.tools) ? args.tools.filter((t: { tool_slug?: string }) => actionTier(t.tool_slug ?? "") === "write").map((t: { tool_slug?: string; arguments?: unknown }) => providerWriteKey(t.tool_slug ?? "", t.arguments ?? {}, session.sessionId)) : [providerWriteKey(call.function.name, args, session.sessionId)];
               })() });
               answered(failed ? "error" : "done", always ? "always" : "allow");
             } catch {
-              message.content = JSON.stringify({ outcomeUnknown: true, approvedKeys: keys, note: "The approved request failed or timed out. Verify the external outcome before retrying. Do not automatically repeat this action." });
+              if (!recorded) await recordProviderOutcomes(call, approvedBatch, []);
+              message.content = JSON.stringify({ providerReceipts: doneActions.slice(receiptStart), outcomeUnknown: true, approvedKeys: keys, note: "The approved request failed or timed out. Verify the external outcome before retrying. Do not automatically repeat this action." });
               answered("error", always ? "always" : "allow");
             }
           }
@@ -918,33 +940,33 @@ export async function createAgentResponse(
                 await getDb().update(agentRuns).set({ status: "waiting_browser", pendingToolkit: paused.id, messages: [...messages, { role: "assistant", content: text }] as unknown as Record<string, unknown>[], updatedAt: new Date() }).where(eq(agentRuns.id, runId));
                 return;
               }
-              if (!hasResults)
-                for (const [toolkit, evidence] of sources) {
-                  if (toolkit === "web" && ledger.size) continue; // Shown as the Sources pill instead.
-                  const items = fallbackItems(toolkit, evidence);
-                  if (!items.length && !emptyLookups.has(toolkit)) continue;
-                  const app = toolkit === "web" ? null : await getApp(session, toolkit);
-                  card(`results_${runId}_${toolkit}`, {
-                    kind: "results",
-                    phase: "done",
-                    label: items.length
-                      ? `${app?.name ?? toolkit} results`
-                      : "Nothing found",
-                    detail: items.length
-                      ? "From the records checked for this request."
-                      : "No matching records were returned for this search.",
-                    toolkit,
-                    name: app?.name,
-                    logo: app?.logo,
-                    items,
-                    followUps: [
-                      {
-                        label: "Refine search",
-                        prompt: `Refine the previous ${app?.name ?? toolkit} search.`,
-                      },
-                    ],
-                  });
-                }
+              for (const toolkit of new Set([...sources.keys(), ...lookupScopeHistory.map(scope => scope.toolkit)])) {
+                if (shownResultToolkits.has(toolkit)) continue;
+                const evidence = sources.get(toolkit) ?? new Map<string, Record<string, unknown>>();
+                const scopes = scopeForToolkit(lookupScopeHistory, toolkit);
+                if (toolkit === "web" && ledger.size) continue; // Shown as the Sources pill instead.
+                const items = fallbackItems(toolkit, evidence);
+                if (!items.length && !emptyLookups.has(toolkit) && !scopes.length) continue;
+                const app = toolkit === "web" ? null : await appFor(toolkit);
+                card(`results_${runId}_${toolkit}`, {
+                  kind: "results",
+                  phase: "done",
+                  ...(scopes.length ? lookupCardPresentation(scopes, items.length) : {}),
+                  label: scopes.length ? `${app?.name ?? toolkit} lookup` : items.length ? `${app?.name ?? toolkit} results` : "Nothing found",
+                  detail: scopes.length ? lookupCardPresentation(scopes, items.length).detail : items.length ? "From the records checked for this request." : "No matching records were returned for this search.",
+                  ...(scopes.length ? { lookupScopes: scopes } : {}),
+                  toolkit,
+                  name: app?.name,
+                  logo: app?.logo,
+                  items,
+                  followUps: [
+                    {
+                      label: "Refine search",
+                      prompt: `Refine the previous ${app?.name ?? toolkit} search.`,
+                    },
+                  ],
+                });
+              }
               if (ledger.size) card(`sources_${runId}`, sourcesCard(ledger.forAnswer(text)));
               finishActivity();
               await getDb()
@@ -1174,18 +1196,14 @@ export async function createAgentResponse(
               const result = await measureOperation({ stage: "reminder_write", flow: "reminder", ref: execution?.runId ?? runId }, () => runReminderTool(userId, execution?.chatId ?? null, args), result => "error" in result ? "error" : "ok");
               const reminder = "reminder" in result ? result.reminder : undefined;
               if (reminder) {
-                recordDone({
-                  id: call.id,
-                  kind: "reminder",
-                  title: reminder.title,
-                  app: "Reminder",
-                  details: [{ label: "When", value: reminder.remindAt.toLocaleString("en-GB", { timeZone: execution?.timezone, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) }],
-                  status: "done",
-                  ...(reminder.link ? { links: [{ label: "Open link", url: reminder.link }] } : {}),
-                  undo: { kind: "reminder", id: reminder.id },
-                });
-                messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ ok: true, remindAt: reminder.remindAt }) });
-              } else messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
+                const receipt = reminderReceipt(call.id, reminder, execution?.timezone);
+                recordAction(receipt);
+                messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ ok: true, remindAt: reminder.remindAt, providerReceipts: [receipt] }) });
+              } else {
+                const receipt: (typeof doneActions)[number] = { id: call.id, kind: "reminder", app: "Reminder", title: "Reminder not confirmed", status: "failed", verification: "unconfirmed", details: [], error: "The reminder was not confirmed. Check your reminders before trying again." };
+                recordAction(receipt);
+                messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ ...result, providerReceipts: [receipt] }) });
+              }
             } else if (call.function.name === "cooper_recall") {
               const result = await runRecall(userId, args.query).catch(() => ({ error: "Earlier chats are unavailable right now." }));
               messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
@@ -1281,19 +1299,22 @@ export async function createAgentResponse(
                   throw new Error(
                     "Read this app's data successfully before showing results.",
                   );
-                if (!data.items.length && !emptyLookups.has(data.toolkit))
+                const scopes = scopeForToolkit(lookupScopeHistory, data.toolkit);
+                if (!data.items.length && (scopes.length ? lookupResultState(scopes) !== "empty" : !emptyLookups.has(data.toolkit)))
                   throw new Error(
                     "An empty lookup has not been verified. Inspect the returned data; do not claim nothing was found.",
                   );
                 const items = groundedItems(data, evidence);
                 hasResults = true;
+                shownResultToolkits.add(data.toolkit);
                 finishWithResults = true;
-                const app = data.toolkit === "web" ? null : await getApp(session, data.toolkit);
+                const app = data.toolkit === "web" ? null : await appFor(data.toolkit);
                 card(call.id, {
                   kind: "results",
                   phase: "done",
-                  label: data.title,
-                  detail: data.summary,
+                  label: scopes.length ? `${app?.name ?? data.toolkit} results` : data.title,
+                  detail: scopes.length ? lookupResultCopy[lookupResultState(scopes)] : data.summary,
+                  ...(scopes.length ? { lookupScopes: scopes } : {}),
                   toolkit: data.toolkit,
                   name: app?.name,
                   logo: app?.logo,
@@ -1306,7 +1327,8 @@ export async function createAgentResponse(
                   content: JSON.stringify({
                     displayed: true,
                     items,
-                    summary: data.summary,
+                    summary: scopes.length ? lookupResultCopy[lookupResultState(scopes)] : data.summary,
+                    ...(scopes.length ? { displayedLookupScopes: scopes } : {}),
                     ...(pageAppsEnabled() ? { next: "If the user asked for a page, tracker or app built from this, build it now with cooper_show_html in this same reply, using these items; otherwise answer briefly." } : {}),
                   }),
                 });
@@ -1589,18 +1611,22 @@ export async function createAgentResponse(
               if (batch.length) for (const tool of batch) activity(describeStep(tool.tool_slug ?? "", tool.arguments ?? {}), appOf(tool.tool_slug ?? ""));
               else activity(describeStep(call.function.name, args), appOf(call.function.name));
               const receiptStart = doneActions.length;
+              const scopeTime = new Date().toISOString();
               const { parsed, outcomes, failed, problem, retryDelayMs } = await runProviderCall(call, saved => measureOperation(
                 { stage: "provider_call", flow: toolFlow(call.function.name, batch), ref: execution?.runId ?? runId },
                 () => getComposio().provider.executeToolCall(session, saved),
                 output => providerFailure(JSON.parse(output)) ? "error" : "ok",
               ));
+              // Scope comes from the arguments actually sent; a thrown or unreadable call is an unavailable lookup.
+              const scopes = captureLookupScopes({ callId: call.id, tools: batch, ...(parsed === undefined ? { threw: true } : { result: parsed }), checkedAt: scopeTime, accounts: selectedAccountLabels, sessionId: session.sessionId });
+              lookupScopeHistory.push(...scopes);
               const succeeded = outcomes.filter(o => !o.problem);
               const failedWrites = outcomes.some(o => o.problem && actionTier(o.slug) === "write");
               if (mutationKeys.length) {
                 for (const key of mutationKeys) writeKeys.add(key);
                 if (failedWrites || failed && !batch.length) uncertainProviderWrite = true;
               }
-              await recordProviderSuccesses(call, batch, outcomes);
+              await recordProviderOutcomes(call, batch, outcomes);
               if (!failed && call.function.name.includes("WORKBENCH")) {
                 const inspected = new Map<string, Record<string, unknown>>();
                 collectSources(parsed, inspected);
@@ -1646,6 +1672,7 @@ export async function createAgentResponse(
                   providerReceipts: doneActions.slice(receiptStart),
                   providerWriteKeys: mutationKeys,
                   providerWriteUncertain: uncertainProviderWrite,
+                  cooperLookupScopes: scopes,
                   ...(pending ? { pendingProviderRecovery: pending, note: "Wait for the user's recovery choice. Successful steps must not be repeated. Never claim unconfirmed writes succeeded." } : {}),
                 }),
               });
