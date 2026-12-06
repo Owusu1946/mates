@@ -8,6 +8,9 @@ export function parseBadgeCount(value: unknown): number | null {
   return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 100_000 ? value : null;
 }
 
+/** The count the icon shows: none while Settings turns the badge off. */
+export const shownCount = (count: number, badgeOn: boolean) => (badgeOn ? count : 0);
+
 /** The Dock's badge: nothing at 0, then the count, capped. */
 export const dockBadge = (count: number) => (count <= 0 ? "" : count > 99 ? "99+" : String(count));
 

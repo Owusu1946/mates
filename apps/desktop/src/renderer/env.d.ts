@@ -82,7 +82,7 @@ interface Window {
      * taskbar or Dock badge), and a notice arriving, so counts can catch up.
      */
     notifications: {
-      setPrefs(prefs: { done: boolean; needsYou: boolean; friends: boolean; sound: boolean }): void;
+      setPrefs(prefs: { show: boolean; done: boolean; needsYou: boolean; friends: boolean; sound: boolean; badge: boolean }): void;
       setCurrentChat(chatId: string | null): void;
       setBadge(count: number): void;
       onNotice(listener: () => void): () => void;

@@ -23,8 +23,9 @@ import { openLink, parseOpenLink } from "./DesktopOpenLink.logic.ts";
  *
  * A notice isn't shown when Settings → Notifications turns its kind off on this computer, or when
  * you're in the window looking at that very chat (the page says which chat is open with
- * `mates:current-chat`). The settings come from the page and are kept in notification-prefs.json,
- * so Mates started at login with no window still knows them.
+ * `mates:current-chat`), or at all with "Show notifications on this computer" off. The settings
+ * come from the page and are kept in notification-prefs.json, so Mates started at login with no
+ * window still knows them; the badge (DesktopBadge.ts) and the PC link's hello read them too.
  *
  * Windows: the toast is written as XML that launches a mates://open link (DesktopOpenLink.logic.ts),
  * so clicking it in the Action Center after Mates quit starts Mates in the right place. While Mates
@@ -37,7 +38,8 @@ import { openLink, parseOpenLink } from "./DesktopOpenLink.logic.ts";
 
 const prefsFile = () => NodePath.join(Electron.app.getPath("userData"), "notification-prefs.json");
 
-function readPrefs(): NotificationPrefs {
+/** The kept settings, or the defaults. Readable before the page sends any (started at login). */
+export function readNotificationPrefs(): NotificationPrefs {
   try {
     return parseNotificationPrefs(JSON.parse(NodeFS.readFileSync(prefsFile(), "utf8"))) ?? DEFAULT_NOTIFICATION_PREFS;
   } catch {
@@ -66,7 +68,8 @@ export function installNotifications({
   /** Brings the window forward and hands its page the target. */
   openInMates: (target: NotificationTarget) => void;
 }) {
-  let prefs = readPrefs();
+  let prefs = readNotificationPrefs();
+  const prefsListeners = new Set<(prefs: NotificationPrefs) => void>();
   // The chat on screen in the main window, and which page said so.
   let current: { contentsId: number; chatId: string | null } | null = null;
   const shown = new Set<Electron.Notification>();
@@ -80,8 +83,10 @@ export function installNotifications({
   Electron.ipcMain.on("mates:notification-prefs", (event, value: unknown) => {
     const next = isApp(event) ? parseNotificationPrefs(value) : null;
     if (!next) return;
-    if (JSON.stringify(next) !== JSON.stringify(prefs)) savePrefs(next);
+    if (JSON.stringify(next) === JSON.stringify(prefs)) return;
+    savePrefs(next);
     prefs = next;
+    for (const listener of prefsListeners) listener(next);
   });
 
   Electron.ipcMain.on("mates:current-chat", (event, chatId: unknown) => {
@@ -132,6 +137,13 @@ export function installNotifications({
   onNotify(show);
 
   return {
+    /** The settings now: the badge and the PC link's hello follow them. */
+    prefs: () => prefs,
+    /** Called with the settings each time the page changes them. Returns the unsubscribe. */
+    onPrefs(listener: (prefs: NotificationPrefs) => void) {
+      prefsListeners.add(listener);
+      return () => void prefsListeners.delete(listener);
+    },
     /** A mates://open link (a toast clicked after Mates quit, or any mates://open link): opens where it points. */
     openLink(link: string) {
       const target = parseOpenLink(link);

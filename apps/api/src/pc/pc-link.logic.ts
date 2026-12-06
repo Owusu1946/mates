@@ -288,6 +288,12 @@ export class PcRegistry {
     if (link) link.paused = paused;
   }
 
+  /** The PC's notifications switch changed (PATCH /v1/pc/:id): notices follow it at once. */
+  setNotify(deviceId: string, notify: boolean) {
+    const link = this.links.get(deviceId);
+    if (link) link.notify = notify;
+  }
+
   /** The PC said the person is using it. */
   markActive(deviceId: string, at: number) {
     const link = this.links.get(deviceId);

@@ -6,23 +6,32 @@ import type { NotificationTarget } from "@muse-clone/client-core";
  */
 
 /** Settings → Notifications, as the page last sent them. Until it does, everything shows, with sound. */
-export type NotificationPrefs = { done: boolean; needsYou: boolean; friends: boolean; sound: boolean };
-export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = { done: true, needsYou: true, friends: true, sound: true };
+/**
+ * Settings → Notifications on this computer. `show` is the master switch (also this PC's `notify`
+ * with the API, so the hello sends it); `badge` is the count on the taskbar or the Dock.
+ */
+export type NotificationPrefs = { show: boolean; done: boolean; needsYou: boolean; friends: boolean; sound: boolean; badge: boolean };
+export const DEFAULT_NOTIFICATION_PREFS: NotificationPrefs = { show: true, done: true, needsYou: true, friends: true, sound: true, badge: true };
 
-/** The page's notification settings, or null when they aren't any. The page is never trusted. */
+/**
+ * The page's notification settings, or null when they aren't any. The page is never trusted.
+ * `show` and `badge` came later: missing (an older page, or a kept file), they're on.
+ */
 export function parseNotificationPrefs(value: unknown): NotificationPrefs | null {
   if (typeof value !== "object" || value === null) return null;
-  const { done, needsYou, friends, sound } = value as Record<string, unknown>;
+  const { show, done, needsYou, friends, sound, badge } = value as Record<string, unknown>;
   if (typeof done !== "boolean" || typeof needsYou !== "boolean" || typeof friends !== "boolean" || typeof sound !== "boolean") return null;
-  return { done, needsYou, friends, sound };
+  const flag = (value: unknown) => (typeof value === "boolean" ? value : true);
+  return { show: flag(show), done, needsYou, friends, sound, badge: flag(badge) };
 }
 
 /**
  * Which switch a notice falls under. Friends' notices are friend requests and friends' mates
  * (/friends, a mate request); the API doesn't yet say whether the rest is "done" or "needs you",
- * so they show while either switch is on.
+ * so they show while either switch is on. Nothing shows with the master switch off.
  */
 export function noticeAllowed(data: Record<string, unknown>, prefs: NotificationPrefs): boolean {
+  if (!prefs.show) return false;
   const friends = data.url === "/friends" || typeof data.mateRequestId === "string";
   return friends ? prefs.friends : prefs.done || prefs.needsYou;
 }
