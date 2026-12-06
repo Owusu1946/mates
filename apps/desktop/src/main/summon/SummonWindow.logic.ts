@@ -1,3 +1,4 @@
+import type { NotificationTarget } from "@muse-clone/client-core";
 import type * as Electron from "electron";
 
 /**
@@ -71,6 +72,13 @@ export function summonOptions(preload: string): Electron.BrowserWindowConstructo
  * is (it's sent to that chat); null just brings Mates forward (to sign in, say).
  */
 export type SummonHandoff = { mateId: string | null };
+
+/**
+ * What the main window's page is handed: a mate's chat from the bar or the notch, or where a
+ * clicked notification points (DesktopNotifications.ts). Only the main process makes a target;
+ * parseHandoff never accepts one from a page.
+ */
+export type Handoff = SummonHandoff | { mateId: null; target: NotificationTarget };
 
 /** A hand-off from the page, or null when it isn't one; the page is never trusted. */
 export function parseHandoff(value: unknown): SummonHandoff | null {
