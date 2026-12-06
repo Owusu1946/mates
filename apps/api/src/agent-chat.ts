@@ -1,6 +1,7 @@
+import { measureOperation, toolFlow } from "./performance.js";
+import { providerFailure, providerProblemCopy, failedReadTools, savedRecovery, recoveryChoice, providerWriteKey, runProviderCall, type PendingProviderRecovery } from "./provider-recovery.js";
 import { actionConfirmation, appActionReceipt, reminderReceipt, receiptResourceIdentifiers } from "./action-receipts.js";
 import { lookupScopes as captureLookupScopes, scopeForToolkit, lookupResultState, lookupResultCopy, lookupCardPresentation, type LookupScope } from "./lookup-scope.js";
-import { providerProblemCopy, failedReadTools, savedRecovery, recoveryChoice, providerWriteKey, runProviderCall, type PendingProviderRecovery } from "./provider-recovery.js";
 import { chatSettings } from "./model-settings.js";
 import { agentInstructions as instructions, lookupInstructions, resultInstructions } from "./chat-instructions.js";
 import { and, eq } from "drizzle-orm";
@@ -723,7 +724,11 @@ export async function createAgentResponse(
             const approvedBatch = (JSON.parse(call.function.arguments).tools ?? []) as { tool_slug?: string; arguments?: Record<string, unknown> }[];
             let recorded = false;
             try {
-              const { parsed, failed: callFailed, outcomes } = await runProviderCall(call, saved => getComposio().provider.executeToolCall(session, saved));
+              const { parsed, failed: callFailed, outcomes } = await runProviderCall(call, saved => measureOperation(
+                { stage: "provider_call", flow: toolFlow(call.function.name), ref: execution?.runId ?? runId },
+                () => getComposio().provider.executeToolCall(session, saved),
+                output => providerFailure(JSON.parse(output)) ? "error" : "ok",
+              ));
               const args = JSON.parse(call.function.arguments);
               await recordProviderOutcomes(call, Array.isArray(args.tools) ? args.tools : [], outcomes);
               recorded = true;
@@ -1031,9 +1036,9 @@ export async function createAgentResponse(
               }
               activity(activityLabel("cooper_rides"));
               let resolvedTrip: Parameters<typeof rideCard>[3];
-              const result = await executeRideConversation(args, { signal, onResolvedTrip: (trip) => { resolvedTrip = trip; }, onSailCall: () => {
+              const result = await measureOperation({ stage: "rides_lookup", flow: "rides", ref: execution?.runId ?? runId }, () => executeRideConversation(args, { signal, onResolvedTrip: (trip) => { resolvedTrip = trip; }, onSailCall: () => {
                 void recordUsage({ userId, source: "rides", provider: "sail", costMicros: 0, ref: execution?.runId, key: `rides:${runId}:${call.id}` });
-              } });
+              } }), result => "error" in result ? "error" : "needs" in result ? "waiting" : "ok");
               const state = rideCard(args, result, turns[lastUserIndex]?.content ?? "", resolvedTrip);
               if (state) card(call.id, state);
               if (state?.kind === "rides" && "provider" in result) {
@@ -1188,7 +1193,7 @@ export async function createAgentResponse(
               } else messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ error: result.error, ...("notFriend" in result && result.notFriend ? { notFriend: true } : {}) }) });
             } else if (call.function.name === "cooper_set_reminder") {
               activity(activityLabel("cooper_set_reminder"));
-              const result = await runReminderTool(userId, execution?.chatId ?? null, args);
+              const result = await measureOperation({ stage: "reminder_write", flow: "reminder", ref: execution?.runId ?? runId }, () => runReminderTool(userId, execution?.chatId ?? null, args), result => "error" in result ? "error" : "ok");
               const reminder = "reminder" in result ? result.reminder : undefined;
               if (reminder) {
                 const receipt = reminderReceipt(call.id, reminder, execution?.timezone);
@@ -1607,8 +1612,11 @@ export async function createAgentResponse(
               else activity(describeStep(call.function.name, args), appOf(call.function.name));
               const receiptStart = doneActions.length;
               const scopeTime = new Date().toISOString();
-              const { parsed, outcomes, failed, problem, retryDelayMs } = await runProviderCall(call,
-                saved => getComposio().provider.executeToolCall(session, saved));
+              const { parsed, outcomes, failed, problem, retryDelayMs } = await runProviderCall(call, saved => measureOperation(
+                { stage: "provider_call", flow: toolFlow(call.function.name, batch), ref: execution?.runId ?? runId },
+                () => getComposio().provider.executeToolCall(session, saved),
+                output => providerFailure(JSON.parse(output)) ? "error" : "ok",
+              ));
               // Scope comes from the arguments actually sent; a thrown or unreadable call is an unavailable lookup.
               const scopes = captureLookupScopes({ callId: call.id, tools: batch, ...(parsed === undefined ? { threw: true } : { result: parsed }), checkedAt: scopeTime, accounts: selectedAccountLabels, sessionId: session.sessionId });
               lookupScopeHistory.push(...scopes);

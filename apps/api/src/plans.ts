@@ -1,4 +1,5 @@
-import { appActionReceipt, actionResultAt, reminderReceipt, receiptResourceIdentifiers, type ActionReceipt } from "./action-receipts.js";
+import { measureOperation, toolFlow } from "./performance.js";
+import { actionConfirmation, appActionReceipt, actionResultAt, reminderReceipt, receiptResourceIdentifiers, type ActionReceipt } from "./action-receipts.js";
 import { saveUndoWithExpiry } from "./undo.js";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -177,7 +178,7 @@ async function runAction(action: Action, input: { session: Session; userId: stri
       const source = action.link_from ? done.find((r) => r.id === action.link_from) : undefined;
       if (action.link_from && (!source || source.status !== "done")) return { id: action.id, status: "skipped", error: "Its event was not created." };
       const link = source?.links?.find((l) => l.label === "Join Meet")?.url ?? source?.links?.[0]?.url;
-      const reminder = await createReminder(input.userId, input.chatId, { title: action.title, body: action.message, link, remindAt: action.remind_at });
+      const reminder = await measureOperation({ stage: "reminder_write", flow: "reminder" }, () => createReminder(input.userId, input.chatId, { title: action.title, body: action.message, link, remindAt: action.remind_at }));
       return { id: action.id, status: "done", receipt: reminderReceipt(action.id, reminder, input.timezone), output: JSON.stringify({ reminderId: reminder.id, remindAt: reminder.remindAt }) };
     } catch {
       const error = "The reminder was not confirmed. Check your reminders before trying again.";
@@ -193,7 +194,11 @@ async function runAction(action: Action, input: { session: Session; userId: stri
     },
   };
   try {
-    const parsed: unknown = JSON.parse(await getComposio().provider.executeToolCall(input.session, call));
+    const parsed: unknown = JSON.parse(await measureOperation(
+      { stage: "provider_call", flow: toolFlow(action.tool_slug) },
+      () => getComposio().provider.executeToolCall(input.session, call),
+      output => actionConfirmation(JSON.parse(output)) === "failed" ? "error" : "ok",
+    ));
     const result = actionResultAt(parsed, [action.tool_slug], 0);
     const receipt = appActionReceipt({ id: action.id, slug: action.tool_slug, args: action.arguments, result });
     if (receipt.status === "done") {
