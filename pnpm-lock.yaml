@@ -606,6 +606,9 @@ importers:
       '@hugeicons/core-free-icons':
         specifier: 4.3.4
         version: 4.3.4
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
       svgo:
         specifier: 4.0.1
         version: 4.0.1
