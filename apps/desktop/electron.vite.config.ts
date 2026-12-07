@@ -49,7 +49,8 @@ function contentSecurityPolicy(): Plugin {
         .map((directive) => directive.replace(/\s+/g, " ").trim())
         .join("; ");
       const serving = config.command === "serve";
-      policy = serving ? strict.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'").replace("connect-src 'self'", "connect-src 'self' ws://localhost:*") : strict;
+      // Vite's localhost origin needs explicit access to the app's logo proxy for inline SVGs.
+      policy = serving ? strict.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'").replace("connect-src 'self'", "connect-src 'self' mates://app ws://localhost:*") : strict;
     },
     transformIndexHtml(html) {
       return html.replace("__CSP__", policy);
