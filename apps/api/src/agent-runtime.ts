@@ -1,3 +1,5 @@
+import { accountLabelsFromHistory } from "./agent-accounts.js";
+import { type LookupScope } from "./lookup-scope.js";
 import { getApp } from "./integrations.js";
 import { type Origin } from "./permissions.js";
 import { SourceLedger, type WebSource } from "./web-search.js";
@@ -6,7 +8,6 @@ import { toolkitOf } from "./plans.js";
 import { attachmentCache as createAttachmentCache } from "./attachments.js";
 import { collectSources, appSourceGroups, isEmptyLookup } from "./workflow-results.js";
 import type { PreparedAgentRun } from "./agent-setup.js";
-
 type RunState = {
   model: string;
   lastApp: Awaited<ReturnType<typeof getApp>>;
@@ -21,12 +22,17 @@ type RunState = {
   modelStartObserved: boolean;
   firstTokenObserved: boolean;
   uncertainProviderWrite: boolean;
+  emptyAfterTools: number;
 };
 
 export function createAgentRuntime(prepared: PreparedAgentRun) {
   const { messages, runId, turns, providerResume, session } = prepared;
   const sources = new Map<string, Map<string, Record<string, unknown>>>();
   const emptyLookups = new Set<string>();
+  const lookupScopeHistory: LookupScope[] = [];
+  const shownResultToolkits = new Set<string>();
+  const selectedAccountLabels = accountLabelsFromHistory(messages);
+
   const ledger = new SourceLedger(
     messages.flatMap((message) => {
       if (message.role !== "tool" || !message.content?.includes('"cooperToolkit":"web"')) return [];
@@ -60,6 +66,8 @@ export function createAgentRuntime(prepared: PreparedAgentRun) {
     if (message.role === "tool" && message.content) {
       try {
         const saved = JSON.parse(message.content);
+        if (Array.isArray(saved.cooperLookupScopes))
+          lookupScopeHistory.push(...saved.cooperLookupScopes);
         const groups = Array.isArray(saved.cooperOutcomes)
           ? saved.cooperOutcomes.map((o: { slug: string; result: unknown }) => ({
               toolkit: toolkitOf(o.slug),
@@ -87,6 +95,7 @@ export function createAgentRuntime(prepared: PreparedAgentRun) {
       } catch {}
     }
   const encoder = new TextEncoder();
+
   const attachmentCache = createAttachmentCache();
   const progressId = `workflow_${runId}`;
   const exhaustive = /\b(all|every|entire|exhaustive)\b/i.test(
@@ -110,6 +119,7 @@ export function createAgentRuntime(prepared: PreparedAgentRun) {
     modelStartObserved: false,
     firstTokenObserved: false,
     uncertainProviderWrite: false,
+    emptyAfterTools: 0,
   };
   const appsByToolkit = new Map<string, Promise<Awaited<ReturnType<typeof getApp>>>>();
   const appFor = (toolkit: string) => {
@@ -136,6 +146,9 @@ export function createAgentRuntime(prepared: PreparedAgentRun) {
     executions,
     browserExecutions,
     appFor,
+    lookupScopeHistory,
+    shownResultToolkits,
+    selectedAccountLabels,
     origin,
     allowedInTask: new Set<string>(),
     writeKeys: new Set<string>(),

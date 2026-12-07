@@ -1,3 +1,4 @@
+import { accountLabelsFromHistory } from "./agent-accounts.js";
 import { recoveryChoice, type PendingProviderRecovery } from "./provider-recovery.js";
 import { lookupInstructions } from "./chat-instructions.js";
 import { and, eq } from "drizzle-orm";
@@ -79,6 +80,7 @@ export async function initializeAgentSession(
       return Response.json({ error: "This task cannot be resumed." }, { status: 409 });
     session = await getComposio().use(run.sessionId);
     let resumeInstruction = "";
+
     const latestHeld =
       run.status === "waiting_action"
         ? ([...run.messages]
@@ -144,6 +146,7 @@ export async function initializeAgentSession(
           { error: "This plan has expired. Ask for it again to get a fresh one." },
           { status: 409 },
         );
+
       if (planHash(pending.pendingPlan) !== pending.hash)
         return Response.json(
           { error: "This plan changed. Ask for it again to get a fresh one." },
@@ -241,7 +244,15 @@ export async function initializeAgentSession(
         });
         run.messages.push({
           role: "system",
-          content: JSON.stringify({ cooperAccounts: pinned }),
+          content: JSON.stringify({
+            cooperAccounts: pinned,
+            cooperAccountLabels: {
+              ...accountLabelsFromHistory(run.messages),
+              [selected.toolkit]:
+                owned.items.find((account) => account.id === selected.accountId)?.alias ??
+                "Selected connected account",
+            },
+          }),
         });
       }
       resumeInstruction = `The user selected ${selected.label} (${selected.toolkit}). Use that app/account for the original request. Do not ask them to repeat the task.`;
@@ -305,6 +316,7 @@ export async function initializeAgentSession(
         );
       }
     }
+
     messages = run.messages as unknown as ModelMessage[];
     messages.push({
       role: "system",

@@ -1,3 +1,4 @@
+import type { NotificationTarget } from "@muse-clone/client-core";
 import type * as Electron from "electron";
 
 
@@ -53,6 +54,10 @@ export function summonOptions(preload: string): Electron.BrowserWindowConstructo
 }
 
 export type SummonHandoff = { mateId: string | null };
+
+
+export type Handoff = SummonHandoff | { mateId: null; target: NotificationTarget };
+
 
 export function parseHandoff(value: unknown): SummonHandoff | null {
   if (typeof value !== "object" || value === null) return null;

@@ -208,6 +208,7 @@ export function fallbackItems(
       string(record.subject) ??
       string(record.text) ??
       string(record.title) ??
+      (toolkit === "googlecalendar" ? string(record.summary) : undefined) ??
       string(record.name);
     if (toolkit === "gmail" && !string(record.subject)) continue;
     if (["twitter", "x"].includes(toolkit) && !string(record.text)) continue;
@@ -242,7 +243,7 @@ export function fallbackItems(
       preview: (toolkit === "gmail" ? emailText(preview) : preview)?.slice(0, 700),
       subtitle,
       metrics,
-      url: string(record.url) ?? string(record.html_url),
+      url: string(record.url) ?? string(record.html_url) ?? (toolkit === "googlecalendar" ? string(record.htmlLink) : undefined),
     });
     if (items.length === 5) break;
   }

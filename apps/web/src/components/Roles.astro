@@ -39,10 +39,10 @@ const roles: Role[] = [
     body: "Works in your GitHub repos on its own computer: writes the change, runs your checks, and opens a pull request for you to review.",
     thread: [
       { stamp: "Tuesday 7:38 PM" },
-      { me: "add a dark mode toggle to settings in acme/app and open a PR. keep it small." },
+      { me: "fix the CSV export in acme/app. names with commas need to stay in one column." },
       { event: "Started on", value: "Mates’ computer · acme/app", icon: "computer" },
       { stamp: "8:04 PM" },
-      { them: "PR #42 is up: a toggle in Settings, saved per device. typecheck and tests pass." },
+      { them: "PR #43 is up: names with commas export correctly. typecheck and tests pass." },
       { them: "nothing merged. it’s waiting for your review." },
     ],
   },
@@ -105,9 +105,9 @@ const roles: Role[] = [
     body: "Turns a big goal into a plan, assembles the right mates, hands the work out, and checks in until it’s done.",
     thread: [
       { stamp: "Monday 9:00 AM" },
-      { me: "launch week: code, release notes and the announcement done by friday." },
+      { me: "help me move house next month. compare movers, make a checklist and draft the address updates." },
       { event: "Assembled", value: "Nova, Ivy and Sol", icon: "team" },
-      { them: "plan’s up. Nova is on the code, Ivy the notes, Sol drafts the announcement." },
+      { them: "plan’s up. Nova compares movers, Ivy builds the checklist, Sol drafts the address updates." },
       { them: "I’ll check in every morning." },
     ],
   },
@@ -331,26 +331,85 @@ const icons = { clock: Clock01Icon, team: UserGroupIcon, note: File01Icon, compu
   @media (max-width: 860px) {
     .roles {
       grid-template-columns: 1fr;
-      gap: 40px;
+      gap: 0;
       margin-top: 96px;
     }
     .side {
-      padding: 0 8px;
+      display: contents;
+    }
+    .chips {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      max-width: none;
+      margin: 24px 0 16px;
+    }
+    .chips::before {
+      display: none;
+    }
+    .chip {
+      min-width: 0;
+      min-height: 44px;
+      padding: 6px 10px;
+      gap: 6px;
+      font-size: 14px;
+    }
+    .chip[aria-selected="true"] {
+      background: var(--bg);
+      box-shadow: 0 1px 4px #26251f14;
+    }
+    .chip :global(.face) {
+      flex-shrink: 0;
     }
     .copy {
-      margin-top: 28px;
+      order: 1;
+      min-height: 0;
+      max-width: none;
+      margin-top: 20px;
     }
     .stage {
-      height: 600px;
-    }
-  }
-  @media (max-width: 420px) {
-    .stage {
-      height: 540px;
+      height: auto;
+      min-height: 390px;
+      overflow: visible;
+      -webkit-mask-image: none;
+      mask-image: none;
     }
     .panel {
-      transform: scale(0.88);
-      transform-origin: top center;
+      width: 100%;
+    }
+    .stage :global(.device) {
+      width: 100%;
+      height: auto;
+      min-height: 390px;
+      padding: 0;
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      background: var(--bg);
+      box-shadow: none;
+    }
+    .stage :global(.bezel) {
+      padding: 0;
+      border-radius: inherit;
+      background: none;
+    }
+    .stage :global(.screen) {
+      border-radius: 23px;
+    }
+    .stage :global(.status),
+    .stage :global(.btn),
+    .stage :global(.composer),
+    .stage :global(.home),
+    .stage :global(.bar .round) {
+      display: none;
+    }
+    .stage :global(.bar) {
+      justify-content: center;
+      padding: 16px 12px 12px;
+    }
+    .stage :global(.thread) {
+      padding: 4px 16px 20px;
+    }
+    .stage :global(.event) {
+      flex-wrap: wrap;
     }
   }
 </style>

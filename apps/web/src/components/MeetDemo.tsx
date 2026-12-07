@@ -26,7 +26,7 @@ type Step = (typeof STEPS)[number];
 const LINES: Partial<Record<Step, { who: string; text: string }>> = {
   ama1: { who: "Ama", text: "So launch is the 24th. Kofi, are the release notes on track?" },
   kofi1: { who: "Kofi", text: "Nearly. Nova, what did we promise the beta testers?" },
-  nova1: { who: "Nova", text: "Dark mode and faster sync. It’s in Tuesday’s notes, and I’ll add both to the release notes.",
+  nova1: { who: "Nova", text: "Offline access and faster sync. It’s in Tuesday’s notes, and I’ll add both to the release notes.",
   },
   ama2: { who: "Ama", text: "Perfect. Nova, send everyone the summary after." },
   nova2: { who: "Nova", text: "Will do. I’ll send it as soon as we wrap up." },
@@ -84,7 +84,7 @@ export default function MeetDemo() {
               </div>
             </div>
             <h4>Decided</h4>
-            <p>Launch on the 24th, with dark mode and faster sync.</p>
+            <p>Launch on the 24th, with offline access and faster sync.</p>
             <h4>Action items</h4>
             <ul>
               <li>

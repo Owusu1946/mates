@@ -1,4 +1,6 @@
+import { measureOperation, toolFlow } from "./performance.js";
 import {
+  providerFailure,
   providerProblemCopy,
   failedReadTools,
   savedRecovery,
@@ -6,6 +8,7 @@ import {
   runProviderCall,
   type PendingProviderRecovery,
 } from "./provider-recovery.js";
+import { lookupScopes as captureLookupScopes } from "./lookup-scope.js";
 import { getApp, getComposio, type WorkflowCard } from "./integrations.js";
 import {
   actionTier,
@@ -183,6 +186,7 @@ export async function runAppTool(
     run.state.stopProviderTools = true;
     return;
   }
+
   if (call.function.name === "COMPOSIO_MULTI_EXECUTE_TOOL" && tier === "write") {
     const checks = batch.map((tool) => {
       const slug = tool.tool_slug ?? "";
@@ -214,6 +218,7 @@ export async function runAppTool(
         item.decision === "ask" && item.keys.every((key) => granted.has(key));
       const asking = firstPass.filter((item) => item.decision === "ask" && !isGranted(item));
       const usedGrants = firstPass.filter(isGranted).flatMap((item) => item.keys);
+
       const unasked = firstPass.filter(
         (item) =>
           (item.decision === "act" || isGranted(item)) &&
@@ -232,6 +237,7 @@ export async function runAppTool(
         const reviews = await Promise.all(
           unasked.map(async (item) => {
             const args = item.check.tool.arguments ?? {};
+
             if (looksLikeSecret(JSON.stringify(args)))
               return {
                 ok: false,
@@ -271,6 +277,7 @@ export async function runAppTool(
         const app = await run.appFor(first!.check.toolkit);
         const shown = describeAction(first!.check.slug, first!.check.tool.arguments ?? {});
         const categories = held.map((item) => item.check.category);
+
         const alongside = [...rest, ...unasked.filter((item) => !held.includes(item))];
         const card_: WorkflowCard = {
           kind: "approval",
@@ -288,6 +295,7 @@ export async function runAppTool(
                 held.flatMap((item) => item.check.targets.filter((target) => !self.has(target))),
               ),
             ],
+
             canAlways: canAlwaysAllow(categories as ActionCategory[]) && !flagged.length,
             unattended: run.origin === "unattended",
             ...(flagged.length ? { reason: flagged[0]!.reason } : {}),
@@ -316,6 +324,7 @@ export async function runAppTool(
           tool_call_id: call.id,
           content: JSON.stringify(pending),
         });
+
         if (run.origin === "unattended")
           void pushToUser(run.userId, {
             title: run.mateName,
@@ -329,6 +338,7 @@ export async function runAppTool(
       }
     }
   }
+
   const appOf = (slug: string) =>
     slug && !slug.startsWith("COMPOSIO_") ? toolkitOf(slug) : undefined;
   if (batch.length)
@@ -339,16 +349,35 @@ export async function runAppTool(
       );
   else output.activity(describeStep(call.function.name, args), appOf(call.function.name));
   const receiptStart = output.doneActions.length;
+  const scopeTime = new Date().toISOString();
   const { parsed, outcomes, failed, problem, retryDelayMs } = await runProviderCall(call, (saved) =>
-    getComposio().provider.executeToolCall(run.session, saved),
+    measureOperation(
+      {
+        stage: "provider_call",
+        flow: toolFlow(call.function.name, batch),
+        ref: run.execution?.runId ?? run.runId,
+      },
+      () => getComposio().provider.executeToolCall(run.session, saved),
+      (output) => (providerFailure(JSON.parse(output)) ? "error" : "ok"),
+    ),
   );
+
+  const scopes = captureLookupScopes({
+    callId: call.id,
+    tools: batch,
+    ...(parsed === undefined ? { threw: true } : { result: parsed }),
+    checkedAt: scopeTime,
+    accounts: run.selectedAccountLabels,
+    sessionId: run.session.sessionId,
+  });
+  run.lookupScopeHistory.push(...scopes);
   const succeeded = outcomes.filter((o) => !o.problem);
   const failedWrites = outcomes.some((o) => o.problem && actionTier(o.slug) === "write");
   if (mutationKeys.length) {
     for (const key of mutationKeys) run.writeKeys.add(key);
     if (failedWrites || (failed && !batch.length)) run.state.uncertainProviderWrite = true;
   }
-  await output.recordProviderSuccesses(call, batch, outcomes);
+  await output.recordProviderOutcomes(call, batch, outcomes);
   if (!failed && call.function.name.includes("WORKBENCH")) {
     const inspected = new Map<string, Record<string, unknown>>();
     collectSources(parsed, inspected);
@@ -358,6 +387,7 @@ export async function runAppTool(
         collectSources(JSON.parse(stdout), inspected);
       } catch {}
     }
+
     for (const map of run.sources.values()) {
       for (const [id, record] of inspected) {
         if (map.has(id)) map.set(id, record);
@@ -439,6 +469,7 @@ export async function runAppTool(
       providerReceipts: output.doneActions.slice(receiptStart),
       providerWriteKeys: mutationKeys,
       providerWriteUncertain: run.state.uncertainProviderWrite,
+      cooperLookupScopes: scopes,
       ...(pending
         ? {
             pendingProviderRecovery: pending,

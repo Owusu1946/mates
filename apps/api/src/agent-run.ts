@@ -1,12 +1,13 @@
+import { scopeForToolkit, lookupCardPresentation } from "./lookup-scope.js";
 import { and, eq } from "drizzle-orm";
 import { getDb } from "./db/client.js";
 import { agentRuns, browserSessions } from "./db/schema.js";
 import { finishBrowsers, browserCard } from "./browser.js";
-import { getApp } from "./integrations.js";
 import { activityLabel } from "./action-policy.js";
 import { sourcesCard } from "./web-search.js";
 import { FALLBACK_MODEL } from "./models.js";
 import { recoverLeakedCalls } from "./tool-recovery.js";
+import { EMPTY_AFTER_TOOLS_NUDGE, emptyReplyFallback } from "./empty-reply.js";
 import { PAGE_APP_TOOLS } from "./page-apps.js";
 import { RunHandoffRequested } from "./run-handoff.js";
 import { hasUsageLeft } from "./usage/gate.js";
@@ -48,6 +49,7 @@ export function createAgentStream(run: AgentRuntime) {
             return;
           }
           run.signal.throwIfAborted();
+
           if (turn > 0 && !run.state.outOfUsage && !(await hasUsageLeft(run.userId))) {
             run.state.outOfUsage = true;
             run.messages.push({
@@ -89,6 +91,21 @@ export function createAgentStream(run: AgentRuntime) {
                 continue;
               }
             }
+
+            if (
+              !calls.size &&
+              !text.trim() &&
+              !answer.streamed &&
+              run.messages.some((message) => message.role === "tool")
+            ) {
+              if (run.state.emptyAfterTools === 0) {
+                run.state.emptyAfterTools++;
+                run.messages.push({ role: "system", content: EMPTY_AFTER_TOOLS_NUDGE });
+                continue;
+              }
+              text = emptyReplyFallback(run.messages);
+              answer.push(text, false);
+            }
             if (calls.size || text.trim() || answer.streamed) answer.finish(calls.size > 0);
             if (!calls.size) {
               if (run.state.searchUnavailable)
@@ -128,31 +145,45 @@ export function createAgentStream(run: AgentRuntime) {
                   .where(eq(agentRuns.id, run.runId));
                 return;
               }
-              if (!run.state.hasResults)
-                for (const [toolkit, evidence] of run.sources) {
-                  if (toolkit === "web" && run.ledger.size) continue;
-                  const items = fallbackItems(toolkit, evidence);
-                  if (!items.length && !run.emptyLookups.has(toolkit)) continue;
-                  const app = toolkit === "web" ? null : await getApp(run.session, toolkit);
-                  output.card(`results_${run.runId}_${toolkit}`, {
-                    kind: "results",
-                    phase: "done",
-                    label: items.length ? `${app?.name ?? toolkit} results` : "Nothing found",
-                    detail: items.length
+              for (const toolkit of new Set([
+                ...run.sources.keys(),
+                ...run.lookupScopeHistory.map((scope) => scope.toolkit),
+              ])) {
+                if (run.shownResultToolkits.has(toolkit)) continue;
+                const evidence =
+                  run.sources.get(toolkit) ?? new Map<string, Record<string, unknown>>();
+                const scopes = scopeForToolkit(run.lookupScopeHistory, toolkit);
+                if (toolkit === "web" && run.ledger.size) continue;
+                const items = fallbackItems(toolkit, evidence);
+                if (!items.length && !run.emptyLookups.has(toolkit) && !scopes.length) continue;
+                const app = toolkit === "web" ? null : await run.appFor(toolkit);
+                output.card(`results_${run.runId}_${toolkit}`, {
+                  kind: "results",
+                  phase: "done",
+                  ...(scopes.length ? lookupCardPresentation(scopes, items.length) : {}),
+                  label: scopes.length
+                    ? `${app?.name ?? toolkit} lookup`
+                    : items.length
+                      ? `${app?.name ?? toolkit} results`
+                      : "Nothing found",
+                  detail: scopes.length
+                    ? lookupCardPresentation(scopes, items.length).detail
+                    : items.length
                       ? "From the records checked for this request."
                       : "No matching records were returned for this search.",
-                    toolkit,
-                    name: app?.name,
-                    logo: app?.logo,
-                    items,
-                    followUps: [
-                      {
-                        label: "Refine search",
-                        prompt: `Refine the previous ${app?.name ?? toolkit} search.`,
-                      },
-                    ],
-                  });
-                }
+                  ...(scopes.length ? { lookupScopes: scopes } : {}),
+                  toolkit,
+                  name: app?.name,
+                  logo: app?.logo,
+                  items,
+                  followUps: [
+                    {
+                      label: "Refine search",
+                      prompt: `Refine the previous ${app?.name ?? toolkit} search.`,
+                    },
+                  ],
+                });
+              }
               if (run.ledger.size)
                 output.card(`sources_${run.runId}`, sourcesCard(run.ledger.forAnswer(text)));
               output.finishActivity();

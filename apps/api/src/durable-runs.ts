@@ -189,7 +189,8 @@ export async function executeDelegation(
     finally { monitoring = false; }
   }, 2500);
   heartbeat.unref();
-  let content: Content = structuredClone(run.content);
+
+  const content: Content = structuredClone(run.content);
   const initialText = content.filter(part => part.type === "text").map(part => String(part.text ?? "")).join("");
   let sequence = run.sequence;
   let status = "failed";
@@ -205,9 +206,12 @@ export async function executeDelegation(
   const persist = (type: string, finalStatus?: string) => (persisting = persisting.catch(() => undefined).then(() => persistNow(type, finalStatus)));
   const persistNow = async (type: string, finalStatus?: string) => {
     sequence++;
-    content = runActivity(content, id, (finalStatus ?? "running") as "running" | "completed" | "waiting" | "failed" | "cancelled", run.createdAt.toISOString(), new Date().toISOString());
+
+
+    content.splice(0, content.length, ...runActivity(content, id, (finalStatus ?? "running") as "running" | "completed" | "waiting" | "failed" | "cancelled", run.createdAt.toISOString(), new Date().toISOString()));
     const createdAt = new Date(run.createdAt.getTime() + 1).toISOString();
-    if (finalStatus === "cancelled" && userCancelled) content = stoppedContent(content);
+
+    if (finalStatus === "cancelled" && userCancelled) content.splice(0, content.length, ...stoppedContent(content));
     const status = finalStatus === "cancelled" && userCancelled ? CANCELLED_STATUS : { type: finalStatus === "failed" ? "incomplete" : finalStatus ? "complete" : "running", ...(finalStatus ? { reason: finalStatus === "failed" ? "error" : "stop" } : {}) };
     const message = { id: run.assistantMessageId, role: "assistant", createdAt, content: structuredClone(content), metadata: { custom: { delegationId: id, resumed: !!request.resumeRunId, runStatus: finalStatus ?? "running" } }, status };
     const statements = [
@@ -660,7 +664,7 @@ export async function executeDelegation(
       if (run.agentRunId) await getDb().update(agentRuns).set({ status: "checkpointed", updatedAt: new Date() }).where(and(eq(agentRuns.id, run.agentRunId), eq(agentRuns.status, "running")));
       const [handedOff] = await getDb().update(delegations).set({ status: "queued", executionOwner: null, executionGeneration: sql`${delegations.executionGeneration} + 1`, resumeCheckpoint: true, pendingTool: null, error: null, updatedAt: new Date() }).where(and(eq(delegations.id, id), eq(delegations.status, "running"), eq(delegations.executionOwner, "api"), eq(delegations.cancelRequested, false))).returning({ sequence: delegations.sequence });
       if (handedOff) {
-        content = runActivity(content, id, "queued", run.createdAt.toISOString(), new Date().toISOString());
+        content.splice(0, content.length, ...runActivity(content, id, "queued", run.createdAt.toISOString(), new Date().toISOString()));
         const sequence = handedOff.sequence + 1;
         await getDb().batch([
           getDb().update(delegations).set({ sequence, content: structuredClone(content) }).where(eq(delegations.id, id)),

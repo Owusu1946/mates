@@ -1,3 +1,4 @@
+import { markChatNavigation } from "./chat-timing";
 import { plainPreview } from "../components/rich-text/markdown-text";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useAui } from "@assistant-ui/react-native";
@@ -269,6 +270,7 @@ export function MatesList({ open, query, colors, onSelect }: { open: boolean; qu
   ];
   const { actionsFor, openMenu, swipesFor } = useRowMenu(onSelect, startSelecting);
   const openChat = (id: string) => {
+    markChatNavigation();
     Keyboard.dismiss();
     void aui.threads.switchToThread(id);
     onSelect();

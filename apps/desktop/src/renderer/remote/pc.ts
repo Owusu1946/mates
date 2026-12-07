@@ -6,7 +6,7 @@ import { apiFetch, read } from "../lib/api.ts";
 
 
 export type PcGrants = { screen?: boolean; chrome?: boolean; internet?: boolean };
-export type PcDevice = { id: string; name: string | null; platform: string | null; online: boolean; paused: boolean; grants: PcGrants; lastSeenAt: string | null };
+export type PcDevice = { id: string; name: string | null; platform: string | null; online: boolean; paused: boolean; notify: boolean; grants: PcGrants; lastSeenAt: string | null };
 
 export function usePcDevices(): PcDevice[] | null {
   const { userId, getToken } = useAuth();
@@ -19,10 +19,11 @@ export function usePcDevices(): PcDevice[] | null {
   return query.data ?? null;
 }
 
+
 export function useUpdatePc() {
   const { userId, getToken } = useAuth();
   const client = useQueryClient();
-  return useStableCallback(async (id: string, change: { grants?: PcGrants; paused?: boolean }) => {
+  return useStableCallback(async (id: string, change: { grants?: PcGrants; paused?: boolean; notify?: boolean }) => {
     await read(await apiFetch(() => getToken(), `/v1/pc/${encodeURIComponent(id)}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(change) }), "Couldn’t save that. Try again.");
     await client.invalidateQueries({ queryKey: ["pc-devices", userId] });
   });

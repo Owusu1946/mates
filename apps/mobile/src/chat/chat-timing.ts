@@ -1,21 +1,12 @@
-let pendingSendAt: number | null = null;
-const startedByRun = new Map<string, number>();
+import { logClientPerformance } from "./performance-log";
+import { createChatTimings } from "./timing-store";
 
-export function markSendTapped() {
-  pendingSendAt = performance.now();
-}
 
-export function bindRunTiming(runId: string) {
-  if (pendingSendAt === null) return;
-  if (startedByRun.size >= 20) startedByRun.delete(startedByRun.keys().next().value!);
-  startedByRun.set(runId, pendingSendAt);
-  pendingSendAt = null;
-}
-
-export function takeFirstTextLayoutMs(runId: string) {
-  const startedAt = startedByRun.get(runId);
-  if (startedAt === undefined) return null;
-  startedByRun.delete(runId);
-  const elapsed = Math.round(performance.now() - startedAt);
-  return elapsed >= 0 && elapsed <= 600_000 ? elapsed : null;
-}
+const timings = createChatTimings(() => performance.now(), logClientPerformance);
+export const markSendTapped = timings.markSend;
+export const bindRunTiming = timings.bind;
+export const takeFirstTextLayoutMs = timings.firstText;
+export const markFirstUsefulLayout = timings.firstUseful;
+export const markRunTerminal = timings.terminal;
+export const markChatNavigation = timings.markNavigation;
+export const markChatNavigationLayout = timings.navigationLayout;

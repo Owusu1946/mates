@@ -3,7 +3,8 @@ import type { WorkflowCard } from "@expojet/api-contract";
 export type Action = NonNullable<WorkflowCard["plan"]>["actions"][number];
 export type Row = { key: string; actions: Action[]; primary: string; secondary: string | null };
 
-const SECONDARY = ["When", "To", "Channel", "Guests", "Subject", "Video"];
+
+const SECONDARY = ["When", "Date", "To", "Access", "Channel", "Guests", "Subject", "Video", "Requested time", "Requested recipients", "Requested title"];
 
 export function withoutOwnZone(value: string, zone: string | undefined) {
   return zone ? value.replace(` (${zone})`, "") : value;
@@ -13,12 +14,12 @@ const detail = (action: Action, label: string) => action.details.find((d) => d.l
 
 function rowFor(action: Action, zone: string | undefined): Row {
   const title = detail(action, "Title");
-  const extra = SECONDARY.map((label) => detail(action, label)).find(Boolean);
+  const extra = SECONDARY.map((label) => ({ label, value: detail(action, label) })).find(row => row.value);
   return {
     key: action.id,
     actions: [action],
     primary: title ?? action.title,
-    secondary: extra ? withoutOwnZone(extra, zone) : title ? action.title : null,
+    secondary: extra?.value ? withoutOwnZone(extra.label.startsWith("Requested") || extra.label === "Access" ? `${extra.label}: ${extra.value}` : extra.value, zone) : title ? action.title : null,
   };
 }
 
@@ -41,7 +42,7 @@ function groupTitle(title: string, count: number) {
 }
 
 const sameGroup = (a: Action, b: Action) =>
-  a.kind === b.kind && a.app === b.app && a.status === "done" && b.status === "done" && a.title.replace(/“[^”]*”/, "“”") === b.title.replace(/“[^”]*”/, "“”");
+  a.kind === b.kind && a.app === b.app && receiptStatus(a) === "Completed" && receiptStatus(b) === "Completed" && a.title.replace(/“[^”]*”/, "“”") === b.title.replace(/“[^”]*”/, "“”");
 
 export function planRows(actions: Action[], { group, zone }: { group: boolean; zone?: string }): Row[] {
   const rows: Row[] = [];
@@ -58,7 +59,24 @@ export function planRows(actions: Action[], { group, zone }: { group: boolean; z
 }
 
 export function doneHeadline(actions: Action[]) {
-  const done = actions.filter((a) => a.status === "done").length;
-  const things = (n: number) => `${n} ${n === 1 ? "thing" : "things"}`;
-  return done === actions.length ? `Did ${things(done)}` : `Did ${done} of ${things(actions.length)}`;
+  const done = actions.filter(action => receiptStatus(action) === "Completed").length;
+  const failed = actions.filter(action => ["Failed", "Not confirmed"].includes(receiptStatus(action))).length;
+  const skipped = actions.filter(action => action.status === "skipped").length;
+  return [done ? `${done} ${done === 1 ? "action" : "actions"} completed` : "No actions completed", failed ? `${failed} not confirmed` : null, skipped ? `${skipped} skipped` : null].filter(Boolean).join(" · ");
+}
+
+export function receiptStatus(action: Action) {
+  if (action.verification === "unconfirmed") return "Not confirmed";
+  if (action.verification === "failed" || action.status === "failed") return "Failed";
+  return ({ done: "Completed", skipped: "Skipped", running: "Working", proposed: "Proposed" })[action.status];
+}
+
+
+export function receiptControls(action: Action, now = Date.now()) {
+  if (receiptStatus(action) !== "Completed") return { links: [], undoable: false };
+  const expiry = action.undo?.expiresAt;
+  return {
+    links: (action.links ?? []).filter(link => /^https:\/\//.test(link.url)).slice(0, 3),
+    undoable: Boolean(action.undo && (!expiry || Number.isFinite(Date.parse(expiry)) && Date.parse(expiry) > now)),
+  };
 }

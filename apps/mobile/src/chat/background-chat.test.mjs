@@ -12,7 +12,7 @@ function client(fetch) {
   const dependencies = {
     '@react-native-async-storage/async-storage': { __esModule: true, default: { getItem: async () => 'run-A' } },
     'expo/fetch': { fetch }, './chat-model': { resolveApiUrl: () => 'https://local-fixture.invalid' },
-    './chat-timing': { bindRunTiming() {} }, '@muse-clone/client-core': { readRunStreamEvents },
+    './chat-timing': { bindRunTiming() {}, markRunTerminal() {} }, '@muse-clone/client-core': { readRunStreamEvents },
     './activity-snapshot': { activitySnapshot, isActivityStatus },
   };
   const exports = {};

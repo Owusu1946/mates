@@ -1536,7 +1536,7 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
     .get("/v1/pc/activity", auth, async (c) => c.json({ items: await listActivity(c.get("userId")) }))
     .patch("/v1/pc/:id", auth, validator("json", (value, c) => {
       const parsed = pcUpdateSchema.safeParse(value);
-      if (!parsed.success) return c.json(failure("INVALID_INPUT", "Send grants (screen, chrome, internet) or paused.", c.get("requestId")), 400);
+      if (!parsed.success) return c.json(failure("INVALID_INPUT", "Send grants (screen, chrome, internet), paused or notify.", c.get("requestId")), 400);
       return parsed.data;
     }), async (c) => {
       if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid PC", c.get("requestId")), 400);
@@ -1546,6 +1546,8 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       if (!device) return c.json(failure("NOT_FOUND", "PC not found", c.get("requestId")), 404);
       if (update.paused !== undefined && pcRegistry.online(device.id, userId)) notifyPaused(device.id, device.paused);
       if (update.grants && pcRegistry.online(device.id, userId)) notifyGrants(device.id, device.grants);
+      // Notices to a linked PC follow its switch now, not only from its next hello.
+      if (update.notify !== undefined && pcRegistry.online(device.id, userId)) pcRegistry.setNotify(device.id, device.notify);
       return c.json({ device: { ...device, online: pcRegistry.online(device.id, userId) } });
     })
     .delete("/v1/pc/:id/secret", auth, async (c) => {

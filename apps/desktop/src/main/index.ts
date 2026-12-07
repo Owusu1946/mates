@@ -18,6 +18,8 @@ import { createMainWindow, followAppearance } from "./window/DesktopWindow.ts";
 import { installPageView, isPageContents } from "./window/DesktopPageView.ts";
 import { installComputerView, isComputerContents } from "./window/DesktopComputerView.ts";
 import { installDeviceLink } from "./pc/DeviceLink.ts";
+import { installBadge } from "./app/DesktopBadge.ts";
+import { installNotifications, readNotificationPrefs } from "./app/DesktopNotifications.ts";
 
 
 const preload = NodeURL.fileURLToPath(new URL("../preload/index.cjs", import.meta.url));
@@ -29,6 +31,8 @@ const icon = !Electron.app.isPackaged && process.platform === "linux" ? NodeURL.
 applyAppIdentity();
 
 let prefs: ReturnType<typeof installDesktopPrefs> | null = null;
+
+let notifications: ReturnType<typeof installNotifications> | null = null;
 
 const primary = startLifecycle({
   onReady: ({ showMain }) => {
@@ -42,7 +46,15 @@ const primary = startLifecycle({
     const openInMates = (handoff: Parameters<typeof handoffs.deliver>[1]) => handoffs.deliver(showMain(), handoff);
     const appOrigins = [...new Set([APP_ORIGIN, url].map((origin) => { const parsed = new URL(origin); return `${parsed.protocol}//${parsed.host}`; }))];
     installScreenCapture(appOrigins);
-    installDeviceLink(appOrigins);
+
+
+
+    const link = installDeviceLink(appOrigins, { notifyOn: () => (notifications?.prefs() ?? readNotificationPrefs()).show });
+
+    const native = installNotifications({ appOrigins, onNotify: link.onNotify, openInMates: (target) => openInMates({ mateId: null, target }) });
+    notifications = native;
+
+    installBadge(appOrigins, { badgeOn: () => native.prefs().badge, onChange: (listener) => native.onPrefs(listener) });
     const notch = installNotch({ preload, url }, { openInMates });
     const summon = installSummon({ preload, url }, { openInMates, intercept: notch.toggle });
     void installTray({ showMain, summon: summon.toggle, summonLabel: summon.shortcut && shortcutLabel(summon.shortcut, process.platform) });
@@ -50,6 +62,7 @@ const primary = startLifecycle({
   },
   quitOnClose: () => prefs?.quitOnClose() ?? false,
   startHidden: launchedHidden,
+  openLink: (link) => notifications?.openLink(link),
   openWindow: () => createMainWindow({ preload, url, icon }),
 });
 

@@ -8,6 +8,8 @@ import { PC_REPLAY_MAX, type CallLog, type HelloDevice, type SentNotice } from "
 export const pcUpdateSchema = z.object({
   grants: z.object({ screen: z.boolean(), chrome: z.boolean(), internet: z.boolean() }).partial().strict().optional(),
   paused: z.boolean().optional(),
+
+  notify: z.boolean().optional(),
 }).strict();
 export type PcUpdate = z.infer<typeof pcUpdateSchema>;
 
@@ -67,21 +69,24 @@ export async function listDevices(userId: string, online: (deviceId: string) => 
     platform: row.platform,
     online: online(row.id),
     paused: row.paused,
+    notify: row.notify,
     grants: row.grants as PcGrants,
     lastSeenAt: row.lastSeenAt?.toISOString() ?? null,
   }));
 }
 
+
 export async function updateDevice(userId: string, deviceId: string, update: PcUpdate) {
   const set = {
     ...(update.grants ? { grants: sql`${pcDevices.grants} || ${JSON.stringify(update.grants)}::jsonb` } : {}),
     ...(update.paused !== undefined ? { paused: update.paused } : {}),
+    ...(update.notify !== undefined ? { notify: update.notify } : {}),
   };
   const where = and(eq(pcDevices.id, deviceId), eq(pcDevices.clerkUserId, userId));
   const [row] = Object.keys(set).length
     ? await getDb().update(pcDevices).set(set).where(where).returning()
     : await getDb().select().from(pcDevices).where(where).limit(1);
-  return row ? { id: row.id, paused: row.paused, grants: row.grants as PcGrants } : null;
+  return row ? { id: row.id, paused: row.paused, notify: row.notify, grants: row.grants as PcGrants } : null;
 }
 
 export async function listActivity(userId: string) {

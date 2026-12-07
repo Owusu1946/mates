@@ -241,6 +241,10 @@ describe("PC registry", () => {
     expect(registry.notifyState(DEVICE)).toEqual({ notify: true, activeAt: 5_000 });
     registry.attach(DEVICE, "u1", fakeSocket(), false, { notify: false, activeAt: 9_000 });
     expect(registry.notifyState(DEVICE)).toEqual({ notify: false, activeAt: 9_000 });
+    registry.setNotify(DEVICE, true);
+    expect(registry.notifyState(DEVICE)).toEqual({ notify: true, activeAt: 9_000 });
+    registry.setNotify("not-linked", false);
+    expect(registry.notifyState("not-linked")).toBeNull();
   });
 });
 

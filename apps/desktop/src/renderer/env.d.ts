@@ -55,8 +55,16 @@ interface Window {
       onTokenNeeded(listener: () => void): () => void;
     };
     setDesktopPrefs(prefs: { openAtLogin: boolean; startHidden: boolean; keepRunning: boolean; summonShortcut: string; notch: boolean }): void;
+
+    notifications: {
+      setPrefs(prefs: { show: boolean; done: boolean; needsYou: boolean; friends: boolean; sound: boolean; badge: boolean }): void;
+      setCurrentChat(chatId: string | null): void;
+      setBadge(count: number): void;
+      onNotice(listener: () => void): () => void;
+    };
     appInfo(): Promise<{ version: string; shortcut: string | null; shortcutChoices: string[] }>;
-    takeHandoff(): Promise<{ mateId: string | null } | null>;
+
+    takeHandoff(): Promise<{ mateId: string | null; target?: import("@muse-clone/client-core").NotificationTarget } | null>;
     onHandoff(listener: () => void): () => void;
     onFullScreen(listener: (fullScreen: boolean) => void): () => void;
   };

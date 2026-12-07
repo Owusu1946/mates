@@ -239,6 +239,13 @@ export class PcRegistry {
     if (link) link.paused = paused;
   }
 
+
+  setNotify(deviceId: string, notify: boolean) {
+    const link = this.links.get(deviceId);
+    if (link) link.notify = notify;
+  }
+
+
   markActive(deviceId: string, at: number) {
     const link = this.links.get(deviceId);
     if (link) link.activeAt = Math.max(link.activeAt, at);

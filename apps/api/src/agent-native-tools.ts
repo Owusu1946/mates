@@ -1,3 +1,6 @@
+import { measureOperation } from "./performance.js";
+import { reminderReceipt } from "./action-receipts.js";
+import { scopeForToolkit, lookupResultState, lookupResultCopy } from "./lookup-scope.js";
 import { and, eq } from "drizzle-orm";
 import { getDb } from "./db/client.js";
 import { browserSessions } from "./db/schema.js";
@@ -113,22 +116,27 @@ async function handleRides({ run, events, turnState, call, args }: NativeToolCon
   }
   events.activity(activityLabel("cooper_rides"));
   let resolvedTrip: Parameters<typeof rideCard>[3];
-  const result = await executeRideConversation(args, {
-    signal: run.signal,
-    onResolvedTrip: (trip) => {
-      resolvedTrip = trip;
-    },
-    onSailCall: () => {
-      void recordUsage({
-        userId: run.userId,
-        source: "rides",
-        provider: "sail",
-        costMicros: 0,
-        ref: run.execution?.runId,
-        key: `rides:${run.runId}:${call.id}`,
-      });
-    },
-  });
+  const result = await measureOperation(
+    { stage: "rides_lookup", flow: "rides", ref: run.execution?.runId ?? run.runId },
+    () =>
+      executeRideConversation(args, {
+        signal: run.signal,
+        onResolvedTrip: (trip) => {
+          resolvedTrip = trip;
+        },
+        onSailCall: () => {
+          void recordUsage({
+            userId: run.userId,
+            source: "rides",
+            provider: "sail",
+            costMicros: 0,
+            ref: run.execution?.runId,
+            key: `rides:${run.runId}:${call.id}`,
+          });
+        },
+      }),
+    (result) => ("error" in result ? "error" : "needs" in result ? "waiting" : "ok"),
+  );
   const state = rideCard(args, result, run.turns[run.lastUserIndex]?.content ?? "", resolvedTrip);
   if (state) events.card(call.id, state);
   if (state?.kind === "rides" && "provider" in result) {
@@ -447,6 +455,7 @@ async function handleMissionNote({ run, events, call, args }: NativeToolContext)
         error: "Notes are unavailable right now.",
       }))
     : { error: "There is no live mission in this chat." };
+
   if ("saved" in result && run.execution?.chatId)
     events.card(`note_${call.id}`, {
       kind: "note",
@@ -502,38 +511,42 @@ async function handleAskFriend({ run, events, call, args }: NativeToolContext) {
 
 async function handleSetReminder({ run, events, call, args }: NativeToolContext) {
   events.activity(activityLabel("cooper_set_reminder"));
-  const result = await runReminderTool(run.userId, run.execution?.chatId ?? null, args);
+  const result = await measureOperation(
+    { stage: "reminder_write", flow: "reminder", ref: run.execution?.runId ?? run.runId },
+    () => runReminderTool(run.userId, run.execution?.chatId ?? null, args),
+    (result) => ("error" in result ? "error" : "ok"),
+  );
   const reminder = "reminder" in result ? result.reminder : undefined;
   if (reminder) {
-    events.recordDone({
-      id: call.id,
-      kind: "reminder",
-      title: reminder.title,
-      app: "Reminder",
-      details: [
-        {
-          label: "When",
-          value: reminder.remindAt.toLocaleString("en-GB", {
-            timeZone: run.execution?.timezone,
-            weekday: "short",
-            day: "numeric",
-            month: "short",
-            hour: "2-digit",
-            minute: "2-digit",
-          }),
-        },
-      ],
-      status: "done",
-      ...(reminder.link ? { links: [{ label: "Open link", url: reminder.link }] } : {}),
-      undo: { kind: "reminder", id: reminder.id },
-    });
+    const receipt = reminderReceipt(call.id, reminder, run.execution?.timezone);
+    events.recordAction(receipt);
     run.messages.push({
       role: "tool",
       tool_call_id: call.id,
-      content: JSON.stringify({ ok: true, remindAt: reminder.remindAt }),
+      content: JSON.stringify({
+        ok: true,
+        remindAt: reminder.remindAt,
+        providerReceipts: [receipt],
+      }),
     });
-  } else
-    run.messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
+  } else {
+    const receipt: (typeof events.doneActions)[number] = {
+      id: call.id,
+      kind: "reminder",
+      app: "Reminder",
+      title: "Reminder not confirmed",
+      status: "failed",
+      verification: "unconfirmed",
+      details: [],
+      error: "The reminder was not confirmed. Check your reminders before trying again.",
+    };
+    events.recordAction(receipt);
+    run.messages.push({
+      role: "tool",
+      tool_call_id: call.id,
+      content: JSON.stringify({ ...result, providerReceipts: [receipt] }),
+    });
+  }
 }
 
 async function handleRecall({ run, call, args }: NativeToolContext) {
@@ -823,19 +836,25 @@ async function handleShowResults({ run, events, call, args }: NativeToolContext)
     const data = resultSchema.parse(args);
     const evidence = run.sources.get(data.toolkit);
     if (!evidence) throw new Error("Read this app's data successfully before showing results.");
-    if (!data.items.length && !run.emptyLookups.has(data.toolkit))
+    const scopes = scopeForToolkit(run.lookupScopeHistory, data.toolkit);
+    if (
+      !data.items.length &&
+      (scopes.length ? lookupResultState(scopes) !== "empty" : !run.emptyLookups.has(data.toolkit))
+    )
       throw new Error(
         "An empty lookup has not been verified. Inspect the returned data; do not claim nothing was found.",
       );
     const items = groundedItems(data, evidence);
     run.state.hasResults = true;
+    run.shownResultToolkits.add(data.toolkit);
     run.state.finishWithResults = true;
-    const app = data.toolkit === "web" ? null : await getApp(run.session, data.toolkit);
+    const app = data.toolkit === "web" ? null : await run.appFor(data.toolkit);
     events.card(call.id, {
       kind: "results",
       phase: "done",
-      label: data.title,
-      detail: data.summary,
+      label: scopes.length ? `${app?.name ?? data.toolkit} results` : data.title,
+      detail: scopes.length ? lookupResultCopy[lookupResultState(scopes)] : data.summary,
+      ...(scopes.length ? { lookupScopes: scopes } : {}),
       toolkit: data.toolkit,
       name: app?.name,
       logo: app?.logo,
@@ -848,7 +867,8 @@ async function handleShowResults({ run, events, call, args }: NativeToolContext)
       content: JSON.stringify({
         displayed: true,
         items,
-        summary: data.summary,
+        summary: scopes.length ? lookupResultCopy[lookupResultState(scopes)] : data.summary,
+        ...(scopes.length ? { displayedLookupScopes: scopes } : {}),
         ...(pageAppsEnabled()
           ? {
               next: "If the user asked for a page, tracker or app built from this, build it now with cooper_show_html in this same reply, using these items; otherwise answer briefly.",

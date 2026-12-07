@@ -1,20 +1,25 @@
 import * as Electron from "electron";
+import { findOpenLink, parseOpenLink } from "./DesktopOpenLink.logic.ts";
 import { HIDDEN_ARG } from "./DesktopPrefs.logic.ts";
 
 export type AppControls = {
   showMain: () => Electron.BrowserWindow;
 };
 
+
 export function startLifecycle({
   onReady,
   openWindow,
   quitOnClose = () => false,
   startHidden = () => false,
+  openLink = () => {},
 }: {
   onReady: (controls: AppControls) => void;
   openWindow: () => Electron.BrowserWindow;
   quitOnClose?: () => boolean;
   startHidden?: () => boolean;
+
+  openLink?: (link: string) => void;
 }): boolean {
   if (!Electron.app.requestSingleInstanceLock()) {
     Electron.app.quit();
@@ -40,8 +45,27 @@ export function startLifecycle({
     return mainWindow;
   };
 
+
+  let ready = false;
+  const waiting: string[] = [];
+  const takeLink = (link: string) => {
+    if (ready) openLink(link);
+    else waiting.push(link);
+  };
+
+
+
+
   Electron.app.on("second-instance", (_event, argv) => {
-    if (!argv.includes(HIDDEN_ARG)) showMain();
+    const link = findOpenLink(argv);
+    if (link) takeLink(link);
+    else if (!argv.includes(HIDDEN_ARG)) showMain();
+  });
+
+  Electron.app.on("open-url", (event, url) => {
+    if (!parseOpenLink(url)) return;
+    event.preventDefault();
+    takeLink(url);
   });
   Electron.app.on("activate", () => {
     if (!mainWindow) open();
@@ -53,6 +77,10 @@ export function startLifecycle({
   void Electron.app.whenReady().then(() => {
     onReady({ showMain });
     if (!startHidden()) open();
+    ready = true;
+    const started = findOpenLink(process.argv);
+    for (const link of started ? [...waiting, started] : waiting) openLink(link);
+    waiting.length = 0;
   });
   return true;
 }

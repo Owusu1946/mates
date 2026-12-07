@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import { DEFAULT_PREFERENCES, parsePreferences, type Preferences } from "./preferences.logic.ts";
 
 
+
 const KEY = "mates.preferences";
 const listeners = new Set<() => void>();
 
@@ -15,6 +16,8 @@ function read() {
 
 let current = read();
 window.mates.setDesktopPrefs(current.desktop);
+const sendNotificationPrefs = () => window.mates.notifications.setPrefs(current.notifications);
+sendNotificationPrefs();
 
 export function setPreference<K extends keyof Preferences>(section: K, change: Partial<Preferences[K]>) {
   current = { ...current, [section]: { ...current[section], ...change } };
@@ -23,6 +26,7 @@ export function setPreference<K extends keyof Preferences>(section: K, change: P
   } catch {
   }
   if (section === "desktop") window.mates.setDesktopPrefs(current.desktop);
+  if (section === "notifications") sendNotificationPrefs();
   for (const listener of listeners) listener();
 }
 

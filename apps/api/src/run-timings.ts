@@ -1,3 +1,4 @@
+import { performanceEnabled, performanceEvent } from "./performance.js";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "./db/client.js";
@@ -25,6 +26,9 @@ export async function recordClientFirstText(userId: string, id: string, elapsedM
   if (!z.string().uuid().safeParse(id).success) return false;
   const [owned] = await getDb().select({ id: delegations.id }).from(delegations).where(and(eq(delegations.id, id), eq(delegations.clerkUserId, userId)));
   if (!owned) return false;
-  await getDb().update(runTimings).set({ clientFirstTextMs: elapsedMs }).where(and(eq(runTimings.delegationId, id), isNull(runTimings.clientFirstTextMs)));
+  const recorded = await getDb().update(runTimings).set({ clientFirstTextMs: elapsedMs }).where(and(eq(runTimings.delegationId, id), isNull(runTimings.clientFirstTextMs))).returning({ id: runTimings.delegationId });
+  if (recorded.length && performanceEnabled()) {
+    try { console.info(JSON.stringify({ ...performanceEvent({ stage: "client_first_text", flow: "chat", ref: id }, elapsedMs, "ok"), layer: "client" })); } catch { /* Optional telemetry must not fail the existing acknowledgement. */ }
+  }
   return true;
 }

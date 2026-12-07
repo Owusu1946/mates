@@ -19,6 +19,7 @@ export async function requestAgentModel(
 ) {
   let text = "";
   const provider = await expandAttachments(run.messages, run.userId, run.attachmentCache);
+
   const stepModel = await seeingModel(run.state.model, provider);
   const settings = await chatSettings(stepModel, run.trivialMessage);
   if (!run.state.modelStartObserved) {
@@ -39,7 +40,9 @@ export async function requestAgentModel(
         ...settings,
         stream: true,
         ...conversationCache(stepModel, provider, run.userId, run.execution?.chatId ?? run.runId),
+
         tools:
+          run.state.emptyAfterTools > 0 ||
           run.state.stopProviderTools ||
           run.state.rideNeedsClarification ||
           run.state.outOfUsage ||
@@ -71,6 +74,7 @@ export async function requestAgentModel(
   const decoder = new TextDecoder();
   let buffer = "";
   const calls = new Map<number, ToolCall>();
+
   let opening = true;
   const answer = new AnswerStream(
     (chunk) => output.send({ choices: [{ delta: { content: chunk } }] }),
@@ -153,6 +157,7 @@ export async function requestAgentModel(
     stepCompleted = true;
   } finally {
     reader.releaseLock();
+
     void meterOpenRouter(
       {
         userId: run.userId,

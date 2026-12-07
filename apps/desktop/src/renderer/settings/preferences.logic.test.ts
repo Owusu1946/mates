@@ -29,3 +29,11 @@ test("a new install opens at login, in the tray; a choice saved before is kept",
   assert.equal(before.desktop.openAtLogin, false);
   assert.equal(before.desktop.startHidden, true, "saved before there was a choice: the default");
 });
+
+test("notifications show here, with a badge, until you turn them off; older saved choices keep both on", () => {
+  assert.equal(DEFAULT_PREFERENCES.notifications.show, true);
+  assert.equal(DEFAULT_PREFERENCES.notifications.badge, true);
+  const before = parsePreferences(JSON.stringify({ notifications: { done: false, needsYou: true, friends: true, sound: false, quietHours: true } }));
+  assert.deepEqual(before.notifications, { show: true, done: false, needsYou: true, friends: true, sound: false, badge: true });
+  assert.equal(parsePreferences(JSON.stringify({ notifications: { show: false, badge: false } })).notifications.show, false);
+});

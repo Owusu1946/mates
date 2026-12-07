@@ -18,17 +18,14 @@ export function ComputerSettings() {
   }, []);
   const set = (change: Partial<typeof desktop>) => setPreference("desktop", change);
   return (
-    <SettingsPage title="This computer" description="How Mates starts, stays and shows up here.">
-      <Group>
-        <Row label="Open at login" hint="Start Mates when you sign in to this computer">
-          <Switch label="Open at login" on={desktop.openAtLogin} onChange={(openAtLogin) => set({ openAtLogin })} />
-        </Row>
-        {PLATFORM !== "darwin" && (
+    <SettingsPage title="This computer" description="How Mates stays and shows up here. Starting with your computer is in Notifications.">
+      {PLATFORM !== "darwin" && (
+        <Group>
           <Row label="Keep running when closed" hint="Mates stays in the tray so your mates can reach you">
             <Switch label="Keep running when closed" on={desktop.keepRunning} onChange={(keepRunning) => set({ keepRunning })} />
           </Row>
-        )}
-      </Group>
+        </Group>
+      )}
 
       <Group title="Summon bar" description="Ask a mate from anywhere, without opening the window.">
         <Row label="Shortcut">

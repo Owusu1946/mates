@@ -1,12 +1,17 @@
 import { runProviderCall } from "./provider-recovery.js";
+import {
+  actionConfirmation,
+  appActionReceipt,
+  receiptResourceIdentifiers,
+} from "./action-receipts.js";
 import { activityCard } from "./run-activity.js";
 import { type WorkflowCard } from "./integrations.js";
-import { actionTier, describeAction, undoFor } from "./action-policy.js";
-import { saveUndo } from "./undo.js";
+import { actionTier, undoFor } from "./action-policy.js";
+import { saveUndoWithExpiry } from "./undo.js";
 import { pageCard } from "./pages.js";
 import { partialField, saveDraft } from "./page-drafts.js";
 import { ownedApp, pageAppsEnabled } from "./page-apps.js";
-import { doneCard, extractLinks, toolkitOf } from "./plans.js";
+import { doneCard, toolkitOf } from "./plans.js";
 import { collectSources, isEmptyLookup } from "./workflow-results.js";
 import type { ToolCall } from "./agent-types.js";
 import type { AgentRuntime } from "./agent-runtime.js";
@@ -22,6 +27,7 @@ export function createAgentOutput(
   const card = (id: string, state: WorkflowCard) => {
     send({ cooper: { type: "tool", id, state } });
   };
+
   const pageCards = new Map<string, string>();
   const drafts = new Map<string, { at: number; saving: Promise<void> }>();
   const draftIdOf = (callId: string) => `${run.runId}_${callId}`;
@@ -80,6 +86,7 @@ export function createAgentOutput(
         () => undefined,
       );
   };
+
   const activitySteps: NonNullable<WorkflowCard["activity"]> = [];
   const startedAt = new Date().toISOString();
   const activity = (label: string, app?: string) => {
@@ -119,6 +126,7 @@ export function createAgentOutput(
       ),
     );
   };
+
   const doneActions: NonNullable<WorkflowCard["plan"]>["actions"] = run.messages.flatMap(
     (message) => {
       if (message.role !== "tool" || !message.content) return [];
@@ -129,36 +137,45 @@ export function createAgentOutput(
       }
     },
   );
-  const recordDone = (action: (typeof doneActions)[number]) => {
+  const recordAction = (action: (typeof doneActions)[number]) => {
     doneActions.push(action);
     card(`done_${run.runId}`, doneCard(doneActions));
   };
-  const recordProviderSuccesses = async (
+
+  const recordProviderOutcomes = async (
     call: ToolCall,
     batch: { tool_slug?: string; arguments?: Record<string, unknown> }[],
     outcomes: Awaited<ReturnType<typeof runProviderCall>>["outcomes"],
   ) => {
-    for (const [i, tool] of batch.entries()) {
+    for (const [index, tool] of batch.entries()) {
       const slug = tool.tool_slug ?? "";
       if (actionTier(slug) !== "write") continue;
-      const outcome = outcomes[i];
-      if (!outcome || outcome.problem) continue;
-      const result = outcome.result;
-      const inverse = undoFor(slug, tool.arguments ?? {}, result);
-      const undoId = inverse
-        ? await saveUndo(run.userId, run.session.sessionId, inverse).catch(() => null)
-        : null;
-      const app = await run.appFor(slug.split("_")[0]!.toLowerCase());
-      recordDone({
-        id: `${call.id}_${i}`,
-        kind: "app",
-        ...describeAction(slug, tool.arguments ?? {}, true),
+      const outcome = outcomes[index];
+
+      const result = !outcome
+        ? undefined
+        : !outcome.problem
+          ? outcome.result
+          : actionConfirmation(outcome.result) === "failed"
+            ? outcome.result
+            : undefined;
+      const app = await run.appFor(toolkitOf(slug));
+      const receipt = appActionReceipt({
+        id: `${call.id}_${index}`,
+        slug,
+        args: tool.arguments ?? {},
+        result,
         app: app?.name,
         logo: app?.logo,
-        status: "done",
-        links: [...extractLinks(result)].map(([label, url]) => ({ label, url })),
-        ...(undoId ? { undo: { kind: "app" as const, id: undoId } } : {}),
       });
+      if (receipt.status === "done") {
+        const inverse = undoFor(slug, tool.arguments ?? {}, receiptResourceIdentifiers(result));
+        const undo = inverse
+          ? await saveUndoWithExpiry(run.userId, run.session.sessionId, inverse).catch(() => null)
+          : null;
+        if (undo) receipt.undo = { kind: "app", ...undo };
+      }
+      recordAction(receipt);
     }
     for (const outcome of outcomes.filter((o) => !o.problem)) {
       const slug = toolkitOf(outcome.slug);
@@ -179,8 +196,8 @@ export function createAgentOutput(
     activity,
     finishActivity,
     doneActions,
-    recordDone,
-    recordProviderSuccesses,
+    recordAction,
+    recordProviderOutcomes,
   };
 }
 

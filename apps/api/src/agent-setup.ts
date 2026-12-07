@@ -61,7 +61,6 @@ import { ridesTool } from "./mcp/rides-tool.js";
 import { ridesEnabled } from "./mcp/ride-conversation.js";
 import type { AgentRequest, ModelMessage } from "./agent-types.js";
 import { initializeAgentSession } from "./agent-resume.js";
-
 const viewAttachmentTool = {
   type: "function",
   function: {
@@ -114,6 +113,7 @@ export async function prepareAgentRun({
   execution,
 }: AgentRequest) {
   signal = AbortSignal.any([signal, AbortSignal.timeout(10 * 60_000)]);
+
   const lastUserText = turns.filter((t) => t.role === "user").at(-1)?.content ?? "";
   const lastUserTurn = turns.filter((t) => t.role === "user").at(-1);
   const previousAssistantText =
@@ -124,6 +124,7 @@ export async function prepareAgentRun({
       )
       .filter((t) => t.role === "assistant")
       .at(-1)?.content ?? "";
+
   let trivialMessage =
     !resumeRunId &&
     isTrivialChatMessage(lastUserText, previousAssistantText) &&
@@ -133,6 +134,7 @@ export async function prepareAgentRun({
         () => null,
       )
     : Promise.resolve(null);
+
   const webOn = webSearchConfigured();
   const ridesOn = ridesEnabled() && isTravelConversation(turns);
   const forced = forcedSearch(lastUserText);
@@ -142,10 +144,12 @@ export async function prepareAgentRun({
         i === lastUserIndex ? { ...t, content: forced.text || "Search the web for this." } : t,
       )
     : turns;
+
   const mateName = execution?.speaker?.name ?? "Your mate";
   let [session, nudge, computerOn] = await Promise.all([
     getIntegrationSession(userId),
     resumeRunId ? null : pendingNudge(userId, execution?.chatId).catch(() => null),
+
     computerAvailableFor(userId).catch(() => false),
   ]);
   if (nudge) trivialMessage = false;
@@ -198,6 +202,7 @@ export async function prepareAgentRun({
   ({ session, messages } = resumed);
   const { runId, providerResume, planResume, approvalResume } = resumed;
   const query = await queryVector;
+
   const [memory, mission, composioTools, connectedApps, shared, deck, page, liveApp, screenShared] =
     await Promise.all([
       memoryContext(userId, query, execution?.speaker ?? null, {
@@ -212,6 +217,7 @@ export async function prepareAgentRun({
       deckContext(userId, execution?.chatId ?? null).catch(() => null),
       pageContext(userId, execution?.chatId ?? null).catch(() => null),
       appContext(userId, execution?.chatId ?? null).catch(() => null),
+
       Promise.all(
         (lastUserTurn?.attachments ?? []).map((ref) =>
           attachmentMeta(userId, ref.id).catch(() => null),
@@ -219,6 +225,7 @@ export async function prepareAgentRun({
       ).then((metas) => isScreenShare(metas.flatMap((meta) => meta?.name ?? []))),
     ]);
   const recallOn = memory.enabled && memory.settings.historyRecall;
+
   const [recalled, playbook] = await Promise.all([
     recallOn && !trivialMessage
       ? recallContext(userId, query, execution?.chatId).catch(() => null)
@@ -251,6 +258,7 @@ export async function prepareAgentRun({
         createMateTool,
         createGroupTool,
         ...(ridesOn ? [ridesTool] : []),
+
         ...(codingAvailable() ? [shipCodeTool] : []),
         ...(computerOn ? [computerUseTool] : []),
         ...(decksEnabled() ? [deckTool, editDeckTool] : []),

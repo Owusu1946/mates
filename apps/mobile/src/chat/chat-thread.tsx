@@ -1,6 +1,7 @@
 import { useConnectedMentionApps } from "./use-connected-mention-apps";
 import { ChatComposer } from "./chat-composer";
 import { useChatColors, type ChatPalette } from "./chat-colors";
+import { isUsefulCard } from "./timing-store";
 import { SVG } from "@mhaadi/svg/react-native";
 import { escapeSvgAttribute } from "@muse-clone/client-core/svg";
 import {
@@ -76,7 +77,7 @@ import type { WorkflowCard } from "@expojet/api-contract";
 import { useAuth } from "@clerk/expo";
 import { runRequest } from "./background-chat";
 import { FeedbackSheet, type FeedbackReason } from "./feedback-sheet";
-import { takeFirstTextLayoutMs } from "./chat-timing";
+import { takeFirstTextLayoutMs, markFirstUsefulLayout, markChatNavigationLayout } from "./chat-timing";
 import { ScheduleCard } from "./schedule-card";
 import { MemoriesChip, MemoryCard } from "./memory-card";
 import { GitHubConnectCard } from "./github-connect-card";
@@ -621,9 +622,21 @@ function UserText({ text }: { text: string }) {
 
 function ToolCallPart({ part }: { part: { result?: unknown } }) {
   const cancelled = useAuiState((state) => state.message.status?.type === "incomplete" && state.message.status.reason === "cancelled");
+  const runId = useAuiState((state) => {
+    const custom = state.message.metadata?.custom as { delegationId?: unknown } | undefined;
+    return typeof custom?.delegationId === "string" ? custom.delegationId : null;
+  });
+
   const card = shownCard(part.result as WorkflowCard | undefined, cancelled);
+  const useful = isUsefulCard(card);
+  useEffect(() => {
+    if (!runId || !useful) return;
+    const frame = requestAnimationFrame(() => markFirstUsefulLayout(runId));
+    return () => cancelAnimationFrame(frame);
+  }, [runId, useful]);
   if (!card) return <></>;
   if (card.recovery) return <ToolWorkflowCard state={card} />;
+  if (card.lookupScopes?.length) return <AppResponseCard state={card} />;
   return (
     card.kind === "rides" ? <RidesCard state={card} /> : card.kind === "ride_location" ? <RideLocationCard state={card} /> : card.kind === "approval" ? <ActionApproval state={card} /> : card.kind === "speaker" ? <SpeakerLabel state={card} /> : card.kind === "team" ? <TeamCard state={card} /> : card.kind === "mate" ? <MateCard state={card} /> : card.kind === "handoff" ? <HandoffCard state={card} /> : card.kind === "comparison" ? <ComparisonCard state={card} /> : card.kind === "note" ? <NoteChip state={card} /> : card.kind === "code" ? <CodeCard state={card} /> : card.kind === "github" ? <GitHubConnectCard state={card} /> : card.kind === "deck" ? <DeckCard state={card} /> : card.kind === "sources" ? <SourcesCard state={card} /> : card.kind === "memory" ? <MemoryCard state={card} /> : card.kind === "memories" ? <MemoriesChip state={card} /> : card.kind === "consult" ? <ConsultCard state={card} /> : card.kind === "plan" ? <PlanCard state={card} /> : card.kind === "schedule" ? <ScheduleCard state={card} /> : card.kind === "watch" ? <WatchCard state={card} /> : card.kind === "prep" ? <MeetingPrepCard state={card} /> : card.kind === "browser" ? <BrowserCard state={card} /> : card.kind === "computer" ? <ComputerCard state={card} /> : card.kind === "friend_request" ? <FriendRequestCard state={card} /> : card.kind === "page" ? (card.page?.format === "app" ? <AppPageCard state={card} /> : <PageCard state={card} />) : ["choice", "results"].includes(
       card.kind,
@@ -687,12 +700,13 @@ function ChatMessage() {
   const richColors = useMemo(() => ({ text: colors.foreground, muted: colors.mutedForeground, surface: colors.muted, border: colors.border, codeSurface: colors.background === "#18181b" ? "#48484f" : "#f1f1f3" }), [colors.background, colors.foreground, colors.mutedForeground, colors.muted, colors.border]);
   const user = role === "user";
   const onTextLayout = useCallback(() => {
-    if (user || !runId) return;
+    if (user || !runId || !hasText) return;
     requestAnimationFrame(() => {
+      markFirstUsefulLayout(runId);
       const elapsedMs = takeFirstTextLayoutMs(runId);
       if (elapsedMs !== null) void runRequest(getToken, `runs/${runId}/first-text`, { elapsedMs }).catch(() => {});
     });
-  }, [getToken, runId, user]);
+  }, [getToken, runId, user, hasText]);
   if (user && routineTitle) return <RoutineMarker title={routineTitle} at={createdAt} />;
   return (
     <MessagePrimitive.Root
@@ -1699,6 +1713,7 @@ function ChatScreen({ onBackToInbox }: { onBackToInbox: () => void }) {
     <Animated.View entering={reducedMotion ? undefined : FadeIn.duration(140)} style={{ flex: 1 }}>
       <KeyboardAvoidingView
         testID="chat-screen"
+        onLayout={() => requestAnimationFrame(markChatNavigationLayout)}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
         style={{ flex: 1, backgroundColor: colors.background }}
       >

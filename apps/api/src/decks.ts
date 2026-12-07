@@ -1,3 +1,4 @@
+import { startMeasurement } from "./performance.js";
 import { randomBytes } from "node:crypto";
 import { tasks } from "@trigger.dev/sdk";
 import { and, desc, eq, gt, inArray, isNotNull, lt, sql } from "drizzle-orm";
@@ -497,6 +498,7 @@ export async function executeDeck(deckId: string, workerSignal: AbortSignal) {
   const [row] = await getDb().select().from(decks).where(eq(decks.id, deckId));
   if (!row || !["queued", "outlining", "writing"].includes(row.status)) return;
   const cancel = watchCancel(deckId, workerSignal);
+  const finish = startMeasurement({ stage: "document_build", flow: "document", ref: deckId });
   let cost = 0;
   try {
     await update(deckId, { status: "outlining", built: 0, slides: [], error: null });
@@ -516,9 +518,11 @@ export async function executeDeck(deckId: string, workerSignal: AbortSignal) {
     const { title, theme, slides } = built.deck;
     await saveVersion({ id: deckId, title, theme }, 1, slides, null, cost);
     await update(deckId, { status: "ready", slides, built: slides.length, total: slides.length, version: 1, costUsd: cost });
+    finish("ok");
     await announce(deckId);
   } catch (error) {
     const cancelled = error instanceof Cancelled || cancel.signal.aborted;
+    finish(cancelled ? "cancelled" : "error");
     if (!cancelled) console.error("deck_failed", { deckId, message: error instanceof Error ? error.message : String(error) });
     await update(deckId, {
       status: cancelled ? "cancelled" : "failed",

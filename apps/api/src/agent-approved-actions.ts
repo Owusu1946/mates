@@ -1,4 +1,5 @@
-import { providerWriteKey, runProviderCall } from "./provider-recovery.js";
+import { measureOperation, toolFlow } from "./performance.js";
+import { providerFailure, providerWriteKey, runProviderCall } from "./provider-recovery.js";
 import { getComposio, type WorkflowCard } from "./integrations.js";
 import { actionTier, cleanArguments } from "./action-policy.js";
 import { saveGrants } from "./permissions.js";
@@ -13,6 +14,7 @@ export async function applyApprovedActions(run: AgentRuntime, output: AgentOutpu
       phase: run.providerResume.retry ? "running" : "done",
       label: run.providerResume.retry ? "Retrying the saved lookup" : "Using confirmed results",
     });
+
   if (run.planResume) {
     const { pending, approved, message } = run.planResume;
     const apps = new Map(pending.apps);
@@ -29,6 +31,7 @@ export async function applyApprovedActions(run: AgentRuntime, output: AgentOutpu
         session: run.session,
         userId: run.userId,
         chatId: run.execution?.chatId ?? null,
+        timezone: run.execution?.timezone,
         onProgress: (done, running) =>
           output.card(pending.cardId, planCard(pending.pendingPlan, apps, done, running)),
       });
@@ -54,6 +57,7 @@ export async function applyApprovedActions(run: AgentRuntime, output: AgentOutpu
     }
     await run.execution?.checkpoint(null, run.messages as unknown as Record<string, unknown>[]);
   }
+
   if (run.approvalResume) {
     const { call, choice, message, keys, canAlways, card: shown } = run.approvalResume;
     const always = choice === "always" && canAlways;
@@ -72,17 +76,38 @@ export async function applyApprovedActions(run: AgentRuntime, output: AgentOutpu
           console.warn("grant_save_failed", { runId: run.runId }),
         );
       await run.execution?.checkpoint({ id: call.id, name: call.function.name, approved: true });
+      const receiptStart = output.doneActions.length;
+      const approvedBatch = (JSON.parse(call.function.arguments).tools ?? []) as {
+        tool_slug?: string;
+        arguments?: Record<string, unknown>;
+      }[];
+      let recorded = false;
       try {
-        const { parsed, failed, outcomes } = await runProviderCall(call, (saved) =>
-          getComposio().provider.executeToolCall(run.session, saved),
+        const {
+          parsed,
+          failed: callFailed,
+          outcomes,
+        } = await runProviderCall(call, (saved) =>
+          measureOperation(
+            {
+              stage: "provider_call",
+              flow: toolFlow(call.function.name),
+              ref: run.execution?.runId ?? run.runId,
+            },
+            () => getComposio().provider.executeToolCall(run.session, saved),
+            (output) => (providerFailure(JSON.parse(output)) ? "error" : "ok"),
+          ),
         );
         const args = JSON.parse(call.function.arguments);
-        const receiptStart = output.doneActions.length;
-        await output.recordProviderSuccesses(
+        await output.recordProviderOutcomes(
           call,
           Array.isArray(args.tools) ? args.tools : [],
           outcomes,
         );
+        recorded = true;
+        const failed =
+          callFailed ||
+          output.doneActions.slice(receiptStart).some((receipt) => receipt.status === "failed");
         message.content = JSON.stringify({
           result: parsed,
           cooperOutcomes: outcomes
@@ -105,7 +130,9 @@ export async function applyApprovedActions(run: AgentRuntime, output: AgentOutpu
         });
         answered(failed ? "error" : "done", always ? "always" : "allow");
       } catch {
+        if (!recorded) await output.recordProviderOutcomes(call, approvedBatch, []);
         message.content = JSON.stringify({
+          providerReceipts: output.doneActions.slice(receiptStart),
           outcomeUnknown: true,
           approvedKeys: keys,
           note: "The approved request failed or timed out. Verify the external outcome before retrying. Do not automatically repeat this action.",
@@ -115,4 +142,5 @@ export async function applyApprovedActions(run: AgentRuntime, output: AgentOutpu
     }
     await run.execution?.checkpoint(null, run.messages as unknown as Record<string, unknown>[]);
   }
+  // Who is asking: the user in chat, or a routine, watch, habit or mission while they're away.
 }

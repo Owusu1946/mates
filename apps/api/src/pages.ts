@@ -1,3 +1,4 @@
+import { startMeasurement } from "./performance.js";
 import { randomBytes, randomInt } from "node:crypto";
 import { tasks } from "@trigger.dev/sdk";
 import { and, desc, eq, gt, inArray, isNotNull, lt, sql } from "drizzle-orm";
@@ -393,6 +394,7 @@ export async function executePage(pageId: string, workerSignal: AbortSignal) {
   const [row] = await getDb().select().from(pages).where(eq(pages.id, pageId));
   if (!row || !["queued", "outlining", "writing"].includes(row.status)) return;
   const cancel = watchCancel(pageId, workerSignal);
+  const finish = startMeasurement({ stage: "document_build", flow: "document", ref: pageId });
   let cost = 0;
   try {
     await update(pageId, { status: "outlining", built: 0, error: null });
@@ -412,9 +414,11 @@ export async function executePage(pageId: string, workerSignal: AbortSignal) {
     cost = built.cost;
     await saveVersion(pageId, 1, built.doc, null, null, cost);
     await update(pageId, { status: "ready", title: built.doc.title, doc: built.doc, built: built.doc.sections.length, total: built.doc.sections.length, version: 1, costUsd: cost });
+    finish("ok");
     await announce(pageId);
   } catch (error) {
     const cancelled = error instanceof Cancelled || cancel.signal.aborted;
+    finish(cancelled ? "cancelled" : "error");
     if (!cancelled) console.error("page_failed", { pageId, message: error instanceof Error ? error.message : String(error) });
     await update(pageId, {
       status: cancelled ? "cancelled" : "failed",

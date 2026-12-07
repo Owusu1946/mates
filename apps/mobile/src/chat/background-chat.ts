@@ -2,7 +2,7 @@ import type { ChatModelRunResult } from "@assistant-ui/react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { fetch } from "expo/fetch";
 import { resolveApiUrl } from "./chat-model";
-import { bindRunTiming } from "./chat-timing";
+import { bindRunTiming, markRunTerminal } from "./chat-timing";
 import { readRunStreamEvents } from "@muse-clone/client-core";
 import { activitySnapshot, isActivityStatus } from "./activity-snapshot";
 
@@ -164,6 +164,7 @@ export async function* backgroundChat(getToken: () => Promise<string | null>, in
         lastStatus = status;
         yield runResult(id, status, content, payload.error);
         if (["completed", "waiting", "failed", "cancelled"].includes(status)) {
+          markRunTerminal(runId, status);
           usageChanged();
           return;
         }
@@ -184,6 +185,7 @@ export async function* backgroundChat(getToken: () => Promise<string | null>, in
           yield runResult(id, status, activitySnapshot(run.content, status, run), run.error);
         }
         if (["completed", "waiting", "failed", "cancelled"].includes(run.status)) {
+          markRunTerminal(runId, run.status);
           usageChanged();
           return;
         }

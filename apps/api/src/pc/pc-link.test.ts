@@ -31,6 +31,10 @@ vi.mock("./pc-devices.js", async (original) => ({
     return true;
   }),
   recentSentNotices: vi.fn(async () => store.notices),
+  updateDevice: vi.fn(async (userId: string, deviceId: string, update: { paused?: boolean; notify?: boolean }) => {
+    if (!store.row || store.row.userId !== userId) return null;
+    return { id: deviceId, paused: update.paused ?? false, notify: update.notify ?? true, grants: {} };
+  }),
 }));
 
 const { pcLink, pcRegistry } = await import("./pc-link.js");
@@ -190,5 +194,31 @@ describe("DELETE /v1/pc/:id/secret", () => {
   it("needs a sign-in", async () => {
     const response = await createApp(deps).request(`/v1/pc/${DEVICE}/secret`, { method: "DELETE" });
     expect(response.status).toBe(401);
+  });
+});
+
+describe("PATCH /v1/pc/:id notify", () => {
+  const deps = { verifyToken: vi.fn(async () => ({ sub: "user_123" })), findProfile: vi.fn(async () => null) };
+  const patch = (id: string, body: unknown) => createApp(deps).request(`/v1/pc/${id}`, { method: "PATCH", headers: { authorization: "Bearer token", "content-type": "application/json" }, body: JSON.stringify(body) });
+
+  it("turns a linked PC's notices off and on at once", async () => {
+    const link = connect();
+    await link.say({ type: "hello", token: "good-token", device, notifications: true });
+    expect(pcRegistry.notifyState(DEVICE)?.notify).toBe(true);
+
+    const off = await patch(DEVICE, { notify: false });
+    expect(off.status).toBe(200);
+    expect((await off.json()).device).toMatchObject({ id: DEVICE, notify: false, online: true });
+    expect(pcRegistry.notifyState(DEVICE)?.notify).toBe(false);
+
+    expect((await patch(DEVICE, { notify: true })).status).toBe(200);
+    expect(pcRegistry.notifyState(DEVICE)?.notify).toBe(true);
+    link.end();
+  });
+
+  it("refuses someone else's PC and a switch that isn't one", async () => {
+    store.row = { userId: "user_other", secretHash: null };
+    expect((await patch(DEVICE, { notify: false })).status).toBe(404);
+    expect((await patch(DEVICE, { notify: "no" })).status).toBe(400);
   });
 });

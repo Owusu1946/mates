@@ -1,5 +1,5 @@
 import * as Electron from "electron";
-import { parseHandoff, summonBounds, summonHeight, summonOptions, summonShortcuts, type SummonHandoff } from "./SummonWindow.logic.ts";
+import { parseHandoff, summonBounds, summonHeight, summonOptions, summonShortcuts, type Handoff, type SummonHandoff } from "./SummonWindow.logic.ts";
 
 export type SummonSources = { preload: string; url: string };
 
@@ -83,8 +83,9 @@ export function installSummon(
   };
 }
 
-export function installHandoffs(): { deliver: (window: Electron.BrowserWindow, handoff: SummonHandoff) => void } {
-  let pending: SummonHandoff | null = null;
+
+export function installHandoffs(): { deliver: (window: Electron.BrowserWindow, handoff: Handoff) => void } {
+  let pending: Handoff | null = null;
   Electron.ipcMain.handle("mates:take-handoff", () => {
     const handoff = pending;
     pending = null;

@@ -32,6 +32,7 @@ import { createPcDesktop, screenSupported } from "./PcDesktop.ts";
 import { refuseScreen } from "./PcDesktop.logic.ts";
 
 
+
 const deviceFile = () => NodePath.join(Electron.app.getPath("userData"), "pc-device.json");
 
 function readDevice(): DeviceFile {
@@ -88,7 +89,7 @@ function forgetSecret() {
   }
 }
 
-export function installDeviceLink(appOrigins: string[]) {
+export function installDeviceLink(appOrigins: string[], { notifyOn }: { notifyOn: () => boolean }) {
   let device = readDevice();
   let state: LinkState = "off";
   let kept = readSecret();
@@ -220,7 +221,8 @@ export function installDeviceLink(appOrigins: string[]) {
         device: { id: device.id, name: NodeOS.hostname(), platform: process.platform, appVersion: Electron.app.getVersion(), capabilities: screen ? ["screen"] : [] },
         paused: device.paused,
         timezone: localTimezone(),
-        notifications: true,
+
+        notifications: notifyOn(),
       }));
       readyTimer = setTimeout(() => ws.close(4408), READY_MS);
     };

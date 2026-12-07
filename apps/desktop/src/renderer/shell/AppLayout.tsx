@@ -1,9 +1,13 @@
 import type { ComposerEditorHandle } from "../chat/ComposerEditor.tsx";
+import type { NotificationTarget } from "@muse-clone/client-core";
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ChatActivityMode } from "../chat/activityModes.ts";
 import type { ChatAction } from "../chat/chatFlow.logic.ts";
 import { ChatView } from "../chat/ChatView.tsx";
+import { jumpToMessage } from "../chat/MessageRow.tsx";
+import { useAuth } from "../auth/account.ts";
+import { apiFetch } from "../lib/api.ts";
 import { MateAvatar } from "../chat/MateAvatar.tsx";
 import { OpenRunContext } from "../chat/openRun.ts";
 import { OpenPageContext } from "../chat/openPage.ts";
@@ -127,6 +131,11 @@ export function AppLayout({ you, email, crew, unread, onSeen, profile, hasProjec
   const mateOf = (chatId: string | null) => mateForChat(chatId, chats, crew.leadId);
   const activity = useActivity(mateOf);
   const friendsBadge = useFriendsBadge();
+
+  const needsYouCount = activity.items.filter((item) => item.status === "needsYou").length;
+  useEffect(() => window.mates.notifications.setBadge(needsYouCount), [needsYouCount]);
+
+  useEffect(() => window.mates.notifications.onNotice(() => void queryClient.invalidateQueries({ queryKey: ["findings"] })), [queryClient]);
   const replies: Record<string, Reply> = Object.fromEntries(
     Object.entries(live).flatMap(([chatId, state]) => {
       const mateId = leadOf(chatId);
@@ -160,6 +169,13 @@ export function AppLayout({ you, email, crew, unread, onSeen, profile, hasProjec
     dispatch(action);
   };
   const chat = selection.kind === "chat" ? chats.find((candidate) => candidate.id === selection.id) : undefined;
+
+  useEffect(() => {
+    window.mates.notifications.setCurrentChat(chat?.id ?? null);
+    return () => window.mates.notifications.setCurrentChat(null);
+  }, [chat?.id]);
+
+
   const seeOpenChat = useStableCallback(() => {
     if (chat && document.hasFocus()) onSeen(chat.id);
   });
@@ -261,7 +277,76 @@ export function AppLayout({ you, email, crew, unread, onSeen, profile, hasProjec
     return null;
   };
 
-  const receiveHandoff = useStableCallback((handoff: { mateId: string | null }) => {
+
+
+
+  const { getToken } = useAuth();
+
+  const jumpWhenShown = (messageId: string) => {
+    let tries = 0;
+    const look = () => {
+      if (document.getElementById(`message-${messageId}`)) return jumpToMessage(messageId);
+      if (++tries < 20) setTimeout(look, 250);
+    };
+    setTimeout(look, 100);
+  };
+
+  const openTarget = (target: NotificationTarget) => {
+
+    const showChat = (chatId: string | undefined, messageId?: string) => {
+      const found = chatId ? chats.find((candidate) => candidate.id === chatId) : undefined;
+      const shown = found ?? chats.find((candidate) => candidate.id === leadChatId);
+      if (!shown) return undefined;
+      select({ kind: "chat", id: shown.id });
+      if (found && messageId) jumpWhenShown(messageId);
+      return shown;
+    };
+    switch (target.kind) {
+      case "morningBrief":
+        void apiFetch(() => getToken(), `/v1/morning-brief/${encodeURIComponent(target.id)}/view`, { method: "POST" }).catch(() => undefined);
+        showChat(target.chatId);
+        return;
+      case "reminder":
+        if (target.chatId) showChat(target.chatId);
+        return;
+      case "codeRun":
+        if (target.chatId) showChat(target.chatId, target.messageId);
+        return;
+      case "chat": {
+        const shown = showChat(target.chatId, target.messageId);
+
+        if (shown && target.computerGoalId) openSide("computer", shown);
+        return;
+      }
+      case "returnTrips":
+      case "feed":
+        select({ kind: "place", id: "activity" });
+        return;
+      case "appPath": {
+        if (target.path === "/friends") return select({ kind: "place", id: "friends" });
+        if (target.path === "/routines") return select({ kind: "place", id: "routines" });
+        if (target.path === "/feed" || target.path === "/return-trips") return select({ kind: "place", id: "activity" });
+        if (target.path === "/computer") {
+          const shown = showChat(undefined);
+          if (shown) openSide("computer", shown);
+          return;
+        }
+
+        const pageId = target.path.startsWith("/page/") ? target.path.slice("/page/".length) : null;
+        if (pageId && showChat(chat?.id ?? undefined)) openApp({ pageId, title: "Page" });
+        return;
+      }
+      default:
+        return;
+    }
+  };
+
+  const receiveHandoff = useStableCallback((handoff: { mateId: string | null; target?: NotificationTarget }) => {
+    if (handoff.target) {
+      void queryClient.invalidateQueries({ queryKey: ["thread"] });
+      void queryClient.invalidateQueries({ queryKey: ["chats"] });
+      return openTarget(handoff.target);
+    }
     const target = handoff.mateId && crew.chats.find((candidate) => candidate.kind === "mate" && candidate.leadId === handoff.mateId);
     if (!target) return;
     void queryClient.invalidateQueries({ queryKey: ["thread"] });
@@ -371,7 +456,7 @@ export function AppLayout({ you, email, crew, unread, onSeen, profile, hasProjec
               showJumpHints={showJumpHints}
               onSelect={select}
               placeBadges={{
-                activity: activity.items.filter((item) => item.status === "needsYou").length,
+                activity: needsYouCount,
                 friends: friendsBadge,
               }}
               onOpenSettings={() => openSettings()}
