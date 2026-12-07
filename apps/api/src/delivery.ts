@@ -1,6 +1,6 @@
 import { DateTime } from "luxon";
 import { z } from "zod";
-import { and, eq, gte, inArray, lte, sql } from "drizzle-orm";
+import { and, eq, inArray, lte, sql } from "drizzle-orm";
 import { getDb } from "./db/client.js";
 import { chats, computerGoals, delegations, deliveries, deviceTokens, findings, morningBriefs, proactiveNotifications } from "./db/schema.js";
 import { canBeTexted, textNotice } from "./texting/texting.js";

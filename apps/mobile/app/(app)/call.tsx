@@ -3,7 +3,6 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition } from "react-native-reanimated";
-import { ChatIcon } from "../../src/chat/chat-icon";
 import { AddMatesSheet } from "../../src/call/add-mates-sheet";
 import { avatarState, formatDuration, useCall } from "../../src/call/call-model";
 import { CallControl, font, GlassIconButton, GlassPillButton, MateAvatar, ParticipantTile, SelfTile, SpeakingRing, useCallColors } from "../../src/call/call-ui";

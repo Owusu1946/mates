@@ -14,7 +14,7 @@ import { recordUsage } from "../usage/record.js";
 import { voiceConfigured, VOICE_CHARS, voiceNoteUrl } from "./voice.js";
 import { chatHealth, download, lineStates, markRead, numberForNewPerson, react, sendText, voiceMemo, shareCard, textingConfigured, typing } from "./linq.js";
 import {
-  answeringMate, CARD_EVERY_MS, GROUP_NOTICE, LAST_NUDGE, nudgeFor, NUDGES_PER_DAY, nudgeText, LINK_CODE_MS, linkCodeOf, lineStateOf, mayText, newLinkCode, normalizeHandle, NOTICE_EVERY_MS, OPT_OUT_REPLY,
+  answeringMate, CARD_EVERY_MS, LAST_NUDGE, nudgeFor, NUDGES_PER_DAY, nudgeText, LINK_CODE_MS, linkCodeOf, lineStateOf, mayText, newLinkCode, normalizeHandle, NOTICE_EVERY_MS, OPT_OUT_REPLY,
   optOutOf, plainText, PLAN_NOTICE, smsLink, tapbackFor, toBubbles, UNLINKED_NOTICE, type LineState,
 } from "./texting.logic.js";
 

@@ -47,8 +47,6 @@ const palettes = {
   },
 };
 
-export type CallColors = typeof palettes.light;
-
 export function useCallColors() {
   const { isDark } = useTheme();
   return isDark ? palettes.dark : palettes.light;

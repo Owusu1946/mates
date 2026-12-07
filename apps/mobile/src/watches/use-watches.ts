@@ -5,7 +5,6 @@ import { runRequest } from "../chat/background-chat";
 
 export type Watch = NonNullable<WorkflowCard["watch"]>;
 export type WatchAction = "pause" | "resume" | "cancel" | "renew";
-export type WatchEvent = { kind: string; met: boolean; note: string; evidence: { url: string | null; quote: string }[]; at: string };
 
 /** Every watch the user has, newest first, kept fresh while a card or the Routines screen is open. */
 export function useWatches() {

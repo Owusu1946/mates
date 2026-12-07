@@ -1,6 +1,6 @@
 import JSZip from "jszip";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { EMPTY_META, slideContent, type Deck, type Slide } from "@muse-clone/decks";
+import { slideContent, type Deck, type Slide } from "@muse-clone/decks";
 import { renderPptx } from "./deck-pptx.js";
 import { applyChanges, buildDeck, deckCard, deckFilename, explainProblems, modelSchema, sourcesOf, tableFact, withoutCitationTags, type DeckRow } from "./decks.js";
 

@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { and, count, desc, eq, gt, or } from "drizzle-orm";
 import { DateTime, IANAZone } from "luxon";
 import { getDb } from "./db/client.js";
-import { chatMessages, chats, mateRequests, type FriendPermissions, type MateRequestAnswer, type MateRequestKind, type MeetingDetails, type MeetingSlot } from "./db/schema.js";
+import { chatMessages, chats, mateRequests, type FriendPermissions, type MateRequestKind, type MeetingDetails, type MeetingSlot } from "./db/schema.js";
 import { pushToUser } from "./delivery.js";
 import { clerkPeople, inviteByEmail, listFriends, permissionsFor, setPermissions } from "./friends.js";
 import type { WorkflowCard } from "./integrations.js";
@@ -143,8 +143,6 @@ export const realRequestDeps = (): RequestDeps => ({
 });
 
 // ── Cards ─────────────────────────────────────────────────────────────────────────────────
-
-export type FriendRequestCard = NonNullable<WorkflowCard["friendRequest"]>;
 
 const expired = (request: MateRequest, now: number) => request.status === "waiting" && request.expiresAt.getTime() < now;
 /** The person on the other side of a request from `viewer`: a friend's id, or a guest. */

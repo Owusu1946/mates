@@ -23,6 +23,7 @@ import { react } from "./texting/linq.js";
 import { TEXTING_NOTE, takeTapback } from "./texting/texting.logic.js";
 import { RunHandoffRequested, shouldHandoffBeforeTool } from "./run-handoff.js";
 import { returnTripSummary } from "./return-trip-summary.js";
+import { terminalRunStatus } from "./run-events.js";
 
 const activeExecutions = new Map<string, { executor: "api" | "worker"; cancel(): void }>();
 
@@ -33,7 +34,6 @@ export const submissionSchema = chatRequestSchema.extend({
   parentId: chatIdSchema,
 });
 export type Submission = z.infer<typeof submissionSchema>;
-export const terminalRun = (status: string) => ["completed", "failed", "cancelled", "waiting"].includes(status);
 // Trigger supplies its environment key inside hosted workers; project ref is deploy-time configuration.
 export const workerConfigured = () => process.env.COOPER_BACKGROUND_ENABLED === "true" && !!process.env.TRIGGER_SECRET_KEY;
 const owner = (userId: string, id: string) => and(eq(delegations.id, id), eq(delegations.clerkUserId, userId));
@@ -752,7 +752,7 @@ export async function executeDelegation(
 
 export async function saveFinding(id: string) {
   const [run] = await getDb().select().from(delegations).where(eq(delegations.id, id));
-  if (!run || !terminalRun(run.status) || run.status === "cancelled") return;
+  if (!run || !terminalRunStatus(run.status) || run.status === "cancelled") return;
   const request = run.request as { messages?: { content: string }[] };
   const title = request.messages?.at(-1)?.content.slice(0, 100) ?? "Mates result";
   await getDb().insert(findings).values({ delegationId: id, clerkUserId: run.clerkUserId, title, summary: returnTripSummary(run) }).onConflictDoNothing();

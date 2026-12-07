@@ -1,4 +1,3 @@
-import React from "react";
 import { View, Text, Pressable, ActivityIndicator } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import * as Haptics from "expo-haptics";

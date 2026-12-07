@@ -3,7 +3,6 @@ import { chatSettings } from "./model-settings.js";
 import { agentInstructions as instructions, lookupInstructions, resultInstructions } from "./chat-instructions.js";
 import { and, eq } from "drizzle-orm";
 import { activityCard } from "./run-activity.js";
-import { createHash } from "node:crypto";
 import { conversationCache } from "./prompt-cache.js";
 import { getDb } from "./db/client.js";
 import { agentRuns, browserSessions } from "./db/schema.js";
@@ -552,7 +551,6 @@ export async function createAgentResponse(
   let rideNeedsClarification = false;
   /** Set once the person runs out of usage mid-run: one last step, without tools, to wrap up. */
   let outOfUsage = false;
-  let hasProgress = false;
   let hasResults = false;
   let lastApp: Awaited<ReturnType<typeof getApp>> = null;
   // Each action's own app (one call can mix tools, e.g. a Notion page and Calendar events), looked up once per reply.
@@ -575,7 +573,6 @@ export async function createAgentResponse(
           );
       };
       const card = (id: string, state: WorkflowCard) => {
-        if (id === progressId) hasProgress = true;
         send({ cooper: { type: "tool", id, state } });
       };
       // A live page drawn in the chat as it's written (page-drafts.ts): about every 700ms its draft is

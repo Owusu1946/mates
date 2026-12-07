@@ -180,7 +180,6 @@ const styles = StyleSheet.create({
   },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   title: { color: "#fafafa", fontSize: 16, fontWeight: "700" },
-  subtitle: { color: "#a1a1aa", fontSize: 10, fontWeight: "600", marginTop: 3, letterSpacing: 0.6, textTransform: "uppercase" },
   close: { width: 30, height: 30, borderRadius: 7, borderWidth: 1, borderColor: "rgba(255,255,255,0.2)", alignItems: "center", justifyContent: "center" },
   closeText: { color: "#e4e4e7", fontSize: 22, lineHeight: 25 },
   actions: { gap: 8 },
@@ -191,5 +190,4 @@ const styles = StyleSheet.create({
   dimmed: { opacity: 0.55 },
   feedback: { minHeight: 36, flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 7, paddingHorizontal: 9, borderRadius: 7, borderWidth: 1, borderColor: "rgba(255,255,255,0.14)" },
   feedbackText: { flex: 1, color: "#d4d4d8", fontSize: 11, lineHeight: 16 },
-  note: { color: "#71717a", fontSize: 10, lineHeight: 14 },
 });

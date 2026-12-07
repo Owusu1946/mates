@@ -45,7 +45,6 @@ const { deliverPendingProactiveNotifications, pushProactiveToUser, pushReturnTri
 const mateId = "00000000-0000-4000-8000-000000000001";
 const noticeId = "00000000-0000-4000-8000-000000000002";
 const token = "ExpoPushToken[device_1]";
-const normalSettings = { mode: "normal", quietStart: "22:00", quietEnd: "07:00" };
 const notice = (extra: Record<string, unknown> = {}) => ({
   id: noticeId,
   clerkUserId: "user_1",

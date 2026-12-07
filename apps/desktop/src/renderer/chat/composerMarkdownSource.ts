@@ -373,7 +373,7 @@ function sourcePlugin(editor: Editor, type: MarkType): Plugin<SourceState> {
     },
     state: {
       init: () => ({ detached: false, revealed: [] }),
-      apply: (tr, old, _oldState, state) => {
+      apply: (tr, old) => {
         const history = isHistoryTransaction(tr);
         const detached = history || (old.detached && !(tr.docChanged && tr.getMeta("addToHistory") !== false));
         const own = tr.getMeta(sourceKey) as TextRange[] | undefined;

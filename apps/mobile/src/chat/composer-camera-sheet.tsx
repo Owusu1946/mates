@@ -24,22 +24,12 @@ interface ComposerCameraSheetProps {
   isOpen: boolean;
   onClose: () => void;
   onCapture: (photo: { uri: string; width: number; height: number }) => void;
-  colors: {
-    foreground: string;
-    background: string;
-    muted: string;
-    mutedForeground: string;
-    border: string;
-    primary: string;
-    primaryForeground: string;
-  };
 }
 
 export function ComposerCameraSheet({
   isOpen,
   onClose,
   onCapture,
-  colors,
 }: ComposerCameraSheetProps) {
   const insets = useSafeAreaInsets();
   const [permission, requestPermission] = useCameraPermissions();

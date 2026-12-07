@@ -28,8 +28,6 @@ const SPECS: Record<PlanId, PlanSpec> = {
   none: { label: "No plan", priceMicros: 0, weekly: 0, session: 0 },
 };
 
-export const WINDOW_MS: Record<WindowKind, number> = { "5h": 5 * 60 * 60_000, week: 7 * 24 * 60 * 60_000 };
-
 const override = (name: string) => {
   const value = Number(process.env[name]);
   return Number.isFinite(value) && value >= 0 && process.env[name] !== "" && process.env[name] !== undefined ? Math.round(value) : undefined;

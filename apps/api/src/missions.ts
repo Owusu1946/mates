@@ -6,7 +6,6 @@ import { chatMessages, chats, delegations, mates, missionNotes, missions, missio
 import { boardView, leaderStepOf } from "./workboard.js";
 import type { WorkflowCard } from "./integrations.js";
 import { createGroup, createMate, gradientOf, MateError, MATE_PALETTE, ROLE_PRESETS, type MateColor, type MateRole, type PersonaMate } from "./mates.js";
-import { CHAT_MODEL } from "./models.js";
 import { sameRole } from "./crew-tools.js";
 
 const LIVE = ["running", "needs_input", "paused"] as const;

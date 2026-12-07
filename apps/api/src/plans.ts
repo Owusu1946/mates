@@ -5,8 +5,6 @@ import { getComposio, type getIntegrationSession } from "./integrations.js";
 import { createReminder } from "./reminders.js";
 import { cleanArguments } from "./action-policy.js";
 
-/** How long an approval stays valid; after this the plan must be proposed again. */
-export const PLAN_TTL_MS = 30 * 60_000;
 const MAX_ACTIONS = 10;
 
 const detailSchema = z.object({ label: z.string().min(1).max(60), value: z.string().min(1).max(600) });
@@ -36,46 +34,6 @@ export const planSchema = z
 export type Plan = z.infer<typeof planSchema>;
 type Action = Plan["actions"][number];
 export type ActionResult = { id: string; status: "done" | "failed" | "skipped"; error?: string; links?: { label: string; url: string }[]; output?: string };
-
-export const planTool = {
-  type: "function" as const,
-  function: {
-    name: "cooper_propose_plan",
-    description:
-      "Propose every external change for the user's request at once, for a single approval. Call after gathering what you need with read-only tools. Nothing runs until the user approves.",
-    parameters: {
-      type: "object",
-      properties: {
-        summary: { type: "string", description: "One sentence: what this plan does and why." },
-        actions: {
-          type: "array",
-          maxItems: MAX_ACTIONS,
-          items: {
-            type: "object",
-            properties: {
-              kind: { type: "string", enum: ["app", "reminder"] },
-              id: { type: "string", description: "Short id like a1, a2." },
-              title: { type: "string", description: "Plain-language action, e.g. 'Create “Budget review” with Ama + Google Meet'." },
-              tool_slug: { type: "string", description: "app: the exact Composio tool slug." },
-              arguments: { type: "object", additionalProperties: true, description: "app: the exact tool arguments." },
-              remind_at: { type: "string", description: "reminder: ISO time with UTC offset." },
-              message: { type: "string", description: "reminder: what the notification says." },
-              link_from: { type: "string", description: "reminder: id of an app action whose result link (e.g. Meet) the reminder opens." },
-              details: {
-                type: "array",
-                description: "What the user must check before approving: date and time in their timezone, attendees, recipients, content.",
-                items: { type: "object", properties: { label: { type: "string" }, value: { type: "string" } }, required: ["label", "value"] },
-              },
-            },
-            required: ["kind", "id", "title"],
-          },
-        },
-      },
-      required: ["summary", "actions"],
-      additionalProperties: false,
-    },
-  },
-};
 
 export const planInstructions = `How to act in the user's apps:
 - Gather first with read-only tools: read the emails or records involved in full, check free time before picking a time the user did not give, and resolve people, threads and accounts.

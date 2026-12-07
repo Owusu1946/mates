@@ -91,8 +91,3 @@ export function parseSvgMarkup(markup: string): MockSvgElement[] {
   }
   return nodes;
 }
-
-export function pathDataFromMarkup(markup: string) {
-  const match = markup.match(/\sd=\"([^\"]+)\"/);
-  return match?.[1] ?? "";
-}

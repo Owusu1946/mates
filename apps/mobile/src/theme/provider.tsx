@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useMemo, useState, type PropsWithChildren } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type PropsWithChildren } from "react";
 import { Appearance, useColorScheme as useNativeColorScheme } from "react-native";
 import * as SecureStore from "expo-secure-store";
 import { lightColors, darkColors, type ColorTokens } from "./tokens";

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { View, LayoutChangeEvent } from "react-native";
 import Svg, { Line } from "react-native-svg";
 import { useReducedMotion } from "react-native-reanimated";

@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
 import { useState } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Text, View } from "react-native";
 import { CardButton } from "../chat/card-button";
 import { runRequest } from "../chat/background-chat";
 import { haptic } from "../haptics";

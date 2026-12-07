@@ -31,7 +31,6 @@ export function habitView(habit: HabitRow, mate: { id: string; name: string; col
     mate: mate ? { id: mate.id, name: mate.name, color: mate.color, chatId: mateChatId(mate.id) } : null,
   };
 }
-export type HabitView = ReturnType<typeof habitView>;
 
 export async function listHabits(userId: string) {
   const [rows, topics, mates, learning, [profile]] = await Promise.all([

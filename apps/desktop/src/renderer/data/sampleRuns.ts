@@ -53,8 +53,6 @@ export type Run = {
   patchIds: string[];
 };
 
-export const MATE_ID = "yaw";
-
 // ── Patches ───────────────────────────────────────────────────────────────────────────────────
 
 export const PATCHES: Record<string, { path: string; patch: string }> = {

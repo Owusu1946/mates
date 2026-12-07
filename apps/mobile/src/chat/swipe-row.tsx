@@ -36,13 +36,13 @@ function Actions({ actions, side, translation, close }: { actions: SwipeAction[]
   return (
     <Animated.View style={[{ flexDirection: side === "left" ? "row" : "row-reverse" }, fill]}>
       {actions.map((action, index) => (
-        <ActionButton key={action.label} action={action} index={index} count={actions.length} side={side} translation={translation} close={close} />
+        <ActionButton key={action.label} action={action} index={index} count={actions.length} translation={translation} close={close} />
       ))}
     </Animated.View>
   );
 }
 
-function ActionButton({ action, index, count, side, translation, close }: { action: SwipeAction; index: number; count: number; side: "left" | "right"; translation: SharedValue<number>; close: () => void }) {
+function ActionButton({ action, index, count, translation, close }: { action: SwipeAction; index: number; count: number; translation: SharedValue<number>; close: () => void }) {
   const style = useAnimatedStyle(() => {
     const dragged = Math.abs(translation.value);
     // Buttons grow in one after another as the row opens; on a full swipe the first takes the space.

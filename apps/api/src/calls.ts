@@ -258,8 +258,6 @@ export const endCallSchema = z.object({
   transcript: z.array(z.object({ speaker: z.string().max(80), text: z.string().max(1_500), at: z.string().max(40) })).max(TRANSCRIPT_LINES).default([]),
 });
 
-export type CallCard = NonNullable<WorkflowCard["call"]>;
-
 /** A short, plain-words summary and the action items, from the transcript. Never throws. */
 export async function summarise(transcript: { speaker: string; text: string }[], minutes: number, kind: "call" | "meeting" = "call", meter?: MeterContext): Promise<{ summary: string; actionItems: string[] }> {
   const fallback = {
