@@ -290,7 +290,7 @@ Commit the generated SQL together with the schema change. Never edit a migration
 | Worker | Trigger.dev | `pnpm --filter @expojet/api worker:deploy`. It syncs the server variables listed in `apps/api/trigger.config.ts` |
 | Migrations | From any machine with the production URL | `pnpm db:migrate`. Run them **before** the API that needs them goes live |
 | Voice agent | LiveKit Cloud (`voice-agent/Dockerfile`) | `lk agent deploy voice-agent`. Setup and testing: [docs/voice-calls.md](docs/voice-calls.md) |
-| Landing page | Vercel (root `apps/web`) | Deploys on merge to `main` |
+| Landing page | Vercel (root `apps/web`) | Use `landing` as the production branch, with preview deployments for PRs targeting `landing` |
 | Mobile app | EAS Build | Point `EXPO_PUBLIC_API_URL` at the production API first |
 | Desktop app | Built by hand on each system for now | `dist:win`, `dist:mac`, `dist:linux` (see [Build an installer](#build-an-installer)). Signing, auto-update and CI builds come later |
 
@@ -298,7 +298,7 @@ Commit the generated SQL together with the schema change. Never edit a migration
 
 ## Working on the code
 
-- **Branches and PRs:** branch off `main` (`feat/…`, `fix/…`, `docs/…`) and keep commits small and focused. Open a PR, and merge only when `pnpm typecheck && pnpm test` pass.
+- **Branches and PRs:** branch off upstream's `landing` for any work involving the landing page, and target `landing` in those PRs. Use `main` for other work. Keep commits small and focused (`feat/…`, `fix/…`, `docs/…`), and merge only when `pnpm typecheck && pnpm test` pass. See [Contributing](CONTRIBUTING.md) for the branch workflow.
 - **Typed contract:** the mobile app talks to the API through `packages/api-contract`. Change both sides together, and don't break existing response shapes.
 - **Installing packages:** in the mobile app use `npx expo install <pkg>` (from `apps/mobile`) so versions match the Expo SDK. Elsewhere use `pnpm --filter <package> add <pkg>`.
 - **Landing-page design:** use only the existing colour tokens and the mates' palette. Don't introduce new colours.
