@@ -141,7 +141,7 @@ export async function connectPcDesktop(options: { deviceId: string; goalId: stri
       return result?.window ? `now working in "${result.window.title}" (${result.window.app})` : "switched";
     },
     async caption() {
-      // The HUD on the PC comes with PR 3; the user sees the mate's cursor meanwhile.
+      // PC sessions show the mate cursor instead of an on-screen caption.
     },
     async startRecording() {
       return null;

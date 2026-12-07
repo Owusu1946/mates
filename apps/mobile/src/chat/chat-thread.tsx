@@ -118,7 +118,6 @@ import { MorningBriefCard, parseMorningBrief } from "./morning-brief-card";
 import { ThinkingStatus } from "./thinking-status";
 import { delegationMessageIndex, notificationMessageIndex } from "./run-message-target";
 
-// Finora's chat palette, scoped to this screen.
 const palettes = {
   light: {
     background: "#ffffff",
@@ -1438,7 +1437,7 @@ function ChatComposer() {
     for (const uri of uris.slice(0, slots)) void attach(() => prepareImage(uri), { uri, name: "Photo", image: true });
   };
 
-  // The system photo picker, as in Finora: runs out of process and needs no library permission.
+  // The system photo picker runs out of process and needs no library permission.
   const pickPhotos = async () => {
     if (slots <= 0) return limitReached();
     try {

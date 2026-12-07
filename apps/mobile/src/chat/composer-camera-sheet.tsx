@@ -112,7 +112,7 @@ export function ComposerCameraSheet({
       <BottomSheet
         isPresented={isOpen}
         onDismiss={onClose}
-        // One detent, matching Finora's camera card; the camera fills it, so no strip.
+        // One detent keeps the camera filling the sheet.
         snapPoints={[{ fraction: 0.7 }]}
         contentPadding={0}
         showDragIndicator={false}
@@ -122,7 +122,6 @@ export function ComposerCameraSheet({
         {/* Sized by the sheet, so the camera fills whatever height the platform gives it. */}
         <RNHostView>
           <View style={styles.sheetContainer}>
-            {/* Permission Gate — per expo-native-ui media.md standards */}
             {!permission?.granted ? (
               <View style={styles.permissionContainer}>
                 <View style={styles.permissionIconBadge}>
@@ -144,7 +143,6 @@ export function ComposerCameraSheet({
                 </Pressable>
               </View>
             ) : (
-              /* Live Camera View */
               <View style={styles.cameraFillContainer}>
                 {/* Camera Preview - pointerEvents none guarantees it cannot intercept touches */}
                 <CameraView
@@ -168,7 +166,6 @@ export function ComposerCameraSheet({
                   />
                 )}
 
-                {/* Dismiss backdrop when options are expanded */}
                 {isOptionsExpanded && (
                   <Pressable
                     style={StyleSheet.absoluteFill}
@@ -176,9 +173,7 @@ export function ComposerCameraSheet({
                   />
                 )}
 
-                {/* Full-bleed Overlay Container for proper Hit-Testing of all controls */}
                 <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
-                  {/* Bottom Main Controls Row */}
                   <View
                     pointerEvents="box-none"
                     style={[
@@ -189,7 +184,6 @@ export function ComposerCameraSheet({
                       },
                     ]}
                   >
-                    {/* Left Slot: Back (<) button */}
                     <GlassButton
                       onPress={handleClose}
                       accessibilityLabel="Back"
@@ -197,7 +191,6 @@ export function ComposerCameraSheet({
                       <ChatIcon name="chevronLeft" color="#ffffff" size={22} />
                     </GlassButton>
 
-                    {/* Center Slot: Dual-ring Shutter button */}
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel="Take photo"
@@ -213,7 +206,6 @@ export function ComposerCameraSheet({
                       <View style={styles.shutterInnerCircle} />
                     </Pressable>
 
-                    {/* Right Slot: More (•••) button when collapsed, or placeholder when expanded */}
                     {!isOptionsExpanded ? (
                       <GlassButton
                         onPress={toggleOptions}
@@ -226,7 +218,6 @@ export function ComposerCameraSheet({
                     )}
                   </View>
 
-                  {/* Right Floating Stack: Expanded vertical stack directly inside full-bleed overlay */}
                   {isOptionsExpanded && (
                     <Animated.View
                       entering={FadeIn.duration(160)}
@@ -239,7 +230,6 @@ export function ComposerCameraSheet({
                         },
                       ]}
                     >
-                      {/* Flash Toggle */}
                       <GlassButton
                         onPress={toggleFlash}
                         accessibilityLabel={flash === "on" ? "Flash on" : "Flash off"}
@@ -252,7 +242,6 @@ export function ComposerCameraSheet({
                         />
                       </GlassButton>
 
-                      {/* Flip Camera */}
                       <GlassButton
                         onPress={toggleFlip}
                         accessibilityLabel="Flip camera"
@@ -260,7 +249,6 @@ export function ComposerCameraSheet({
                         <ChatIcon name="flip" color="#ffffff" size={22} />
                       </GlassButton>
 
-                      {/* Close / Collapse stack */}
                       <GlassButton
                         onPress={toggleOptions}
                         accessibilityLabel="Close camera options"
@@ -279,10 +267,6 @@ export function ComposerCameraSheet({
   );
 }
 
-/**
- * Liquid Glass circular button matching native iOS ChatGPT camera chrome.
- * Uses Pressable with continuous hit-slop and active press transforms.
- */
 function GlassButton({
   children,
   onPress,

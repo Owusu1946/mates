@@ -116,7 +116,6 @@ export function DevPanel() {
             {busy && <ActivityIndicator size="small" color="#a78bfa" />}
             <Text style={styles.feedbackText}>{message}</Text>
           </View>
-          {/* <Text style={styles.note}>Each sample arrives as a device notification. Push notification sends through Expo.</Text> */}
         </View>
       )}
 

@@ -40,7 +40,7 @@ import {
 import { createMateCursor } from "./MateCursor.ts";
 
 /**
- * This PC's screen, for mates (PR 2 of docs/desktop "This PC"): the device methods the API's
+ * This PC's screen, for mates: the device methods the API's
  * computer agent calls over the PC link (apps/api/src/desktop/pc.ts), done with Cua Driver
  * (@trycua/cua-driver, MIT) in this process.
  *

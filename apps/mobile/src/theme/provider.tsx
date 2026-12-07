@@ -53,8 +53,7 @@ export function ThemeProvider({ children }: PropsWithChildren) {
   const colors = colorScheme === "dark" ? darkColors : lightColors;
 
   useEffect(() => {
-    // Drive React Native, Uniwind/NativeWind, and any system-aware styling
-    // adapter from the same persisted theme decision.
+    // Keep native appearance aligned with the persisted theme.
     Appearance.setColorScheme?.(mode === "system" ? systemScheme : resolvedMode);
   }, [mode, resolvedMode, systemScheme]);
 

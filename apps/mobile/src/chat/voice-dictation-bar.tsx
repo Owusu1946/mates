@@ -70,7 +70,6 @@ export function VoiceDictationBar({
         gap: 8,
       }}
     >
-      {/* Left Cancel (X) button */}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Cancel voice recording"
@@ -92,7 +91,6 @@ export function VoiceDictationBar({
         <ChatIcon name="close" color={colors.foreground} size={18} />
       </Pressable>
 
-      {/* Center content: Waveform when listening, 'Transcribing' when processing */}
       <View
         style={{
           flex: 1,
@@ -134,9 +132,7 @@ export function VoiceDictationBar({
         )}
       </View>
 
-      {/* Right controls: Stop/Spinner button + Send button */}
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        {/* Stop or Spinner button */}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={isTranscribing ? "Transcribing audio" : "Stop recording"}
@@ -167,7 +163,6 @@ export function VoiceDictationBar({
           )}
         </Pressable>
 
-        {/* Send arrow button */}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Send message"

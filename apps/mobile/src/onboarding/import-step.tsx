@@ -44,7 +44,6 @@ export function ImportStep({ mate, onDone }: { mate: { name: string; gradient: G
         ) : (
           <>
             <Animated.View entering={FadeIn.duration(300)} style={{ alignItems: "center", gap: 20 }}>
-              {/* Their old assistants, flowing into the new mate. */}
               <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
                 <View style={{ flexDirection: "row" }}>
                   {MARKS.map((mark, i) => (

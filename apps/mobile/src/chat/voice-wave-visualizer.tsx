@@ -46,7 +46,6 @@ export function VoiceWaveVisualizer({
   };
 
   useEffect(() => {
-    // Determine bar count to fill width with ~6.5px pitch (3.5px bar + 3px gap)
     const barPitch = 6.8;
     const numBars = Math.max(16, Math.min(36, Math.floor(layoutWidth / barPitch)));
     const actualPitch = layoutWidth / numBars;
@@ -80,7 +79,6 @@ export function VoiceWaveVisualizer({
       // Smoothly follow audio energy
       state.smoothedEnergy += (state.targetEnergy - state.smoothedEnergy) * Math.min(1, dt * 10);
 
-      // Phase progression
       state.phase += dt * (4.0 + state.smoothedEnergy * 4.0);
 
       const nextBars: BarData[] = [];
@@ -100,7 +98,6 @@ export function VoiceWaveVisualizer({
         const wave2 = Math.sin(u * Math.PI * 5.6 + state.phase * 0.8);
         const envelope = Math.pow(Math.sin(Math.PI * u), 0.85);
 
-        // Combined audio activity
         const rawAmp = Math.max(0, wave1 * 0.6 + wave2 * 0.4);
         const energyBoost = state.smoothedEnergy;
         const barHeight = minHeight + (maxHeight - minHeight) * rawAmp * energyBoost * envelope;

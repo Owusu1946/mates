@@ -53,7 +53,7 @@ import { refuseScreen } from "./PcDesktop.logic.ts";
  *
  * Notifications: the hello carries this PC's timezone and its notifications switch, the app says
  * `active` about once a minute while the person is using the PC (so their phone stays quiet), and
- * the API's `notify` frames go to whoever subscribed with `onNotify` (native notifications, later).
+ * the API's `notify` frames go to whoever subscribed with `onNotify`.
  * Each notice is acknowledged (`notified`), so it isn't sent again when the link comes back, and
  * one already shown in the last 30 minutes isn't passed on again.
  *
