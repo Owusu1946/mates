@@ -17,11 +17,6 @@ import type { ShapeName } from "../shapes";
 import Mascot from "./Mascot";
 import "./CallDemo.css";
 
-/**
- * The app's call screen (apps/mobile/app/(app)/call.tsx), playable on the page: pick mates, start
- * a call, and the mates take turns talking with live captions while every control works. Like the
- * app today, the voices are simulated; the flow, timings and states are the app's own.
- */
 
 type Phase = "lobby" | "connecting" | "live" | "ended";
 type BotMate = { id: string; name: string; role: string; gradient: Gradient; shape?: ShapeName; lines: string[];
@@ -88,7 +83,6 @@ export default function CallDemo() {
   }, []);
   useEffect(() => clearTimers, [clearTimers]);
 
-  // Only run while someone can see it.
   useEffect(() => {
     const node = root.current;
     if (!node) return;
@@ -123,7 +117,6 @@ export default function CallDemo() {
     [join, later],
   );
 
-  // A visitor who just watches still sees a call: after a moment, Cooper calls with Nova along.
   useEffect(() => {
     if (!visible || phase !== "lobby" || touched.current) return;
     const id = setTimeout(() => {
@@ -134,7 +127,6 @@ export default function CallDemo() {
     return () => clearTimeout(id);
   }, [visible, phase, start]);
 
-  // The conversation: one mate speaks at a time, captions follow.
   useEffect(() => {
     if (phase !== "live" || !visible) return;
     const clock = setInterval(() => setElapsed((s) => s + 1), 1000);

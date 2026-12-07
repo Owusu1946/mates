@@ -6,25 +6,15 @@ import { SHAPES, type ShapeName } from "../shapes";
 import Mascot from "./Mascot";
 import { Slide, usePresentation } from "./MeetShare";
 
-/**
- * A mate's camera in a meeting. Recall's bot loads this page and streams it as the bot's video
- * (1280×720) and audio, and hands it the meeting's audio as its microphone. The page joins the
- * meeting's LiveKit room like the phone joins a call: the meeting's audio goes to the voice agent,
- * and the agent's voice plays here, so the meeting hears the mate. The mascot shows what it's doing,
- * and what it says appears as a caption. Meet already shows the mate's name under the tile.
- */
 type Session = { serverUrl: string; token: string; mate: { name: string; color: string; shape: string } };
 type Phase = "starting" | "live" | "ended" | "failed";
 
-/** Loudness (RMS) above which someone in the meeting is talking, and how long it lingers. */
 const TALKING = 0.02;
 const LINGER_MS = 700;
 
-/** The link Recall opens carries the meeting, its token and the API: ?m=…&t=…&api=… */
 export function MeetBotFromUrl() {
   const query = new URLSearchParams(window.location.search);
   const [meeting, token, api] = [query.get("m"), query.get("t"), query.get("api")];
-  // Without a meeting (a preview), show the mate the link names.
   if (!meeting || !token || !api?.startsWith("https://")) return <Tile name={query.get("name") ?? "Your mate"} color={query.get("color") ?? "amber"} shape={query.get("shape") ?? "hexagon"} state="happy" pill="Taking notes" />;
   return <LiveMeetBot meeting={meeting} token={token} api={api} />;
 }
@@ -35,10 +25,8 @@ function LiveMeetBot({ meeting, token, api }: { meeting: string; token: string; 
   const [agentState, setAgentState] = useState("");
   const [hearing, setHearing] = useState(false);
   const [caption, setCaption] = useState("");
-  /** "screenshare" or "tile" while the mate presents a deck; empty otherwise. */
   const [presenting, setPresenting] = useState("");
   const leaving = useRef(false);
-  // Only when the meeting won't let the bot share its screen do the slides come here, to the tile.
   const auth = useMemo(() => ({ t: token }), [token]);
   const { shown } = usePresentation(api, meeting, auth, presenting === "tile");
 
@@ -57,7 +45,6 @@ function LiveMeetBot({ meeting, token, api }: { meeting: string; token: string; 
       const started = (await response.json()) as Session;
       setSession(started);
 
-      // Inside Recall's bot this is the meeting's audio: everyone but the bot itself.
       const meetingAudio = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true } });
       stopMeter = meter(meetingAudio, setHearing);
 
@@ -71,7 +58,6 @@ function LiveMeetBot({ meeting, token, api }: { meeting: string; token: string; 
       };
       room
         .on(RoomEvent.TrackSubscribed, (track: RemoteTrack, _publication, participant) => {
-          // The mate's voice: playing it here is what the meeting hears.
           if (track.kind === Track.Kind.Audio && participant.isAgent) document.body.appendChild(track.attach());
         })
         .on(RoomEvent.ParticipantConnected, watch)
@@ -91,7 +77,6 @@ function LiveMeetBot({ meeting, token, api }: { meeting: string; token: string; 
 
       await room.connect(started.serverUrl, started.token);
       await room.localParticipant.publishTrack(new LocalAudioTrack(meetingAudio.getAudioTracks()[0]!), { source: Track.Source.Microphone });
-      // Some browsers hold audio until it's allowed; Recall's bot allows it, and this asks anyway.
       await room.startAudio().catch(() => {});
       for (const participant of room.remoteParticipants.values()) watch(participant);
       setPhase("live");
@@ -106,7 +91,6 @@ function LiveMeetBot({ meeting, token, api }: { meeting: string; token: string; 
     };
   }, [api, meeting, token]);
 
-  // The caption fades a few seconds after the mate stops talking.
   useEffect(() => {
     if (!caption || agentState === "speaking") return;
     const id = setTimeout(() => setCaption(""), 4000);
@@ -121,7 +105,6 @@ function LiveMeetBot({ meeting, token, api }: { meeting: string; token: string; 
   return <Tile {...tile} caption={caption} />;
 }
 
-/** Watches the meeting's loudness, so the mascot looks like it's listening when people talk. */
 function meter(stream: MediaStream, onHearing: (hearing: boolean) => void) {
   const context = new AudioContext();
   const analyser = context.createAnalyser();
@@ -155,7 +138,6 @@ function Tile({ name, color, shape, state, pill, caption }: { name: string; colo
         justifyContent: "center",
         position: "relative",
         overflow: "hidden",
-        // A flat colour: meeting video is heavily compressed, and gradients turn to blur and banding.
         background: `color-mix(in srgb, ${gradient[0]} 38%, #ffffff)`,
       }}
       aria-label={`${name}, from Mates`}
@@ -174,10 +156,6 @@ function Tile({ name, color, shape, state, pill, caption }: { name: string; colo
   );
 }
 
-/**
- * Presenting on the tile, when the meeting won't allow screen sharing: the slide fills the frame and
- * the mate, still talking, sits small in a corner so people can see who's speaking.
- */
 function SlideTile({ name, color, shape, state, pill, slide }: { name: string; color: string; shape: string; state: PolygonState; pill: string; slide: ReactNode }) {
   const gradient = ((MATE as Record<string, readonly string[]>)[color] ?? MATE.amber) as unknown as Gradient;
   const silhouette = (shape in SHAPES ? shape : "hexagon") as ShapeName;

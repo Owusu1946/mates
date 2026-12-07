@@ -1,7 +1,4 @@
 ---
-// The hero's three phones: the mission up front, two more mates at work behind it. The back pair
-// fan out and sit back in depth so the eye lands on the middle one first. They drop out on
-// narrow screens, where there is no room beside the main phone.
 import { mate } from "../palette";
 import Device from "./Device.astro";
 import Phone from "./Phone.astro";
@@ -68,7 +65,6 @@ const sun = mate("sunset");
     transform: translateX(120px) rotate(7deg) scale(0.84);
     transform-origin: top left;
   }
-  /* A soft veil pushes the back pair into the distance. */
   .back::after {
     content: "";
     position: absolute;

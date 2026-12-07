@@ -3,10 +3,6 @@ import type { PolygonState } from "@muse-clone/mascot";
 import Mascot from "./Mascot";
 import "./BackToTop.css";
 
-/**
- * A small mascot that rides along once you're past the hero. The ring around it fills as you read
- * down the page; it perks up when you reach the end, and bounces you back to the top when tapped.
- */
 
 const SHOW_AFTER = 640;
 const RING = 2 * Math.PI * 27;
@@ -18,12 +14,10 @@ export default function BackToTop() {
   const [flying, setFlying] = useState(false);
 
   useEffect(() => {
-    // Two cheap reads per scroll event; React skips the render when nothing changed.
     const measure = () => {
       const max = document.documentElement.scrollHeight - window.innerHeight;
       const y = window.scrollY || window.pageYOffset;
       setShown(y > SHOW_AFTER);
-      // Rounded to a 1% step so small scrolls don't re-render.
       setProgress(max > 0 ? Math.round(Math.min(1, y / max) * 100) / 100 : 0);
       if (y < 40) setFlying(false);
     };
@@ -39,7 +33,6 @@ export default function BackToTop() {
   const goUp = () => {
     setFlying(true);
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    // Smooth where supported (Safari 15.4+); an instant jump elsewhere still does the job.
     try {
       window.scrollTo({ top: 0, behavior: still ? "auto" : "smooth" });
     } catch {

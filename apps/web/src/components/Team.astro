@@ -1,9 +1,6 @@
 ---
 import SVG from "@mhaadi/svg/astro";
 import { escapeSvgAttribute } from "@muse-clone/client-core/svg";
-// "One goal. A whole team on it.": a mission from goal to finished work. Your message flows to
-// the lead mate, the plan fans out to three mates, and each one's status ticks from working to
-// done on its own beat. All motion is CSS; the mascots are the live engine.
 import { mate } from "../palette";
 import Mascot from "./Mascot";
 
@@ -120,7 +117,6 @@ const team = [
     line-height: 1.45;
   }
 
-  /* The handoff: dashes travel along the wire, then down each branch of the fan. */
   .wire span {
     display: block;
     height: 2px;
@@ -234,7 +230,6 @@ const team = [
     text-overflow: ellipsis;
   }
 
-  /* Working, then done, then round again: each mate on its own beat. */
   .status {
     display: grid;
     justify-items: end;
@@ -343,7 +338,6 @@ const team = [
       grid-template-columns: minmax(0, 1fr) 40px minmax(0, 1fr) 56px minmax(0, 1.3fr);
     }
   }
-  /* Narrow: the flow runs top to bottom and the wires turn vertical. */
   @media (max-width: 860px) {
     .team {
       margin-top: 0;
@@ -383,7 +377,6 @@ const team = [
       padding: 0 8px;
     }
   }
-  /* Phones: each mate's status drops under its name instead of squeezing the task. */
   @media (max-width: 480px) {
     .scene {
       padding: 22px 14px;

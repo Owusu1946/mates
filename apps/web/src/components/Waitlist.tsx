@@ -8,15 +8,7 @@ import type { PolygonState } from "@muse-clone/mascot";
 import Mascot from "./Mascot";
 import "./Waitlist.css";
 
-/**
- * The header's "Join waitlist" button and the sheet it opens. The mascot reacts as you go:
- * happy to see you, curious while you type, excited once the address looks right, thinking while
- * it sends, celebrating when you're in. Anything on the page with `data-waitlist` opens it too.
- *
- * A hand-built modal rather than <dialog>, which iOS Safari only gained in 15.4. It renders into
- * <body> through a portal: the sticky header's backdrop-filter would otherwise trap a fixed overlay
- * inside the header's own box.
- */
+// Safari before 15.4 lacks <dialog>. Portal to body to escape the header's backdrop-filter.
 
 type Phase = "form" | "sending" | "done";
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -33,7 +25,6 @@ export default function Waitlist({ api }: { api: string }) {
   const returnTo = useRef<HTMLElement | null>(null);
 
   const show = useCallback((from?: HTMLElement | null) => {
-    // The menu is hidden when its waitlist link opens this dialog.
     const source = from ?? (document.activeElement as HTMLElement | null);
     returnTo.current = source?.closest("#mobile-menu")
       ? document.querySelector<HTMLElement>("[data-menu-open]")
@@ -45,7 +36,6 @@ export default function Waitlist({ api }: { api: string }) {
     returnTo.current?.focus?.();
   }, []);
 
-  // Any element marked data-waitlist opens the sheet.
   useEffect(() => {
     const onClick = (event: MouseEvent) => {
       const target = (event.target as Element | null)?.closest?.("[data-waitlist]",
@@ -58,7 +48,6 @@ export default function Waitlist({ api }: { api: string }) {
     return () => document.removeEventListener("click", onClick);
   }, [show]);
 
-  // While open: lock the page, focus the field, Escape closes, Tab stays inside the sheet.
   useEffect(() => {
     if (!open) return;
     const html = document.documentElement;
@@ -173,7 +162,6 @@ export default function Waitlist({ api }: { api: string }) {
                     </span>
                   )}
                 </div>
-                {/* Hidden from people, irresistible to bots. */}
                 <input className="wl-trap" type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" />
                 {error && (
                   <div id="wl-error" className="wl-error" role="alert">

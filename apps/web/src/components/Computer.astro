@@ -2,10 +2,6 @@
 import GitBranchIcon from "@hugeicons/core-free-icons/GitBranchIcon";
 import SVG from "@mhaadi/svg/astro";
 import { iconSource } from "@muse-clone/client-core/svg";
-// "Ship code while you sleep": the mates' computer. A run plays out step by step, the same lines
-// the app streams, top to bottom: the current step shimmers while it works and finished ones settle
-// above it, beside the pull request it is building. Without script (or with reduced motion) it
-// shows the finished run.
 import { mate } from "../palette";
 import Team from "./Team.astro";
 import Mascot from "./Mascot";
@@ -28,7 +24,6 @@ const lines = [
   "Opening the pull request",
   "Opened PR #42",
 ];
-/** Steps in view at once; older ones drop off the top. */
 const VISIBLE = 6;
 
 ---
@@ -83,8 +78,6 @@ const VISIBLE = 6;
 </section>
 
 <script>
-  // Plays the run one step at a time, holds on the last step, then starts over. Runs only while the
-  // section is on screen; reduced motion keeps the finished state the HTML already shows.
   const STEP_MS = 900;
   const HOLD_STEPS = 5;
   for (const root of document.querySelectorAll<HTMLElement>("[data-run]")) {
@@ -209,7 +202,6 @@ const VISIBLE = 6;
     font-size: 12px;
   }
 
-  /* Steps stack top to bottom; once full, the oldest slips away under a soft top edge. */
   .feed {
     display: flex;
     flex-direction: column;
@@ -247,7 +239,6 @@ const VISIBLE = 6;
     color: var(--text);
     font-weight: 600;
   }
-  /* The step in progress: a band of light sweeps through the text, like a model thinking. */
   .line.now {
     background: linear-gradient(100deg, var(--muted) 0%, var(--muted) 40%, var(--text) 50%, var(--muted) 60%, var(--muted) 100%);
     background-size: 250% 100%;
@@ -267,7 +258,6 @@ const VISIBLE = 6;
     }
   }
 
-  /* The pull request the run is building, tucked under the window. */
   .pr {
     position: relative;
     margin: -24px -6% 0 8%;
