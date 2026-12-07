@@ -4,14 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CallApi, CallMate } from './api.ts';
 import { type CallState, MateAgent, agentFor } from './mates.ts';
 
-// Talking to a mate by name ("Kojo, …") is routed in code on real spoken turns
-// (MateAgent.onUserTurnCompleted, covered in core.test.ts); session.run() skips that hook, so the
-// tests here exercise the model's own pass_to.
 
-/**
- * Turn tests with the real model, through LiveKit Inference. They need LIVEKIT_API_KEY and
- * LIVEKIT_API_SECRET (in .env.local); without them they're skipped. The Mates API is stubbed.
- */
 dotenv.config({ path: '.env.local' });
 initializeLogger({ pretty: false, level: 'warn' });
 
@@ -61,7 +54,6 @@ describe.skipIf(!live)('mates on a call', () => {
 
   it("hands over in silence when the question is another mate's, never answering as them", { timeout: 30_000 }, async () => {
     const result = await session.run({ userInput: 'How many times a week should I be doing strength training?' }).wait();
-    // No spoken line first: that line would come out in Ama's voice, as if she were Kojo.
     result.expect.nextEvent().isFunctionCall({ name: 'pass_to', args: { mate: 'Kojo' } });
     result.expect.nextEvent().isFunctionCallOutput();
     result.expect.containsAgentHandoff({ newAgentType: MateAgent });
@@ -69,7 +61,6 @@ describe.skipIf(!live)('mates on a call', () => {
 
   it('hands real work to the chat with the details the user gave', { timeout: 30_000 }, async () => {
     const result = await session.run({ userInput: 'Can you email Kwesi the notes from this morning and say I will be late on Friday?' }).wait();
-    // A short spoken lead-in ("Sure, on it") before the tool call is fine on a call.
     result.expect.skipNextEventIf({ type: 'message', role: 'assistant' });
     result.expect.nextEvent().isFunctionCall({ name: 'start_task' });
     result.expect.nextEvent().isFunctionCallOutput();

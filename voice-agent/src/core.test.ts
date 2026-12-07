@@ -6,7 +6,6 @@ import { mateInstructions } from './prompts.ts';
 import { MAX_LINES, Transcript } from './transcript.ts';
 
 initializeLogger({ pretty: false, level: 'warn' });
-// Building a mate's voice needs keys to exist; nothing here connects anywhere.
 process.env.LIVEKIT_API_KEY ??= 'test-key';
 process.env.LIVEKIT_API_SECRET ??= 'test-secret';
 
@@ -78,12 +77,10 @@ describe('instructions', () => {
     expect(text).toContain("Kojo (Kojo's role)");
     expect(text).toContain('Prefers mornings');
     expect(mateInstructions(AMA, [], { memories: [], recent: [], chatTitle: '' })).toContain("It's just you");
-    // Passing is silent, so the lead never says a line in another mate's name first.
     expect(text).toContain('call pass_to without saying anything first');
   });
 });
 
-/** A session stand-in for the roster functions: they only touch these members. */
 function fakeSession(present: CallMate[], api: Partial<CallApi> = {}) {
   const roster = new Map(present.map((m) => [m.id, m]));
   const published: Record<string, string>[] = [];

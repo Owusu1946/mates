@@ -7,11 +7,9 @@ import { type CallState, type MateAgent, agentFor, inviteMate, removeMate } from
 import { stopWaiting } from './presenting.ts';
 import { Transcript } from './transcript.ts';
 
-// Local runs (`lk agent dev`) read LIVEKIT_* and MATES_API_URL from here; LiveKit Cloud injects them.
 dotenv.config({ path: '.env.local' });
 
 export const AGENT_NAME = process.env.LIVEKIT_AGENT_NAME ?? 'mates-voice';
-/** A call wraps up politely at thirty minutes; a meeting the mate sits in on can run two hours. */
 const MAX_CALL_MS = 30 * 60_000;
 const MAX_MEETING_MS = 2 * 60 * 60_000;
 const WRAP_UP_MS = 20_000;
@@ -38,7 +36,6 @@ export default defineAgent({
     const api = createCallApi({ baseUrl, dispatch: dispatch.data });
 
     const [context] = await Promise.all([api.context(), ctx.connect()]).catch(async (error: unknown) => {
-      // Without the call's mates there is no one to speak as; closing the room tells the app.
       logger.error({ error: String(error), callId: dispatch.data.callId }, 'call_context_failed');
       await ctx.deleteRoom().catch(() => {});
       ctx.shutdown('no call context');
@@ -66,20 +63,14 @@ export default defineAgent({
 
     const session = new voice.AgentSession<CallState>({
       stt: new inference.STT({ model: 'deepgram/nova-3', language: 'en' }),
-      // Mates' names and the user's apps, so the speech-to-text spells them right.
       keytermsOptions: { keyterms: context.keyterms },
       llm: new inference.LLM({ model: 'openai/gpt-5.6-luna', modelOptions: { reasoning_effort: 'low' } }),
       turnHandling: { turnDetection: new inference.TurnDetector(), preemptiveGeneration: { enabled: true } },
-      // In a meeting, long quiet stretches are normal; the mate leaves when the meeting does.
       userAwayTimeout: meeting ? MAX_MEETING_MS / 1000 : 20,
-      // The LLM marks up tone, pauses, breaths and the odd laugh, so mates sound like people; the
-      // marks are stripped from captions and the transcript. Nothing a colleague wouldn't do on a call.
       expressive: { speechSteering: { nonverbalSounds: { crying: false, vocalizing: false, reflexSounds: false } } },
       userData: state,
     });
 
-    // The transcript, with who said each line, for the summary card in the chat (and, in a meeting,
-    // to give tasks the conversation so far).
     const transcript = new Transcript();
     state.transcript = transcript;
     session.on(voice.AgentSessionEventTypes.ConversationItemAdded, (event) => {
@@ -91,14 +82,12 @@ export default defineAgent({
       }
     });
 
-    // Reported once, however the call ends: the user hangs up, end_call, the time cap or an error.
     ctx.addShutdownCallback(async () => {
       stopWaiting(state);
       if (state.presenting) await api.stopPresenting().catch(() => undefined);
       await api.end(transcript.report()).catch((error: unknown) => logger.error({ error: String(error) }, 'call_end_report_failed'));
     });
 
-    // Quiet for a while: check in once, then hang up if there's still no answer.
     let checkedIn = false;
     session.on(voice.AgentSessionEventTypes.UserStateChanged, (event) => {
       if (event.newState === 'speaking') checkedIn = false;
@@ -111,7 +100,6 @@ export default defineAgent({
       }
     });
 
-    // The usual cap, or sooner when the user's plan usage would run out first.
     const usualMs = meeting ? MAX_MEETING_MS : MAX_CALL_MS;
     const outOfUsage = dispatch.data.maxMs !== undefined && dispatch.data.maxMs < usualMs;
     const cap = setTimeout(() => {
@@ -126,18 +114,15 @@ export default defineAgent({
             : "The call has reached its thirty minute limit. Say you need to wrap up, and that they can call back or carry on in the chat. Say goodbye.",
         toolChoice: 'none',
       });
-      // A usage stop is a clean end with a reason, not a dropped call, so the app can say why.
       setTimeout(() => void (outOfUsage ? (state.publishEnding?.() ?? Promise.resolve()).catch(() => {}) : Promise.resolve()).finally(() => session.shutdown()), WRAP_UP_MS).unref();
     }, outOfUsage ? dispatch.data.maxMs : usualMs);
     cap.unref();
 
-    // Let the app disconnect after the agent leaves; LiveKit closes the room once it is empty.
     session.on(voice.AgentSessionEventTypes.Close, (event) => {
       clearTimeout(cap);
       ctx.shutdown(String(event.reason));
     });
 
-    // Adding and removing mates from the app.
     const rosterHandler = (change: typeof inviteMate) => async (data: { payload: string }) => {
       const input = rosterPayload.safeParse(parseJson(data.payload));
       if (!input.success) return JSON.stringify({ ok: false, error: 'Choose a mate.' });
