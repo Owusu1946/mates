@@ -8,7 +8,7 @@ import {
 } from "@muse-clone/pages";
 import { modelSchema, sourcesOf, tableFact } from "./decks.js";
 import { getDb } from "./db/client.js";
-import { mates, pages, pageVersions, type PageRequest, type PageStatus } from "./db/schema.js";
+import { mates, pages, pageVersions, type PageRequest } from "./db/schema.js";
 import { pushToUser } from "./delivery.js";
 import { listFriends } from "./friends.js";
 import type { WorkflowCard } from "./integrations.js";
@@ -26,7 +26,6 @@ import { meterOpenRouter, type MeterContext, type OpenRouterUsage } from "./usag
  */
 
 export type PageRow = typeof pages.$inferSelect;
-const ACTIVE: PageStatus[] = ["queued", "outlining", "writing", "editing"];
 const MODEL = () => process.env.PAGE_MODEL || CHAT_MODEL;
 const DAILY_LIMIT = () => Number(process.env.PAGE_DAILY_LIMIT) || 40;
 /** Sections written at once; they share a cached prefix, so parallel calls stay cheap. */
