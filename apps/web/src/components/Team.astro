@@ -9,9 +9,9 @@ import Mascot from "./Mascot";
 
 const cooper = mate("amber");
 const team = [
-  { name: "Nova", role: "Engineer", task: "Build dark mode", gradient: mate("blue"), shape: "triangle" as const, state: "working" as const, done: "PR #42 opened", delay: "1.2s" },
-  { name: "Ivy", role: "Writer", task: "Release notes v2.4", gradient: mate("green"), shape: "circle" as const, state: "writing" as const, done: "Note written", delay: "2.6s" },
-  { name: "Sol", role: "Marketer", task: "Draft the announcement", gradient: mate("teal"), shape: "hexagon" as const, state: "thinking" as const, done: "Ready for review", delay: "4s" },
+  { name: "Nova", role: "Researcher", task: "Compare venues", gradient: mate("blue"), shape: "triangle" as const, state: "working" as const, done: "3 venues compared", delay: "1.2s" },
+  { name: "Ivy", role: "Planner", task: "Plan the schedule", gradient: mate("green"), shape: "circle" as const, state: "writing" as const, done: "Schedule ready", delay: "2.6s" },
+  { name: "Sol", role: "Writer", task: "Draft invitations", gradient: mate("teal"), shape: "hexagon" as const, state: "thinking" as const, done: "Ready for review", delay: "4s" },
 ];
 
 ---
@@ -25,7 +25,7 @@ const team = [
   <div data-demo-surface inert class="scene" aria-label="A mission: your goal goes to Cooper, who hands work to Nova, Ivy and Sol">
     <div class="goal">
       <div class="tag">You</div>
-      <div class="bubble">launch week: code, release notes and the announcement done by friday.</div>
+      <div class="bubble">plan our team offsite: find a venue, build the schedule and draft the invites.</div>
     </div>
 
     <div class="wire" aria-hidden="true"><span></span></div>
@@ -34,9 +34,9 @@ const team = [
       <Mascot client:visible size={64} gradient={cooper} state="proud" />
       <div class="lead-name">Cooper <span>Lead</span></div>
       <ol class="plan">
-        <li><i></i>Ship dark mode</li>
-        <li><i></i>Write the release notes</li>
-        <li><i></i>Announce it Friday</li>
+        <li><i></i>Compare venues</li>
+        <li><i></i>Plan the schedule</li>
+        <li><i></i>Draft invitations</li>
       </ol>
     </div>
 
@@ -69,9 +69,8 @@ const team = [
 
 <style>
   .team {
-    margin: 0;
-    width: 100%;
-    grid-column: 1 / -1;
+    width: min(1120px, calc(100% - 40px));
+    margin: clamp(72px, 9vw, 120px) auto 0;
   }
   .intro {
     text-align: center;
@@ -345,9 +344,6 @@ const team = [
   }
   /* Narrow: the flow runs top to bottom and the wires turn vertical. */
   @media (max-width: 860px) {
-    .team {
-      margin-top: 0;
-    }
     .scene {
       grid-template-columns: 1fr;
       gap: 0;
