@@ -1,10 +1,3 @@
-/**
- * Your usage, as the app counts it (apps/api/src/usage/plans.ts): a share of your plan's budget in
- * two windows, a 5-hour session (not on Max) and a week, shown only as percentages. Chats, calls,
- * the computer and coding all draw on the same budget. Like Claude's usage page, it warns you when
- * your pace would reach the limit before it resets.
- */
-
 export type PlanId = "starter" | "plus" | "pro" | "max";
 export type UsageWindow = { usedPercent: number; startedAt: number | null; resetsAt: number | null };
 
@@ -27,14 +20,12 @@ const startOfDay = (at: number) => {
 };
 const clock = (at: number) => time.format(at).replace(/\s?([ap]m)$/i, (_, half: string) => ` ${half.toUpperCase()}`);
 
-/** "2 h 10 m", "45 m", "1 m". */
 export function inWords(ms: number): string {
   const minutes = Math.max(1, Math.round(ms / 60_000));
   const hours = Math.floor(minutes / 60);
   return hours ? `${hours} h ${minutes % 60} m` : `${minutes} m`;
 }
 
-/** As the phone says it: "Resets at 11:30 PM · in 2 h 10 m" today, "Resets Monday 3:00 PM" later. */
 export function resetText(window: UsageWindow, now: number): string {
   if (window.resetsAt === null) return "Starts with your next use";
   if (startOfDay(window.resetsAt) === startOfDay(now)) return `Resets at ${clock(window.resetsAt)} · in ${inWords(window.resetsAt - now)}`;
@@ -49,10 +40,6 @@ const partOfDay = (at: number) => {
   return hour < 5 ? "night" : hour < 12 ? "morning" : hour < 17 ? "afternoon" : hour < 21 ? "evening" : "night";
 };
 
-/**
- * "Heads up. At this pace you'll reach your weekly limit Thursday morning, before Monday's reset."
- * Null when the pace is fine, the limit's already reached, or there's too little to go on.
- */
 export function paceWarning(window: UsageWindow, now: number, label = "weekly"): string | null {
   const { usedPercent, startedAt, resetsAt } = window;
   if (startedAt === null || resetsAt === null || usedPercent <= 0 || usedPercent >= 100) return null;

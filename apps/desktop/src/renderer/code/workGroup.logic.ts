@@ -1,9 +1,5 @@
 import type { Step, StepKind } from "../data/sampleRuns.ts";
 
-/**
- * How a mate's steps read in the timeline: one icon per kind, the folded group's summary, and
- * elapsed times (T3 Code's TimelineWorkEntryRow.logic and AgentElapsed).
- */
 
 export type StepIcon = "brain" | "eye" | "search" | "pen" | "terminal" | "wrench";
 
@@ -11,13 +7,11 @@ const ICON_FOR: Record<StepKind, StepIcon> = { think: "brain", read: "eye", sear
 
 export const stepIcon = (kind: StepKind): StepIcon => ICON_FOR[kind];
 
-/** The group's icon: the kind every step shares, or a wrench for a mix (T3: "mixed" → hammer). */
 export function groupIcon(steps: Step[]): StepIcon {
   const kinds = new Set(steps.map((step) => step.kind));
   return kinds.size === 1 ? ICON_FOR[steps[0]!.kind] : "wrench";
 }
 
-/** 12s · 1m 05s · 1h 02m */
 export function formatElapsed(ms: number): string {
   const seconds = Math.max(0, Math.floor(ms / 1000));
   const minutes = Math.floor(seconds / 60);
@@ -29,7 +23,6 @@ export function formatElapsed(ms: number): string {
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
-/** "read 4 files, edited 3, ran 2 commands": what a folded group did, in the order a mate works. */
 export function groupSummary(steps: Step[]): string {
   const count = (kind: StepKind) => steps.filter((step) => step.kind === kind).length;
   const parts = [

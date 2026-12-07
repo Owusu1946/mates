@@ -4,10 +4,6 @@ import { Icon } from "../../components/ui/Icon.tsx";
 import type { Card } from "../../data/sampleCrew.ts";
 import { OpenRunContext } from "../openRun.ts";
 
-/**
- * Code a mate did for you, shown like any other job it finished: the project, what changed, and
- * the PR. See the work opens the run; the code itself stays one step away.
- */
 export function RunCard({ card }: { card: Extract<Card, { type: "run" }> }) {
   const openRun = use(OpenRunContext);
   return (

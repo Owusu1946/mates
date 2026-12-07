@@ -17,13 +17,8 @@ type RunTimelineProps = {
   onOpenFile?: (path: string) => void;
 };
 
-/** Settled turns skip layout and paint while off screen; the live end never does. */
 const settled = "[content-visibility:auto] [contain-intrinsic-size:auto_3rem]";
 
-/**
- * A run, top to bottom (T3 Code's MessagesTimeline for a coding thread): your requests, the
- * mate's work folded into groups, approvals, its answers and what changed, then the turn in progress.
- */
 export function RunTimeline({ runId, state, mate, composer, onAnswer, onOpenFile }: RunTimelineProps) {
   const { items, live } = state;
   const lastItem = items.at(-1);

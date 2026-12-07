@@ -1,8 +1,3 @@
-/**
- * One timer for every running clock in the window, aligned to the second (T3 Code's
- * client-runtime `secondTick`). It runs only while something listens.
- */
-
 type Listener = () => void;
 
 const listeners = new Set<Listener>();

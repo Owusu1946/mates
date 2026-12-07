@@ -3,8 +3,8 @@ import { test } from "node:test";
 import { dayNameFor, isValidName, nameHint, nextDayName } from "./LeaderSetup.logic.ts";
 
 test("the lead mate is named for today to start", () => {
-  assert.equal(dayNameFor(new Date(2026, 10, 23)), "Kojo"); // a Monday
-  assert.equal(dayNameFor(new Date(2026, 10, 22)), "Kwesi"); // a Sunday
+  assert.equal(dayNameFor(new Date(2026, 10, 23)), "Kojo");
+  assert.equal(dayNameFor(new Date(2026, 10, 22)), "Kwesi");
 });
 
 test("shuffle walks the week, starting after today for a name of their own", () => {

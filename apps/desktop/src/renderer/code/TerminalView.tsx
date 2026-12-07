@@ -7,7 +7,6 @@ import { OUTPUTS } from "../data/sampleRuns.ts";
 import { resolveColor } from "../lib/resolveColor.ts";
 import { useAppearance } from "../theme/appearance.ts";
 
-/** The terminal in our colours: canvas, ink, and the theme's red, green, yellow and accent. */
 function terminalTheme(): ITheme {
   const ink = resolveColor("--ink");
   const red = resolveColor("--danger-ink");
@@ -39,15 +38,8 @@ function terminalTheme(): ITheme {
   };
 }
 
-/** Output written a line at a time, as a command prints it. */
 const LINE_MS = 45;
 
-/**
- * One terminal screen on xterm.js with its WebGL renderer, the renderer VS Code uses (stack.md §6).
- * The terminal lives in a ref and output goes straight to `write`: no React state in its render
- * loop, as T3 Code keeps theirs. For now it plays the run's output; later the same view reads a
- * real shell on this computer.
- */
 export function TerminalView({ outputIds, visible }: { outputIds: string[]; visible: boolean }) {
   const host = useRef<HTMLDivElement>(null);
   const terminal = useRef<{ term: Terminal; fit: FitAddon } | null>(null);
@@ -70,11 +62,9 @@ export function TerminalView({ outputIds, visible }: { outputIds: string[]; visi
     term.open(host.current!);
     try {
       const webgl = new WebglAddon();
-      // A lost GPU context falls back to xterm's DOM renderer.
       webgl.onContextLoss(() => webgl.dispose());
       term.loadAddon(webgl);
     } catch {
-      // No WebGL here: the DOM renderer is fine.
     }
     terminal.current = { term, fit };
 
@@ -102,7 +92,6 @@ export function TerminalView({ outputIds, visible }: { outputIds: string[]; visi
     };
   }, []);
 
-  // New output plays in line by line; anything already shown stays.
   useEffect(() => {
     const pending = queue.current;
     const fresh = outputIds.slice(written.current);
@@ -124,7 +113,6 @@ export function TerminalView({ outputIds, visible }: { outputIds: string[]; visi
     if (terminal.current) terminal.current.term.options.theme = terminalTheme();
   }, [dark, theme]);
 
-  // A terminal measured while hidden has no size; fit it when its tab shows.
   useEffect(() => {
     if (visible) requestAnimationFrame(() => terminal.current?.fit.fit());
   }, [visible]);

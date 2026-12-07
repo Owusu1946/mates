@@ -2,7 +2,6 @@ import { Switch } from "../components/ui/Switch.tsx";
 import { setPreference, usePreferences } from "./preferences.ts";
 import { Group, Row, SettingsPage } from "./SettingsParts.tsx";
 
-/** When Mates tells you something on this computer, and how quietly. */
 export function NotificationsSettings() {
   const { notifications } = usePreferences();
   const set = (change: Partial<typeof notifications>) => setPreference("notifications", change);

@@ -26,10 +26,6 @@ import type { ColorScheme } from "../theme/appearance.logic.ts";
 import { THEMES } from "../theme/appearance.logic.ts";
 import { setAppearance, useAppearance } from "../theme/appearance.ts";
 
-/**
- * The previews' own colours. They show a scheme or theme whatever the app is using right now, so
- * they can't use the live tokens; the values are the themes' canvas, raised, line and brand.
- */
 const SCHEME_PREVIEW = {
   light: { canvas: "#fcfcfc", raised: "#ffffff", line: "#e4e4e7", ink: "#d4d4d8" },
   dark: { canvas: "#000000", raised: "#0f0f0f", line: "#262626", ink: "#404040" },
@@ -80,12 +76,9 @@ type SettingsDialogProps = ChatActivitySettingsProps & {
   onOpenChange: (open: boolean) => void;
   you: string;
   onSignOut: () => void;
-  /** The crew, lead first, for each mate's own memories. */
   mates: Mate[];
   profile?: SampleProfile;
-  /** Whether the coding tools show right now, for the Coding tab's status line. */
   codingShown: boolean;
-  /** The tab it opens on, e.g. Usage from the profile menu. */
   section?: string;
 };
 
@@ -104,7 +97,6 @@ export function SettingsDialog({ open, onOpenChange, you, onSignOut, mates, acti
   );
 }
 
-/** Search stays local to the open dialog; choosing a result opens its settings section. */
 function SettingsTabs({ you, onSignOut, mates, activityMode, onActivityMode, profile, codingShown, section = "account" }: Omit<SettingsDialogProps, "open" | "onOpenChange">) {
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(section);
@@ -246,10 +238,6 @@ function ChatActivitySettings({ activityMode, onActivityMode }: ChatActivitySett
   );
 }
 
-/**
- * Whether Mates shows its coding tools. Mates is a personal assistant first, so by default they
- * appear only once you start coding; until then, code a mate does shows as a card in its chat.
- */
 function CodingSettings({ shown }: { shown: boolean }) {
   const { preference, engaged } = useCoding();
   return (

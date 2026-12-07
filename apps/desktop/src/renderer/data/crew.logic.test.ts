@@ -90,7 +90,6 @@ test("previews read markdown as plain text, as the chat shows it", () => {
   assert.equal(plainText("> Quoted\n1. First\n2) Second"), "Quoted First Second");
   assert.equal(plainText("| City | Cost |\n| --- | --- |\n| Kumasi | GH¢400 |"), "City Cost Kumasi GH¢400");
   assert.equal(plainText("```ts\nconst a = 1;\n```"), "const a = 1;");
-  // Underscores and stars inside words or sums stay as written.
   assert.equal(plainText("snake_case_name costs 2 * 3 * 4"), "snake_case_name costs 2 * 3 * 4");
   assert.equal(previewLine({ from: "Akua", text: "## Plan\n**Kumasi** wins", at: "" }, "group"), "Akua: Plan Kumasi wins");
 });

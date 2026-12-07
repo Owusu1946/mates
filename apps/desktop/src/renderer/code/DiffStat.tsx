@@ -2,7 +2,6 @@ import { memo } from "react";
 import { cn } from "../lib/utils.ts";
 import { compactCount } from "./diffStat.logic.ts";
 
-/** "+12 −3" in mono, after T3 Code's DiffStatLabel. `aligned` lines counts up in a column. */
 export const DiffStat = memo(function DiffStat({ additions, deletions, layout = "inline" }: { additions: number; deletions: number; layout?: "inline" | "aligned" }) {
   return (
     <span

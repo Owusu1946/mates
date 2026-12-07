@@ -2,11 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { useReducedMotion } from "../hooks/useReducedMotion.ts";
 import { cutAt, revealNext } from "./reveal.logic.ts";
 
-/**
- * A streaming reply's text as it should show this frame (rules: reveal.logic.ts). Only the row
- * using it re-renders each frame, and only while it's catching up. Text already there when the
- * row first shows (opening a chat mid-reply) shows at once; with reduced motion, everything does.
- */
 export function useRevealedText(text: string): string {
   const reduced = useReducedMotion();
   const [shown, setShown] = useState(text.length);

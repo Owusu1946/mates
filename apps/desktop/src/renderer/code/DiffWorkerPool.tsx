@@ -3,12 +3,6 @@ import { WorkerPoolManager } from "@pierre/diffs/worker";
 import DiffsWorker from "@pierre/diffs/worker/worker.js?worker";
 import { useEffect, useState, type ReactNode } from "react";
 
-/**
- * Diffs are parsed and highlighted off the main thread, in one pool the whole window shares
- * (T3 Code's DiffWorkerPoolProvider). Half the cores, between 2 and 6 workers; when the last diff
- * closes, the pool lingers 30 s so reopening the panel is instant, then shuts down. Highlighting
- * carries both themes, so switching Light and Dark re-colours without re-highlighting.
- */
 
 const IDLE_TTL_MS = 30_000;
 const poolSize = () => Math.max(2, Math.min(6, Math.floor((navigator.hardwareConcurrency || 4) / 2)));
@@ -24,7 +18,6 @@ function ensure() {
   return shared;
 }
 
-/** Counted in an effect, not during render, so a render that never commits holds nothing. */
 function acquire() {
   const pool = ensure();
   clearTimeout(pool.idle);

@@ -4,10 +4,6 @@ import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { cn } from "../../lib/utils.ts";
 import { Icon, type IconName } from "./Icon.tsx";
 
-/**
- * A dropdown menu on Base UI, as T3 Code builds theirs (components/ui/menu.tsx): Base UI owns
- * focus, keyboard and positioning; this owns the look.
- */
 export function Menu({
   trigger,
   triggerTooltip,
@@ -22,7 +18,6 @@ export function Menu({
   children: ReactNode;
   side?: "top" | "bottom";
   align?: "start" | "end";
-  /** Open it from elsewhere too, like a keyboard shortcut. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
 }) {
@@ -54,7 +49,6 @@ export function MenuItem({ icon, children, className, ...rest }: ComponentProps<
   );
 }
 
-/** A set of choices where one is on, like the colour scheme. The menu stays open while you choose. */
 export function MenuRadioGroup<T extends string>({ value, onChange, children }: { value: T; onChange: (value: T) => void; children: ReactNode }) {
   return (
     <BaseMenu.RadioGroup value={value} onValueChange={(next) => onChange(next as T)}>
@@ -79,10 +73,6 @@ export function MenuRadioItem({ value, icon, children }: { value: string; icon?:
   );
 }
 
-/**
- * A few choices side by side in one row, like System / Light / Dark: icon buttons that stay in
- * the menu's keyboard order. Each needs a label for screen readers and the tooltip.
- */
 export function MenuSegmented<T extends string>({ value, onChange, options }: { value: T; onChange: (value: T) => void; options: { value: T; label: string; icon: IconName }[] }) {
   return (
     <BaseMenu.RadioGroup value={value} onValueChange={(next) => onChange(next as T)} className="flex gap-0.5 rounded-lg bg-soft p-0.5">
@@ -102,7 +92,6 @@ export function MenuSegmented<T extends string>({ value, onChange, options }: { 
   );
 }
 
-/** A row that opens a second menu beside it, for a longer list such as the themes. */
 export function MenuSubmenu({ icon, label, detail, children }: { icon?: IconName; label: string; detail?: ReactNode; children: ReactNode }) {
   return (
     <BaseMenu.SubmenuRoot>

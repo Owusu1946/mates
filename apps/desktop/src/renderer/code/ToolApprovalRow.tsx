@@ -9,10 +9,6 @@ type ToolApprovalRowProps = {
   onAnswer: (allow: boolean) => void;
 };
 
-/**
- * A command the mate won't run without your OK, in the timeline where it came up (T3 Code's
- * TimelinePendingApprovalRow). The run waits here until you answer.
- */
 export const ToolApprovalRow = memo(function ToolApprovalRow({ approval, mateName, onAnswer }: ToolApprovalRowProps) {
   const open = approval.state === "open";
   return (

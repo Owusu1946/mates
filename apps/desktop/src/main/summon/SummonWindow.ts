@@ -5,26 +5,17 @@ export type SummonSources = { preload: string; url: string };
 
 export type Summon = {
   toggle: () => void;
-  /** The shortcut it got, or null when every choice was taken by another app. */
   shortcut: string | null;
-  /** Moves to another shortcut, keeping the old one if the new one is taken. Returns the one in use. */
   setShortcut: (accelerator: string) => string | null;
 };
 
-/**
- * The summon bar: a floating pill, made once and kept hidden, so the shortcut opens it at once
- * from any app, even with the main window closed. It hides when you click away or press Escape,
- * and "Open in Mates" carries the conversation into the full app.
- */
 export function installSummon(
   sources: SummonSources,
-  { openInMates, intercept }: { openInMates: (handoff: SummonHandoff) => void; /** Takes the shortcut first, like the notch on its screen. */ intercept?: () => boolean },
+  { openInMates, intercept }: { openInMates: (handoff: SummonHandoff) => void;   intercept?: () => boolean },
 ): Summon {
   const window = new Electron.BrowserWindow(summonOptions(sources.preload));
-  // Left out of screen captures, so asking about your screen shows the screen, not the bar.
   window.setContentProtection(true);
   if (process.platform === "darwin") {
-    // Over full-screen apps and on every Space, like Spotlight.
     window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
     window.setAlwaysOnTop(true, "pop-up-menu");
   }
@@ -36,7 +27,6 @@ export function installSummon(
   const hide = () => {
     if (!window.isVisible()) return;
     window.hide();
-    // On a Mac, focus goes back to the app you were in only if Mates steps aside too.
     if (process.platform === "darwin" && !Electron.BrowserWindow.getAllWindows().some((other) => other !== window && other.isVisible())) Electron.app.hide();
   };
 
@@ -93,10 +83,6 @@ export function installSummon(
   };
 }
 
-/**
- * Hand-offs wait here until the main window's page takes them: it may still be loading, or
- * opening for the first time. The page is told one is ready and asks for it.
- */
 export function installHandoffs(): { deliver: (window: Electron.BrowserWindow, handoff: SummonHandoff) => void } {
   let pending: SummonHandoff | null = null;
   Electron.ipcMain.handle("mates:take-handoff", () => {

@@ -10,21 +10,17 @@ import { cn } from "../lib/utils.ts";
 export type MessageAction =
   | { type: "reply" }
   | { type: "pin" }
-  /** Thumbs down says why (the phone's reasons); the same thumb again takes the rating back. */
   | { type: "rate"; rating: "up" | "down"; reason?: FeedbackReason }
   | { type: "version"; index: number }
   | { type: "regenerate" }
   | { type: "edit" }
   | { type: "retry" };
 
-/** What a row may offer, decided by the timeline: replying is for groups, asking again for the last reply. */
 export type RowActions = {
   onAction: (message: Message, action: MessageAction) => void;
   replyable: boolean;
   regenerable: boolean;
-  /** The latest mate reply keeps its actions showing; the rest appear on hover or focus. */
   latest: boolean;
-  /** A reply is on its way, so nothing that starts another can run. */
   busy: boolean;
 };
 
@@ -40,11 +36,6 @@ function Action({ icon, label, onClick, active = false, disabled = false, classN
   );
 }
 
-/**
- * The row under a message: copy for everything; reply, pin, ask again and thumbs for a mate's
- * reply; edit and pin for yours. Hidden until you hover or tab to the message, so the chat stays
- * quiet, except under the latest reply. A pinned message keeps its pin showing, as its marker.
- */
 export function MessageActions({ message, actions, mine }: { message: Message; actions: RowActions; mine: boolean }) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {

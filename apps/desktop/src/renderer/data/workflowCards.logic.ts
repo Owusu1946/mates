@@ -1,18 +1,5 @@
 import type { BriefRow, Card, CardMate, ComputerFile, DeckStatus, HandoffStatus, ScreenPoint } from "./sampleCrew.ts";
 
-/**
- * The cards in a mate's reply (the API's WorkflowCard, apps/api/src/integrations.ts) as the cards
- * the desktop draws. Pure, so every kind's rules are tested without React. The phone's rules hold:
- *
- * - A card still running in a reply that was stopped reads as stopped (chat-thread.tsx shownCard).
- * - The "Starting" placeholder a run begins with shows nothing (workflow-card.tsx).
- * - Speaker cards split a group's reply into rows already (messages.logic.ts), so they're not cards.
- * - A kind the desktop can't act on yet says what it is, and sends you to the phone when it's
- *   waiting for you.
- *
- * Only the fields read here are declared: importing the API's type would pull its source into the
- * desktop's build.
- */
 
 type Mateish = { id: string; name: string };
 type ApiMate = Mateish & { gradient: [string, string, string]; shape?: string | null };
@@ -59,7 +46,6 @@ type ApiCard = {
 };
 
 export type CardContext = {
-  /** The reply was stopped: anything still running in it stopped too. */
   stopped: boolean;
 };
 
@@ -82,10 +68,8 @@ const when = (iso: string | null | undefined) => {
 const rows = (pairs: { label: string; value: string }[] | undefined): BriefRow[] => (pairs ?? []).map((pair) => ({ label: pair.label, text: pair.value }));
 const app = (card: ApiCard) => ({ slug: card.toolkit ?? "", name: card.name ?? card.toolkit ?? "" });
 
-/** The run starting up, before it has anything to show. */
 const isPlaceholder = (card: ApiCard) => card.kind === "step" && card.phase === "running" && !card.activity?.length && !card.stage && !card.logo;
 
-/** One API card as the desktop's, or null when it shows nothing. */
 const cardMate = (mate: ApiMate): CardMate => ({ id: mate.id, name: mate.name, gradient: mate.gradient, ...(mate.shape ? { shape: mate.shape } : {}) });
 
 export function toCard(api: ApiCard, context: CardContext): Card | null {
@@ -173,10 +157,8 @@ export function toCard(api: ApiCard, context: CardContext): Card | null {
     case "consult":
       return api.consult ? { type: "consult", mate: cardMate(api.consult.mate), question: api.consult.question, found: api.consult.found } : null;
     case "page":
-      // A live page the mate wrote shows itself; a document page still says what it is.
       if (api.page?.format === "app") {
         const { pageId, title, height, draftId, error } = api.page;
-        // A page cut off by Stop while it was being written won't finish: it reads as not made.
         const status = api.page.status === "writing" ? (stopped ? "failed" : "writing") : api.page.status === "editing" && !stopped ? "editing" : api.page.status === "failed" ? "failed" : undefined;
         return { type: "appPage", pageId, title, ...(height ? { height } : {}), ...(status ? { status } : {}), ...(draftId && status === "writing" ? { draftId } : {}), ...(error ? { error } : {}) };
       }
@@ -189,7 +171,6 @@ export function toCard(api: ApiCard, context: CardContext): Card | null {
       const statuses = ["queued", "running", "waiting", "done", "failed", "cancelled"] as const;
       const waits = ["approval", "login", "question", "user_control"] as const;
       const raw = statuses.find((status) => status === computer.status) ?? "running";
-      // A reply that was stopped stopped its task too, as far as this card knows.
       const status = stopped && (raw === "running" || raw === "queued" || raw === "waiting") ? "cancelled" : raw;
       const waitingFor = waits.find((wait) => wait === computer.waitingFor);
       const step = computer.steps?.at(-1)?.label;
@@ -203,16 +184,10 @@ export function toCard(api: ApiCard, context: CardContext): Card | null {
     case "browser":
       return { type: "summary", icon: "globe", title: label, detail: api.detail, state: phase, onPhone: phase === "waiting" };
     default:
-      // Decks, pages, rides, meeting prep, friend requests, GitHub: what it is, and the phone when it needs you.
       return { type: "summary", icon: api.kind === "prep" ? "clock" : api.kind === "deck" || api.kind === "page" ? "file" : "info", title: label, detail: api.detail, state: phase, onPhone: phase === "waiting" };
   }
 }
 
-/**
- * A reply's cards in order, ready to draw. Web search results don't show as a list of their own
- * when the reply has its sources: the citations and the sources pill already show those pages (the
- * API means to send one or the other, agent-chat.ts).
- */
 export function cardsOf(content: readonly unknown[], context: CardContext): Card[] {
   const cards = content.flatMap((part) => {
     const api = cardOf(part);

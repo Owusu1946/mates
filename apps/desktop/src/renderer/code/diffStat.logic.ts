@@ -1,15 +1,9 @@
-/**
- * Counting a change: +/− per file from its patch, the changed files as a folder tree, and short
- * counts (T3 Code's DiffStatLabel and lib/turnDiffTree).
- */
-
 export type FileStat = { path: string; additions: number; deletions: number };
 
 export type TreeNode =
   | { kind: "dir"; name: string; path: string; additions: number; deletions: number; children: TreeNode[] }
   | { kind: "file"; name: string; path: string; additions: number; deletions: number };
 
-/** Added and removed lines in a unified patch, leaving out the file header lines. */
 export function patchStat(path: string, patch: string): FileStat {
   let additions = 0;
   let deletions = 0;
@@ -25,7 +19,6 @@ export function totalStat(files: FileStat[]): { additions: number; deletions: nu
   return files.reduce((sum, file) => ({ additions: sum.additions + file.additions, deletions: sum.deletions + file.deletions }), { additions: 0, deletions: 0 });
 }
 
-/** 999 · 1.2k · 12k · 1.5m */
 export function compactCount(value: number): string {
   if (value < 1000) return String(value);
   const short = (n: number, unit: string) => `${n < 10 ? n.toFixed(1).replace(/\.0$/, "") : Math.round(n)}${unit}`;
@@ -35,10 +28,6 @@ export function compactCount(value: number): string {
 
 type Dir = { dirs: Map<string, Dir>; files: FileStat[] };
 
-/**
- * The files as folders, sorted folders first, with single-folder chains joined into one row
- * ("apps/mobile/app") so a deep path doesn't cost a row per level.
- */
 export function fileTree(files: FileStat[]): TreeNode[] {
   const root: Dir = { dirs: new Map(), files: [] };
   for (const file of files) {
@@ -57,7 +46,6 @@ export function fileTree(files: FileStat[]): TreeNode[] {
       .map(([name, child]): TreeNode => {
         let label = name;
         let current = child;
-        // Join a folder with its only child folder while it holds no files of its own.
         while (current.files.length === 0 && current.dirs.size === 1) {
           const [nextName, next] = [...current.dirs.entries()][0]!;
           label = `${label}/${nextName}`;

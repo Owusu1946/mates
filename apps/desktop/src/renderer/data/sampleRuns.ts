@@ -1,24 +1,14 @@
-/**
- * Sample coding runs for the Code view: Yaw's past runs, one waiting on you, and one that plays
- * live when you open it. Like T3 Code's timeline data, steps carry only a label and ids; patches
- * and command output are looked up by id when a row or panel shows them.
- */
-
 export type StepKind = "think" | "read" | "search" | "edit" | "command";
 
 export type Step = {
   id: string;
   kind: StepKind;
-  /** "Read", "Ran", "Thought about…" */
   label: string;
-  /** A path or a command, shown in mono after the label. */
   target?: string;
-  /** How long the step takes when played. */
   ms: number;
   patchId?: string;
   outputId?: string;
   failed?: boolean;
-  /** A think step's reasoning: a **heading** line, then paragraphs and lists. */
   thought?: string;
 };
 
@@ -28,7 +18,6 @@ export type RunItem =
   | { type: "approval"; id: string; command: string; reason: string; state: "open" | "allowed" | "denied" }
   | { type: "changes"; id: string; patchIds: string[] };
 
-/** What a live run does next. Approvals pause it until you answer. */
 export type ScriptEvent =
   | { type: "step"; step: Step }
   | { type: "approval"; id: string; command: string; reason: string; denied: string }
@@ -45,15 +34,11 @@ export type Run = {
   where: "this PC" | "cloud";
   pr?: number;
   items: RunItem[];
-  /** Plays when the run is opened (or, for one waiting on you, once you answer). */
   script: ScriptEvent[];
-  /** Cloud runs have none: their output is read-only in the timeline. */
   terminals: Terminal[];
-  /** Patches already in the run before anything plays. */
   patchIds: string[];
 };
 
-// ── Patches ───────────────────────────────────────────────────────────────────────────────────
 
 export const PATCHES: Record<string, { path: string; patch: string }> = {
   "signin-apple": {
@@ -190,7 +175,6 @@ export const PATCHES: Record<string, { path: string; patch: string }> = {
   },
 };
 
-// ── Command output, with the colours test runners print ────────────────────────────────────────
 
 const E = "\u001b[";
 
@@ -205,11 +189,9 @@ export const OUTPUTS: Record<string, string> = {
   "csv-test": `${E}2m$ npm test -- export${E}0m\r\n\r\n ${E}32m✓${E}0m src/export/csv.test.ts ${E}2m(3 tests)${E}0m 12ms\r\n\r\n ${E}1mTests${E}0m  ${E}1;32m3 passed${E}0m ${E}2m(3)${E}0m\r\n`,
 };
 
-// ── Runs ─────────────────────────────────────────────────────────────────────────────────────
 
 const step = (id: string, kind: StepKind, label: string, target: string | undefined, ms: number, extra: Partial<Step> = {}): Step => ({ id, kind, label, ...(target ? { target } : {}), ms, ...extra });
 
-/** A thinking step. It takes as long as its words need to stream in, at a reading pace. */
 const think = (id: string, thought: string): Step => step(id, "think", "Thought", undefined, Math.min(9000, 600 + thought.split(/\s+/).length * 32), { thought });
 
 export const RUNS: Run[] = [
@@ -383,7 +365,6 @@ Packages are in. I'll set the system time to 23:30 UTC on the 20th inside the te
   },
 ];
 
-/** A follow-up turn for any run: Yaw checks again and answers. */
 export function followUpScript(text: string, turn: number): ScriptEvent[] {
   return [
     {
@@ -400,7 +381,6 @@ You asked: "${text.trim().slice(0, 120)}". Nothing in the change needs undoing f
   ];
 }
 
-/** A run started from a repo's page: Yaw looks around, checks, and reports back. */
 export function newRun(repo: { id: string; where: Run["where"] }, where: Run["where"], text: string, count: number): Run {
   const title = text.trim().replace(/\s+/g, " ");
   const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 32) || "change";

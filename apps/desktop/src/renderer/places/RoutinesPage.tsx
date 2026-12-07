@@ -18,10 +18,8 @@ const RUN_TONE = { done: "bg-ok", working: "bg-brand", needsYou: "bg-caution", f
 const HOURS = Array.from({ length: 24 }, (_, hour) => ({ value: String(hour), label: String(hour).padStart(2, "0") }));
 const MINUTES = Array.from({ length: 60 }, (_, minute) => ({ value: String(minute).padStart(2, "0"), label: String(minute).padStart(2, "0") }));
 
-/** When it runs, in words: its date for a one-off, else its days and time. */
 const whenText = (routine: Routine) => (routine.once !== null ? onceText(routine.once, routine.timezone) : scheduleText(routine.days, routine.time));
 
-/** What can be changed and saved; the rest (on, runs, who) the API keeps. */
 const edits = (routine: Routine) => JSON.stringify([routine.name, routine.task, [...routine.days].sort(), routine.time]);
 
 type DetailProps = {
@@ -34,9 +32,7 @@ type DetailProps = {
   onDelete: () => void;
 };
 
-/** One routine, editable: what it does, who does it, when, and how it went before. */
 function RoutineDetail({ routine, isNew, mate, now, onSave, onToggle, onDelete }: DetailProps) {
-  // Your changes stay here until you save them; on and off go to the API at once.
   const [draft, setDraft] = useState(routine);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -149,22 +145,16 @@ function RoutineDetail({ routine, isNew, mate, now, onSave, onToggle, onDelete }
   );
 }
 
-/**
- * Things your mates do on a schedule, as on the phone (apps/mobile/app/(app)/routine.tsx): the list
- * on the left with each one's schedule and switch, the one you pick on the right to change.
- */
 export function RoutinesPage({ mates, leadId, mateOf }: { mates: Mate[]; leadId: string | null; mateOf: (chatId: string | null) => string | null }) {
   const { routines, loading, error } = useRoutines(mateOf);
   const actions = useRoutineActions();
   const [selected, setSelected] = useState<string | null>(null);
-  // A routine made here, until it's saved; new ones run in your lead mate's chat.
   const [fresh, setFresh] = useState<Routine | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const now = Date.now();
   const routine = fresh ?? routines.find((candidate) => candidate.id === selected) ?? routines[0];
   const mateById = Object.fromEntries(mates.map((mate) => [mate.id, mate]));
 
-  /** Runs a change from the list; the API's reason shows when it says no. */
   const attempt = async (work: () => Promise<unknown>) => {
     setActionError(null);
     try {

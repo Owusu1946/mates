@@ -7,10 +7,8 @@ import { gradientOf } from "../theme/matePalette.ts";
 import type { Leader } from "./LeaderScreen.tsx";
 import { OnboardingScreen } from "./OnboardingScreen.tsx";
 
-/** As on the phone (apps/mobile/src/onboarding/about-data.ts). */
 const MAX_BIO = 4_000;
 
-/** Starters for people who don't know where to begin: each adds a line to finish in their words. */
 const PROMPTS = [
   { label: "What you do", line: "I work as " },
   { label: "Your people", line: "The people who matter most to me are " },
@@ -18,11 +16,6 @@ const PROMPTS = [
   { label: "How you like things", line: "I like things done " },
 ];
 
-/**
- * Tell the new lead mate about yourself. Skippable, since the mates also learn as you chat; the
- * name is the one friends see (sign-up never asks for it). One question decides whether Mates
- * shows its coding tools from the start; a no still lets them appear once you start coding.
- */
 export function AboutScreen({ leader, onDone }: { leader: Leader; onDone: (myName: string, bio: string, codes: boolean) => Promise<string | null> }) {
   const [myName, setMyName] = useState("");
   const [bio, setBio] = useState("");
@@ -31,7 +24,6 @@ export function AboutScreen({ leader, onDone }: { leader: Leader; onDone: (myNam
   const [error, setError] = useState<string | null>(null);
   const ready = bio.trim().length >= 3;
 
-  /** Saves, then the flow moves on; a failure shows here, and pressing again retries. */
   function save(text: string) {
     if (saving) return;
     setSaving(true);

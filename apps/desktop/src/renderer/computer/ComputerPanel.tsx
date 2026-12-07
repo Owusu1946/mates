@@ -19,7 +19,6 @@ const PLACES: { value: ComputerPlace; label: string; icon: IconName }[] = [
 
 const TONES = { off: "bg-ink-soft", busy: "status-pulse bg-brand", ok: "bg-ok", needs: "status-pulse bg-caution", you: "bg-brand" } as const;
 
-/** Starting up: the boot steps, counted from when it started, written in place each second. */
 function Boot({ since, setup }: { since: string; setup: boolean }) {
   const started = Date.parse(since) || Date.now();
   return (
@@ -30,7 +29,6 @@ function Boot({ since, setup }: { since: string; setup: boolean }) {
   );
 }
 
-/** A task stopped for you: your OK, a sign-in you do yourself, or a question to answer. */
 function Waiting({ goal, driver, computer, busy, run }: { goal: ComputerGoalView; driver: string; computer: Computer; busy: boolean; run: (work: () => Promise<unknown>) => void }) {
   const [reply, setReply] = useState("");
   const kind = goal.waitingFor;
@@ -86,10 +84,6 @@ function Waiting({ goal, driver, computer, busy, run }: { goal: ComputerGoalView
 
 const LINK_TEXT = { off: "Not linked", connecting: "Connecting…", online: "Connected", offline: "Offline, reconnecting" } as const;
 
-/**
- * This PC, for real: whether it's linked, whether mates may use its screen and apps (a grant kept on
- * your account, so the PC and the API agree), and Pause, which holds every mate until you resume.
- */
 function ThisPcSettings() {
   const link = usePcLinkStatus();
   const devices = usePcDevices();
@@ -132,7 +126,6 @@ function ThisPcSettings() {
   );
 }
 
-/** Where your computer is: the app's cloud computer, or this PC (lending, from the desktop plan). */
 function PlaceSettings() {
   const [place, setPlace] = useState<ComputerPlace>("cloud");
   return (
@@ -169,11 +162,6 @@ type ComputerPanelProps = {
   mates: Record<string, Mate>;
 };
 
-/**
- * Your computer beside the chat. One desktop your mates share (apps/api/src/computers.ts): who's
- * using it now, its screen live, Take over and Turn off, anything waiting on you, and where it is.
- * The same in every chat, because it's the same computer.
- */
 export function ComputerPanel({ computer, mates }: ComputerPanelProps) {
   const [confirmOff, setConfirmOff] = useState(false);
   const [busy, setBusy] = useState(false);

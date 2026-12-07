@@ -2,19 +2,9 @@ import * as Electron from "electron";
 import { HIDDEN_ARG } from "./DesktopPrefs.logic.ts";
 
 export type AppControls = {
-  /** Brings the main window forward, opening it again if it was closed. */
   showMain: () => Electron.BrowserWindow;
 };
 
-/**
- * One running copy, and each system's own habits for windows. With the tray and the hidden
- * summon bar, closing the main window leaves Mates running, so the bar still opens from any app;
- * Quit in the tray or the app menu ends it. `onReady` runs once Electron is ready and before the
- * first window, so guards, menus and the tray cover it. Started at login hidden (`startHidden`),
- * there's no first window: the tray, the summon bar and the PC link run, and the tray opens the
- * window as usual. Returns whether this is the copy that keeps
- * running, so the caller can set up what has to exist before Electron is ready.
- */
 export function startLifecycle({
   onReady,
   openWindow,
@@ -23,13 +13,10 @@ export function startLifecycle({
 }: {
   onReady: (controls: AppControls) => void;
   openWindow: () => Electron.BrowserWindow;
-  /** Settings → This computer: closing the window quits, instead of leaving Mates in the tray. */
   quitOnClose?: () => boolean;
-  /** This launch starts in the tray, without the window (a login item's launch). */
   startHidden?: () => boolean;
 }): boolean {
   if (!Electron.app.requestSingleInstanceLock()) {
-    // Another copy runs; it brings its window forward (second-instance below).
     Electron.app.quit();
     return false;
   }
@@ -53,12 +40,9 @@ export function startLifecycle({
     return mainWindow;
   };
 
-  // A second launch brings the running window forward instead of opening another app; a login
-  // item's launch while Mates already runs changes nothing.
   Electron.app.on("second-instance", (_event, argv) => {
     if (!argv.includes(HIDDEN_ARG)) showMain();
   });
-  // The Dock icon on a Mac reopens the window; the hidden summon bar doesn't count as one.
   Electron.app.on("activate", () => {
     if (!mainWindow) open();
   });

@@ -2,10 +2,6 @@ import { useRef, type ClipboardEvent, type KeyboardEvent } from "react";
 
 const LENGTH = 6;
 
-/**
- * Six boxes for an emailed code. Typing moves to the next box, Backspace to the one before, and a
- * pasted code fills them all; `onComplete` fires once all six are in.
- */
 export function CodeInput({ value, onChange, onComplete, label }: { value: string; onChange: (code: string) => void; onComplete: (code: string) => void; label: string }) {
   const boxes = useRef<(HTMLInputElement | null)[]>([]);
   const digits = Array.from({ length: LENGTH }, (_, i) => value[i] ?? "");

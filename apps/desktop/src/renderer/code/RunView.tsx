@@ -11,7 +11,6 @@ import { isPlaying, runStatus, type RunAction, type RunState } from "./runPlayer
 import { RunTimeline } from "./RunTimeline.tsx";
 import { TerminalDrawer } from "./TerminalDrawer.tsx";
 
-/** What stays the same as you move between runs: which panels are open and how diffs show. */
 export type CodePanels = { diff: boolean; terminal: boolean; diffStyle: DiffStyle; wrap: boolean; focusPath: string | null };
 
 type RunViewProps = {
@@ -25,15 +24,9 @@ type RunViewProps = {
   draft: string;
   onDraft: (text: string) => void;
   composerRef: Ref<ComposerEditorHandle>;
-  /** The coding tools: Diff panel, terminal, branch toolbar. Off, a run is the readable timeline. */
   workbench: boolean;
 };
 
-/**
- * A coding run: the timeline and composer in a column with the terminal drawer under them, and
- * the Diff panel beside (T3 Code's ChatView for a project thread). Without the coding tools it's
- * only the timeline: what the mate thought, did and changed. Keyed by run.
- */
 export function RunView({ run, repoName, state, mate, dispatch, panels, onPanels, draft, onDraft, composerRef, workbench }: RunViewProps) {
   const status = runStatus(state);
   const playing = isPlaying(state);

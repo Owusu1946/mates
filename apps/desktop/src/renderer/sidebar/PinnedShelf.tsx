@@ -12,17 +12,11 @@ export type ShelfItem = {
   title: string;
   face: ReactNode;
   unread: boolean;
-  /** A mate waiting on you shows it on the shelf too. */
   needsYou: boolean;
   selected: boolean;
   jump: number | null;
 };
 
-/**
- * The mates you keep at hand, standing together at the top of the sidebar: their faces show what
- * they're doing, a dot says when something's new or someone needs you. Drag one to move it; hover
- * for the small unpin. The one just pinned hops up onto the shelf.
- */
 export function PinnedShelf({ items, hopped, onSelect }: { items: ShelfItem[]; hopped: string | null; onSelect: (id: string) => void }) {
   const [dragging, setDragging] = useState<string | null>(null);
   const [drop, setDrop] = useState<{ id: string; place: PinPlace } | null>(null);

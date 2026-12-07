@@ -20,7 +20,6 @@ function Line({ text }: { text: string }) {
   );
 }
 
-/** A thought's body: paragraphs and lists, with `code` and **bold**, in the quiet reasoning colour. */
 export function ThoughtText({ body }: { body: string }) {
   return (
     <div className="flex flex-col gap-2 text-sm leading-relaxed text-ink-soft">

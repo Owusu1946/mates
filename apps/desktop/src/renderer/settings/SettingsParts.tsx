@@ -3,11 +3,6 @@ import { cn } from "../lib/utils.ts";
 
 export { Select } from "../components/ui/Select.tsx";
 
-/**
- * The pieces every Settings page is made of, so they all read the same and stay quiet: a page with
- * a title and one line on what it's for, groups of rows, and rows with a label, an optional hint
- * and a control on the right.
- */
 
 export function SettingsPage({ title, description, children, actions, className }: { title: string; description?: string; children: ReactNode; actions?: ReactNode; className?: string }) {
   return (

@@ -14,13 +14,11 @@ type RunHeaderProps = {
   terminalOpen: boolean;
   onToggleDiff: () => void;
   onToggleTerminal: () => void;
-  /** The Diff and Terminal switches, only when the coding tools are on. */
   workbench: boolean;
 };
 
 const STATUS_TEXT: Record<RunStatus, string> = { working: "Working", waiting: "Needs you", done: "Done", ready: "Ready" };
 
-/** The run's title, where it runs, and the Diff and Terminal switches. */
 export function RunHeader({ run, repoName, status, diffOpen, terminalOpen, onToggleDiff, onToggleTerminal, workbench }: RunHeaderProps) {
   return (
     <header className="workspace-page-header flex h-13 shrink-0 items-center gap-4 border-b border-line px-6">

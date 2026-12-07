@@ -31,36 +31,6 @@ import {
 import { createPcDesktop, screenSupported } from "./PcDesktop.ts";
 import { refuseScreen } from "./PcDesktop.logic.ts";
 
-/**
- * This PC's link to Mates (apps/api/src/pc/pc-link.ts, where the protocol is written down): a
- * WebSocket the app keeps open while you're signed in, so mates can use this computer. It answers
- * `info` and `ping`, and on Windows the screen methods in PcDesktop.ts, but those only once the user
- * has let mates see the screen (the `screen` grant, sent with `ready` and again when it changes).
- *
- * Sign-in: the main process never holds the Clerk session, only a short-lived token per connect.
- * The page calls `window.mates.pc.connect({ apiUrl, token })` once signed in. Each later connect
- * (backoff, waking from sleep, the network coming back) asks the page for a fresh token with
- * `mates:pc-token-needed`, and the page answers by calling connect again. With no page open
- * (the window closed to the tray), the link waits for one and retries on its backoff.
- * Signing out calls `window.mates.pc.disconnect()`, which closes it and stops retrying.
- *
- * Device secret: a link made with a token gets a device secret in `ready`. It's kept in
- * pc-link.json under userData with the API's URL, encrypted by the system (safeStorage; not kept
- * at all where only plain-text storage is available). With it, the link starts as soon as the app
- * does and reconnects with no page open: started at login in the tray, or the window closed. A
- * refused secret (4401: revoked or rotated) is dropped and the page is asked for a token again.
- * Signing out forgets it here, and the page revokes it (DELETE /v1/pc/:id/secret).
- *
- * Notifications: the hello carries this PC's timezone and its notifications switch, the app says
- * `active` about once a minute while the person is using the PC (so their phone stays quiet), and
- * the API's `notify` frames go to whoever subscribed with `onNotify`.
- * Each notice is acknowledged (`notified`), so it isn't sent again when the link comes back, and
- * one already shown in the last 30 minutes isn't passed on again.
- *
- * The PC's id is made once and kept in pc-device.json under userData, with paused, so a pause
- * survives restarts. If the API says the id belongs to another account (someone else signed in on
- * this PC before), a new id is made and the link tries again.
- */
 
 const deviceFile = () => NodePath.join(Electron.app.getPath("userData"), "pc-device.json");
 
@@ -69,7 +39,6 @@ function readDevice(): DeviceFile {
   try {
     raw = NodeFS.readFileSync(deviceFile(), "utf8");
   } catch {
-    // First run.
   }
   const saved = parseDeviceFile(raw);
   if (saved) return saved;
@@ -82,13 +51,11 @@ function writeDevice(device: DeviceFile) {
   try {
     NodeFS.writeFileSync(deviceFile(), JSON.stringify(device));
   } catch {
-    // Not kept: the link still works, it just won't remember across restarts.
   }
 }
 
 const linkFile = () => NodePath.join(Electron.app.getPath("userData"), "pc-link.json");
 
-/** The kept device secret, decrypted, and the API it's for; null when there's none or it can't be read. */
 function readSecret(): { apiUrl: string; secret: string } | null {
   let raw: string | null = null;
   try {
@@ -101,19 +68,16 @@ function readSecret(): { apiUrl: string; secret: string } | null {
   try {
     return { apiUrl: saved.apiUrl, secret: Electron.safeStorage.decryptString(Buffer.from(saved.sealed, "base64")) };
   } catch {
-    // Another user's keystore, or a damaged file: link with a token, as on first run.
     return null;
   }
 }
 
-/** Keeps the secret, encrypted; where the system can't encrypt it, it isn't kept at all. */
 function writeSecret(apiUrl: string, secret: string) {
   const encrypted = Electron.safeStorage.isEncryptionAvailable() && !(process.platform === "linux" && Electron.safeStorage.getSelectedStorageBackend() === "basic_text");
   if (!encrypted) return forgetSecret();
   try {
     NodeFS.writeFileSync(linkFile(), JSON.stringify({ apiUrl, sealed: Electron.safeStorage.encryptString(secret).toString("base64") }), { mode: 0o600 });
   } catch {
-    // Not kept: the link still works while a page is open to hand over tokens.
   }
 }
 
@@ -121,14 +85,12 @@ function forgetSecret() {
   try {
     NodeFS.rmSync(linkFile(), { force: true });
   } catch {
-    // It can't be removed; the API refuses a revoked secret anyway.
   }
 }
 
 export function installDeviceLink(appOrigins: string[]) {
   let device = readDevice();
   let state: LinkState = "off";
-  // A kept secret links at once, with no page.
   let kept = readSecret();
   let enabled = kept !== null;
   let apiUrl: string | null = null;
@@ -141,18 +103,14 @@ export function installDeviceLink(appOrigins: string[]) {
   let activeTimer: ReturnType<typeof setInterval> | undefined;
   const notifyListeners = new Set<(frame: NotifyFrame) => void>();
   const shown = new ShownNotices();
-  // A reconnect waiting for the page's token: a token, null when none came in time, undefined when superseded.
   let tokenWait: { resolve: (token: string | null | undefined) => void; timer: ReturnType<typeof setTimeout> } | null = null;
 
-  // What the user lets mates use on this PC, as the API last said. Nothing until it says so.
   let grants: Record<string, boolean> = {};
-  // Checked once: whether this PC can drive its screen (Windows, with the driver's native package).
   const screen = screenSupported();
   const pcDesktop = createPcDesktop();
   const handlers = new Map<string, Handler>([
     ["info", () => ({ name: NodeOS.hostname(), platform: process.platform, appVersion: Electron.app.getVersion(), paused: device.paused, capabilities: screen ? ["screen"] : [] })],
     ["ping", () => ({ pong: true, at: new Date().toISOString() })],
-    // No `exec`: mates never get a shell or the files on this PC.
     ...pcDesktop.handlers,
   ]);
   const guard = (method: string) => refuseScreen(method, { supported: screen, granted: grants.screen === true });
@@ -173,7 +131,6 @@ export function installDeviceLink(appOrigins: string[]) {
     try {
       socket.send(JSON.stringify(frame));
     } catch {
-      // Closing; onclose takes it from here.
     }
   };
   const setPaused = (paused: boolean, tellApi: boolean) => {
@@ -193,7 +150,6 @@ export function installDeviceLink(appOrigins: string[]) {
     retryTimer = readyTimer = pingTimer = activeTimer = undefined;
   };
 
-  /** Drops the socket without retrying from its close. */
   const drop = () => {
     const old = socket;
     socket = null;
@@ -203,12 +159,10 @@ export function installDeviceLink(appOrigins: string[]) {
       try {
         old.close(1000);
       } catch {
-        // Already closed.
       }
     }
   };
 
-  /** A fresh token from the page, or null when none comes in time. */
   const askForToken = () =>
     new Promise<string | null | undefined>((resolve) => {
       if (tokenWait) {
@@ -230,7 +184,6 @@ export function installDeviceLink(appOrigins: string[]) {
     retryTimer = setTimeout(() => void reconnect(), backoffDelay(attempt++));
   };
 
-  /** Connects again: with the kept secret when there is one, otherwise with a fresh token from the page. */
   const reconnect = async () => {
     if (!enabled) return;
     drop();
@@ -267,7 +220,6 @@ export function installDeviceLink(appOrigins: string[]) {
         device: { id: device.id, name: NodeOS.hostname(), platform: process.platform, appVersion: Electron.app.getVersion(), capabilities: screen ? ["screen"] : [] },
         paused: device.paused,
         timezone: localTimezone(),
-        // This PC's own switch; a setting later.
         notifications: true,
       }));
       readyTimer = setTimeout(() => ws.close(4408), READY_MS);
@@ -280,7 +232,6 @@ export function installDeviceLink(appOrigins: string[]) {
         clearTimeout(readyTimer);
         attempt = 0;
         grants = frame.grants;
-        // A token hello gets a new secret: kept, so the next link needs no page.
         if (frame.deviceSecret && apiUrl) {
           kept = { apiUrl, secret: frame.deviceSecret };
           writeSecret(apiUrl, frame.deviceSecret);
@@ -289,11 +240,9 @@ export function installDeviceLink(appOrigins: string[]) {
         setState("online");
         clearInterval(pingTimer);
         pingTimer = setInterval(() => {
-          // Asleep, cut off or a dead proxy: no word back in time means close and start over.
           if (Date.now() - heardAt > SILENT_MS) return ws.close(4000);
           send({ type: "ping" });
         }, PING_EVERY_MS);
-        // In use: tell the API now and about once a minute, so the phone stays quiet meanwhile.
         const sayActive = () => {
           if (state === "online" && inUse(Electron.powerMonitor.getSystemIdleTime())) send({ type: "active" });
         };
@@ -301,14 +250,12 @@ export function installDeviceLink(appOrigins: string[]) {
         clearInterval(activeTimer);
         activeTimer = setInterval(sayActive, ACTIVE_EVERY_MS);
       } else if (frame.type === "notify") {
-        // Acknowledged even when already shown, so the API stops sending it again.
         send({ type: "notified", id: frame.id });
         if (!shown.fresh(noticeIds(frame), Date.now())) return;
         for (const listener of notifyListeners) {
           try {
             listener(frame);
           } catch {
-            // One listener failing doesn't stop the others.
           }
         }
       } else if (frame.type === "paused") setPaused(frame.paused, false);
@@ -316,20 +263,17 @@ export function installDeviceLink(appOrigins: string[]) {
       else if (frame.type === "call") void answerCall(frame, handlers, device.paused, undefined, guard).then(send);
     };
     ws.onerror = () => {
-      // onclose follows.
     };
     ws.onclose = (event) => {
       if (socket !== ws) return;
       socket = null;
       stopTimers();
       if (event.code === NOT_YOURS_CLOSE) {
-        // This PC's id is another account's: this account gets a new one, and links at once.
         device = { id: randomUUID(), paused: device.paused };
         writeDevice(device);
         attempt = 0;
       }
       if (dropsSecret(event.code, usedSecret)) {
-        // Revoked or rotated: forget it, and ask the page for a token straight away.
         kept = null;
         forgetSecret();
         attempt = 0;
@@ -352,7 +296,6 @@ export function installDeviceLink(appOrigins: string[]) {
     const { apiUrl: url, token } = value as { apiUrl?: unknown; token?: unknown };
     if (typeof url !== "string" || !linkUrl(url) || typeof token !== "string" || !token) return;
     enabled = true;
-    // A different API (another build, another account's server) starts over.
     if (apiUrl !== url) {
       apiUrl = url;
       drop();
@@ -371,7 +314,6 @@ export function installDeviceLink(appOrigins: string[]) {
   Electron.ipcMain.on("mates:pc-disconnect", (event) => {
     if (!isApp(event)) return;
     enabled = false;
-    // Signed out: the secret goes with the session (the page revokes it with the API).
     kept = null;
     forgetSecret();
     if (tokenWait) {
@@ -390,13 +332,10 @@ export function installDeviceLink(appOrigins: string[]) {
     return status();
   });
 
-  // Asleep, the socket is usually dead without knowing it: start over on waking and unlocking.
   Electron.powerMonitor.on("resume", connectNow);
   Electron.powerMonitor.on("unlock-screen", () => {
     if (state !== "online") connectNow();
   });
-  // The network coming back: Electron has no event for it in the main process, so look every few
-  // seconds and skip the rest of the backoff when it returns. (The page also reconnects on "online".)
   let networkUp = Electron.net.isOnline();
   const watchNetwork = setInterval(() => {
     const up = Electron.net.isOnline();
@@ -407,14 +346,11 @@ export function installDeviceLink(appOrigins: string[]) {
     clearInterval(watchNetwork);
     enabled = false;
     drop();
-    // Ends the mates' sessions and stops the driver, if a screen call ever loaded it.
     void pcDesktop.shutdown();
   });
 
-  // Started with a kept secret (at login, in the tray): link now, without waiting for a page.
   if (enabled) connectNow();
 
-  /** Notices from the API, for native notifications. Returns the unsubscribe. */
   const onNotify = (listener: (frame: NotifyFrame) => void) => {
     notifyListeners.add(listener);
     return () => void notifyListeners.delete(listener);
@@ -423,7 +359,6 @@ export function installDeviceLink(appOrigins: string[]) {
   return { status, onNotify };
 }
 
-/** This PC's IANA timezone, or nothing when the runtime can't say. */
 function localTimezone(): string | undefined {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;

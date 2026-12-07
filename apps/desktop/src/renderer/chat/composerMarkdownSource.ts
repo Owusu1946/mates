@@ -1,9 +1,3 @@
-/**
- * Shows the Markdown markers around styled text while the caret sits inside it, the way T3 Code's
- * composer does. Styled text becomes its Markdown source for as long as it is touched, then parses
- * back into styles once the caret leaves. `@tiptap/markdown` does the serializing and parsing, so the
- * source you see is exactly the draft that gets sent.
- */
 import { Extension, Mark, type Editor, type JSONContent } from "@tiptap/react";
 import {
   closeHistory,
@@ -33,7 +27,6 @@ type StyleMark = (typeof STYLE_MARKS)[number];
 type TextRange = { from: number; to: number };
 type Unit = { char: string; marks: readonly StyleMark[] };
 
-/** A styled range the selection touches, with the Markdown that shows its styles. */
 type Reveal = TextRange & { source: string; text: string };
 type SourceState = { detached: boolean; revealed: TextRange[] };
 
@@ -46,7 +39,6 @@ function touches(selection: Selection, { from, to }: TextRange): boolean {
     : selection.from < to && selection.to > from;
 }
 
-/** Contiguous runs of text that carry at least one style, one per outermost styled span. */
 function styledRanges(doc: ProseMirrorNode): TextRange[] {
   const ranges: TextRange[] = [];
   doc.descendants((node, pos) => {
@@ -69,7 +61,6 @@ function styledRanges(doc: ProseMirrorNode): TextRange[] {
   return ranges;
 }
 
-/** Where each character of the range sits in the document, with its style marks. */
 function unitsBetween(doc: ProseMirrorNode, { from, to }: TextRange): Unit[] {
   const units: Unit[] = [];
   doc.nodesBetween(from, to, (node, pos) => {
@@ -86,7 +77,6 @@ function unitsBetween(doc: ProseMirrorNode, { from, to }: TextRange): Unit[] {
   return units;
 }
 
-/** The inline nodes of the range, as JSON the Markdown serializer understands. */
 function inlineJson(doc: ProseMirrorNode, { from, to }: TextRange): JSONContent[] {
   const content: JSONContent[] = [];
   doc.nodesBetween(from, to, (node, pos) => {
@@ -113,7 +103,6 @@ function markdownSource(editor: Editor, doc: ProseMirrorNode, range: TextRange):
   return manager.serialize({ type: "paragraph", content: inlineJson(doc, range) }).replace(/\n+$/, "");
 }
 
-/** Whether parsing `source` gives back the same text with the same styles. */
 function roundTrips(editor: Editor, doc: ProseMirrorNode, range: TextRange, source: string): boolean {
   const manager = editor.markdown;
   if (!manager || source.length === 0) return false;
@@ -133,10 +122,6 @@ function roundTrips(editor: Editor, doc: ProseMirrorNode, range: TextRange, sour
   );
 }
 
-/**
- * The source offset for each character of `text`. Characters the serializer added (markers, escapes,
- * entities) are skipped, so a caret inside the range keeps its place among the text.
- */
 function sourceBoundaries(reveal: Reveal): number[] {
   const { source, text } = reveal;
   const boundaries: number[] = [];
@@ -152,12 +137,10 @@ function sourceBoundaries(reveal: Reveal): number[] {
     pending = null;
     sourceIndex += 1;
   }
-  // The end of the text, which sits before any closing markers.
   boundaries.push(sourceIndex);
   return boundaries;
 }
 
-/** Where a document position lands once the touched ranges have been replaced by their source. */
 function mapPosition(reveals: readonly Reveal[], boundaries: readonly number[][], pos: number, typed: boolean): number {
   let shift = 0;
   for (const [index, reveal] of reveals.entries()) {
@@ -166,7 +149,6 @@ function mapPosition(reveals: readonly Reveal[], boundaries: readonly number[][]
       shift += reveal.source.length - (reveal.to - reveal.from);
       continue;
     }
-    // A caret arriving at the end of styled text stays outside its closing markers.
     if (pos === reveal.to && !typed) return reveal.from + shift + reveal.source.length;
     const offset = Math.min(pos - reveal.from, reveal.text.length);
     return reveal.from + shift + boundaries[index]![offset]!;
@@ -174,7 +156,6 @@ function mapPosition(reveals: readonly Reveal[], boundaries: readonly number[][]
   return pos + shift;
 }
 
-/** Replaces touched styled text with its Markdown source, marked so it renders plainly. */
 function revealStyledText(tr: Transaction, editor: Editor, type: MarkType, typed: boolean): TextRange[] {
   const selection = tr.selection;
   const reveals: Reveal[] = [];
@@ -203,7 +184,6 @@ function mapRange(mapping: Mapping, { from, to }: TextRange): TextRange {
   return { from: mapping.map(from, 1), to: mapping.map(to, -1) };
 }
 
-/** Contiguous runs of text that currently show their Markdown source. */
 function sourceRanges(doc: ProseMirrorNode, type: MarkType): TextRange[] {
   const ranges: TextRange[] = [];
   doc.descendants((node, pos) => {
@@ -226,7 +206,6 @@ function sourceRanges(doc: ProseMirrorNode, type: MarkType): TextRange[] {
   return ranges;
 }
 
-/** Markdown source as inline nodes, falling back to plain text the composer can still hold. */
 function parseInline(editor: Editor, text: string): Fragment {
   const { schema } = editor;
   if (text.length === 0) return Fragment.empty;
@@ -236,13 +215,11 @@ function parseInline(editor: Editor, text: string): Fragment {
     try {
       return Fragment.fromJSON(schema, paragraph.content ?? []);
     } catch {
-      // A Markdown handler can produce a node the composer's schema doesn't know.
     }
   }
   return Fragment.from(schema.text(text));
 }
 
-/** The document as JSON, without the empty paragraphs it trails a list or a code block with. */
 function draftJson(doc: ProseMirrorNode): JSONContent {
   const json = doc.toJSON();
   const content: JSONContent[] | undefined = json.content;
@@ -252,13 +229,8 @@ function draftJson(doc: ProseMirrorNode): JSONContent {
   return end === content.length ? json : { ...json, content: content.slice(0, end) };
 }
 
-/**
- * The draft for the current document. Shown source is parsed back first, because the plain text of a
- * Markdown source would otherwise be escaped (`\*\*bold\*\*`) instead of kept as Markdown.
- *
- * The empty paragraph the editor keeps after a list or a code block isn't part of what you wrote: the
- * Markdown serializer writes it as `&nbsp;`, so it's dropped here, and the caret still has its line.
- */
+// Reparse revealed Markdown before serialising to avoid escaping its syntax.
+// Drop the editor's trailing empty paragraph, which serialises as &nbsp;.
 export function composerMarkdown(editor: Editor): string {
   const manager = editor.markdown;
   const type = editor.schema.marks[SOURCE_MARK];
@@ -273,7 +245,6 @@ export function composerMarkdown(editor: Editor): string {
   return manager.serialize(draftJson(tr.doc));
 }
 
-/** Parses shown source back into styles, except the ranges `keep` says are still in use. */
 function collapseRegions(tr: Transaction, editor: Editor, type: MarkType, keep: (range: TextRange) => boolean): TextRange[] {
   const ranges = sourceRanges(tr.doc, type);
   for (const range of [...ranges].reverse()) {
@@ -284,7 +255,6 @@ function collapseRegions(tr: Transaction, editor: Editor, type: MarkType, keep: 
   return ranges;
 }
 
-/** Collapses source the selection left, then shows source for styles the selection entered. */
 function normalizeSource(editor: Editor, state: EditorState, type: MarkType, typed: boolean): Transaction | null {
   const tr = state.tr;
   const selection = tr.selection;
@@ -296,11 +266,6 @@ function normalizeSource(editor: Editor, state: EditorState, type: MarkType, typ
 const sourceKey = new PluginKey<SourceState>("composerSource");
 const replayKey = new PluginKey<Transaction>("composerSourceReplay");
 
-/**
- * After undo or redo the history can point inside source it never recorded, so until the next
- * recorded edit rewrites stay out of it: source the history knows is parsed back, and source shown
- * here is kept out of the document it sees.
- */
 function normalizeDetached(editor: Editor, state: EditorState, type: MarkType, revealed: readonly TextRange[]): Transaction | null {
   const tr = state.tr;
   const kept: TextRange[] = [];
@@ -318,7 +283,6 @@ function normalizeDetached(editor: Editor, state: EditorState, type: MarkType, r
   return tr.setMeta(sourceKey, shown).setMeta("addToHistory", false);
 }
 
-/** Parses the source `normalizeDetached` showed, leaving the document the history recorded. */
 function collapseRevealed(editor: Editor, state: EditorState, revealed: readonly TextRange[]): Transaction | null {
   const tr = state.tr;
   const type = tr.doc.type.schema.marks[SOURCE_MARK];
@@ -332,7 +296,6 @@ function collapseRevealed(editor: Editor, state: EditorState, revealed: readonly
   return tr.docChanged ? tr : null;
 }
 
-/** Replays `edit` after the collapse, so the history records the reveal with the edit. */
 function rebaseEdit(tr: Transaction, collapse: Transaction, edit: Transaction): Transaction {
   for (let index = collapse.steps.length - 1; index >= 0; index--) {
     tr.step(collapse.steps[index]!.invert(collapse.docs[index]!));
@@ -344,11 +307,6 @@ function rebaseEdit(tr: Transaction, collapse: Transaction, edit: Transaction): 
   return tr;
 }
 
-/**
- * Replays the edit a request carries after the source plugin appended its collapse, in the request's
- * one view update so an IME keeps its preedit. History ignores what is appended to an unrecorded
- * transaction, so the request itself records nothing.
- */
 const replayPlugin = new Plugin({
   key: replayKey,
   appendTransaction(transactions, _oldState, state) {
@@ -395,17 +353,14 @@ function sourcePlugin(editor: Editor, type: MarkType): Plugin<SourceState> {
       const source = sourceKey.getState(state);
       if (source?.detached) return normalizeDetached(editor, state, type, source.revealed);
       const tr = normalizeSource(editor, state, type, transactions.some((item) => item.docChanged));
-      // With nothing to undo, a recorded rewrite would only add a no-op undo.
       if (tr && undoDepth(state) === 0) tr.setMeta("addToHistory", false);
       return tr;
     },
   });
 }
 
-/** Keeps source `normalizeDetached` showed out of what undo, redo and edits see. */
 const SourceHistoryExtension = Extension.create({
   name: "composerSourceHistory",
-  // Runs after undo grouping, so a rebased edit keeps the grouping chosen for it.
   priority: 1,
   dispatchTransaction({ transaction, next }) {
     const { editor } = this;
@@ -435,7 +390,6 @@ const SourceHistoryExtension = Extension.create({
 
 export const ComposerMarkdownSource = Mark.create({
   name: SOURCE_MARK,
-  // Its shortcuts run ahead of the style marks' own.
   priority: 1001,
   inclusive: false,
   parseHTML() {
@@ -445,8 +399,6 @@ export const ComposerMarkdownSource = Mark.create({
     return ["span", { class: "composer-source" }, 0];
   },
   addKeyboardShortcuts() {
-    // Shown markers are plain text, so toggling a style there would wrap them in another style.
-    // Parse the source first, then toggle the mark on the parsed result.
     const toggle = (name: StyleMark) => () => {
       const { state } = this.editor;
       const markType = state.schema.marks[name];

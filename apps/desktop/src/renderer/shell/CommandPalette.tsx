@@ -13,10 +13,6 @@ type CommandPaletteProps = {
   items: PaletteItem[];
 };
 
-/**
- * Ctrl/⌘ K: jump to any mate, group or run, or do something, from the keyboard (T3 Code's
- * command palette). Base UI's dialog traps focus and closes on Escape or a click outside.
- */
 export function CommandPalette({ open, onOpenChange, items }: CommandPaletteProps) {
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>

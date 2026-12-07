@@ -7,18 +7,11 @@ import { CardAnswerLine } from "./CardParts.tsx";
 
 type ApprovalCardProps = {
   card: Extract<Card, { type: "approval" }>;
-  /** A sample card (no run behind it) answers on this device. */
   onAnswer: (state: "allowed" | "skipped") => void;
-  /** A real one answers its run, which carries on (remote/cardActions.ts). */
   onAction?: (action: CardAction) => void;
   status?: CardStatus;
 };
 
-/**
- * Something a mate won't do without your OK: sending, sharing, deleting or spending. It shows what
- * will go and to whom; Allow, Always allow (when the API offers it, never for money) or Not now
- * carry the reply on, and once answered it says what you chose (action-approval.tsx on the phone).
- */
 export function ApprovalCard({ card, onAnswer, onAction, status }: ApprovalCardProps) {
   const open = card.state === "open";
   const pending = status && "pending" in status;

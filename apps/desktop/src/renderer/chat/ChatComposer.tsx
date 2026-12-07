@@ -19,38 +19,18 @@ type ChatComposerProps = {
   ref?: Ref<ComposerEditorHandle>;
   draft: string;
   placeholder: string;
-  /** A reply is on its way: sending waits, and the button stops it instead. */
   busy: boolean;
   onDraft: (text: string) => void;
-  /** Sends the draft, with any files you added and anything you @-mentioned. */
   onSend: (files: File[], picks: MentionPicks) => void | Promise<void>;
   onStop: () => void;
-  /** Under the box, like the Code view's branch toolbar. */
   footer?: ReactNode;
-  /** Can't send at all right now, e.g. while the mate waits on your answer above. */
   disabled?: boolean;
-  /** Files can be added: picked, dropped or pasted. */
   attachments?: boolean;
-  /** Dictation: click the mic, talk, and the words land here. Without it, there's no mic. */
-  /** Dictation: your words appear as you speak (voice/useLiveDictation.ts), and Send sends them. */
   voice?: { onSend: (text: string, files: File[], picks: MentionPicks) => void | Promise<void> };
-  /** In a group, the message you're answering: shown above the box until you send or let it go. */
   replyingTo?: { quote: Quote; mate?: Mate; onCancel: () => void };
-  /** The @ menu: what it offers for a word, how to show mates and apps, and a line on what a pick does. */
   mentions?: MentionLookups & { choicesFor: (query: string, picks: MentionPicks) => MentionChoice[]; hint?: string };
 };
 
-/**
- * Where you write to a mate, on T3 Code's composer surface: a rounded glass panel over the
- * timeline, the text on top and a toolbar under it. Enter sends, Shift+Enter starts a new line,
- * Escape stops a reply. The field grows with its text up to a limit, then scrolls.
- *
- * The mic is hands-free: one click and you talk, with pause, cancel and Done in the toolbar. Done
- * puts the words in the box to edit; Send sends them straight away.
- *
- * Type @ for the menu: web search, a mate, a connected app. A pick leaves the text and sits above
- * it as a chip until you send. Memoised: typing re-renders only this.
- */
 export const ChatComposer = memo(function ChatComposer({ ref, draft, placeholder, busy, onDraft, onSend, onStop, footer, disabled = false, attachments: canAttach = false, voice, replyingTo, mentions }: ChatComposerProps) {
   const [files, setFiles] = useState<Attachment[]>([]);
   const [submitting, setSubmitting] = useState(false);
@@ -67,7 +47,6 @@ export const ChatComposer = memo(function ChatComposer({ ref, draft, placeholder
   useImperativeHandle(ref, () => ({ focus: () => editor.current?.focus(), focusEnd: () => editor.current?.focusEnd(), removeMention: (length) => editor.current?.removeMention(length), ownsEnter: () => editor.current?.ownsEnter() ?? false }), []);
   const [beforeCaret, setBeforeCaret] = useState("");
   const [active, setActive] = useState(0);
-  // Escape closes the menu for this word; typing opens it again.
   const [dismissed, setDismissed] = useState(false);
   const query = mentions && !dictating && !dismissed ? mentionQuery(beforeCaret) : null;
   const choices = query === null ? [] : mentions!.choicesFor(query, picks);
@@ -101,7 +80,6 @@ export const ChatComposer = memo(function ChatComposer({ ref, draft, placeholder
     return () => clearTimeout(timer);
   }, [notice]);
 
-  // Typing on the idle chat surface starts a draft without stealing keys from controls or overlays.
   useEffect(() => {
     if (disabled || submitting || dictating) return;
     const typeToFocus = (event: KeyboardEvent) => {
@@ -126,7 +104,6 @@ export const ChatComposer = memo(function ChatComposer({ ref, draft, placeholder
     return () => window.removeEventListener("keydown", typeToFocus);
   }, [disabled, submitting, dictating, draft, onDraft]);
 
-  // While dictating, keys go to the composer: Escape cancels, Enter is Done.
   useEffect(() => {
     if (dictating) surface.current?.focus();
   }, [dictating]);
@@ -161,7 +138,6 @@ export const ChatComposer = memo(function ChatComposer({ ref, draft, placeholder
     if (sending.current || disabled || busy || (!dictating && !canSend)) return;
     sending.current = true;
     setSubmitting(true);
-    // Keep the draft and files until uploads succeed, so a failed upload can be retried.
     void (async () => {
       try {
         if (dictating) {
@@ -178,7 +154,6 @@ export const ChatComposer = memo(function ChatComposer({ ref, draft, placeholder
       }
     })();
   };
-  // The field is back on the next frame, with the cursor after the words.
   const focusField = () => requestAnimationFrame(() => editor.current?.focusEnd());
   const finishDictation = () => {
     void dictation.stop().then((text) => {
@@ -295,15 +270,12 @@ export const ChatComposer = memo(function ChatComposer({ ref, draft, placeholder
                 event.stopPropagation();
                 setDismissed(true);
               } else if (event.key === "Backspace" && !draft && hasPicks(picks)) {
-                // Backspace in an empty box takes back the last pick, as chips usually do.
                 event.preventDefault();
                 setPicks(picks.chief ? { ...picks, chief: false } : picks.web ? { ...picks, web: false } : picks.app ? { ...picks, app: null } : { ...picks, mates: picks.mates.slice(0, -1) });
               } else if (event.key === "Enter" && !event.isComposing && (event.metaKey || event.ctrlKey)) {
                 event.preventDefault();
                 send();
               } else if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
-                // Enter belongs to the editor in a list item or a code block: it continues the list
-                // or starts a line. Everywhere else it sends.
                 if (editor.current?.ownsEnter()) return;
                 event.preventDefault();
                 send();

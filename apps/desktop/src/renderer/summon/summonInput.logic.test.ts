@@ -63,6 +63,5 @@ test("a look at the screen is its pictures then its details, dropping the whole 
   const look = { shots: [{ name: "Front window.jpg", data: new Uint8Array([1]) }, { name: "Whole screen.jpg", data: new Uint8Array([2]) }], details: "{}" };
   assert.deepEqual(screenFiles(look, 4).map((file) => [file.name, file.type]), [["Front window.jpg", "image/jpeg"], ["Whole screen.jpg", "image/jpeg"], ["Screen details.json", "application/json"]]);
   assert.deepEqual(screenFiles(look, 2).map((file) => file.name), ["Front window.jpg", "Screen details.json"]);
-  // A single picture is always kept.
   assert.deepEqual(screenFiles({ shots: [look.shots[1]!], details: "{}" }, 2).map((file) => file.name), ["Whole screen.jpg", "Screen details.json"]);
 });

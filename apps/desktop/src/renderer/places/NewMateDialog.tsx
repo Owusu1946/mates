@@ -13,17 +13,11 @@ export type NewMate = { name: string; role: string; shape: ShapeName; color: Mat
 
 const ROLE_IDEAS = ["Research", "Planning", "Money", "Health", "Shopping", "Builder"];
 
-/**
- * A mate's name, what it helps with, a shape and a colour, with its face reacting as you choose.
- * New, it joins the sidebar and says hello in its own chat; with `initial`, it edits that mate.
- */
-/** Saves the mate; resolves with the reason it couldn't (shown in the form), or null once saved. */
 type SaveMate = (mate: NewMate) => Promise<string | null>;
 
 export function NewMateDialog({ open, onOpenChange, onCreate, initial }: { open: boolean; onOpenChange: (open: boolean) => void; onCreate: SaveMate; initial?: NewMate }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange} title={initial ? `Edit ${initial.name}` : "New mate"} description={initial ? "Their name, job and look. Their chats and memories stay." : "Someone new for your crew, with their own job."}>
-      {/* Mounted per open, so each one starts fresh. */}
       {open && <NewMateForm onCreate={onCreate} initial={initial} />}
     </Dialog>
   );
@@ -42,7 +36,6 @@ function NewMateForm({ onCreate, initial }: { onCreate: SaveMate; initial?: NewM
   const valid = name.trim().length > 0 && !hint.problem;
   const react = () => setBeat(beat + 1);
 
-  // Each choice gives the face a happy beat, as on the phone, then it settles.
   useEffect(() => {
     if (!beat) return;
     setHappy(true);
@@ -59,7 +52,6 @@ function NewMateForm({ onCreate, initial }: { onCreate: SaveMate; initial?: NewM
         if (!valid || saving) return;
         setSaving(true);
         setError(null);
-        // "Companion" is the API's everyday role, so an empty one stays a preset, not a custom role.
         void onCreate({ name: name.trim(), role: role.trim() || "Companion", shape, color }).then((failed) => {
           setError(failed);
           setSaving(false);

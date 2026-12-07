@@ -5,7 +5,6 @@ import { Mascot } from "./ui/Mascot.tsx";
 
 const SHAPE_NAMES = Object.keys(SHAPES) as ShapeName[];
 
-/** Choose a mate's shape: each option is the mascot itself, in the chosen colour. */
 export function ShapePicker({ shape, color, onChange, size = 34 }: { shape: ShapeName; color: MateColor; onChange: (shape: ShapeName) => void; size?: number }) {
   return (
     <div className="flex flex-wrap justify-center gap-1.5" role="radiogroup" aria-label="Shape">
@@ -26,7 +25,6 @@ export function ShapePicker({ shape, color, onChange, size = 34 }: { shape: Shap
   );
 }
 
-/** Choose a mate's colour from the mascot palette. */
 export function ColorPicker({ color, onChange }: { color: MateColor; onChange: (color: MateColor) => void }) {
   return (
     <div className="flex flex-wrap justify-center gap-1.5" role="radiogroup" aria-label="Colour">

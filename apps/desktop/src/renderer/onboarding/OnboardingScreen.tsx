@@ -2,11 +2,6 @@ import type { HTMLAttributes, ReactNode } from "react";
 import { Icon } from "../components/ui/Icon.tsx";
 import { cn } from "../lib/utils.ts";
 
-/**
- * The parts every onboarding screen is made of, as small slots (T3 Code's ComposerBanner
- * pattern): each owns its classes and takes `className` for layout only. Screens compose these
- * instead of copying markup.
- */
 
 type SlotProps = HTMLAttributes<HTMLDivElement> & { children?: ReactNode };
 

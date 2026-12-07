@@ -12,12 +12,6 @@ import { PageDraft } from "./PageDraft.tsx";
 
 type Sharing = { state: "idle" } | { state: "busy" } | { state: "confirm"; message: string } | { state: "shared"; url: string } | { state: "error"; message: string };
 
-/**
- * A live page the mate wrote, in the reply: the page itself, sized to its content, with a quiet
- * toolbar on hover: Point (pick parts of it to ask about), Share, open beside the chat, Full
- * screen. Selecting text in it offers to quote it. The page draws its own heading, so the card
- * adds none.
- */
 export function AppPageCard({ card }: { card: Extract<Card, { type: "appPage" }> }) {
   const openApp = use(OpenAppContext);
   const quote = use(AppQuoteContext);
@@ -40,7 +34,6 @@ export function AppPageCard({ card }: { card: Extract<Card, { type: "appPage" }>
   };
   const quoteText = (text: string) => quote?.({ page: card.title, text });
 
-  // Being written: the page draws itself from its draft, then this card becomes the page.
   if (card.status === "writing" && card.draftId) return <PageDraft draftId={card.draftId} title={card.title} height={card.height} />;
   if (card.status === "failed" || !card.pageId)
     return (

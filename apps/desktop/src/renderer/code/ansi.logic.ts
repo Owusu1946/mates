@@ -1,15 +1,8 @@
-/**
- * Command output with its colours, as text spans (T3 Code's terminalOutputSpans). Only the
- * SGR codes test runners and package managers use are kept; colours become theme tokens so the
- * output follows Light, Dark and the theme.
- */
-
 export type Tone = "red" | "green" | "yellow" | "blue" | "dim";
 export type Span = { text: string; tone: Tone | null; bold: boolean };
 
 const TONE_FOR: Record<number, Tone> = { 31: "red", 32: "green", 33: "yellow", 34: "blue", 35: "blue", 36: "blue", 90: "dim", 91: "red", 92: "green", 93: "yellow", 94: "blue", 96: "blue" };
 
-// ESC [ codes m
 const SGR = /\u001b\[([\d;]*)m/g;
 
 export function ansiSpans(text: string): Span[] {

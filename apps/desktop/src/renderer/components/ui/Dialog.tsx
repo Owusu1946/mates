@@ -4,11 +4,6 @@ import { cn } from "../../lib/utils.ts";
 import { buttonVariants } from "./Button.tsx";
 import { Icon } from "./Icon.tsx";
 
-/**
- * A small dialog on Base UI, styled like Settings: it traps focus, closes on Escape or a click
- * outside, and opens and closes with the app's dialog motion.
- */
-/** `className` sizes it differently (a wide viewer). */
 export function Dialog({ open, onOpenChange, title, description, children, className }: { open: boolean; onOpenChange: (open: boolean) => void; title: string; description?: string; children: ReactNode; className?: string }) {
   return (
     <BaseDialog.Root open={open} onOpenChange={onOpenChange}>

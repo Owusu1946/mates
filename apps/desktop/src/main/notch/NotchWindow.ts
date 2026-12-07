@@ -5,34 +5,19 @@ import { detectNotch, drifted, notchCanvasBounds, notchOptions, rememberNotch, t
 export type NotchSources = { preload: string; url: string };
 
 export type NotchControl = {
-  /** Opens or closes the notch when the pointer is on the notched screen; false when there's none there. */
   toggle: () => boolean;
-  /** Settings → This computer: off, the notch hides and the shortcut opens the pill instead. */
   setEnabled: (enabled: boolean) => void;
 };
 
-/** Screen changes come in bursts (lid, wake, a monitor plugged in); lay out once they settle. */
 const RELAYOUT_MS = 150;
-/**
- * How often to check the window is still in the notch. macOS can re-place it when you switch to a
- * full-screen app's Space without telling the app (no move event), so this is the backstop.
- */
 const GUARD_MS = 1000;
 
-/**
- * The notch window: a fixed, see-through canvas over the top of the notched screen. Only the
- * black shape inside it takes the pointer (the page says when it's over it), so the menu bar
- * either side keeps working. It shows without taking focus, takes it only while open so you can
- * type, and lays itself out again when screens change, sleep or wake. If macOS moves it (it can,
- * switching into a full-screen app's Space), it goes straight back.
- */
 export function installNotch(sources: NotchSources, { openInMates }: { openInMates: (handoff: SummonHandoff) => void }): NotchControl {
   const env = { force: process.env.MATES_NOTCH === "force", width: process.env.MATES_NOTCH_WIDTH };
   let window: Electron.BrowserWindow | null = null;
   let current: { displayId: number; notch: Notch } | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let enabled = true;
-  /** Where the window belongs, so it can go back if macOS moves it. */
   let target: Area | null = null;
   const seen = new Map<number, { size: string; notch: Notch }>();
   const debug = process.env.MATES_NOTCH_DEBUG === "1";
@@ -53,11 +38,8 @@ export function installNotch(sources: NotchSources, { openInMates }: { openInMat
 
   const create = () => {
     const created = new Electron.BrowserWindow(notchOptions(sources.preload, process.platform));
-    // Left out of screen captures, so asking about your screen shows the screen, not the notch.
     created.setContentProtection(true);
     created.setAlwaysOnTop(true, "screen-saver");
-    // A panel already joins every Space; this adds full-screen Spaces. Skipping the process-type
-    // flip keeps the Dock and the main window from blinking (and windows from being re-placed).
     created.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
     created.setIgnoreMouseEvents(true, { forward: true });
     created.once("ready-to-show", () => created.showInactive());
@@ -93,7 +75,6 @@ export function installNotch(sources: NotchSources, { openInMates }: { openInMat
     if (debug) console.log(`[notch] ${why}: at ${JSON.stringify(actual)}, back to ${JSON.stringify(target)}`);
     window.setBounds(target);
   };
-  // Macs only, only while it's showing, and cheap: one bounds read a second.
   if (process.platform === "darwin" || env.force) {
     const guard = setInterval(() => window?.isVisible() && putBack("guard"), GUARD_MS);
     Electron.app.on("will-quit", () => clearInterval(guard));
@@ -108,7 +89,6 @@ export function installNotch(sources: NotchSources, { openInMates }: { openInMat
   Electron.ipcMain.on("mates:notch-interactive", (event, interactive: unknown) => {
     if (fromNotch(event)) window!.setIgnoreMouseEvents(interactive !== true, { forward: true });
   });
-  // Open, the notch takes the keyboard so you can type; closed, it hands it straight back.
   Electron.ipcMain.on("mates:notch-focus", (event) => {
     if (fromNotch(event)) window!.focus();
   });

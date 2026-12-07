@@ -19,18 +19,15 @@ import { installPageView, isPageContents } from "./window/DesktopPageView.ts";
 import { installComputerView, isComputerContents } from "./window/DesktopComputerView.ts";
 import { installDeviceLink } from "./pc/DeviceLink.ts";
 
-/** Where the app is put together. Each module owns one concern; this only wires them in order. */
 
 const preload = NodeURL.fileURLToPath(new URL("../preload/index.cjs", import.meta.url));
 const rendererRoot = NodeURL.fileURLToPath(new URL("../renderer", import.meta.url));
-// The dev server in development; installed, the bundled pages on mates://app.
 const url = process.env.ELECTRON_RENDERER_URL ?? APP_ORIGIN;
 // Packaged Linux builds take their icon from the .desktop entry; unpackaged ones need it on the window.
 const icon = !Electron.app.isPackaged && process.platform === "linux" ? NodeURL.fileURLToPath(new URL("../../build/icon.png", import.meta.url)) : undefined;
 
 applyAppIdentity();
 
-// Settings' choices about the app itself, applied once everything they touch exists.
 let prefs: ReturnType<typeof installDesktopPrefs> | null = null;
 
 const primary = startLifecycle({
@@ -43,12 +40,8 @@ const primary = startLifecycle({
     followAppearance();
     const handoffs = installHandoffs();
     const openInMates = (handoff: Parameters<typeof handoffs.deliver>[1]) => handoffs.deliver(showMain(), handoff);
-    // On a MacBook with a notch, the shortcut opens the notch on that screen; elsewhere, the pill.
-    // "Look at my screen" from the bar or the notch: their pages, on the app's own origins, only.
     const appOrigins = [...new Set([APP_ORIGIN, url].map((origin) => { const parsed = new URL(origin); return `${parsed.protocol}//${parsed.host}`; }))];
     installScreenCapture(appOrigins);
-    // This PC's link to Mates (pc/DeviceLink.ts): connects once the main page signs in, or at once
-    // with the device secret it kept, so it works with no window (started at login, in the tray).
     installDeviceLink(appOrigins);
     const notch = installNotch({ preload, url }, { openInMates });
     const summon = installSummon({ preload, url }, { openInMates, intercept: notch.toggle });
@@ -56,7 +49,6 @@ const primary = startLifecycle({
     prefs = installDesktopPrefs({ summon, notch });
   },
   quitOnClose: () => prefs?.quitOnClose() ?? false,
-  // Started at login: the tray and the PC link, no window until it's opened from the tray.
   startHidden: launchedHidden,
   openWindow: () => createMainWindow({ preload, url, icon }),
 });

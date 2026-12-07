@@ -9,11 +9,6 @@ import { cn } from "../lib/utils.ts";
 
 export type NewGroup = { title: string; mateIds: string[] };
 
-/**
- * A group of mates working on something together: a name, and at least two mates. With `initial`,
- * it edits that group: rename it, or add and remove mates.
- */
-/** Saves the group; resolves with the reason it couldn't (shown in the form), or null once saved. */
 type SaveGroup = (group: NewGroup) => Promise<string | null>;
 
 export function NewGroupDialog({ open, onOpenChange, mates, onCreate, initial }: { open: boolean; onOpenChange: (open: boolean) => void; mates: Mate[]; onCreate: SaveGroup; initial?: NewGroup }) {

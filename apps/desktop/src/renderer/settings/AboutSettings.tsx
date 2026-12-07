@@ -3,7 +3,6 @@ import { Switch } from "../components/ui/Switch.tsx";
 import { setPreference, usePreferences } from "./preferences.ts";
 import { Group, Row, Select, SettingsPage } from "./SettingsParts.tsx";
 
-/** The version you're on and how it updates. */
 export function AboutSettings() {
   const { updates } = usePreferences();
   const [version, setVersion] = useState<string | null>(null);

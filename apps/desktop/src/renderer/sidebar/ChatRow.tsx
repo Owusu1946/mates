@@ -7,23 +7,15 @@ import { PinGlyph, PinMenu } from "./PinMenu.tsx";
 type ChatRowProps = {
   face: ReactNode;
   title: string;
-  /** The last message, or what the mate is doing now. */
   subtitle: ReactNode;
   time?: string;
   unread?: boolean;
   selected: boolean;
-  /** The Ctrl/⌘ number, shown while the key is held. */
   jump: number | null;
   onSelect: () => void;
-  /** Pinning: a pin on hover where the time was, and Pin in the right-click menu. */
   pin?: { full: boolean; onToggle: () => void };
 };
 
-/**
- * A chat in the sidebar, two lines like a messaging app (and OpenMausBot): the mate's face big
- * enough to read its mood, the name and time, then the last message or what it's doing. Hover
- * and the time steps aside for a pin.
- */
 export function ChatRow({ face, title, subtitle, time, unread = false, selected, jump, onSelect, pin }: ChatRowProps) {
   const row = (
     <button

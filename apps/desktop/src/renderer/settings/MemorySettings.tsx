@@ -30,7 +30,6 @@ import { Group, Row, SettingsPage } from "./SettingsParts.tsx";
 const categoryLabel = (category: string) => category.replace(/[_-]+/g, " ");
 const UPDATED = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
-/** Browse a compact index and inspect one memory at a time, using the existing memory store. */
 export function MemorySettings({ mates, profile }: { mates: Mate[]; profile?: SampleProfile }) {
   const { memory: settings } = usePreferences();
   const memories = useMemories();
@@ -38,7 +37,6 @@ export function MemorySettings({ mates, profile }: { mates: Mate[]; profile?: Sa
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [controlsOpen, setControlsOpen] = useState(false);
   const [forgotten, setForgotten] = useState<Memory | null>(null);
-  // Undo lasts as long as the forget waits before reaching the server (memories.ts).
   useEffect(() => {
     if (!forgotten) return;
     const timer = setTimeout(() => setForgotten(null), FORGET_AFTER_MS);

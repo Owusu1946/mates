@@ -1,7 +1,6 @@
 import type { Mate } from "../data/sampleCrew.ts";
 import { MateAvatar } from "./MateAvatar.tsx";
 
-/** The mate's face and loading-ui's typing dots while its answer is on the way. */
 export function ActivityLine({ mate }: { mate: Mate }) {
   return (
     <div className="flex animate-fade items-center gap-2 text-ink-soft" role="status" aria-label={`${mate.name} is typing`}>

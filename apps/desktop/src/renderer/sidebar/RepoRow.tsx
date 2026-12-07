@@ -13,7 +13,6 @@ type RepoRowProps = {
   onSelectRun: (runId: string) => void;
 };
 
-/** A repo and, under it, its runs (T3 Code's project with its threads). */
 export function RepoRow({ repo, runs, isSelected, onSelectRepo, onSelectRun }: RepoRowProps) {
   return (
     <div className="flex flex-col gap-px">

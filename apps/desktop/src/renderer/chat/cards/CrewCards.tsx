@@ -9,12 +9,6 @@ import { OpenChatContext } from "../openChat.ts";
 import { CardSurface } from "./CardParts.tsx";
 import type { PolygonState, ShapeName } from "@muse-clone/mascot";
 
-/**
- * Mates working with mates, as on the phone (mates/relay.tsx, mates/mission.tsx, consult-card.tsx):
- * who a lead handed work to and how each is doing, a mate the lead just made, a mate another
- * checked with. Faces move only while that mate is working; everything else holds still, so a
- * long chat full of these costs nothing (and Mascot sleeps off screen anyway).
- */
 
 const STATUS: Record<HandoffStatus, string> = { queued: "Up next", working: "Working", review: "In review", changes: "Revising", done: "Done", waiting: "Needs you", failed: "Didn’t finish" };
 const FACE: Partial<Record<HandoffStatus, PolygonState>> = { working: "working", review: "thinking", changes: "working", done: "happy", waiting: "curious", failed: "confused" };
@@ -24,7 +18,6 @@ function Face({ mate, size, state = "idle" }: { mate: CardMate; size: number; st
   return <Mascot size={size} gradient={mate.gradient} shape={mate.shape as ShapeName | undefined} state={state} still={!moving} />;
 }
 
-/** "Kofi handed off": each mate's task, live status and current step. */
 export function HandoffCard({ card }: { card: Extract<Card, { type: "handoff" }> }) {
   const head = `${card.round ? `Round ${card.round} · ` : ""}${card.asked ? "You asked" : `${card.from.name} handed off`}`;
   return (
@@ -49,13 +42,11 @@ export function HandoffCard({ card }: { card: Extract<Card, { type: "handoff" }>
   );
 }
 
-/** A mate your lead just made: its face says hello, with what it does and a way into its chat. */
 export function NewMateCard({ card }: { card: Extract<Card, { type: "newMate" }> }) {
   const openChat = use(OpenChatContext);
   const client = useQueryClient();
   const { mate } = card;
   const open = async () => {
-    // It's new: the sidebar may not have it yet.
     await Promise.all([client.invalidateQueries({ queryKey: ["mates"] }), client.invalidateQueries({ queryKey: ["chats"] })]);
     openChat?.(mate.chatId);
   };
@@ -82,7 +73,6 @@ export function NewMateCard({ card }: { card: Extract<Card, { type: "newMate" }>
   );
 }
 
-/** "Checked with Esi": a mate looked at what another knows about you before answering. */
 export function ConsultLine({ card }: { card: Extract<Card, { type: "consult" }> }) {
   return (
     <Tooltip content={card.question} side="top">

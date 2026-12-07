@@ -6,7 +6,6 @@ test("the app's own pages may write to the clipboard and use the microphone, and
   const entry = "http://localhost:5173";
   assert.equal(isAllowedPermission("clipboard-sanitized-write", "http://localhost:5173/", entry), true);
   assert.equal(isAllowedPermission("clipboard-sanitized-write", "https://example.com", entry), false);
-  // The microphone, for dictation (the camera is refused where the request is handled).
   assert.equal(isAllowedPermission("media", "http://localhost:5173/", entry), true);
   assert.equal(isAllowedPermission("media", "https://example.com", entry), false);
   assert.equal(isAllowedPermission("notifications", "http://localhost:5173/", entry), false);

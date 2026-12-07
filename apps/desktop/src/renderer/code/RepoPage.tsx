@@ -19,7 +19,6 @@ type RepoPageProps = {
   composerRef: Ref<ComposerEditorHandle>;
 };
 
-/** A repo's home: ask the mate for something, and its runs so far. */
 export function RepoPage({ repo, runs, mateName, draft, onDraft, onStart, onOpenRun, composerRef }: RepoPageProps) {
   const [where, setWhere] = useState(repo.where);
   return (

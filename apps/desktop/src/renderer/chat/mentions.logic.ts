@@ -1,9 +1,3 @@
-/**
- * The @ menu, as the phone has it (packages/api-contract/src/chat-mentions.ts, kept in step by
- * hand so the desktop never pulls in server code): type @ and pick web search, Chief of Staff,
- * a mate or a connected app. A pick leaves the draft and rides along with the message as a chip.
- */
-
 export type MentionMate = { id: string; name: string };
 export type MentionApp = { slug: string; name: string };
 
@@ -13,20 +7,17 @@ export type MentionChoice =
   | { kind: "mate"; id: string; mate: MentionMate }
   | { kind: "app"; id: string; app: MentionApp };
 
-/** What's picked for the next message. */
 export type MentionPicks = { web: boolean; chief: boolean; mates: MentionMate[]; app: MentionApp | null };
 
 export const NO_PICKS: MentionPicks = { web: false, chief: false, mates: [], app: null };
 
 const MAX_EACH = 6;
 
-/** The word after an @ the cursor is in, or null: "@es" at the end of "ask @es" gives "es". */
 export function mentionQuery(textBeforeCursor: string): string | null {
   const match = textBeforeCursor.match(/(?:^|\s)@([^\s@]*)$/);
   return match ? match[1]!.toLowerCase() : null;
 }
 
-/** The draft without the @ word being typed, keeping what's after the cursor. */
 export function withoutMention(text: string, cursor: number): string {
   const before = text.slice(0, cursor);
   const at = before.lastIndexOf("@");
@@ -35,11 +26,6 @@ export function withoutMention(text: string, cursor: number): string {
   return [kept, after].filter(Boolean).join(" ") + (kept && !after ? " " : "");
 }
 
-/**
- * Everything the @ offers for this chat and word, in the phone's order: web search while the
- * word could still be it, Chief of Staff in a direct chat, then mates (a group's members, or your
- * other mates in a direct chat), then connected apps. What's already picked isn't offered again.
- */
 export function mentionChoices(input: {
   query: string;
   kind: "mate" | "group" | "thread";
@@ -64,7 +50,6 @@ export function mentionChoices(input: {
   return choices;
 }
 
-/** Adds a pick: mates gather, one app at a time (a new one replaces it), web search and Chief of Staff switch on. */
 export function addPick(picks: MentionPicks, choice: MentionChoice): MentionPicks {
   if (choice.kind === "web") return { ...picks, web: true };
   if (choice.kind === "chief") return { ...picks, chief: true };
@@ -74,7 +59,6 @@ export function addPick(picks: MentionPicks, choice: MentionChoice): MentionPick
 
 export const hasPicks = (picks: MentionPicks) => picks.web || picks.chief || picks.mates.length > 0 || picks.app !== null;
 
-/** The picks as the message keeps them. */
 export function tagsOf(picks: MentionPicks): { kind: "web" | "chief" | "mate" | "app"; id: string; label: string }[] {
   return [
     ...picks.mates.map((mate) => ({ kind: "mate" as const, id: mate.id, label: mate.name })),

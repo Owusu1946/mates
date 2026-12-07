@@ -152,7 +152,6 @@ test("web results don't also show as a list when the reply has its sources", () 
   const gmail = part(card("results", { toolkit: "gmail", name: "Gmail", label: "Emails that need you", items: [] }));
   const sources = part(card("sources", { sources: [{ id: "s1", url: "https://a.gh", title: "A", domain: "a.gh", publishedAt: null }] }));
   assert.deepEqual(cardsOf([web, gmail, sources], live).map((one) => one.type === "results" ? one.app.slug : one.type), ["gmail", "sources"]);
-  // Without sources, the results are all there is: they show.
   assert.deepEqual(cardsOf([web], live).map((one) => one.type), ["results"]);
 });
 
@@ -167,7 +166,6 @@ test("a task on the computer is its own card, following its last step; a stopped
   assert.deepEqual(toCard(card("computer", { phase: "waiting", computer }), live), { type: "computer", goalId: "g1", goal: "Find flights to Malé", status: "waiting", waitingFor: "approval", question: "Pay $12?", step: "Choosing a seat" });
   const running = toCard(card("computer", { phase: "running", computer: { ...computer, status: "running", waitingFor: undefined } }), { stopped: true });
   assert.equal(running?.type === "computer" && running.status, "cancelled");
-  // An older card without the task's id still says what it was.
   assert.equal(toCard(card("computer", { computer: { goal: "Old task", status: "done" } }), live)?.type, "summary");
 });
 

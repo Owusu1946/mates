@@ -5,7 +5,6 @@ import { Icon } from "../components/ui/Icon.tsx";
 import { DEVICES } from "../data/sampleSettings.ts";
 import { Group, Row, SettingsPage } from "./SettingsParts.tsx";
 
-/** You: your name and email, the devices you're signed in on, signing out, and deleting your account. */
 export function AccountSettings({ you, onSignOut }: { you: string; onSignOut: () => void }) {
   const { user } = useUser();
   const [devices, setDevices] = useState(DEVICES);

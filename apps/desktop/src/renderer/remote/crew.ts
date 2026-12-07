@@ -11,21 +11,13 @@ export const chatsKey = (userId: string | null | undefined) => ["chats", userId]
 
 export type CrewState = {
   crew: Crew | null;
-  /** True only before anything is known: no saved copy and the first load still running. */
   loading: boolean;
   error: string | null;
   unread: Record<string, boolean>;
   markSeen: (chatId: string) => void;
-  /** Loads again now (Try again, or after something changed elsewhere). */
   refresh: () => void;
 };
 
-/**
- * Your crew as the sidebar shows it, the phone's way (apps/mobile/src/mates/data.ts): mates and
- * groups (stale after a minute) and the chat list with previews (after 15 seconds). Both come
- * from the saved copy first, then refresh on focus. The chat list also refreshes every 30 seconds
- * while the window is up, since the desktop gets no push.
- */
 export function useCrew(): CrewState {
   const { userId } = useAuth();
   const api = useApi();
@@ -59,11 +51,6 @@ export function useCrew(): CrewState {
 export type MateInput = { name: string; role: string; shape: Mate["shape"]; color: Mate["color"] };
 export type GroupInput = { title: string; mateIds: string[]; leadId?: string };
 
-/**
- * Making and changing mates and groups through the API (POST and PATCH /v1/mates and
- * /v1/groups). Each resolves to an error message for the dialog, or null once saved; edits show at
- * once and go back if the API says no. Afterwards the crew and chat list reload, as on the phone.
- */
 export function useCrewActions() {
   const { userId } = useAuth();
   const api = useApi();
@@ -78,7 +65,6 @@ export function useCrewActions() {
     }
   };
 
-  /** A new mate; resolves with its chat id to open, or the API's reason it couldn't be made. */
   async function createMate(input: MateInput) {
     const result = await attempt(async () => {
       const body = await read<{ mate: ApiMate }>(await api.v1.mates.$post({ json: { name: input.name, ...roleInput(input.role, roles()), color: input.color, shape: input.shape } as never }), "Couldn’t make that mate.");

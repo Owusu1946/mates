@@ -4,21 +4,14 @@ import { cn } from "../lib/utils.ts";
 import { logoSrc } from "../settings/apps.logic.ts";
 import { MATE_COLORS, MATE_PALETTE } from "../theme/matePalette.ts";
 
-/** The same colour for an app every time, from the mates' palette. */
 function tintOf(slug: string) {
   let hash = 0;
   for (const char of slug) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
   return MATE_PALETTE[MATE_COLORS[hash % MATE_COLORS.length]!];
 }
 
-/** Logos that didn't load this session, so they go straight to the tile next time. */
 const failed = new Set<string>();
 
-/**
- * An app's logo from Composio: the one the API gave, otherwise Composio's logo for the slug (cards
- * only carry the slug), loaded through the app (mates://app/logo). If none loads, its first letter
- * on a tile in one of the mates' colours.
- */
 export function AppLogo({ name, slug, logo, size = 32, className,
 }: { name: string; slug: string; logo?: string; size?: number; className?: string;
 }) {
@@ -46,7 +39,6 @@ export function AppLogo({ name, slug, logo, size = 32, className,
       <img
         src={src}
         alt=""
-        // Padding from the logo's own size: a percentage would be of the row it sits in.
         style={{ ...box, padding: Math.round(size * 0.14) }}
         onError={() => {
           failed.add(src);

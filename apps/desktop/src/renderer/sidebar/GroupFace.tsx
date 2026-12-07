@@ -1,10 +1,6 @@
 import { MateAvatar } from "../chat/MateAvatar.tsx";
 import type { Mate } from "../data/sampleCrew.ts";
 
-/**
- * A group's face: its first two mates' mascots overlapping, as in the phone app, with a count when
- * there are more. A mate that's busy in the group still shows it.
- */
 export function GroupFace({ mates }: { mates: Mate[] }) {
   const [first, second] = mates;
   const more = mates.length - 2;

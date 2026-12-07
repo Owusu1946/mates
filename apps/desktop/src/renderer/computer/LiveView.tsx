@@ -1,15 +1,8 @@
 import { useLayoutEffect, useRef } from "react";
 import { useWatchingComputer } from "../remote/computer.ts";
 
-/** A dialog or popover open over the app: the live view steps aside so it isn't covered. */
 const dialogOpen = () => document.querySelector('[role="dialog"], [role="alertdialog"]') !== null;
 
-/**
- * Your computer's screen, live: holds the space where the main process lays the noVNC view
- * (main/window/DesktopComputerView.ts), and tells it where that is whenever it moves. While it's
- * mounted, the app counts as watching, so the desktop stays on and the mate works at a pace you can
- * follow. With control, your mouse and keys go straight to the desktop through it.
- */
 export function LiveView({ url, control }: { url: string; control: boolean }) {
   const space = useRef<HTMLDivElement>(null);
   const latest = useRef(url);
@@ -43,7 +36,6 @@ export function LiveView({ url, control }: { url: string; control: boolean }) {
     };
   }, []);
 
-  // A new link (control changing hands, a fresh stream) goes to the view at once.
   useLayoutEffect(() => place.current(), [url]);
 
   return (

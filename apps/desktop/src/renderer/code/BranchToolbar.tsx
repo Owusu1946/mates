@@ -7,13 +7,11 @@ type Where = Run["where"];
 type BranchToolbarProps = {
   where: Where;
   branch: string;
-  /** Present when the place can still be chosen (a new run); a run in progress keeps its own. */
   onWhereChange?: (where: Where) => void;
 };
 
 const chip = "flex h-6 items-center gap-1.5 rounded-md px-1.5 text-xs text-ink-soft [&_svg]:size-3.5";
 
-/** Under the composer: where the mate works and on which branch (T3 Code's BranchToolbar). */
 export function BranchToolbar({ where, branch, onWhereChange }: BranchToolbarProps) {
   const place = (
     <>
