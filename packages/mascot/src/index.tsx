@@ -1,3 +1,4 @@
+import { cometPath, type CometSample } from "./geometry/comet.js";
 import React, { useEffect, useId, useMemo, useRef } from 'react'
 
 
@@ -377,62 +378,7 @@ function drawConfetti(
 }
 
 
-// SVG cannot taper strokes; sample a filled outline for the comet head and tail.
-interface Sample {
-  x: number
-  y: number
-  h: number
-}
-
 const ORBIT_NEAR = 1.1
-
-function cometPath(s: Sample[], capHead: boolean, capTail: boolean): string {
-  const n = s.length
-  if (n < 2) return ''
-
-  const nx: number[] = []
-  const ny: number[] = []
-  for (let i = 0; i < n; i++) {
-    const a = s[Math.max(i - 1, 0)]
-    const b = s[Math.min(i + 1, n - 1)]
-    const tx = b.x - a.x
-    const ty = b.y - a.y
-    const len = Math.hypot(tx, ty) || 1
-    nx.push(-ty / len)
-    ny.push(tx / len)
-  }
-
-  const point = (x: number, y: number) => `${x.toFixed(1)} ${y.toFixed(1)}`
-  const left: string[] = []
-  const right: string[] = []
-  for (let i = 0; i < n; i++) {
-    left.push(point(s[i].x + nx[i] * s[i].h, s[i].y + ny[i] * s[i].h))
-    right.push(point(s[i].x - nx[i] * s[i].h, s[i].y - ny[i] * s[i].h))
-  }
-
-  // Sample the semicircle: an SVG arc's sweep flag would flip as the comet turns.
-  const cap = (i: number, out: 1 | -1) => {
-    const STEPS = 6
-    const { x, y, h } = s[i]
-    const tx = ny[i]
-    const ty = -nx[i]
-    const parts: string[] = []
-    for (let k = 1; k < STEPS; k++) {
-      const a = (k / STEPS) * Math.PI
-      const dn = out * Math.cos(a)
-      const dt = out * Math.sin(a)
-      parts.push(point(x + (nx[i] * dn + tx * dt) * h, y + (ny[i] * dn + ty * dt) * h))
-    }
-    return parts
-  }
-
-  const outline = [right[0]]
-  if (capHead) outline.push(...cap(0, -1))
-  outline.push(...left)
-  if (capTail) outline.push(...cap(n - 1, 1))
-  for (let i = n - 1; i > 0; i--) outline.push(right[i])
-  return `M${outline.join('L')}Z`
-}
 
 function poolComets(layer: SVGGElement, count: number): SVGPathElement[] {
   const paths = Array.from(layer.querySelectorAll(':scope > path'))
@@ -513,11 +459,11 @@ function drawTrails(
     const cosR = Math.cos(roll)
     const sinR = Math.sin(roll)
 
-    const runs: { samples: Sample[]; front: boolean }[] = []
-    let run: Sample[] = []
+    const runs: { samples: CometSample[]; front: boolean }[] = []
+    let run: CometSample[] = []
     let side = 0
 
-    const keep = (samples: Sample[]) => {
+    const keep = (samples: CometSample[]) => {
       if (samples.length < 3) return false
       let length = 0
       for (let s = 1; s < samples.length; s++) {
@@ -536,7 +482,7 @@ function drawTrails(
       const near = 1 + (z / radius) * (ORBIT_NEAR - 1)
       const x = cx + (ox * cosR - ty * sinR) * near
       const y = cy + (ox * sinR + ty * cosR) * near
-      const h = width * near * (1 - 0.68 * Math.pow(k, 1.5)) * strength
+      const halfWidth = width * near * (1 - 0.68 * Math.pow(k, 1.5)) * strength
 
       const nowSide = z >= 0 ? 1 : -1
       if (nowSide !== side) {
@@ -544,7 +490,7 @@ function drawTrails(
         run = run.length ? [run[run.length - 1]] : []
         side = nowSide
       }
-      run.push({ x, y, h })
+      run.push({ x, y, halfWidth })
     }
     if (keep(run)) runs.push({ samples: run, front: side > 0 })
     if (!runs.length) continue
@@ -596,7 +542,7 @@ function drawDash(
     const seed = hash01(i + 13)
     const length = spec.length * (0.66 + seed * 0.5)
     const offset = (i - (count - 1) / 2) * width * 0.85
-    const samples: Sample[] = []
+    const samples: CometSample[] = []
 
     for (let s = 0; s < SAMPLES; s++) {
       const k = s / (SAMPLES - 1)
@@ -609,7 +555,7 @@ function drawDash(
       samples.push({
         x: cx + p.x - (ty / len) * offset,
         y: cy + p.y + (tx / len) * offset,
-        h: width * (1 - Math.pow(k, 1.7)) * strength,
+        halfWidth: width * (1 - Math.pow(k, 1.7)) * strength,
       })
     }
 
