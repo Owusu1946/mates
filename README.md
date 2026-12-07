@@ -298,7 +298,7 @@ Commit the generated SQL together with the schema change. Never edit a migration
 
 ## Working on the code
 
-- **Branches and PRs:** branch off upstream's `landing` for landing page and UI work, and target `landing` in those PRs. Use `main` for other work. Keep commits small and focused (`feat/…`, `fix/…`, `docs/…`), and merge only when `pnpm typecheck && pnpm test` pass. See [Contributing](CONTRIBUTING.md) for the branch workflow.
+- **Branches and PRs:** branch off upstream's `landing` for any work involving the landing page, and target `landing` in those PRs. Use `main` for other work. Keep commits small and focused (`feat/…`, `fix/…`, `docs/…`), and merge only when `pnpm typecheck && pnpm test` pass. See [Contributing](CONTRIBUTING.md) for the branch workflow.
 - **Typed contract:** the mobile app talks to the API through `packages/api-contract`. Change both sides together, and don't break existing response shapes.
 - **Installing packages:** in the mobile app use `npx expo install <pkg>` (from `apps/mobile`) so versions match the Expo SDK. Elsewhere use `pnpm --filter <package> add <pkg>`.
 - **Landing-page design:** use only the existing colour tokens and the mates' palette. Don't introduce new colours.

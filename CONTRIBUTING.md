@@ -4,7 +4,7 @@ See the [README](README.md#quick-start) for local setup and commands.
 
 ## Choose the base branch
 
-Landing page and UI work starts from `landing` in `Owusu1946/mates`. Open those PRs against `landing`. Other work starts from and targets `main`.
+Any work involving the landing page starts from `landing` in `Owusu1946/mates`. Open those PRs against `landing`. This includes its design, copy, behaviour, assets, dependencies, build and deployment configuration, even when changes sit outside `apps/web`. Work unrelated to the landing page, including mobile and desktop UI changes, starts from and targets `main`.
 
 If you work from a fork, `origin` is your fork and `upstream` is `Owusu1946/mates`:
 
