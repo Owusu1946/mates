@@ -6,7 +6,6 @@ const labels: Record<Status, string> = {
   completed: "Completed", failed: "Couldn’t finish", cancelled: "Stopped",
 };
 
-/** Preserve observed history; a pause, failure or cancellation is never a success. */
 export function activityCard(card: WorkflowCard, status: Status, at: string): WorkflowCard {
   const { finishedAt: _previousEnd, ...previous } = card;
   const active = status === "queued" || status === "running";
@@ -20,7 +19,6 @@ export function activityCard(card: WorkflowCard, status: Status, at: string): Wo
   };
 }
 
-/** A resumed execution replaces its own segment while keeping earlier observed stages. */
 export function mergeActivity(previous: WorkflowCard, next: WorkflowCard): WorkflowCard {
   if (previous.kind !== "step" || next.kind !== "step" || !previous.activity?.length || !next.activity) return next;
   const segment = Date.parse(next.startedAt ?? "");
@@ -34,7 +32,6 @@ export function mergeActivity(previous: WorkflowCard, next: WorkflowCard): Workf
 const isFallback = (part: Record<string, unknown>) => part.type === "tool-call" && (part.result as WorkflowCard | undefined)?.kind === "step" && typeof part.toolCallId === "string" && (part.toolCallId.startsWith("run_activity_") || part.toolCallId.startsWith("queued_"));
 const earlierStart = (...values: (string | undefined)[]) => values.filter((value): value is string => !!value && Number.isFinite(Date.parse(value))).sort((a, b) => Date.parse(a) - Date.parse(b))[0];
 
-/** Stored with the message and SSE/poll snapshots so reopening a chat keeps its real outcome. */
 export function runActivity(content: Record<string, unknown>[], id: string, status: Status, startedAt: string, at: string) {
   const fallbackId = `run_activity_${id}`;
   const previousFallback = content.find(part => isFallback(part))?.result as WorkflowCard | undefined;

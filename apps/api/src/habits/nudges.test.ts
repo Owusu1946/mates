@@ -10,7 +10,6 @@ const ext = vi.hoisted(() => ({
   record: vi.fn(async () => {}),
 }));
 
-// Every query builder method returns the chain; awaiting it (or .returning()) takes the next queued result.
 const chain = (): Record<string, unknown> => {
   const take = () => Promise.resolve(db.results.shift() ?? []);
   const self: Record<string, unknown> = {};
@@ -83,7 +82,6 @@ beforeEach(() => {
 
 describe("sending a nudge", () => {
   it("posts the offer in the mate's chat and pushes it", async () => {
-    // Nudges today, chat busy, chat head, chat title
     db.results = [[{ count: 0 }], [], [{ id: "msg_9" }], [{ title: "Nova" }]];
     const sent = await sendNudge(habit(), monday);
     expect(sent).toMatchObject({ sent: true, chatId: "mate_m1" });

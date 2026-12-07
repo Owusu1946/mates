@@ -18,33 +18,22 @@ import {
   optOutOf, plainText, PLAN_NOTICE, smsLink, tapbackFor, toBubbles, UNLINKED_NOTICE, type LineState,
 } from "./texting.logic.js";
 
-/**
- * Texting your mates from Messages: the Mates number, through Linq (./linq.ts). A text from a linked
- * phone becomes a run in a mate's own chat (so Messages and the app share one conversation), and the
- * answer goes back as a few texts, the Slack channel's way (slack-events.ts, slack-delivery.ts).
- * Someone not linked, or not on Pro or Max, is told once a day how, with no link and no model call.
- * Opting out is honoured at once; Linq's health and reputation decide whether anything is sent.
- */
 
 const DONE = ["completed", "failed", "cancelled", "waiting"];
 const MAX_ATTEMPTS = 5;
-/** The typing dots last about 85s, so they're restarted while the mate works, for this long at most. */
 const TYPING_EVERY_MS = 55_000;
 const TYPING_FOR_MS = 5 * 60_000;
 
 type Ask = { handle: string; chatId: string; messageId: string; userId: string; mateId: string; text: string; attachments: { id: string }[]; voice?: boolean };
 
 const publicUrl = () => (process.env.API_PUBLIC_URL ?? "https://mates-production.up.railway.app").replace(/\/$/, "");
-/** Opens the app at a chat (the page redirects to mates://). */
 export const openChatLink = (chatId: string) => `${publicUrl()}/v1/texting/open?chat=${encodeURIComponent(chatId)}`;
 
-/** Each event or message once: Linq delivers at least once (D/guides/webhooks). */
 async function firstTime(ids: string[]) {
   const inserted = await getDb().insert(textEvents).values(ids.map((id) => ({ id }))).onConflictDoNothing().returning({ id: textEvents.id });
   return inserted.length === ids.length;
 }
 
-/** A notice to someone we can't help yet, at most once a day each. */
 async function noticeOnce(handle: string, kind: "unlinked" | "plan", text: string) {
   const [last] = await getDb().select().from(textNotices).where(and(eq(textNotices.handle, handle), eq(textNotices.kind, kind)));
   if (last && Date.now() - last.sentAt.getTime() < NOTICE_EVERY_MS) return;
@@ -54,7 +43,6 @@ async function noticeOnce(handle: string, kind: "unlinked" | "plan", text: strin
 
 const busy = async (chatId: string) => (await getDb().select({ id: delegations.id }).from(delegations).where(and(eq(delegations.chatId, chatId), inArray(delegations.status, ["queued", "running"]))).limit(1)).length > 0;
 
-/** Keeps the typing dots up while the mate works, until its answer is sent. */
 function keepTyping(chatId: string, delegationId: string) {
   const started = Date.now();
   const timer = setInterval(() => {
@@ -67,7 +55,6 @@ function keepTyping(chatId: string, delegationId: string) {
   timer.unref?.();
 }
 
-/** Photos become attachments the mate sees; a voice note becomes its words. */
 async function readParts(userId: string, parts: unknown[], mateNames: string[]) {
   const attachments: { id: string }[] = [];
   const spoken: string[] = [];
@@ -79,7 +66,6 @@ async function readParts(userId: string, parts: unknown[], mateNames: string[]) 
     if (type.startsWith("audio/") && transcriptionConfigured()) {
       const words = await transcribe(new Uint8Array(file.bytes).buffer, { contentType: type, keyterms: keytermsFor(mateNames) }).catch(() => "");
       if (words.trim()) spoken.push(words.trim());
-      // Its length from its size, as the app's own recordings are charged (about 32 kbps speech).
       const seconds = Math.max(1, Math.round((file.bytes.length * 8) / 32_000));
       void recordUsage({ userId, source: "transcribe", provider: "deepgram", seconds, costMicros: perMinute("TRANSCRIBE_MINUTE", seconds), estimated: true }).catch(() => undefined);
     } else if (type.startsWith("image/") && file.bytes.length <= 4 * 1024 * 1024) {
@@ -90,7 +76,6 @@ async function readParts(userId: string, parts: unknown[], mateNames: string[]) 
   return { attachments, spoken };
 }
 
-/** Starts the mate on a text, or queues it behind what the mate is already doing. */
 async function startAsk(ask: Ask, { fromQueue = false } = {}): Promise<"started" | "busy"> {
   const chatId = mateChatId(ask.mateId);
   if (await busy(chatId)) {
@@ -113,7 +98,6 @@ async function startAsk(ask: Ask, { fromQueue = false } = {}): Promise<"started"
   return "started";
 }
 
-/** A text to the Mates number (Linq's message.received). */
 export async function handleIncomingText(event: { event_id: string; data: { id: string; direction: string; chat: { id: string; is_group: boolean }; sender_handle: { handle: string }; parts: unknown[] } }) {
   const { data } = event;
   if (data.direction !== "inbound") return;
@@ -122,10 +106,8 @@ export async function handleIncomingText(event: { event_id: string; data: { id: 
   const text = (data.parts as { type?: string; value?: string }[]).filter((part) => part.type === "text").map((part) => part.value ?? "").join("\n").trim();
   const [link] = await getDb().select().from(textLinks).where(eq(textLinks.handle, handle));
 
-  // Mates are one-to-one; groups aren't answered (and aren't on every Linq plan).
   if (data.chat.is_group) return void console.info("text_group_ignored", { chat: data.chat.id });
 
-  // Stopping comes first, whoever is asking. Linq blocks its keywords itself; one confirmation may still go (override).
   const optOut = optOutOf(text);
   if (optOut) {
     if (link) await getDb().update(textLinks).set({ optedOutAt: new Date() }).where(eq(textLinks.handle, handle));
@@ -139,14 +121,11 @@ export async function handleIncomingText(event: { event_id: string; data: { id: 
   if (!link) return void (await noticeOnce(handle, "unlinked", UNLINKED_NOTICE));
   if (!canText(await userPlan(link.clerkUserId))) return void (await noticeOnce(handle, "plan", PLAN_NOTICE));
 
-  // Texting again after stopping turns it back on (Linq clears its own block the same way), and a
-  // reply resets the back-off on texts the mates send first.
   if (link.optedOutAt || link.chatId !== data.chat.id || link.nudgesUnanswered)
     await getDb().update(textLinks).set({ optedOutAt: null, chatId: data.chat.id, nudgesUnanswered: 0 }).where(eq(textLinks.handle, handle));
   await markRead(data.chat.id);
 
   const hasMedia = (data.parts as { type?: string }[]).some((part) => part.type === "media");
-  // "Thanks" or "ok" gets a tapback, as a person would, rather than another message.
   const tapback = !hasMedia ? tapbackFor(text) : null;
   if (tapback) return void (await react(data.id, tapback));
 
@@ -171,7 +150,6 @@ export async function handleIncomingText(event: { event_id: string; data: { id: 
   }
 }
 
-/** `LINK 482913` from a phone: links it to the account that made the code. */
 async function linkWithCode(handle: string, chatId: string, code: string) {
   const [claimed] = await getDb().update(textLinkCodes).set({ usedAt: new Date() })
     .where(and(eq(textLinkCodes.code, code), isNull(textLinkCodes.usedAt), gt(textLinkCodes.expiresAt, new Date()))).returning();
@@ -184,7 +162,6 @@ async function linkWithCode(handle: string, chatId: string, code: string) {
   if (sent.ok && (await shareCard(sent.chatId))) await getDb().update(textLinks).set({ cardSharedAt: new Date() }).where(eq(textLinks.handle, handle));
 }
 
-/** A code for the app to show (POST /v1/texting/code), with the number to text, from Linq's onboarding pick. */
 export async function newCodeFor(userId: string) {
   const code = newLinkCode();
   await getDb().insert(textLinkCodes).values({ code, clerkUserId: userId, expiresAt: new Date(Date.now() + LINK_CODE_MS) });
@@ -192,7 +169,6 @@ export async function newCodeFor(userId: string) {
   return number ? { code, number, smsUrl: smsLink(number, code), expiresInSeconds: LINK_CODE_MS / 1000 } : null;
 }
 
-/** The phones linked to an account. */
 export const linksOf = (userId: string) =>
   getDb().select({ handle: textLinks.handle, linkedAt: textLinks.linkedAt, optedOut: sql<boolean>`${textLinks.optedOutAt} IS NOT NULL` }).from(textLinks).where(eq(textLinks.clerkUserId, userId));
 
@@ -201,7 +177,6 @@ export async function unlink(userId: string, handle: string) {
   return removed.length > 0;
 }
 
-/** Linq's phone_number.status_updated: keeps each line's state (D/guides/phone-numbers/phone-reputation). */
 export async function handleLineUpdate(data: { phone_number: string; new_state?: string | null; new_reputation?: string | null; reason_codes?: string[] | null }) {
   const state = lineStateOf(data);
   if (!state) return;
@@ -210,7 +185,6 @@ export async function handleLineUpdate(data: { phone_number: string; new_state?:
     .onConflictDoUpdate({ target: textLines.phoneNumber, set: { state, reasonCodes: data.reason_codes ?? [], updatedAt: new Date() } });
 }
 
-/** The worst line state we know of: with one line, that's the Mates number's. */
 async function worstLine(): Promise<LineState | null> {
   const rows = await getDb().select({ state: textLines.state }).from(textLines);
   const known = rows.map((row) => row.state);
@@ -222,14 +196,11 @@ async function worstLine(): Promise<LineState | null> {
   return null;
 }
 
-/** What a finished run says back, as texts. */
 export function replyTexts(run: { status: string; content: Record<string, unknown>[] }, chatId: string, prefix: string) {
   if (run.status === "cancelled") return [];
   if (run.status === "failed") return [`${prefix}Sorry, I couldn’t finish that. Try again in a moment?`];
   const texts = toBubbles(answerText(run.content));
   const card = run.status === "waiting" ? waitingCard(run.content) : undefined;
-  // Approvals, sign-ins, pages and the computer are done in the app; the last text says what and
-  // links there, so a reply stays at two texts at most.
   if (card) {
     const pointer = `${card.label}. Open it in Mates:
 ${openChatLink(chatId)}`;
@@ -242,7 +213,6 @@ ${pointer}`;
   return texts;
 }
 
-/** Sends the answers of finished text runs back (called where Slack's are, as runs end). */
 export async function deliverTexts() {
   const due = await getDb().select({ text: textRuns, run: delegations }).from(textRuns)
     .innerJoin(delegations, eq(textRuns.delegationId, delegations.id))
@@ -260,15 +230,12 @@ export async function deliverTexts() {
       const lead = await ensureDefaultMate(text.clerkUserId);
       const [mate] = await getDb().select({ name: mates.name }).from(mates).where(eq(mates.id, text.mateId));
       const prefix = mate && text.mateId !== lead.id ? `${mate.name}: ` : "";
-      // Asked by voice note: a short, finished answer goes back as one, in the mate's voice.
       if (text.voice && run.status === "completed" && voiceConfigured()) {
         const spoken = plainText(answerText(run.content));
         const url = spoken && spoken.length <= VOICE_CHARS && !/https?:\/\//.test(spoken) ? await voiceNoteUrl(text.clerkUserId, text.mateId, spoken, publicUrl()) : null;
         if (url && (await voiceMemo(text.chatId, url))) { await mark(run.status); continue; }
       }
       const texts = replyTexts(run, mateChatId(text.mateId), prefix);
-      // When they've texted something else since, the answer is threaded to the text it answers,
-      // as a person replies inline; otherwise it simply follows.
       const [newer] = await getDb().select({ id: textRuns.delegationId }).from(textRuns)
         .where(and(eq(textRuns.handle, text.handle), gt(textRuns.createdAt, text.createdAt))).limit(1);
       const [queued] = newer ? [] : await getDb().select({ id: textQueue.id }).from(textQueue)
@@ -281,7 +248,6 @@ export async function deliverTexts() {
         if (!sent.ok) throw new Error("send failed");
       }
       await mark(stopped ?? run.status);
-      // The Mates card again about once a day, as Linq suggests (there's no telling if it was saved).
       if (!stopped && texts.length && (!link.cardSharedAt || Date.now() - link.cardSharedAt.getTime() > CARD_EVERY_MS) && (await shareCard(text.chatId)))
         await getDb().update(textLinks).set({ cardSharedAt: new Date() }).where(eq(textLinks.handle, text.handle));
     } catch (error) {
@@ -292,7 +258,6 @@ export async function deliverTexts() {
   await drainTextQueue().catch((error) => console.warn("text_queue_drain_failed", { message: error instanceof Error ? error.message : String(error) }));
 }
 
-/** Starts queued texts whose mate is free again, oldest first, one per mate. */
 export async function drainTextQueue() {
   const waiting = await getDb().select().from(textQueue).orderBy(asc(textQueue.createdAt)).limit(50);
   const started = new Set<string>();
@@ -304,13 +269,6 @@ export async function drainTextQueue() {
   }
 }
 
-/**
- * A notice from the app's outbox (delivery.ts), also as a text to the person's linked phone: the
- * mates texting first. Only to someone who has texted us (a link), on Pro or Max, not stopped; only
- * when the chat and line are healthy enough for unprompted texts; at most NUDGES_PER_DAY a day; and
- * backing off when they stop replying, ending with a last text that offers a way out (nudgeFor).
- * Quiet hours and the per-mate limits are the outbox's. True when the notice went as a text.
- */
 export async function textNotice(userId: string, notice: { key: string; mateId: string | null; items: { title: string; body: string }[]; chatId: string | null; withLink: boolean }, now = new Date()) {
   if (!textingConfigured()) return false;
   const [link] = await getDb().select().from(textLinks)
@@ -337,7 +295,6 @@ export async function textNotice(userId: string, notice: { key: string; mateId: 
   return nudge === "send";
 }
 
-/** Whether a notice can reach this person by text at all (so it's kept even with no phone app). */
 export async function canBeTexted(userId: string) {
   if (!textingConfigured()) return false;
   const [link] = await getDb().select({ handle: textLinks.handle }).from(textLinks)

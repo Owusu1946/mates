@@ -4,11 +4,6 @@ import { getDb } from "../db/client.js";
 import { deviceTokens } from "../db/schema.js";
 import type { Interval } from "./slots.js";
 
-/**
- * Calendars for finding a time: when someone is busy (never what they're doing) and booking the one
- * event everyone is invited to. Busy times live only in memory for the search; nothing here is
- * stored or logged.
- */
 
 type RawEvent = {
   status?: string;
@@ -19,7 +14,6 @@ type RawEvent = {
   attendees?: { self?: boolean; responseStatus?: string }[];
 };
 
-/** Busy intervals from a Google Calendar events list: free and declined events don't count, nor all-day ones unless out of office. */
 export function busyFrom(events: RawEvent[]): Interval[] {
   const busy: Interval[] = [];
   for (const event of events) {
@@ -36,7 +30,6 @@ export function busyFrom(events: RawEvent[]): Interval[] {
   return busy;
 }
 
-/** When this person is busy between `from` and `to`; null when they have no Google Calendar connected. */
 export async function busyFor(userId: string, from: number, to: number): Promise<Interval[] | null> {
   if (!(await appConnected(userId, "googlecalendar"))) return null;
   try {
@@ -49,13 +42,11 @@ export async function busyFor(userId: string, from: number, to: number): Promise
   }
 }
 
-/** Their timezone and quiet hours, from their most recently used phone. */
 export async function clockFor(userId: string): Promise<{ timezone: string; quiet: { start: number; end: number } }> {
   const [device] = await getDb().select().from(deviceTokens).where(and(eq(deviceTokens.clerkUserId, userId), eq(deviceTokens.enabled, true))).orderBy(desc(deviceTokens.updatedAt)).limit(1);
   return { timezone: device?.timezone ?? "Africa/Accra", quiet: { start: device?.quietStart ?? 22, end: device?.quietEnd ?? 8 } };
 }
 
-/** A verified email for inviting someone as a guest. */
 export async function emailFor(userId: string): Promise<string | null> {
   try {
     const { createClerkClient } = await import("@clerk/backend");
@@ -67,10 +58,6 @@ export async function emailFor(userId: string): Promise<string | null> {
   }
 }
 
-/**
- * Books the meeting in the organiser's Google Calendar with everyone else as guests, so each gets a
- * real invite. Null without Google (the card then offers a calendar file instead).
- */
 export async function bookEvent(organiser: string, event: { title: string; start: number; end: number; timezone: string; place?: string | null; guests: string[]; note?: string }): Promise<{ eventId: string | null; link: string | null } | null> {
   if (!(await appConnected(organiser, "googlecalendar"))) return null;
   const output = await appTool(organiser, "GOOGLECALENDAR_CREATE_EVENT", {
@@ -88,7 +75,6 @@ export async function bookEvent(organiser: string, event: { title: string; start
   return { eventId: (created?.id as string | undefined) ?? null, link: (created?.htmlLink as string | undefined) ?? null };
 }
 
-/** A calendar file for one meeting, for people without Google Calendar. */
 export function icsFor(event: { id: string; title: string; start: number; end: number; place?: string | null }) {
   const stamp = (ms: number) => new Date(ms).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
   const escape = (text: string) => text.replace(/\\/g, "\\\\").replace(/([,;])/g, "\\$1").replace(/\r?\n/g, "\\n");

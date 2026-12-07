@@ -18,17 +18,10 @@ import { CHAT_MODEL } from "./models.js";
 import { assertUsage } from "./usage/gate.js";
 import { meterOpenRouter, type MeterContext, type OpenRouterUsage } from "./usage/openrouter.js";
 
-/**
- * Mates make pages: a trip plan, a guide, a tracker, a shopping list. The mate fills in a validated
- * document of blocks (packages/pages) and our renderer draws it, so a page always looks right and
- * tokens go only on content. Building and updating run in the worker, written to the row as they
- * go; the chat card and the app read the row. A page is private until its owner shares the link.
- */
 
 export type PageRow = typeof pages.$inferSelect;
 const MODEL = () => process.env.PAGE_MODEL || CHAT_MODEL;
 const DAILY_LIMIT = () => Number(process.env.PAGE_DAILY_LIMIT) || 40;
-/** Sections written at once; they share a cached prefix, so parallel calls stay cheap. */
 const PARALLEL = 4;
 const KEEP_VERSIONS = 20;
 const STALL_MS = 10 * 60_000;
@@ -38,10 +31,8 @@ export const pageLink = (slug: string) => `${pagesUrl()}/${slug}`;
 export const pagesEnabled = () => process.env.PAGES_ENABLED === "true" && !!process.env.OPENROUTER_API_KEY;
 
 class Cancelled extends Error {}
-/** A failure whose message is safe to show the user as-is. */
 class PageFailure extends Error {}
 
-// ── Tools ─────────────────────────────────────────────────────────────────────────────────
 
 const createPageInput = z.object({
   kind: z.enum(PAGE_KINDS).describe("trip, event, guide, comparison, tracker, list (shopping, packing), status (a project's progress) or other"),
@@ -86,12 +77,9 @@ export const updatePageTool = {
   },
 };
 
-/** Pages: "a page" is a Mates page unless the user names another app. */
 export const pageInstructions = `When the user asks for a page (a web page, a shareable page, a trip plan or itinerary, an event page, a guide or comparison, a tracker, a status page, a shopping or packing list to share), make it a Mates page with cooper_create_page, with researched facts and their links; to change one, cooper_update_page. Never make it in WordPress, Notion, Google Sites, Webflow or any other app, and never ask the user to connect an app for it, unless they name that app. When the user wants a page kept up to date, also set a routine or watch whose task is to check that page (name it and its id) and update it with cooper_update_page. Never say a page is ready until its card shows it, and never paste the page's contents into the chat.`;
-/** While Pages is off: say so, rather than reaching for an app's own pages. */
 export const pagesOffInstructions = `Shareable Mates pages aren't available yet. If the user asks for one, say so in a sentence and offer what you can do instead (a deck, a message they can share). Use WordPress, Notion or another app for it only if the user names that app.`;
 
-// ── Card and views ────────────────────────────────────────────────────────────────────────
 
 export function pageCard(row: PageRow): WorkflowCard {
   const phase = row.status === "ready" ? "done" : row.status === "failed" ? "error" : row.status === "cancelled" ? "done" : "running";
@@ -118,7 +106,6 @@ export function pageCard(row: PageRow): WorkflowCard {
   };
 }
 
-// ── Limits, starting, finding ────────────────────────────────────────────────────────────
 
 async function usedToday(userId: string) {
   const since = new Date(Date.now() - 24 * 60 * 60_000);
@@ -137,12 +124,10 @@ async function checkAllowance(userId: string) {
   return null;
 }
 
-// No 0/O, 1/l/I: links get read aloud and typed.
 const ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789";
 export const newSlug = () => Array.from({ length: 12 }, () => ALPHABET[randomInt(ALPHABET.length)]).join("");
 const newId = (prefix: string) => `${prefix}${randomBytes(3).toString("hex")}`;
 
-/** Starts a page from the chat tool. Returns at once with a card; the work happens in the worker. */
 export async function startPage(userId: string, chatId: string | null, mateId: string | null, raw: unknown) {
   if (!pagesEnabled()) return { error: "Pages aren't available yet." };
   const input = createPageInput.safeParse(raw);
@@ -176,7 +161,6 @@ export async function latestPage(userId: string, chatId: string) {
   return row ?? null;
 }
 
-/** A few lines for the mate's context: the latest page here and its outline, so "add X" just works. */
 export async function pageContext(userId: string, chatId: string | null) {
   if (!chatId || !pagesEnabled()) return null;
   const row = await latestPage(userId, chatId);
@@ -195,11 +179,9 @@ export async function cancelPage(userId: string, id: string) {
 
 const update = (id: string, values: Partial<PageRow>) => getDb().update(pages).set({ ...values, updatedAt: new Date() }).where(eq(pages.id, id));
 
-// ── The model ─────────────────────────────────────────────────────────────────────────────
 
 type Message = { role: "system" | "user"; content: string };
 
-/** One structured call: the parsed JSON and what it cost. Retries network errors, 429s and 5xx. */
 async function structured(name: string, schema: Record<string, unknown>, messages: Message[], options: { maxTokens: number; signal: AbortSignal; meter?: MeterContext }) {
   let lastError: unknown;
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -284,7 +266,6 @@ function briefOf(request: PageRequest, sources: Source[]) {
   ].filter(Boolean).join("\n\n");
 }
 
-/** Citation tags the model sometimes copies from the brief into text ("… GH¢50 [s1]"); blocks cite through `cites`. */
 export function withoutCitationTags(value: unknown): unknown {
   if (typeof value === "string") return value.replace(/\s*\[(?:s\d+|no id|from the user)(?:\s*,\s*s\d+)*\]/gi, "").trim();
   if (Array.isArray(value)) return value.map(withoutCitationTags);
@@ -292,7 +273,6 @@ export function withoutCitationTags(value: unknown): unknown {
   return value;
 }
 
-// ── Building ──────────────────────────────────────────────────────────────────────────────
 
 const outlineSchema = z.strictObject({
   title: z.string(),
@@ -305,7 +285,6 @@ type Outline = z.infer<typeof outlineSchema>;
 
 const writtenSection = z.strictObject({ blocks: z.array(blockContentSchema) });
 
-/** Runs `work` over items, `limit` at a time. */
 async function pool<T, R>(items: T[], limit: number, work: (item: T, index: number) => Promise<R>) {
   const results: R[] = new Array(items.length);
   let next = 0;
@@ -320,10 +299,6 @@ async function pool<T, R>(items: T[], limit: number, work: (item: T, index: numb
 
 type Ctx = { system: string; sources: Source[]; signal: AbortSignal; addCost: (usd: number) => void; meter?: MeterContext };
 
-/**
- * Writes one section: one repair round if any block breaks a rule, then the blocks that still do
- * are left out, so one stubborn table never sinks the page. Null when nothing usable is left.
- */
 async function writeSection(plan: Outline["sections"][number], index: number, total: number, ctx: Ctx): Promise<Section | null> {
   const ids = new Set(ctx.sources.map((s) => s.id));
   const ask = async (extra = "") => {
@@ -354,7 +329,6 @@ type BuildHooks = {
   onSections?: (doc: PageDoc, cost: number) => Promise<void>;
 };
 
-/** Builds a whole page: one outline call, then the sections in parallel. Touches no database. */
 export async function buildPage(request: PageRequest, sources: Source[], hooks: BuildHooks) {
   let cost = 0;
   const addCost = (usd: number) => { cost += usd; };
@@ -378,7 +352,6 @@ export async function buildPage(request: PageRequest, sources: Source[], hooks: 
   };
   await hooks.onOutline?.({ ...head, sections: [], sources }, plans.length, cost);
 
-  // Everything every section call shares comes first, so the provider caches it across calls.
   const plan = plans.map((s, i) => `${i + 1}. ${s.heading}: ${s.intent} [${s.blocks.join(", ")}]`).join("\n");
   const system = `${RULES}\n\nBlocks:\n${BLOCK_GUIDE}\n\n${brief}\n\nThe page "${head.title}", section by section:\n${plan}`;
   const done: (Section | null | undefined)[] = new Array(plans.length);
@@ -410,14 +383,12 @@ function watchCancel(id: string, signal: AbortSignal) {
   return { signal: controller.signal, dispose: () => clearInterval(timer) };
 }
 
-/** A new version kept, the oldest past KEEP_VERSIONS let go. A doc keeps its blocks; an app (page-apps.ts) its html. */
 export async function saveVersion(pageId: string, version: number, content: PageDoc | { html: string }, summary: string | null, instruction: string | null, costUsd: number) {
   const kept = "html" in content ? { doc: null, html: content.html } : { doc: content, html: null };
   await getDb().insert(pageVersions).values({ pageId, version, ...kept, summary, instruction, costUsd });
   await getDb().delete(pageVersions).where(and(eq(pageVersions.pageId, pageId), lt(pageVersions.version, version - KEEP_VERSIONS + 1)));
 }
 
-/** The worker's job: build the page, writing it to the row as each section lands. */
 export async function executePage(pageId: string, workerSignal: AbortSignal) {
   const [row] = await getDb().select().from(pages).where(eq(pages.id, pageId));
   if (!row || !["queued", "outlining", "writing"].includes(row.status)) return;
@@ -456,18 +427,14 @@ export async function executePage(pageId: string, workerSignal: AbortSignal) {
   }
 }
 
-// ── Updating ──────────────────────────────────────────────────────────────────────────────
 
 const changesSchema = z.strictObject({
-  /** One line for readers about what changed ("Moved dinner to 8pm"); empty when nothing needs to change. */
   summary: z.string(),
   title: z.string().nullable(),
   theme: z.enum(THEMES).nullable(),
   changes: z.array(z.strictObject({
     action: z.enum(["replace_block", "insert_block_after", "delete_block", "move_block_after", "add_section_after", "rename_section", "delete_section"]),
-    /** A block or section id; for insert_block_after, "section:<id>" puts it first in that section; for add_section_after, "start" puts it first. */
     target: z.string(),
-    /** For move_block_after: the block or "section:<id>" it goes after. */
     after: z.string().nullable(),
     heading: z.string().nullable(),
     block: blockContentSchema.nullable(),
@@ -476,7 +443,6 @@ const changesSchema = z.strictObject({
 });
 type Changes = z.infer<typeof changesSchema>;
 
-/** Applies changes to a copy of the page. Unknown targets are skipped; the result is checked after. */
 export function applyPageChanges(doc: PageDoc, changes: Changes["changes"]): PageDoc {
   const sections: Section[] = doc.sections.map((s) => ({ ...s, blocks: [...s.blocks] }));
   const findBlock = (id: string) => {
@@ -524,10 +490,6 @@ export function applyPageChanges(doc: PageDoc, changes: Changes["changes"]): Pag
   return { ...doc, sections: sections.filter((s) => s.blocks.length).slice(0, LIMITS.sections[1]) };
 }
 
-/**
- * The blocks an instruction is about, in full; everything else goes to the model as one-line
- * summaries. Small pages go whole: that's cheaper than a wrong edit.
- */
 export function relevantBlocks(doc: PageDoc, instruction: string, max = 12): Block[] {
   const all = doc.sections.flatMap((s) => s.blocks.map((b) => ({ block: b, heading: s.heading })));
   if (all.length <= 20) return all.map((x) => x.block);
@@ -560,7 +522,6 @@ export async function startPageUpdate(userId: string, pageId: string, instructio
   return { started: true, pageId, card: pageCard(row) };
 }
 
-/** From the chat tool: the page by id, or the latest in this chat. */
 export async function startPageUpdateFromChat(userId: string, chatId: string | null, raw: unknown) {
   const input = updatePageInput.safeParse(raw);
   if (!input.success) return { error: "Say what to change." };
@@ -569,7 +530,6 @@ export async function startPageUpdateFromChat(userId: string, chatId: string | n
   return startPageUpdate(userId, row.id, input.data.instruction);
 }
 
-/** The worker's job for an update: one call for the changes, checked, then a new version (or none). */
 export async function executePageUpdate(pageId: string, instruction: string, signal: AbortSignal) {
   const [row] = await getDb().select().from(pages).where(eq(pages.id, pageId));
   if (!row || row.status !== "editing" || !row.doc) return;
@@ -615,7 +575,6 @@ export async function executePageUpdate(pageId: string, instruction: string, sig
   }
 }
 
-/** Restores the version before the latest change, as a new version, so undo can be undone too. */
 export async function undoPage(userId: string, pageId: string) {
   const row = await ownedPage(userId, pageId);
   if (!row) return { error: "I can't find that page.", status: 404 as const };
@@ -641,9 +600,7 @@ export async function undoPage(userId: string, pageId: string) {
   return { row: next! };
 }
 
-// ── Sharing ───────────────────────────────────────────────────────────────────────────────
 
-/** First names and nicknames of the owner's friends, to spot them on a page about to go public. */
 async function friendNamesOf(userId: string) {
   try {
     return (await listFriends(userId)).friends.flatMap((f) => [f.name, f.ownName, ...(f.nickname ? [f.nickname] : [])]);
@@ -657,18 +614,12 @@ export type ShareResult =
   | { status: "confirm"; findings: PersonalFinding[]; message: string }
   | { status: "error"; error: string; code: 404 | 409 };
 
-/**
- * Turns the link on. Personal details on the page (numbers, emails, addresses, friends' names) come
- * back first for the owner to confirm; `confirmed` shares anyway.
- */
 export async function sharePage(userId: string, pageId: string, confirmed: boolean): Promise<ShareResult> {
   const row = await ownedPage(userId, pageId);
   if (!row || !(row.doc || row.html)) return { status: "error", error: "I can't find that page.", code: 404 };
   if (row.status !== "ready" && row.status !== "editing") return { status: "error", error: "The page isn't finished yet.", code: 409 };
   if (!confirmed && row.visibility !== "link") {
-    // A live page is checked on the words a visitor sees, not its code.
     const friends = await friendNamesOf(userId);
-    // and on the data it shows from your apps.
     const findings = row.html !== null ? findPersonalIn([visibleText(row.html), ...(await snapshotTexts(row.id))], friends) : findPersonal(row.doc!, friends);
     if (findings.length) return { status: "confirm", findings, message: `This page shows ${describePersonal(findings)}. Anyone with the link can see it.` };
   }
@@ -676,13 +627,11 @@ export async function sharePage(userId: string, pageId: string, confirmed: boole
   return { status: "shared", url: pageLink(next!.slug), card: pageCard(next!) };
 }
 
-/** Turns the link off at once; the public page then says it isn't available. */
 export async function unsharePage(userId: string, pageId: string) {
   const [row] = await getDb().update(pages).set({ visibility: "private", updatedAt: new Date() }).where(and(eq(pages.id, pageId), eq(pages.clerkUserId, userId))).returning();
   return row ? pageCard(row) : null;
 }
 
-/** An update put new personal details on a shared page: the owner hears about it, with Stop sharing. */
 async function warnIfNewPersonal(row: PageRow, before: PageDoc, after: PageDoc) {
   const names = await friendNamesOf(row.clerkUserId);
   const added = newPersonal(findPersonal(before, names), findPersonal(after, names));
@@ -694,7 +643,6 @@ async function warnIfNewPersonal(row: PageRow, before: PageDoc, after: PageDoc) 
   }).catch(() => undefined);
 }
 
-// ── Reading ───────────────────────────────────────────────────────────────────────────────
 
 export async function mateOf(mateId: string | null) {
   if (!mateId) return { name: "Your mate", color: gradientOf("amber")[1] };
@@ -702,10 +650,6 @@ export async function mateOf(mateId: string | null) {
   return { name: mate?.name ?? "Your mate", color: gradientOf(mate?.color ?? "amber")[1] };
 }
 
-/**
- * A shared page for the website: the document, the mate's name and colour, and when it last
- * changed. Nothing about the owner. Null for private pages, revoked links and unknown slugs.
- */
 export async function publicPage(slug: string) {
   if (!/^[a-z0-9]{8,20}$/.test(slug)) return null;
   const [row] = await getDb().select().from(pages).where(and(eq(pages.slug, slug), eq(pages.visibility, "link")));
@@ -713,7 +657,6 @@ export async function publicPage(slug: string) {
   return { doc: row.doc, mate: await mateOf(row.mateId), updatedAt: row.version > 1 ? row.updatedAt.toISOString() : null, summary: row.version > 1 ? row.summary : null, version: row.version, url: pageLink(row.slug) };
 }
 
-/** The page as the app's viewer shows it: the same renderer, without the footer. */
 export async function pageHtmlForOwner(userId: string, pageId: string) {
   const row = await ownedPage(userId, pageId);
   if (!row?.doc) return null;
@@ -727,10 +670,8 @@ export async function pageHtmlForOwner(userId: string, pageId: string) {
   });
 }
 
-/** The page for the app: its card, plus whether it's shared and the link. */
 export const pageView = (row: PageRow) => ({ page: { id: row.id, title: row.title, status: row.status, visibility: row.visibility, url: row.visibility === "link" ? pageLink(row.slug) : null, version: row.version, error: row.error }, card: pageCard(row) });
 
-// ── Finishing ─────────────────────────────────────────────────────────────────────────────
 
 async function announce(pageId: string) {
   const [row] = await getDb().select().from(pages).where(eq(pages.id, pageId));
@@ -742,7 +683,6 @@ async function announce(pageId: string) {
   }).catch(() => undefined);
 }
 
-/** Pages the worker lost (crash, deploy) are closed so the user can try again. */
 export async function recoverStalledPages() {
   const stale = new Date(Date.now() - STALL_MS);
   const rows = await getDb()

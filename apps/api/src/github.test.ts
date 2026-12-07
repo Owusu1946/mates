@@ -26,7 +26,7 @@ describe("GitHub install state", () => {
     const [payload, signature] = state.split(".");
     const forged = Buffer.from(JSON.stringify({ u: "user_evil", e: Date.now() + 60_000, n: "x" })).toString("base64url");
     expect(verifyState(`${forged}.${signature}`)).toBeNull();
-    expect(verifyState(state)).toBeNull(); // signed at time 0: long expired
+    expect(verifyState(state)).toBeNull();
     expect(verifyState(`${payload}`)).toBeNull();
     const fresh = signState("user_123");
     process.env.GITHUB_STATE_SECRET = "another-secret";

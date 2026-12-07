@@ -17,7 +17,6 @@ const state = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-/** A fake PC link: records every call (never the screen), answers `state` from a script. */
 function fakePc(answers: Partial<Record<string, (params: Record<string, unknown>) => unknown>> = {}) {
   const calls: { method: string; params: Record<string, unknown>; timeoutMs?: number }[] = [];
   const call: PcCall = async (method, params, timeoutMs) => {
@@ -52,7 +51,6 @@ describe("the PC as a Desktop", () => {
     ]);
     expect(await desktop.elements(1)).toHaveLength(1);
     expect(await desktop.windows!()).toEqual([{ id: "65812", title: "Notes", app: "Notepad" }, { id: "1234", title: "Inbox", app: "Outlook" }]);
-    // The next step's screenshot looks again.
     await desktop.screenshot();
     expect(pc.calls.filter((c) => c.method === "state")).toHaveLength(2);
   });

@@ -8,10 +8,6 @@ vi.mock("@trigger.dev/sdk", () => ({ tasks: { trigger: vi.fn() } }));
 const WORKDIR = "/work/repo";
 type Rule = [RegExp, CommandResult | ((command: string) => CommandResult)];
 
-/**
- * A run against a scripted computer: each command matches the first rule that fits, else a sane
- * default. `checks` scripts each check's results in order (the baseline run comes first).
- */
 function harness(options: {
   run?: Partial<CodeRun>;
   rules?: Rule[];

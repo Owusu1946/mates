@@ -25,29 +25,20 @@ import { CHAT_MODEL } from "./models.js";
 import { meterOpenRouter, type MeterContext, type OpenRouterUsage } from "./usage/openrouter.js";
 import { assertUsage } from "./usage/gate.js";
 
-/**
- * Mates make slide decks. The mate fills in a validated deck document (packages/decks) and code we
- * own draws it, so text always fits and figures always cite a source. Building and editing run in
- * the worker; the chat card and the app read the `decks` row, which is written as slides land.
- */
 
 export type DeckRow = typeof decks.$inferSelect;
 const ACTIVE: DeckStatus[] = ["queued", "outlining", "writing", "editing"];
 const MODEL = () => process.env.DECK_MODEL || CHAT_MODEL;
 const DAILY_LIMIT = () => Number(process.env.DECK_DAILY_LIMIT) || 30;
-/** Slides written at once. Each call shares a cached prefix, so parallel calls stay cheap. */
 const PARALLEL = 4;
-/** Versions kept per deck; older ones are pruned. */
 const KEEP_VERSIONS = 30;
 const STALL_MS = 10 * 60_000;
 
 export const decksEnabled = () => process.env.DECKS_ENABLED === "true" && !!process.env.OPENROUTER_API_KEY;
 
 class Cancelled extends Error {}
-/** A failure whose message is safe to show the user as-is. */
 class DeckFailure extends Error {}
 
-// ---- Tools ------------------------------------------------------------------------------------
 
 const makeDeckInput = z.object({
   topic: z.string().describe("What the deck is about and everything the user asked for, in their words: purpose, tone, must-haves"),
@@ -98,7 +89,6 @@ export const editDeckTool = {
   },
 };
 
-// ---- Card -------------------------------------------------------------------------------------
 
 const slideTitle = (slide: Slide) => ("title" in slide ? slide.title : slide.quote.slice(0, 60));
 
@@ -121,21 +111,17 @@ export function deckCard(row: DeckRow): WorkflowCard {
   };
 }
 
-/** A download header that keeps the deck's title as its file name, safely, in any language. */
 export function deckFilename(title: string) {
   const name = title.replace(/[^\p{L}\p{N} ._-]+/gu, "").replace(/\s+/g, " ").trim().slice(0, 60) || "Deck";
   return `attachment; filename="deck.pptx"; filename*=UTF-8''${encodeURIComponent(`${name}.pptx`)}`;
 }
 
-/** The deck as the app needs it: the document plus the card. */
 export const deckView = (row: DeckRow) => ({
   deck: { id: row.id, title: row.title, theme: row.theme, meta: row.meta, slides: row.slides, sources: row.sources, version: row.version, status: row.status, built: row.built, total: row.total, error: row.error },
   card: deckCard(row),
 });
 
-// ---- Limits -----------------------------------------------------------------------------------
 
-/** Builds and edits in the last day; each one is a model run the user is metered for. */
 async function usedToday(userId: string) {
   const since = new Date(Date.now() - 24 * 60 * 60_000);
   const [built] = await getDb().select({ n: sql<number>`count(*)::int` }).from(decks).where(and(eq(decks.clerkUserId, userId), gt(decks.createdAt, since)));
@@ -153,9 +139,7 @@ async function checkAllowance(userId: string) {
   return null;
 }
 
-// ---- Start, find, cancel ------------------------------------------------------------------------
 
-/** Sources from the facts that have links: s1, s2… Figures cite these ids. */
 export function sourcesOf(facts: DeckRequest["facts"]): Source[] {
   const seen = new Map<string, Source>();
   for (const fact of facts) {
@@ -171,7 +155,6 @@ export function sourcesOf(facts: DeckRequest["facts"]): Source[] {
   return [...seen.values()];
 }
 
-/** Starts a deck from the chat tool. Returns at once with a card; the work happens in the worker. */
 export async function startDeck(userId: string, chatId: string | null, mate: { id: string; color: string } | null, raw: unknown) {
   if (!decksEnabled()) return { error: "Decks aren't available yet." };
   const input = makeDeckInput.safeParse(raw);
@@ -213,13 +196,11 @@ export async function ownedDeck(userId: string, id: string) {
   return row ?? null;
 }
 
-/** The latest deck in a chat, for "change slide 3" without an id. */
 export async function latestDeck(userId: string, chatId: string) {
   const [row] = await getDb().select().from(decks).where(and(eq(decks.clerkUserId, userId), eq(decks.chatId, chatId))).orderBy(desc(decks.createdAt)).limit(1);
   return row ?? null;
 }
 
-/** A few lines for the mate's context: the latest deck here and its numbered slides. */
 export async function deckContext(userId: string, chatId: string | null) {
   if (!chatId || !decksEnabled()) return null;
   const row = await latestDeck(userId, chatId);
@@ -239,14 +220,9 @@ export async function cancelDeck(userId: string, id: string) {
 
 const update = (id: string, values: Partial<DeckRow>) => getDb().update(decks).set({ ...values, updatedAt: new Date() }).where(eq(decks.id, id));
 
-// ---- The model ------------------------------------------------------------------------------------
 
 type JsonSchema = Record<string, unknown>;
 
-/**
- * A zod schema as a strict JSON schema the model accepts: no length or count keywords (the zod
- * check after the call enforces those, with a repair round), `const` as a one-value `enum`.
- */
 export function modelSchema(schema: z.ZodType): JsonSchema {
   const strip = (node: unknown): unknown => {
     if (Array.isArray(node)) return node.map(strip);
@@ -268,7 +244,6 @@ export function modelSchema(schema: z.ZodType): JsonSchema {
 
 type Message = { role: "system" | "user" | "assistant"; content: string };
 
-/** One structured call. Returns the parsed JSON and what it cost; retries network and 5xx errors. */
 async function structured(name: string, schema: JsonSchema, messages: Message[], options: { maxTokens: number; signal: AbortSignal; meter?: MeterContext }) {
   let lastError: unknown;
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -329,7 +304,6 @@ const limitsGuide = [
   `closing title ${LIMITS.closingTitle} and subtitle ${LIMITS.closingSubtitle}, contact ${LIMITS.contact}, notes ${LIMITS.notes}. Stay well inside them.`,
 ].join(" ");
 
-/** A table as compact text for the brief: title, then CSV-style rows. */
 export function tableFact(table: { title: string; columns: string[]; rows: (string | number)[][] }) {
   const cell = (value: string | number) => String(value).replace(/[\n,]+/g, " ").replace(/\s+/g, " ").trim();
   return [`Table: ${table.title.trim()}`, table.columns.map(cell).join(", "), ...table.rows.slice(0, 60).map((row) => row.map(cell).join(", "))].join("\n");
@@ -348,7 +322,6 @@ function briefOf(request: DeckRequest, sources: Source[]) {
   ].filter(Boolean).join("\n\n");
 }
 
-// ---- Building -------------------------------------------------------------------------------------
 
 const outlineSchema = z.strictObject({
   title: z.string(),
@@ -360,12 +333,10 @@ const outlineSchema = z.strictObject({
 });
 type Outline = z.infer<typeof outlineSchema>;
 
-/** A slide's content schema with notes; the id is ours. */
 const writtenSchema = (layout: Layout) => slideContent[layout].extend({ notes: z.string() });
 
 const newId = () => `sl_${randomBytes(4).toString("hex")}`;
 
-/** Fits the outline to the rules the schema can't express: title first, closing last, slide count. */
 function tidyOutline(outline: Outline, request: DeckRequest): Outline {
   const max = request.slideCount ?? LIMITS.slides[1];
   let slides = outline.slides.filter((slide) => slide.title.trim()).slice(0, Math.max(LIMITS.slides[0], max));
@@ -376,10 +347,7 @@ function tidyOutline(outline: Outline, request: DeckRequest): Outline {
 
 type Context = { system: string; sources: Source[]; signal: AbortSignal; addCost: (usd: number) => void; meter?: MeterContext };
 
-/**
- * Problems with the offending text quoted and counted ("nodes.0.heading is 24 characters: …"),
- * because models fix a length far more reliably when they see exactly what ran over.
- */
+// Models correct length limits more reliably when the offending text and counts are quoted.
 export function explainProblems(slide: unknown, problems: string[]) {
   return problems.map((problem) => {
     const match = problem.match(/^([\w.]+): Too big: expected string to have <=(\d+) characters/);
@@ -389,11 +357,6 @@ export function explainProblems(slide: unknown, problems: string[]) {
   });
 }
 
-/**
- * Writes one slide: two repair rounds if it breaks a rule, then a pared-back fallback (a cover or
- * closing stays one, anything else becomes a short list). Null when even that fails, so one
- * stubborn slide is left out instead of sinking the deck; a cover or closing that fails does fail it.
- */
 async function writeSlide(plan: Outline["slides"][number], index: number, total: number, ctx: Context): Promise<Slide | null> {
   const ask = (layout: Layout, extra = "") =>
     structured(`slide_${layout.replace("-", "_")}`, modelSchema(writtenSchema(layout)), [
@@ -411,11 +374,9 @@ async function writeSlide(plan: Outline["slides"][number], index: number, total:
   };
 
   let { slide, problems } = await attempt(plan.layout);
-  // Two repair rounds: each shows the draft and exactly what broke, so the model shortens what it must.
   for (let round = 0; round < 2 && problems.length; round++)
     ({ slide, problems } = await attempt(plan.layout, `\n\nYour last draft broke these rules; fix them and keep the meaning, shortening wording rather than dropping ideas:\n${explainProblems(slide, problems).map((p) => `- ${p}`).join("\n")}\nLast draft: ${JSON.stringify(slide)}`));
   if (!problems.length) return slide;
-  // A cover or closing stays one, pared back; anything else becomes a short list.
   const fallback: Layout = plan.layout === "title" || plan.layout === "closing" ? plan.layout : "list";
   const pared = fallback === "list" ? "\n\nMake the point as a short list, with no figures." : "\n\nKeep only a short title (well under the limit) and set every other text field to null.";
   ({ slide, problems } = await attempt(fallback, pared));
@@ -425,10 +386,6 @@ async function writeSlide(plan: Outline["slides"][number], index: number, total:
   return null;
 }
 
-/**
- * The limits of a layout's fields as plain lines ("title: at most 60 characters"), read from its
- * schema, so each slide request carries exactly the limits that apply to it.
- */
 export function fieldGuide(layout: Layout) {
   const lines: string[] = [];
   const walk = (node: Record<string, unknown>, path: string) => {
@@ -449,7 +406,6 @@ export function fieldGuide(layout: Layout) {
   return lines.join("\n");
 }
 
-/** Citation tags the model sometimes copies from the brief into text ("… in 2026 [s1]"); figures cite through `sourceIds`. */
 export function withoutCitationTags(value: unknown): unknown {
   if (typeof value === "string") return value.replace(/\s*\[(?:s\d+|no id|from the user)(?:\s*,\s*s\d+)*\]/gi, "").trim();
   if (Array.isArray(value)) return value.map(withoutCitationTags);
@@ -457,7 +413,6 @@ export function withoutCitationTags(value: unknown): unknown {
   return value;
 }
 
-/** Runs `work` over items, `limit` at a time, in order of completion. */
 async function pool<T, R>(items: T[], limit: number, work: (item: T, index: number) => Promise<R>) {
   const results: R[] = new Array(items.length);
   let next = 0;
@@ -472,7 +427,6 @@ async function pool<T, R>(items: T[], limit: number, work: (item: T, index: numb
   return results;
 }
 
-/** Polls for a Stop and ties it to the worker's abort signal. */
 function watchCancel(id: string, signal: AbortSignal) {
   const controller = new AbortController();
   signal.addEventListener("abort", () => controller.abort(), { once: true });
@@ -490,17 +444,11 @@ async function saveVersion(row: Pick<DeckRow, "id" | "title" | "theme">, version
 
 type BuildHooks = {
   signal: AbortSignal;
-  /** Whose usage the model calls count against; scripts leave it out. */
   meter?: MeterContext;
   onOutline?: (outline: { title: string; theme: Deck["theme"]; meta: DeckMeta; total: number }, cost: number) => Promise<void>;
-  /** Called with the slides written so far, in deck order, each time one lands. */
   onSlides?: (slides: Slide[], cost: number) => Promise<void>;
 };
 
-/**
- * Builds a whole deck from a request: one outline call, then one call per slide, `PARALLEL` at a
- * time. Touches no database, so the worker, tests and the golden-deck script all share it.
- */
 export async function buildDeck(request: DeckRequest, theme: Deck["theme"], sources: Source[], hooks: BuildHooks, meta: DeckMeta = EMPTY_META) {
   let cost = 0;
   const addCost = (usd: number) => {
@@ -525,7 +473,6 @@ export async function buildDeck(request: DeckRequest, theme: Deck["theme"], sour
   };
   await hooks.onOutline?.({ title: outline.title, theme: finalTheme, meta: finalMeta, total: outline.slides.length }, cost);
 
-  // Everything every slide call shares comes first, so the provider caches it across calls.
   const plan = outline.slides.map((s, i) => `${i + 1}. ${s.layout}: ${s.title} (${s.intent})`).join("\n");
   const system = `${RULES}\n\n${limitsGuide}\n\nLayouts:\n${layoutsGuide()}\n\n${brief}\n\nThe deck "${outline.title}", slide by slide:\n${plan}`;
   const done: (Slide | null | undefined)[] = new Array(outline.slides.length);
@@ -533,7 +480,6 @@ export async function buildDeck(request: DeckRequest, theme: Deck["theme"], sour
   const slides = await pool(outline.slides, PARALLEL, async (planItem, index) => {
     const slide = await writeSlide(planItem, index, outline.slides.length, { system, sources, signal: hooks.signal, addCost, meter: hooks.meter });
     done[index] = slide;
-    // Reports go one after another so parallel slides never overwrite each other's progress.
     if (hooks.onSlides) {
       reports = reports.then(() => hooks.onSlides!(done.filter((s): s is Slide => !!s), cost));
       await reports;
@@ -547,7 +493,6 @@ export async function buildDeck(request: DeckRequest, theme: Deck["theme"], sour
   return { deck, cost };
 }
 
-/** The worker's job: build the deck, writing it to the row as each slide lands. */
 export async function executeDeck(deckId: string, workerSignal: AbortSignal) {
   const [row] = await getDb().select().from(decks).where(eq(decks.id, deckId));
   if (!row || !["queued", "outlining", "writing"].includes(row.status)) return;
@@ -586,9 +531,7 @@ export async function executeDeck(deckId: string, workerSignal: AbortSignal) {
   }
 }
 
-// ---- Editing --------------------------------------------------------------------------------------
 
-/** One content shape for any layout, so a single call can rewrite or add slides of any kind. */
 const anySlide = z.union(LAYOUTS.map((layout) => writtenSchema(layout)) as unknown as [z.ZodType, z.ZodType, ...z.ZodType[]]);
 const changesSchema = z.strictObject({
   title: z.string().nullable(),
@@ -596,7 +539,6 @@ const changesSchema = z.strictObject({
   changes: z.array(
     z.strictObject({
       action: z.enum(["replace", "insert_after", "delete", "move_after"]),
-      /** The slide changed, deleted or moved; for insert_after, the slide the new one follows ("start" for first). */
       slide: z.string(),
       after: z.string().nullable(),
       content: anySlide.nullable(),
@@ -605,7 +547,6 @@ const changesSchema = z.strictObject({
 });
 type Changes = z.infer<typeof changesSchema>;
 
-/** Applies changes to a copy of the slides. Only `allowed` ids may be touched when given. */
 export function applyChanges(slides: Slide[], changes: Changes["changes"], allowed: Set<string> | null) {
   let next = slides.map((slide) => ({ ...slide }));
   const index = (id: string) => next.findIndex((slide) => slide.id === id);
@@ -630,7 +571,6 @@ export function applyChanges(slides: Slide[], changes: Changes["changes"], allow
   return next.slice(0, LIMITS.slides[1]);
 }
 
-/** Starts an edit from the chat tool or the app. */
 export async function startDeckEdit(userId: string, deckId: string, instruction: string, slideIds: string[] | null) {
   if (!decksEnabled()) return { error: "Decks aren't available yet." };
   const text = instruction.trim().slice(0, 2_000);
@@ -651,7 +591,6 @@ export async function startDeckEdit(userId: string, deckId: string, instruction:
   return { started: true, deckId, card: deckCard(row) };
 }
 
-/** From the chat tool: resolves the deck (latest in the chat if no id) and slide numbers. */
 export async function startDeckEditFromChat(userId: string, chatId: string | null, raw: unknown) {
   const input = editDeckInput.safeParse(raw);
   if (!input.success) return { error: "Say what to change." };
@@ -661,7 +600,6 @@ export async function startDeckEditFromChat(userId: string, chatId: string | nul
   return startDeckEdit(userId, row.id, input.data.instruction, ids);
 }
 
-/** The worker's job for an edit: one call for the changes, checked, then a new version. */
 export async function executeDeckEdit(deckId: string, instruction: string, slideIds: string[] | null, signal: AbortSignal) {
   const [row] = await getDb().select().from(decks).where(eq(decks.id, deckId));
   if (!row || row.status !== "editing") return;
@@ -691,18 +629,15 @@ export async function executeDeckEdit(deckId: string, instruction: string, slide
     await update(deckId, { status: "ready", title: deck.title, theme: deck.theme, slides: deck.slides, built: deck.slides.length, total: deck.slides.length, version, costUsd: row.costUsd + cost });
   } catch (error) {
     console.warn("deck_edit_failed", { deckId, message: error instanceof Error ? error.message : String(error) });
-    // The deck stays as it was; the card shows why the change didn't happen.
     await update(deckId, { status: "ready", costUsd: row.costUsd + cost, error: error instanceof DeckFailure ? error.message : "That change didn't go through. Try again." });
   }
 }
 
-/** Restores the version before the latest change, as a new version, so undo can be undone too. */
 export async function undoDeck(userId: string, deckId: string) {
   const row = await ownedDeck(userId, deckId);
   if (!row) return { error: "I can't find that deck.", status: 404 as const };
   if (row.status !== "ready") return { error: "That deck is busy. Try again in a moment.", status: 409 as const };
   const [latest] = await getDb().select().from(deckVersions).where(and(eq(deckVersions.deckId, deckId), eq(deckVersions.version, row.version)));
-  // An undo is saved as "undo:N" (it restored version N); undoing again goes back further.
   const restoredFrom = latest?.instruction?.startsWith("undo:") ? Number(latest.instruction.slice(5)) : row.version;
   const [target] = await getDb()
     .select()
@@ -721,9 +656,7 @@ export async function undoDeck(userId: string, deckId: string) {
   return { row: next! };
 }
 
-// ---- Finishing --------------------------------------------------------------------------------------
 
-/** Tells the user the deck is ready (or why not); the chat card is already live. */
 async function announce(deckId: string) {
   const [row] = await getDb().select().from(decks).where(eq(decks.id, deckId));
   if (!row || row.status === "cancelled") return;
@@ -734,7 +667,6 @@ async function announce(deckId: string) {
   }).catch(() => undefined);
 }
 
-/** Decks the worker lost (crash, deploy) are closed so the user can try again. */
 export async function recoverStalledDecks() {
   const stale = new Date(Date.now() - STALL_MS);
   const rows = await getDb()
@@ -743,6 +675,5 @@ export async function recoverStalledDecks() {
     .where(and(inArray(decks.status, ["queued", "outlining", "writing"]), lt(decks.updatedAt, stale)))
     .returning({ id: decks.id });
   for (const row of rows) await announce(row.id).catch(() => undefined);
-  // An edit the worker lost leaves the deck as it was.
   await getDb().update(decks).set({ status: "ready", error: "That change didn't go through. Try again.", updatedAt: new Date() }).where(and(eq(decks.status, "editing"), lt(decks.updatedAt, stale)));
 }

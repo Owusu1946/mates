@@ -1,9 +1,3 @@
-/**
- * What a mate is doing right now, in words, from the app tool it is calling and what it is
- * sending: "Writing the heading “Day 1: Stone Town”", "Sending the email to ama@…", "Adding a
- * checklist". Specific for the apps used most; a readable verb + object + app for the rest.
- */
-
 const APPS: Record<string, string> = {
   notion: "Notion",
   gmail: "Gmail",
@@ -36,7 +30,6 @@ type Args = Record<string, unknown>;
 const clip = (text: string, max = 40) => {
   const one = text.replace(/\s+/g, " ").trim();
   if (one.length <= max) return one;
-  // Cut back to the last whole word, so a title never ends on a fragment.
   const cut = one.slice(0, max - 1).trimEnd();
   const space = cut.lastIndexOf(" ");
   return `${(space > max - 14 ? cut.slice(0, space) : cut).trimEnd()}…`;
@@ -51,7 +44,6 @@ const str = (args: Args, ...keys: string[]) => {
   return null;
 };
 
-/** The visible text of a Notion-style block, wherever it keeps it. */
 function blockText(block: Args): string | null {
   const direct = str(block, "content", "text", "title", "plain_text", "name");
   if (direct) return direct;
@@ -71,7 +63,6 @@ function blockText(block: Args): string | null {
   return null;
 }
 
-/** Every block in the arguments, as { kind, text }, in order. Tolerates the shapes Notion tools use. */
 function blocksIn(value: unknown, out: { kind: string; text: string | null }[] = []) {
   if (Array.isArray(value)) {
     for (const item of value) blocksIn(item, out);
@@ -109,14 +100,12 @@ const recipient = (args: Args) => {
   return to ? clip(to, 32) : null;
 };
 
-/** Hand-written lines for the tools people meet most. */
 function known(slug: string, args: Args): string | null {
   switch (slug) {
     case "COMPOSIO_SEARCH_TOOLS":
       return "Finding the right app";
     case "COMPOSIO_GET_TOOL_SCHEMAS":
       return "Getting ready";
-    // Notion
     case "NOTION_CREATE_NOTION_PAGE":
     case "NOTION_CREATE_PAGE": {
       const title = str(args, "title", "name");
@@ -139,7 +128,6 @@ function known(slug: string, args: Args): string | null {
     case "NOTION_QUERY_DATABASE":
     case "NOTION_FETCH_DATA":
       return "Reading your Notion";
-    // Gmail
     case "GMAIL_SEND_EMAIL": {
       const to = recipient(args);
       return to ? `Sending the email to ${to}` : "Sending the email";
@@ -156,7 +144,6 @@ function known(slug: string, args: Args): string | null {
     }
     case "GMAIL_FETCH_MESSAGE_BY_MESSAGE_ID":
       return "Reading an email";
-    // Calendar
     case "GOOGLECALENDAR_FIND_FREE_SLOTS":
       return "Checking when you’re free";
     case "GOOGLECALENDAR_EVENTS_LIST":
@@ -168,7 +155,6 @@ function known(slug: string, args: Args): string | null {
     }
     case "GOOGLECALENDAR_UPDATE_EVENT":
       return "Updating your calendar";
-    // Docs and Sheets
     case "GOOGLEDOCS_CREATE_DOCUMENT":
     case "GOOGLEDOCS_CREATE_DOCUMENT_MARKDOWN": {
       const title = str(args, "title");
@@ -179,7 +165,6 @@ function known(slug: string, args: Args): string | null {
       const title = str(args, "title");
       return title ? `Creating the sheet ${quote(title)}` : "Creating a sheet";
     }
-    // Slack and GitHub
     case "SLACK_SEND_MESSAGE":
     case "SLACK_CHAT_POST_MESSAGE":
     case "SLACK_SENDS_A_MESSAGE_TO_A_SLACK_CHANNEL": {
@@ -213,7 +198,6 @@ const VERBS: [RegExp, string][] = [
   [/^(SCHEDULE|BOOK)$/, "Scheduling"],
 ];
 
-/** Any other tool: "NOTION_CREATE_COMMENT" → "Creating a comment in Notion". */
 function generic(slug: string): string {
   const words = slug.split("_").filter(Boolean);
   const toolkit = words[0]?.toLowerCase() ?? "";

@@ -6,7 +6,6 @@ export type ProviderOutcome = { slug: string; index: number; result?: unknown; p
 
 const record = (v: unknown): Record<string, unknown> | undefined => v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : undefined;
 
-/** Inspect provider envelopes only. Email bodies and other user content are not errors. */
 export function providerFailure(value: unknown, depth = 0): boolean {
   const item = record(value);
   if (!item || depth > 8) return false;
@@ -29,7 +28,6 @@ export function providerProblem(value: unknown): ProviderProblem {
       if (typeof item[key] === "number") codes.push(item[key]);
     }
     for (const key of ["error", "message", "code", "cause", "response", "response_data"]) visit(item[key], depth + 1);
-    // data is an envelope only when it declares a failure, not arbitrary app content.
     if (providerFailure(item.data)) visit(item.data, depth + 1);
   }
   visit(value);
@@ -44,7 +42,6 @@ export function providerProblem(value: unknown): ProviderProblem {
   return "unknown";
 }
 
-/** Bind batch results by position, checking a returned slug when supplied. Never guess missing successes. */
 function confirmsSuccess(value: unknown, depth = 0): boolean {
   const item = record(value);
   if (!item || depth > 8) return false;
@@ -61,7 +58,6 @@ export function providerOutcomes(slugs: string[], value: unknown): ProviderOutco
     if (!entry || (results && results.length !== slugs.length) || (typeof entry.tool_slug === "string" && entry.tool_slug !== slug))
       return { slug, index, problem: "malformed_response" };
     if (providerFailure(result)) return { slug, index, result, problem: providerProblem(result) };
-    // An overall failure without per-tool results cannot confirm any action.
     if (!results && providerFailure(value)) return { slug, index, result, problem: providerProblem(value) };
     if (!("data" in entry || "response" in entry || "response_data" in entry || entry.successful === true || entry.success === true))
       return { slug, index, result, problem: "malformed_response" };
@@ -102,7 +98,6 @@ export function savedRecovery(call: SavedProviderCall, failedTools: { tool_slug?
   };
 }
 
-/** The client selects a saved action, never supplies replacement provider arguments. */
 export function recoveryChoice(pending: PendingProviderRecovery, choice: string | undefined, now = Date.now()): "retry" | "skip" | undefined {
   if (Date.parse(pending.expiresAt) <= now || !Number.isFinite(Date.parse(pending.expiresAt))) return;
   if (choice === `skip_provider:${pending.id}`) return "skip";
@@ -114,14 +109,12 @@ export function recoveryChoice(pending: PendingProviderRecovery, choice: string 
   return "retry";
 }
 
-/** Argument key order must not let a model replay an action in this task. */
 export function providerWriteKey(slug: string, args: unknown, sessionId = ""): string {
   const canonical = (value: unknown): unknown => Array.isArray(value) ? value.map(canonical)
     : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => [k, canonical(v)])) : value;
   return createHash("sha256").update(JSON.stringify([sessionId, slug, canonical(args)])).digest("hex");
 }
 
-/** Respect a supplied Retry-After; absent guidance uses a conservative 30-second wait. */
 export function providerRetryDelay(value: unknown, now = Date.now()): number {
   const item = record(value);
   if (!item) return 30_000;
@@ -135,7 +128,6 @@ export function providerRetryDelay(value: unknown, now = Date.now()): number {
   return 30_000;
 }
 
-/** One provider attempt. No internal retries: reads wait for a user choice; writes may have committed. */
 export async function runProviderCall(call: SavedProviderCall, execute: (call: SavedProviderCall) => Promise<string>) {
   const args = JSON.parse(call.function.arguments) as { tools?: { tool_slug?: string }[] };
   const batch = Array.isArray(args.tools) ? args.tools : [];

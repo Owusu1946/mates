@@ -8,21 +8,6 @@ import { assertUsage } from "./usage/gate.js";
 import { perMinute } from "./usage/prices.js";
 import { recordUsage } from "./usage/record.js";
 
-/**
- * Live dictation (GET /v1/transcribe/live, a WebSocket): the app streams what you say and gets
- * your words back as they're heard, through Deepgram Nova-3's live endpoint, which only this server
- * can reach (its key never leaves it). A browser can't send an auth header on a WebSocket, so the
- * first message says who you are:
- *
- *   app → { type: "start", token }        then audio (WebM/Opus chunks), then { type: "stop" }
- *   API → { type: "ready" }                once Deepgram listens
- *         { type: "words", text, final }   a guess for the phrase being spoken, then the settled phrase
- *         { type: "pause" }                you stopped talking for a moment
- *         { type: "done", text }           everything settled, when it ends
- *         { type: "error", message }
- *
- * A session ends by itself after five minutes, and is metered by the time audio streamed.
- */
 
 type Reply = { type: "ready" } | { type: "words"; text: string; final: boolean } | { type: "pause" } | { type: "done"; text: string } | { type: "error"; message: string };
 
@@ -50,7 +35,6 @@ export function liveTranscription(): WSEvents {
     try {
       ws.send(JSON.stringify(message));
     } catch {
-      // The app has gone.
     }
   };
 
@@ -61,7 +45,6 @@ export function liveTranscription(): WSEvents {
     firstAudio = 0;
   };
 
-  /** Everything settled goes back once, then both ends close. */
   const finish = (ws: WSContext) => {
     if (ended) return;
     ended = true;
@@ -72,12 +55,10 @@ export function liveTranscription(): WSEvents {
     try {
       deepgram?.close();
     } catch {
-      // Already closed.
     }
     ws.close(1000);
   };
 
-  /** Asks Deepgram for its last words; if it doesn't answer soon, ends with what there is. */
   const stop = (ws: WSContext) => {
     if (ended) return;
     if (deepgram?.readyState === WebSocket.OPEN) {
@@ -162,7 +143,6 @@ export function liveTranscription(): WSEvents {
       try {
         deepgram?.close();
       } catch {
-        // Already closed.
       }
     },
   };

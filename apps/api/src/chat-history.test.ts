@@ -3,7 +3,6 @@ import { headOf, historyPageIds } from "./chats.js";
 
 vi.mock("./db/client.js", () => ({ getDb: () => { throw new Error("no database in tests"); } }));
 
-/** A straight chat of `n` messages: m1 → m2 → … → mn. */
 const chain = (n: number, prefix = "m") => Array.from({ length: n }, (_, i) => ({ id: `${prefix}${i + 1}`, parentId: i ? `${prefix}${i}` : null }));
 const sorted = (ids: Set<string>) => [...ids].sort((a, b) => Number(a.replace(/\D/g, "")) - Number(b.replace(/\D/g, "")) || a.localeCompare(b));
 
@@ -40,11 +39,9 @@ describe("historyPageIds", () => {
   });
 
   it("keeps every branch that splits off inside the page, so the branch picker still works", () => {
-    // m6 was regenerated as r6, which has its own reply r7; r7 is the newest, so it's the head.
     const nodes = [...chain(10), { id: "r6", parentId: "m5" }, { id: "r7", parentId: "r6" }];
     const page = historyPageIds(nodes, { limit: 4 });
     expect(page.headId).toBe("r7");
-    // Four back from r7 is m4; everything below m4's parent comes too, so m6's old branch is there.
     expect(sorted(page.ids)).toEqual(["m4", "m5", "m6", "r6", "m7", "r7", "m8", "m9", "m10"]);
     expect(page.hasMore).toBe(true);
   });

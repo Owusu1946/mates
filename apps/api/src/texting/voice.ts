@@ -2,16 +2,8 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { saveAttachment } from "../attachments.js";
 import { voicesFor } from "../calls.js";
 
-/**
- * Voice notes back: when someone texts a mate a voice note, the answer comes back as one, in the
- * mate's own call voice (calls.ts voicesFor), as an iMessage voice bubble (Linq's voice memo,
- * D/guides/messaging/voice-memos: a public HTTPS URL, MP3 accepted, up to 10 MB).
- * Speech is Inworld TTS-2, the voice agent's, called directly (docs.inworld.ai, Synthesize speech:
- * POST /tts/v1/voice, Basic auth, up to 2,000 characters, base64 `audioContent`).
- */
 
 export const voiceConfigured = () => !!process.env.INWORLD_API_KEY;
-/** Longer answers go as texts: a long voice note is worse than reading. */
 export const VOICE_CHARS = 1_200;
 const LINK_FOR_MS = 24 * 60 * 60_000;
 
@@ -33,7 +25,6 @@ export async function speak(text: string, mateId: string): Promise<Buffer | null
 const signature = (userId: string, id: string, expires: number) =>
   createHmac("sha256", `voice:${process.env.LINQ_WEBHOOK_SECRET ?? ""}`).update(`${userId}:${id}:${expires}`).digest("base64url");
 
-/** Speaks the answer and keeps it as an attachment, at a signed URL Linq can fetch for a day. */
 export async function voiceNoteUrl(userId: string, mateId: string, text: string, publicUrl: string, now = Date.now()) {
   const bytes = await speak(text, mateId);
   if (!bytes) return null;

@@ -9,7 +9,6 @@ import { createGroup, createMate, gradientOf, MateError, MATE_PALETTE, ROLE_PRES
 import { sameRole } from "./crew-tools.js";
 
 const LIVE = ["running", "needs_input", "paused"] as const;
-/** Rounds in a row with no note written before the leader stops to ask instead of looping. */
 export const IDLE_ROUNDS_BEFORE_CHECKIN = 3;
 const NOTE_CHARS = 20_000;
 const DIGEST_CHARS = 12_000;
@@ -34,7 +33,6 @@ export async function missionNotesOf(missionId: string) {
     .orderBy(desc(missionNotes.updatedAt));
 }
 
-/** The notes as context: newest first, each cut short, the whole capped so prompts stay small. */
 export function notesDigest(notes: { title: string; content: string; version: number; author: string | null }[], perNote = 900) {
   let budget = DIGEST_CHARS;
   const parts: string[] = [];
@@ -48,7 +46,6 @@ export function notesDigest(notes: { title: string; content: string; version: nu
   return parts.join("\n\n") || "(no notes yet)";
 }
 
-/** Shown to every mate in a group with a live mission, in rounds and in normal replies. */
 export async function missionContext(mission: Mission) {
   const notes = await missionNotesOf(mission.id);
   return `This group is on a mission: ${mission.goal}
@@ -118,7 +115,6 @@ const assembleSchema = z.object({
     .max(6),
 });
 
-/** Creates (or reuses, by name) the team, its group and the mission; the first round is queued. */
 export type AssembledTeam =
   | { ok: true; group: { chatId: string; name: string; mateIds: string[] }; mission: Mission; members: (typeof mates.$inferSelect)[]; created: string[]; skipped: number }
   | { ok: false; error: string };
@@ -132,7 +128,6 @@ export async function assembleTeam(userId: string, leader: PersonaMate, raw: unk
   const created: string[] = [];
   for (const [i, member] of args.data.members.entries()) {
     const role = (member.role in ROLE_PRESETS ? member.role : "custom") as MateRole;
-    // A mate the user already has, by name or for this role, joins instead of a duplicate.
     const same = existing.find((m) => m.name.toLowerCase() === member.name.toLowerCase()) ?? sameRole(existing.filter((m) => !memberIds.includes(m.id)), role);
     if (same) {
       if (same.id !== leader.id && !memberIds.includes(same.id)) memberIds.push(same.id);
@@ -144,7 +139,7 @@ export async function assembleTeam(userId: string, leader: PersonaMate, raw: unk
       memberIds.push(mate.id);
       created.push(mate.name);
     } catch (error) {
-      if (error instanceof MateError && error.code === "LIMIT") break; // Keep whoever fit; say so below.
+      if (error instanceof MateError && error.code === "LIMIT") break;
       throw error;
     }
   }
@@ -187,7 +182,6 @@ export async function runMissionNote(missionId: string, authorMateId: string | u
   return saveNote(missionId, authorMateId, title, content);
 }
 
-/** Creates or replaces a note by title in one statement, so teammates writing at once never clash. */
 export async function saveNote(missionId: string, authorMateId: string | undefined, title: string, content: string) {
   const result = await getDb().execute(sql`
     INSERT INTO mission_notes (mission_id, author_mate_id, title, content)
@@ -201,7 +195,6 @@ export async function saveNote(missionId: string, authorMateId: string | undefin
 
 type StoredMessage = { role?: string; content?: { type?: string; text?: unknown; result?: { kind?: string; speaker?: { name?: string } } }[] };
 
-/** The group's recent conversation as model turns, with who said what inside team replies. */
 export async function recentTurns(chatId: string, limit = 16) {
   const rows = await getDb().select({ message: chatMessages.message }).from(chatMessages).where(eq(chatMessages.chatId, chatId)).orderBy(desc(chatMessages.createdAt)).limit(limit);
   return rows
@@ -219,10 +212,6 @@ export async function recentTurns(chatId: string, limit = 16) {
     });
 }
 
-/**
- * Queues the next round as an ordinary background run in the group, so it gets the same
- * heartbeats, cancellation and persistence as a message. Idempotent per round number.
- */
 export async function enqueueMissionRound(userId: string, missionId: string) {
   const [mission] = await getDb()
     .update(missions)
@@ -230,7 +219,6 @@ export async function enqueueMissionRound(userId: string, missionId: string) {
     .where(and(eq(missions.id, missionId), eq(missions.clerkUserId, userId), eq(missions.status, "running")))
     .returning();
   if (!mission) return null;
-  // One run per chat at a time: a waiting user message or round goes first and continues the mission after.
   const [busy] = await getDb().select({ id: delegations.id }).from(delegations).where(and(eq(delegations.chatId, mission.chatId), inArray(delegations.status, ["queued", "running"])));
   if (busy) {
     await getDb().update(missions).set({ round: sql`${missions.round} - 1` }).where(eq(missions.id, missionId));
@@ -273,7 +261,7 @@ export async function enqueueMissionRound(userId: string, missionId: string) {
       getDb().update(chats).set({ updatedAt: new Date() }).where(eq(chats.id, mission.chatId)),
     ]);
   } catch {
-    return null; // Another worker queued this round first.
+    return null;
   }
   return id;
 }
@@ -303,10 +291,8 @@ export async function missionForChat(userId: string, chatId: string) {
     .where(and(eq(delegations.chatId, chatId), inArray(delegations.status, ["queued", "running"])))
     .limit(1);
   const speaker = [...(working?.content ?? [])].reverse().find((p) => (p as { result?: { kind?: string } }).result?.kind === "speaker") as { result?: { speaker?: { name?: string } } } | undefined;
-  // The task of whoever is working right now, from the round's relay card.
   const relay = [...(working?.content ?? [])].reverse().find((p) => (p as { result?: { kind?: string } }).result?.kind === "handoff") as { result?: WorkflowCard } | undefined;
   const current = relay?.result?.handoff?.items.find((item) => item.status === "working");
-  // The board, with each working mate's live step from the round in progress.
   const steps = new Map((relay?.result?.handoff?.items ?? []).flatMap((item) => (item.id && item.step ? [[item.id, item.step] as const] : [])));
   const tasks = await getDb().select().from(missionTasks).where(eq(missionTasks.missionId, mission.id)).orderBy(asc(missionTasks.position));
   const owners = [...new Set(tasks.map((t) => t.mateId).filter((id): id is string => !!id))];
@@ -321,15 +307,6 @@ export async function missionForChat(userId: string, chatId: string) {
   };
 }
 
-/**
- * The user's message goes first: a round in progress in this chat is asked to stop, and the
- * caller waits briefly for it, so the message isn't refused while the team is mid-step.
- */
-/**
- * Stops a chat's mission rounds: a running one at its next heartbeat; a queued one now, since a
- * worker skips it without ever closing it (which would hold the chat's single run slot). Its
- * placeholder message is closed too, so the conversation never keeps a half-made reply.
- */
 async function stopRounds(chatId: string) {
   const isRound = sql`${delegations.request}->'mission' IS NOT NULL`;
   const signalled = await getDb()
@@ -370,16 +347,11 @@ export async function yieldMissionRound(chatId: string, waitMs = 12_000) {
   }
 }
 
-/**
- * Keeps a live mission moving after any run in its group: the user's reply resumes a check-in,
- * and a finished round queues the next one. Rounds stopped for the user's message or by Pause
- * don't queue; the user's run continues the mission when it ends.
- */
 export async function afterRunInChat(userId: string, chatId: string, wasRound: boolean, status: string) {
   const mission = await liveMission(userId, chatId);
   if (!mission) return;
   if (wasRound && status === "cancelled") return;
-  if (status === "waiting") return; // Waiting on the user (connect an app, sign in); their resume continues it.
+  if (status === "waiting") return;
   if (!wasRound && mission.status === "needs_input") {
     await getDb().update(missions).set({ status: "running", question: null, idleRounds: 0, updatedAt: new Date() }).where(eq(missions.id, mission.id));
   } else if (mission.status !== "running") return;

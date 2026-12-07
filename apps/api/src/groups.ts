@@ -11,10 +11,6 @@ const MAX_ASSIGNED = 3;
 
 const CHIEF = /(?:^|\s)@chief of staff\b/i;
 
-/**
- * A direct chat stays with its primary mate unless the user tags another mate or Chief of Staff.
- * Mentioned mates are other owned mates, in tag order, at most three.
- */
 export function directCollaborationPlan(text: string, primaryId: string, owned: PersonaMate[]) {
   const chief = CHIEF.test(text);
   const mentioned = parseMentions(text, owned).filter((mate) => mate.id !== primaryId).slice(0, MAX_ASSIGNED);
@@ -22,11 +18,6 @@ export function directCollaborationPlan(text: string, primaryId: string, owned: 
   return { chief, mentioned };
 }
 
-/**
- * Who is in the room for this direct-chat run.
- * Null means the primary mate answers alone: an ordinary message, or a resume that was not a collaboration.
- * A resume that was waiting continues with the mates already on the chat.
- */
 export function directCollaborationRoster(input: {
   resume: boolean;
   hasGroupQueue: boolean;
@@ -41,10 +32,6 @@ export function directCollaborationRoster(input: {
   return [...byId.values()];
 }
 
-/**
- * Mentioned mates answer, in tag order. With two or more, the primary mate then adds one short
- * takeaway; with one there is nothing to bring together, so that mate's answer is the reply.
- */
 export function collaborationAssignments(mentioned: PersonaMate[], leaderId: string): GroupTurnPlan {
   const assignments = mentioned.slice(0, MAX_ASSIGNED).map((mate) => ({ mateId: mate.id, task: "" }));
   if (assignments.length >= 2 && !assignments.some((assignment) => assignment.mateId === leaderId)) {
@@ -53,7 +40,6 @@ export function collaborationAssignments(mentioned: PersonaMate[], leaderId: str
   return { handoff: "", assignments };
 }
 
-/** A conservative first-release trigger: multiple tagged mates, one shared decision question. */
 export function isComparisonRequest(text: string, mentioned: readonly PersonaMate[]) {
   if (mentioned.length < 2) return false;
   let visible = visibleMentionText(text);
@@ -61,18 +47,12 @@ export function isComparisonRequest(text: string, mentioned: readonly PersonaMat
     const name = mate.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     visible = visible.replace(new RegExp(`@${name}(?=$|[\\s,?.!;:])`, "gi"), "@mate");
   }
-  // Keep distinct asks such as "@Esi check the budget; @Kojo check visas" on the ordinary relay.
   if (!/@mate(?:\s*(?:,|and|&)\s*|\s+)@mate/i.test(visible)) return false;
-  // A link's query string is not another question from the user.
   const withoutUrlQueries = visible.replace(/https?:\/\/\S+/gi, (url) => url.replace(/\?[^?\s]+/g, ""));
   if ((withoutUrlQueries.match(/\?/g) ?? []).length > 1) return false;
   return /\?|\bask\b.*\b(?:if|whether|what|which|should|would|do|does|is|are)\b|\b(?:compare|recommend|suggest|advise|opinion|thoughts|whether)\b/i.test(visible);
 }
 
-/**
- * A mate's reply that opens as another mate ("Ama: Hello again!") speaks for them: that opening is
- * dropped. Only a leading name and colon, plain or bold, of a mate who isn't the speaker.
- */
 export function stripSpeakerPrefix(text: string, others: string[]) {
   if (!others.length) return text;
   const names = others.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
@@ -81,16 +61,10 @@ export function stripSpeakerPrefix(text: string, others: string[]) {
 
 const MENTION_ID = String.raw`@([^\n{}]{1,80}?)\{([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\}`;
 
-/** The text a person reads. The `{id}` on a picked mention stays in storage and is not shown. */
 export function visibleMentionText(text: string) {
   return text.replace(new RegExp(MENTION_ID, "gi"), "@$1");
 }
 
-/**
- * Mates still owed a turn that already started.
- * Removal drops someone from the next message. It does not hand their waiting turn to the primary mate.
- * A mate who no longer exists is absent here; callers must skip that step.
- */
 export function withQueuedSpeakers(roster: PersonaMate[], queuedIds: string[], owned: PersonaMate[]) {
   const byId = new Map(roster.map((mate) => [mate.id, mate]));
   for (const id of queuedIds) {
@@ -101,12 +75,10 @@ export function withQueuedSpeakers(roster: PersonaMate[], queuedIds: string[], o
   return [...byId.values()];
 }
 
-/** The mate a queued step named, or null. Never a stand-in. */
 export function queuedSpeaker(roster: readonly PersonaMate[], mateId: string) {
   return roster.find((mate) => mate.id === mateId) ?? null;
 }
 
-/** Members tagged as `@Name` or `@Name{id}` (names may contain spaces), in the order they were tagged. */
 export function parseMentions(text: string, members: PersonaMate[]) {
   const found: { mate: PersonaMate; at: number }[] = [];
   const occupied: { start: number; end: number }[] = [];
@@ -117,7 +89,6 @@ export function parseMentions(text: string, members: PersonaMate[]) {
     if (mate && !found.some((item) => item.mate.id === mate.id)) found.push({ mate, at: start });
   }
   const lower = text.toLowerCase();
-  // Longest names first, so "@Ama Lee" wins over "@Ama". An id token is not also matched by name.
   for (const mate of [...members].sort((a, b) => b.name.length - a.name.length)) {
       const tag = `@${mate.name.toLowerCase()}`;
       let at = lower.indexOf(tag);
@@ -136,16 +107,11 @@ export function parseMentions(text: string, members: PersonaMate[]) {
 }
 
 const planSchema = z.object({
-  /** True when the message asks for work (research, apps, writing, code), which the leader never takes on. */
   needs_work: z.boolean().default(false),
   handoff: z.string(),
   assignments: z.array(z.object({ mate_id: z.string(), task: z.string() })).min(1).max(MAX_ASSIGNED),
 });
 
-/**
- * Keeps only real members, at most three. Work goes to teammates, never the leader, while it has
- * any: the leader keeps only conversation. With nothing valid left, the leader replies alone.
- */
 export function normalisePlan(raw: z.input<typeof planSchema>, members: PersonaMate[], leaderId: string, fallbackTask: string): GroupTurnPlan {
   const ids = new Set(members.map((m) => m.id));
   const hasTeam = members.some((m) => m.id !== leaderId);
@@ -159,15 +125,10 @@ export function normalisePlan(raw: z.input<typeof planSchema>, members: PersonaM
     if (!assignments.length) assignments = [{ mateId: bestMate(fallbackTask, members, leaderId, new Map()), task: fallbackTask.slice(0, 400) }];
   }
   if (!assignments.length) return { handoff: "", assignments: [{ mateId: leaderId, task: fallbackTask }] };
-  // A handoff only makes sense when someone other than the leader is picked.
   const handsOff = assignments.some((a) => a.mateId !== leaderId);
   return { handoff: handsOff ? raw.handoff.trim().slice(0, 300) : "", assignments };
 }
 
-/**
- * The leader decides who handles a message nobody was tagged in: the fewest mates whose roles
- * fit, each with its own task, and a one-line handoff in the leader's voice.
- */
 export async function planGroupTurn(input: { members: PersonaMate[]; leaderId: string; turns: { role: string; content: string }[]; meter?: MeterContext }): Promise<GroupTurnPlan> {
   const leader = input.members.find((m) => m.id === input.leaderId) ?? input.members[0]!;
   const latest = input.turns.at(-1)?.content ?? "";
@@ -183,7 +144,6 @@ export async function planGroupTurn(input: { members: PersonaMate[]; leaderId: s
         model: CHAT_MODEL,
         max_tokens: 400,
         usage: { include: true },
-        // Routing is a quick call; low reasoning keeps replies in a group from feeling slow.
         reasoning: { effort: "low" },
         messages: [
           {
@@ -219,7 +179,6 @@ export async function planGroupTurn(input: { members: PersonaMate[]; leaderId: s
     if (input.meter) void meterOpenRouter(input.meter, CHAT_MODEL, result.usage, { startedAt: modelStartedAt, response: result });
     return normalisePlan(planSchema.parse(JSON.parse(result.choices?.[0]?.message?.content ?? "null")), input.members, leader.id, latest);
   } catch {
-    // Routing must never block a reply: the leader answers alone.
     return { handoff: "", assignments: [{ mateId: leader.id, task: latest }] };
   }
 }
@@ -232,11 +191,6 @@ export type HandoffStatus = "queued" | "working" | "done" | "waiting" | "failed"
 
 const summary = (mate: PersonaMate) => ({ id: mate.id, name: mate.name, color: mate.color, shape: mate.shape, gradient: gradientOf(mate.color) });
 
-/** The relay for a round: who the leader handed work to, in order, and how far each has got. */
-/**
- * Who is answering this message and how far each has got. `asked`: the user tagged them, so the
- * card says "You asked …"; otherwise the leader chose them and it says "… handed off".
- */
 export function handoffCard(leader: PersonaMate, items: { mate: PersonaMate; task: string; status: HandoffStatus }[], round?: number, asked = false): WorkflowCard {
   const tagged = items.filter((i) => i.task === "").map((i) => i.mate.name);
   return {
@@ -253,7 +207,6 @@ const comparisonSchema = z.object({
   suggestion: z.string(),
 });
 
-/** The model supplies wording; mate identity and role always come from the actual relay. */
 export async function comparisonCard(input: {
   leader: PersonaMate;
   mates: PersonaMate[];

@@ -16,19 +16,12 @@ export type UsageInput = {
   cachedTokens?: number;
   outputTokens?: number;
   seconds?: number;
-  /** True when priced from our table (src/usage/prices.ts) rather than reported by the provider. */
   estimated?: boolean;
-  /** Same key, same charge: a retried step or worker can record again without charging twice. */
   key?: string;
 };
 
 const whole = (value: number | undefined) => (Number.isFinite(value) && value! > 0 ? Math.round(value!) : 0);
 
-/**
- * Charges one cost to the ledger, both usage windows and the daily totals in a single statement, so
- * they can never disagree. A window that has run out starts afresh with this cost. Never throws: a
- * metering failure is logged and retried once, and must not break the work it measured.
- */
 export async function recordUsage(input: UsageInput): Promise<void> {
   const costMicros = whole(input.costMicros);
   if (!input.userId) return;
@@ -87,5 +80,4 @@ export async function recordUsage(input: UsageInput): Promise<void> {
   }
 }
 
-/** Dollars (as providers report them) to whole micro-dollars. */
 export const usdToMicros = (usd: number | null | undefined) => (typeof usd === "number" && Number.isFinite(usd) && usd > 0 ? Math.round(usd * 1_000_000) : 0);

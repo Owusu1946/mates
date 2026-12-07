@@ -263,7 +263,6 @@ describe("API contract", () => {
     const wrong = await app.request("/v1/transcribe", { method: "POST", headers: { authorization: "Bearer test" }, body: form(text) });
     expect(wrong.status).toBe(400);
 
-    // What the phone sends: the clip's bytes as the body, typed audio/mp4.
     const deepgram = vi.fn(async () => new Response(JSON.stringify({ results: { channels: [{ alternatives: [{ transcript: "Hello Nova." }] }] } }), { status: 200 }));
     vi.stubGlobal("fetch", deepgram);
     const raw = await app.request("/v1/transcribe", { method: "POST", headers: { authorization: "Bearer test", "content-type": "audio/mp4" }, body: new Uint8Array([1, 2, 3]) });

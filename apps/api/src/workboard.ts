@@ -9,26 +9,14 @@ import type { Mission } from "./missions.js";
 import { CHAT_MODEL } from "./models.js";
 import { meterOpenRouter, type MeterContext, type OpenRouterUsage } from "./usage/openrouter.js";
 
-/**
- * The mission's work board. The leader is a chief of staff: it breaks the goal into tasks, hands
- * each to the mate whose role fits, reviews what comes back and decides what's next. Mates do
- * the work, side by side when tasks don't depend on each other. Code enforces the roles: the
- * leader never owns a task while it has teammates, whatever the plan says.
- */
 
 export const LIMITS = {
-  /** Tasks on one mission's board, so a mission can't grow without end. */
   tasks: 14,
   newPerRound: 6,
-  /** Mates working at the same time in one round. */
   parallel: 3,
-  /** Times the leader can send one task back for changes before accepting the best effort. */
   revisions: 2,
-  /** Runs per task that error or time out before it's marked failed for the leader to handle. */
   attempts: 2,
-  /** Rounds before the leader must check in with the user rather than keep going. */
   rounds: 40,
-  /** One task's run; the whole round stays inside the worker's 10-minute limit. */
   taskMs: 7 * 60_000,
 } as const;
 
@@ -38,7 +26,6 @@ export type BoardTask = Pick<typeof missionTasks.$inferSelect, "id" | "mateId" |
 const OPEN: TaskStatus[] = ["queued", "working", "review", "waiting"];
 const words = (text: string) => new Set(text.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []);
 
-/** The teammate whose name and role best match the work, the least busy on a tie. */
 export function bestMate(work: string, members: PersonaMate[], leaderId: string, load: Map<string, number>): string {
   const team = members.filter((m) => m.id !== leaderId);
   if (!team.length) return leaderId;
@@ -47,7 +34,6 @@ export function bestMate(work: string, members: PersonaMate[], leaderId: string,
   return [...team].sort((a, b) => score(b) - score(a) || (load.get(a.id) ?? 0) - (load.get(b.id) ?? 0))[0]!.id;
 }
 
-/** Who owns a piece of work: the requested teammate if valid, never the leader while others exist. */
 export function ownerFor(requested: string | undefined, work: string, members: PersonaMate[], leaderId: string, load: Map<string, number>, exclude?: string): string {
   const valid = members.some((m) => m.id === requested) && requested !== exclude;
   const hasTeam = members.some((m) => m.id !== leaderId);
@@ -56,14 +42,12 @@ export function ownerFor(requested: string | undefined, work: string, members: P
   return pick === exclude ? leaderId : pick;
 }
 
-/** Open tasks per mate, for spreading new work evenly. */
 export function loadOf(tasks: BoardTask[]) {
   const load = new Map<string, number>();
   for (const task of tasks) if (task.mateId && OPEN.includes(task.status)) load.set(task.mateId, (load.get(task.mateId) ?? 0) + 1);
   return load;
 }
 
-/** Tasks that can start now: queued, every dependency done, one per mate, within the parallel limit. */
 export function readyTasks(tasks: BoardTask[], parallel: number = LIMITS.parallel): BoardTask[] {
   const done = new Set(tasks.filter((t) => t.status === "done").map((t) => t.id));
   const working = tasks.filter((t) => t.status === "working");
@@ -79,7 +63,6 @@ export function readyTasks(tasks: BoardTask[], parallel: number = LIMITS.paralle
   return ready;
 }
 
-/** Queued tasks that can never start because something they wait on failed or was cancelled. */
 export function stuckTasks(tasks: BoardTask[]) {
   const dead = new Set(tasks.filter((t) => t.status === "failed" || t.status === "cancelled").map((t) => t.id));
   return tasks.filter((t) => t.status === "queued" && t.dependsOn.some((id) => dead.has(id)));
@@ -104,7 +87,6 @@ export type Decision =
 
 const clip = (text: string, max: number) => text.trim().slice(0, max);
 
-/** The board after this decision's reviews, to check what the decision leaves possible. */
 function afterReviews(tasks: BoardTask[], reviews: Review[]): BoardTask[] {
   const byId = new Map(reviews.map((r) => [r.taskId, r]));
   return tasks.map((task) => {
@@ -116,11 +98,6 @@ function afterReviews(tasks: BoardTask[], reviews: Review[]): BoardTask[] {
   });
 }
 
-/**
- * Turns the leader's structured answer into a decision the board can apply, never an invalid
- * one: real teammates only (never the leader while it has a team), dependencies that exist and
- * can't loop, capped revisions and board size, and "finish" only when nothing is left open.
- */
 export function normaliseDecision(raw: RawDecision, ctx: { members: PersonaMate[]; leaderId: string; tasks: BoardTask[] }): Decision {
   const { members, leaderId, tasks } = ctx;
   const load = loadOf(tasks);
@@ -131,7 +108,6 @@ export function normaliseDecision(raw: RawDecision, ctx: { members: PersonaMate[
   for (const r of raw.reviews) {
     const task = byId.get(r.task_id);
     if (!task || reviewed.has(task.id)) continue;
-    // Accepting and cancelling need a result or a reason; sending back needs a review-ready task.
     const reviewable = task.status === "review";
     const retryable = task.status === "failed" || (task.status === "queued" && !task.mateId);
     if (r.verdict === "cancel" && (OPEN.includes(task.status) || task.status === "failed")) {
@@ -139,7 +115,6 @@ export function normaliseDecision(raw: RawDecision, ctx: { members: PersonaMate[
     } else if (r.verdict === "accept" && reviewable) {
       reviews.push({ taskId: task.id, verdict: "accept", feedback: clip(r.feedback, 400) });
     } else if (r.verdict === "revise" && reviewable) {
-      // Past the cap, the best effort stands: the board never loops on one task.
       reviews.push(task.revisions >= LIMITS.revisions ? { taskId: task.id, verdict: "accept", feedback: clip(r.feedback, 400) } : { taskId: task.id, verdict: "revise", feedback: clip(r.feedback, 600) });
     } else if (r.verdict === "reassign" && (reviewable || retryable)) {
       const mateId = ownerFor(r.mate_id, `${task.title} ${task.objective}`, members, leaderId, load, task.mateId ?? undefined);
@@ -151,7 +126,6 @@ export function normaliseDecision(raw: RawDecision, ctx: { members: PersonaMate[
   const room = Math.max(0, Math.min(LIMITS.newPerRound, LIMITS.tasks - tasks.length));
   const newTasks: NewTask[] = [];
   const keys = new Set<string>();
-  // Each task's result is saved under its title, so titles stay unique on the board.
   const titles = new Set(tasks.map((t) => t.title.toLowerCase()));
   const uniqueTitle = (title: string) => {
     let candidate = title;
@@ -167,7 +141,6 @@ export function normaliseDecision(raw: RawDecision, ctx: { members: PersonaMate[
     if (!title || !objective || keys.has(key)) continue;
     const mateId = ownerFor(t.mate_id, `${title} ${objective}`, members, leaderId, load);
     load.set(mateId, (load.get(mateId) ?? 0) + 1);
-    // A new task may wait on existing tasks or on new ones listed before it, so cycles can't form.
     const dependsOn = [...new Set(t.depends_on)].filter((d) => (byId.has(d) && byId.get(d)!.status !== "cancelled") || keys.has(d));
     newTasks.push({ key, title: uniqueTitle(title), objective, doneWhen: clip(t.done_when, 600), mateId, dependsOn });
     keys.add(key);
@@ -180,7 +153,6 @@ export function normaliseDecision(raw: RawDecision, ctx: { members: PersonaMate[
   if (raw.action === "finish" && !open && !after.some((t) => t.status === "waiting"))
     return { action: "finish", finalTask: clip(raw.final_task, 1_000) || "Compile the final deliverable from the notes and summarise what the team did.", handoff, newTasks: [], reviews };
   if (!open && !after.some((t) => t.status === "waiting")) {
-    // Nothing left to do and the leader didn't plan more: wrap up rather than idle.
     return after.length && after.every((t) => t.status === "done" || t.status === "cancelled")
       ? { action: "finish", finalTask: "Compile the final deliverable from the notes and summarise what the team did.", handoff, newTasks: [], reviews }
       : { action: "checkin", question: "The team has no next step it can take on its own. How would you like to proceed?", handoff, newTasks, reviews };
@@ -188,7 +160,6 @@ export function normaliseDecision(raw: RawDecision, ctx: { members: PersonaMate[
   return { action: "continue", handoff, newTasks, reviews };
 }
 
-/** The leader's view of the board for planning and review, results included in full where it matters. */
 function boardForLeader(tasks: BoardTask[], members: PersonaMate[], notes: Map<string, string>) {
   const name = (id: string | null) => members.find((m) => m.id === id)?.name ?? "unassigned";
   if (!tasks.length) return "(no tasks yet: plan the work)";
@@ -202,10 +173,6 @@ function boardForLeader(tasks: BoardTask[], members: PersonaMate[], notes: Map<s
     .join("\n");
 }
 
-/**
- * The leader's one decision per round, as structured output: plan or add tasks, review what came
- * back, and continue, ask the user, or finish. Retries once; null means it couldn't decide.
- */
 export async function decideRound(input: { mission: Mission; members: PersonaMate[]; leaderId: string; tasks: BoardTask[]; turns: { role: string; content: string }[]; meter?: MeterContext }): Promise<Decision | null> {
   const leader = input.members.find((m) => m.id === input.leaderId) ?? input.members[0]!;
   const notes = await notesByTitle(input.mission.id);
@@ -234,7 +201,6 @@ ${roster}`;
           model: process.env.OPENROUTER_PLANNER_MODEL ?? CHAT_MODEL,
           max_tokens: 2_000,
           usage: { include: true },
-          // Planning and review are judgement calls on a short board; deep reasoning only adds latency.
           reasoning: { effort: "low" },
           messages: [{ role: "system", content: system }, { role: "user", content: user }],
           response_format: { type: "json_schema", json_schema: { name: "round_decision", strict: true, schema: DECISION_JSON_SCHEMA } },
@@ -246,7 +212,6 @@ ${roster}`;
       const raw = decisionSchema.parse(JSON.parse(body.choices?.[0]?.message?.content ?? "null"));
       return normaliseDecision(raw, { members: input.members, leaderId: leader.id, tasks: input.tasks });
     } catch {
-      // One retry; the round then carries on with work already planned instead of bothering the user.
     }
   }
   return null;
@@ -286,13 +251,11 @@ export async function listTasks(missionId: string): Promise<BoardTask[]> {
   return getDb().select().from(missionTasks).where(eq(missionTasks.missionId, missionId)).orderBy(asc(missionTasks.position), asc(missionTasks.createdAt));
 }
 
-/** Each task's result is the note saved under its title; these are read whole, never summarised. */
 export async function notesByTitle(missionId: string) {
   const rows = await getDb().select({ title: missionNotes.title, content: missionNotes.content }).from(missionNotes).where(eq(missionNotes.missionId, missionId));
   return new Map(rows.map((row) => [row.title.toLowerCase(), row.content]));
 }
 
-/** Writes a decision to the board in one batch; new tasks get real ids and their dependencies mapped. */
 export async function applyDecision(missionId: string, tasks: BoardTask[], decision: Decision) {
   const ids = new Map(decision.newTasks.map((t) => [t.key, randomUUID()]));
   const start = tasks.reduce((max, t) => Math.max(max, t.position), -1) + 1;
@@ -319,12 +282,10 @@ export async function setTask(id: string, values: Partial<typeof missionTasks.$i
   await getDb().update(missionTasks).set({ ...values, updatedAt: new Date() }).where(eq(missionTasks.id, id));
 }
 
-/** Tasks left "working" by a round that was stopped or crashed go back in the queue. */
 export async function requeueInterrupted(missionId: string) {
   await getDb().update(missionTasks).set({ status: "queued", updatedAt: new Date() }).where(and(eq(missionTasks.missionId, missionId), eq(missionTasks.status, "working")));
 }
 
-/** Open tasks whose owner left the group or was deleted, each with the teammate who should take it. */
 export function orphanedTasks(tasks: BoardTask[], members: PersonaMate[], leaderId: string) {
   const load = loadOf(tasks);
   const present = new Set(members.map((m) => m.id));
@@ -342,7 +303,6 @@ export async function taskByAgentRun(agentRunId: string) {
   return task ?? null;
 }
 
-/** What a mate is told: its task alone, the results it builds on in full, and the leader's notes. */
 export function taskBrief(input: { goal: string; task: BoardTask; inputs: { title: string; content: string }[] }) {
   const { goal, task, inputs } = input;
   let budget = 30_000;
@@ -377,15 +337,10 @@ const STATUS_FOR_CARD: Record<TaskStatus, NonNullable<WorkflowCard["handoff"]>["
   cancelled: "failed",
 };
 
-/** A task's status as the app shows it: a queued task that was sent back reads "changes". */
 export const cardStatus = (t: Pick<BoardTask, "status" | "revisions">) => (t.status === "queued" && t.revisions > 0 ? "changes" : STATUS_FOR_CARD[t.status]);
 
 type MateSummary = { id: string; name: string; color: string; shape: string };
 
-/**
- * The pinned board in the app: every live task with its owner, status, current step and timing.
- * Steps come from the round in progress; cancelled tasks are left out.
- */
 export function boardView(tasks: (BoardTask & { startedAt: Date | null; finishedAt: Date | null })[], mates: Map<string, MateSummary>, steps: Map<string, string>) {
   return tasks
     .filter((t) => t.status !== "cancelled")
@@ -404,13 +359,11 @@ export function boardView(tasks: (BoardTask & { startedAt: Date | null; finished
     });
 }
 
-/** The leader's live status in a round's content ("Kojo is reviewing the team's work…"), while it runs. */
 export function leaderStepOf(content: Record<string, unknown>[]) {
   const part = content.find((p) => typeof p.toolCallId === "string" && p.toolCallId.startsWith("leader_status_")) as { result?: { phase?: string; label?: string } } | undefined;
   return part?.result?.phase === "running" && part.result.label ? part.result.label : null;
 }
 
-/** The board as a card: every task with its owner, live status and current step. */
 export function boardCard(leader: PersonaMate, members: PersonaMate[], tasks: BoardTask[], round: number, steps: Map<string, string> = new Map()): WorkflowCard {
   const summary = (m: PersonaMate) => ({ id: m.id, name: m.name, color: m.color, shape: m.shape, gradient: gradientOf(m.color) });
   const shown = tasks.filter((t) => t.status !== "cancelled");

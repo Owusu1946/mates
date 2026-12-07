@@ -78,7 +78,7 @@ describe("edits", () => {
     ], null);
     expect(next.map((s) => ("title" in s ? s.title : ""))).toEqual(["Agenda", "Pasta Point", "Thank you", "Weekly bowls"]);
     expect(new Set(next.map((s) => s.id)).size).toBe(next.length);
-    expect(slides).toHaveLength(4); // the original is untouched
+    expect(slides).toHaveLength(4);
   });
 });
 
@@ -115,7 +115,6 @@ describe("PowerPoint export", () => {
 describe("building a deck", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  /** A model that answers from a queue, recording each request. */
   const fakeModel = (answers: unknown[]) => {
     const requests: { model: string; messages: { content: string }[]; response_format: { json_schema: { name: string } } }[] = [];
     vi.stubGlobal("fetch", vi.fn(async (_url: string, init: { body: string }) => {
@@ -130,7 +129,6 @@ describe("building a deck", () => {
     const requests = fakeModel([
       { title: "Pasta Point", mode: "dark", wordmark: "Pasta Point", event: null, presenter: null, slides: [{ layout: "title", title: "Pasta Point", intent: "open", sourceIds: [], fromUser: false }, { layout: "stats", title: "Big market", intent: "size", sourceIds: ["s1"], fromUser: false }, { layout: "closing", title: "Thanks", intent: "close", sourceIds: [], fromUser: false }] },
       { layout: "title", title: "Pasta Point", muted: "Hot pasta [s1]", notes: "Hello." },
-      // Unsourced figure: sent back once with the problem, then fixed.
       { layout: "stats", title: "Big market", stats: [{ value: "$1.2bn", label: "delivery revenue" }], takeaway: null, sourceIds: [], fromUser: false, notes: "" },
       { layout: "closing", title: "Thanks", subtitle: null, contact: null, notes: "" },
       { layout: "stats", title: "Big market", stats: [{ value: "$1.2bn", label: "delivery revenue" }], takeaway: null, sourceIds: ["s1"], fromUser: false, notes: "" },
@@ -148,11 +146,9 @@ describe("building a deck", () => {
     expect(built.slides[1]).toMatchObject({ sourceIds: ["s1"] });
     expect(built.theme.mode).toBe("dark");
     expect(cost).toBeCloseTo(0.005);
-    // Each report carries the latest slides, so counts only grow and end at the full deck.
     expect(progress).toEqual([...progress].sort((x, y) => x - y));
     expect(progress.at(-1)).toBe(3);
     expect(requests.at(-1)!.messages.at(-1)!.content).toMatch(/broke these rules/);
-    // Every slide call shares the same system prompt, so the provider can cache it.
     const systems = new Set(requests.slice(1).map((r) => r.messages[0]!.content));
     expect(systems.size).toBe(1);
   });
@@ -184,7 +180,6 @@ describe("building a deck", () => {
     ]);
     const { deck: built } = await buildDeck({ topic: "T", audience: null, slideCount: 3, facts: [] }, { mode: "light", gradient }, [], { signal: new AbortController().signal });
     expect(built.slides.map((s) => s.layout)).toEqual(["title", "closing"]);
-    // Each repair quotes what ran over and by how much.
     expect(requests.at(-2)!.messages.at(-1)!.content).toMatch(/title is 200 characters \("x+"\); rewrite it in at most 60/);
   });
 });

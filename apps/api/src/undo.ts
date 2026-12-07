@@ -15,10 +15,6 @@ export async function saveUndo(userId: string, sessionId: string, inverse: { too
   return row!.id;
 }
 
-/**
- * Runs a stored inverse once. The client only names the undo; what runs was decided when the
- * action happened, under the same account.
- */
 export async function runUndo(userId: string, id: string): Promise<"done" | "not_found" | "failed"> {
   if (!z.string().uuid().safeParse(id).success) return "not_found";
   const [row] = await getDb()

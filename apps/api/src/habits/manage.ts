@@ -9,7 +9,6 @@ import { startObserving, stopObserving } from "./observers.js";
 import { PREP_PLANS } from "./prep.js";
 import { habitsEnabled, learningFor } from "./shared.js";
 
-/** "What I've noticed": the habits, topics and switches the user sees and controls. */
 
 type HabitRow = typeof habits.$inferSelect;
 
@@ -50,7 +49,6 @@ export async function listHabits(userId: string) {
       learnFromApps: profile?.learnFromApps ?? false,
       meetingPrep: profile?.meetingPrep ?? true,
       observing: (profile?.observerTriggers ?? []).map((o) => o.toolkit),
-      // Learning from apps and meeting prep come with Plus.
       plusFeatures: PREP_PLANS.includes(learning.plan),
     },
   };
@@ -63,7 +61,6 @@ export const habitChangeSchema = z.object({
   minute: z.number().int().min(0).max(59).optional(),
 });
 
-/** Confirm, pause, resume or move a habit's time; versioned so two screens can't fight. */
 export async function changeHabit(userId: string, id: string, change: z.infer<typeof habitChangeSchema>) {
   const [habit] = await getDb().select().from(habits).where(and(eq(habits.id, id), eq(habits.clerkUserId, userId)));
   if (!habit || habit.version !== change.version || habit.status === "dismissed") return null;
@@ -82,16 +79,11 @@ export async function changeHabit(userId: string, id: string, change: z.infer<ty
   return habitView(updated, (await habitMates(userId)).find((m) => m.id === updated.mateId));
 }
 
-/**
- * Removing a habit: it's kept as dismissed, so the miner doesn't find it again tomorrow. Routines
- * it became stay; they're managed on the Routines screen.
- */
 export async function removeHabit(userId: string, id: string) {
   const result = await getDb().update(habits).set({ status: "dismissed", nextDueAt: null, updatedAt: new Date() }).where(and(eq(habits.id, id), eq(habits.clerkUserId, userId))).returning({ id: habits.id });
   return result.length > 0;
 }
 
-/** A topic the user doesn't want followed: kept at -1 so it isn't learned again. */
 export async function removeTopic(userId: string, topic: string) {
   await getDb().update(interests).set({ weight: -1 }).where(and(eq(interests.clerkUserId, userId), eq(interests.topic, topic.toLowerCase())));
 }
@@ -104,7 +96,6 @@ export const habitSettingsSchema = z.object({
 
 export class HabitSettingsError extends Error {}
 
-/** The switches. Turning learning off clears what was learned; turning app learning on creates the observers. */
 export async function saveHabitSettings(userId: string, input: z.infer<typeof habitSettingsSchema>) {
   const learning = await learningFor(userId);
   const plus = PREP_PLANS.includes(learning.plan);
@@ -117,7 +108,6 @@ export async function saveHabitSettings(userId: string, input: z.infer<typeof ha
   return listHabits(userId);
 }
 
-/** "Clear everything": habits, topics, nudges, the activity log and upcoming preps, at once. */
 export async function clearHabits(userId: string, { keepSettings = false } = {}) {
   await getDb().batch([
     getDb().delete(habitNudges).where(eq(habitNudges.clerkUserId, userId)),

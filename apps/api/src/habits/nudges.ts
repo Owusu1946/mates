@@ -12,19 +12,11 @@ import { recordActivity, doneToday } from "./activity.js";
 import { nextDue, whenText } from "./miner.js";
 import { learningFor } from "./shared.js";
 
-/**
- * Nudges: a mate asking, in its own chat, whether to handle something the user usually does around
- * now (or straight after a meeting or app event). A nudge is a plain message and a push, with no run
- * and no model cost. The user answers by typing; the mate's next run sees the offer (see
- * `pendingNudge`) and records the answer with the `cooper_habit_reply` tool, doing the task on a yes.
- */
 
 type HabitRow = typeof habits.$inferSelect;
 
 export const MAX_NUDGES_PER_DAY = 2;
-/** Offered from this many "Handle it"s on. */
 export const AUTOMATE_AFTER = 3;
-/** A candidate is offered on its own once it's this sure; confirmed ones always are. */
 const OFFER_CONFIDENCE = 0.8;
 
 const offerable = (habit: Pick<HabitRow, "status" | "confidence" | "automatic">) =>
@@ -41,18 +33,12 @@ async function chatBusy(chatId: string) {
   return !!run;
 }
 
-/** The offer as the mate says it; once it's been handled a few times, it also offers to do it automatically. */
 export function nudgeText(habit: Pick<HabitRow, "line" | "accepted" | "automatic">) {
   return !habit.automatic && habit.accepted >= AUTOMATE_AFTER - 1 ? `${habit.line} Or I can just do it automatically from now on.` : habit.line;
 }
 
 export type NudgeSkip = "learning_off" | "done_today" | "daily_limit" | "busy";
 
-/**
- * Posts the offer in the mate's chat and pushes it. Checks, in order: learning is on, it wasn't
- * already done today, today's nudge limit isn't reached, and the chat is free. The push can wait
- * for quiet hours or the daily notification budget without losing the chat message.
- */
 export async function sendNudge(habit: HabitRow, now = new Date()): Promise<{ sent: true; chatId: string; nudgeId: string } | { sent: false; reason: NudgeSkip }> {
   const learning = await learningFor(habit.clerkUserId);
   if (!learning.habits) return { sent: false, reason: "learning_off" };
@@ -86,11 +72,6 @@ export async function sendNudge(habit: HabitRow, now = new Date()): Promise<{ se
   return { sent: true, chatId, nudgeId };
 }
 
-/**
- * The dispatcher's share (every minute): claims time habits coming due in the next 5 minutes,
- * moving each on to its next occurrence first so it's offered once, then offers it. A habit
- * whose time passed more than an hour ago (the worker was down) just moves on.
- */
 export async function dispatchNudges(now = new Date()) {
   const due = await getDb()
     .select()
@@ -109,10 +90,6 @@ export async function dispatchNudges(now = new Date()) {
   }
 }
 
-/**
- * Something happened (a meeting ended, an app event came in): offers any follow-up habit for it
- * straight away, or does it when the user made it automatic.
- */
 export async function onActivityEvent(userId: string, kind: ActivityKind, slug: string | null, ref: string) {
   const learning = await learningFor(userId).catch(() => null);
   if (!learning?.habits) return;
@@ -127,7 +104,6 @@ export async function onActivityEvent(userId: string, kind: ActivityKind, slug: 
   }
 }
 
-/** Starts the habit's task in its mate's chat, as a run of its own ("habit_" key, metered as habit). */
 async function handleHabit(habit: HabitRow, key: string) {
   const chatId = await routineChat(habit.clerkUserId, habit.mateId ? mateChatId(habit.mateId) : null);
   const prompt = `${habit.actionPrompt}\n\n(${habit.automatic ? "This runs automatically: the user asked you to do it each time without asking." : "The user tapped \"Handle it\" on your offer."} Do it now. Follow their usual approval rules for anything sent or changed as them.)`;
@@ -138,7 +114,6 @@ async function handleHabit(habit: HabitRow, key: string) {
     .values({ chatId, id: parentId, parentId: head?.id ?? null, message: { id: parentId, role: "user", createdAt: new Date().toISOString(), content: [{ type: "text", text: prompt }], metadata: { custom: { habit: { id: habit.id, title: habit.title } } } } })
     .onConflictDoNothing();
   const run = await submitRun(habit.clerkUserId, { chatId, parentId, assistantMessageId: `assistant_habit_${key}`, requestKey: `habit_${key}`, messages: [{ role: "user", content: prompt }] });
-  // Counts as done today, so it isn't offered again.
   await recordActivity([{ userId: habit.clerkUserId, kind: "ask", taskKey: habit.taskKey, label: habit.title, chatId, mateId: habit.mateId, ref: run.id }]);
   return { runId: run.id, chatId };
 }
@@ -147,17 +122,11 @@ export type NudgeAction = "handle" | "skip" | "stop" | "automate";
 
 export class HabitError extends Error {}
 
-/**
- * The user's typed answer to a nudge, as the mate understood it. Handle confirms the habit and
- * counts it as done today (the mate then does the task in the same reply); skip counts against
- * it; stop dismisses it for good; automate does it without asking from now on.
- */
 export async function nudgeAction(userId: string, nudgeId: string, action: NudgeAction) {
   const [nudge] = await getDb().select().from(habitNudges).where(and(eq(habitNudges.id, nudgeId), eq(habitNudges.clerkUserId, userId)));
   if (!nudge) throw new HabitError("NOT_FOUND");
   const [habit] = await getDb().select().from(habits).where(eq(habits.id, nudge.habitId));
   if (!habit) throw new HabitError("NOT_FOUND");
-  // One answer per nudge, except "and do it automatically from now on" after a yes.
   if (nudge.outcome && !(nudge.outcome === "handled" && action === "automate")) throw new HabitError("ALREADY_ANSWERED");
 
   let result: { prompt?: string; routineIds?: string[] } = {};
@@ -170,7 +139,6 @@ export async function nudgeAction(userId: string, nudgeId: string, action: Nudge
   } else if (action === "stop") {
     await getDb().update(habits).set({ status: "dismissed", nextDueAt: null, version: sql`${habits.version} + 1`, updatedAt: new Date() }).where(eq(habits.id, habit.id));
   } else {
-    // Asked for in their own words, so it's honoured whenever they say it.
     result = await automateHabit(habit, nudge.chatId);
   }
   const outcome: NudgeOutcome = action === "handle" ? "handled" : action === "skip" ? "skipped" : action === "stop" ? "stopped" : "automated";
@@ -178,13 +146,8 @@ export async function nudgeAction(userId: string, nudgeId: string, action: Nudge
   return { outcome, title: habit.title, ...result };
 }
 
-/** How long an unanswered offer stays open for a typed reply. */
 const OPEN_FOR_MS = 12 * 3_600_000;
 
-/**
- * The offer the user's message may be answering: the chat's latest unanswered nudge from the last
- * 12 hours, as long as the user hasn't said anything else in that chat since it was sent.
- */
 export async function pendingNudge(userId: string, chatId: string | undefined, now = new Date()) {
   if (!chatId) return null;
   const [nudge] = await getDb()
@@ -195,7 +158,6 @@ export async function pendingNudge(userId: string, chatId: string | undefined, n
     .orderBy(desc(habitNudges.sentAt))
     .limit(1);
   if (!nudge) return null;
-  // The reply itself may already be saved; anything said before it means the offer moved on.
   const [said] = await getDb()
     .select({ count: sql<number>`count(*)::int` })
     .from(chatMessages)
@@ -205,7 +167,6 @@ export async function pendingNudge(userId: string, chatId: string | undefined, n
 
 export type PendingNudge = NonNullable<Awaited<ReturnType<typeof pendingNudge>>>;
 
-/** What the mate is told when the user's message may be answering its offer. */
 export function nudgeContext(nudge: PendingNudge) {
   return `Your last message in this chat offered to handle something the user usually does (${whenText(nudge.trigger)}): "${nudgeText(nudge)}". Their message is probably their answer. If it is, call cooper_habit_reply first with what they said: yes (then do this task in this reply: ${nudge.actionPrompt}), not_today, stop (don't suggest it again), or automate (do it automatically from now on; if they also said yes to today, do today's too). Keep the acknowledgement short. If their message is about something else, ignore the offer and don't call the tool.`;
 }
@@ -224,7 +185,6 @@ export const habitReplyTool = {
   },
 };
 
-/** Runs the tool: records the answer and tells the mate what to do next. */
 export async function runHabitReply(userId: string, nudgeId: string, args: unknown) {
   const answer = (args as { answer?: string })?.answer;
   const action: NudgeAction | null = answer === "yes" ? "handle" : answer === "not_today" ? "skip" : answer === "stop" ? "stop" : answer === "automate" ? "automate" : null;
@@ -240,10 +200,6 @@ export async function runHabitReply(userId: string, nudgeId: string, args: unkno
   }
 }
 
-/**
- * Makes a habit automatic. A time habit becomes routines (one per weekday, or one daily routine
- * when it's every day) in its mate's chat; a follow-up is then done straight after its event.
- */
 export async function automateHabit(habit: HabitRow, chatId?: string) {
   const routineIds: string[] = [];
   if (habit.trigger.type === "time") {
@@ -261,7 +217,6 @@ export async function automateHabit(habit: HabitRow, chatId?: string) {
   return { routineIds };
 }
 
-/** The mate a habit belongs to, for the "What I've noticed" list. */
 export async function habitMates(userId: string) {
   return getDb().select({ id: mates.id, name: mates.name, color: mates.color }).from(mates).where(eq(mates.clerkUserId, userId));
 }

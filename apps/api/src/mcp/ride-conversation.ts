@@ -11,7 +11,6 @@ const object = (value: unknown): Record<string, unknown> => value && typeof valu
 const text = (value: unknown, max = 120): string | undefined => typeof value === "string" && value.trim() ? value.trim().slice(0, max) : undefined;
 const number = (value: unknown): number | undefined => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
 
-/** Only the fields needed to answer enter model history; coordinates and raw responses stay out. */
 function summarize(result: unknown, mode: "best" | "rides" | "transit", service: RideService) {
   const root = object(result);
   const rideBranch = mode === "best" ? object(root.rides) : {};
@@ -44,7 +43,6 @@ function formatRidePrice(amount: number, currency: string) {
   catch { return `${currency} ${amount.toFixed(2)}`; }
 }
 
-/** Build a short, factual chat reply from the same priced results shown in the card. */
 export function rideResultReply(result: RideSummary) {
   const optionLabel = result.service === "delivery" ? "delivery quotes" : result.mode === "transit" ? "public-transport routes" : "ride options";
   const pricedRides = (result.rides ?? []).flatMap((ride) => ride.price ? [{ ...ride, amount: ride.price.amount, currency: ride.price.currency }] : []);
@@ -78,13 +76,11 @@ export function rideResultReply(result: RideSummary) {
   return `I couldn't find priced ${optionLabel} from ${result.from} to ${result.to}.`;
 }
 
-/** This batch supports named places; location consent and explicit place-selection cards come later. */
 export async function executeRideConversation(args: unknown, context: { signal?: AbortSignal; run?: RunSail; onSailCall?: () => void; onResolvedTrip?: (trip: { from: TripPoint; to: TripPoint }) => void } = {}) {
   const parsed = rideInput.safeParse(args);
   if (!parsed.success) return { error: "Please provide a destination and valid trip details." };
   const { from, to, service } = parsed.data;
   const mode = service === "delivery" ? "rides" : parsed.data.mode;
-  // This is input validation, not a guarantee that model arguments have not already been persisted.
   if (/[-+]?\d+\.\d+\s*[, ]\s*[-+]?\d+\.\d+/.test(`${from ?? ""} ${to}`)) return { error: "Please use a place name or address." };
   const country = parsed.data.country;
   if (!country) return { needs: "country", message: "Is the trip in Ghana or Great Britain?" };

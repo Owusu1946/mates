@@ -86,7 +86,6 @@ const GOLDEN: Golden[] = [
   },
 ];
 
-/** Every slide of a deck on one page, for review in a browser. */
 function previewPage(title: string, slides: string[]) {
   const scale = 0.45;
   const frames = slides

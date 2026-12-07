@@ -21,7 +21,6 @@ describe("vision routing", () => {
     expect(modelForImages("moonshotai/kimi-k3", catalog)).toBe("moonshotai/kimi-k3");
     expect(modelForImages("moonshotai/kimi-k3:nitro", catalog)).toBe("moonshotai/kimi-k3:nitro");
     expect(modelForImages("z-ai/glm-5.3", catalog)).toBe(VISION_MODEL);
-    // Not listed (or the list couldn't be read): the model known to see.
     expect(modelForImages("someone/unknown", catalog)).toBe(VISION_MODEL);
     expect(modelForImages("z-ai/glm-5.3", new Map())).toBe(VISION_MODEL);
   });

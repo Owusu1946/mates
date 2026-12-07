@@ -27,7 +27,7 @@ export const agentExecution = schemaTask({
   id: "cooper-agent",
   schema: z.object({ delegationId: z.string().uuid() }),
   concurrency: { perKey: 1, total: 8 },
-  retry: { maxAttempts: 1 }, // Do not replay an ambiguous external mutation.
+  retry: { maxAttempts: 1 },
   maxDuration: 720,
   run: async ({ delegationId }, { signal }) => {
     const outcome = await executeDelegation(delegationId, signal ?? new AbortController().signal);
@@ -37,7 +37,6 @@ export const agentExecution = schemaTask({
   },
 });
 
-/** Keeps memory learning, habit analysis, and delivery outside the per-user reply task slot. */
 export const postRunChores = schemaTask({
   id: "cooper-post-run",
   schema: z.object({ delegationId: z.string().uuid(), userId: z.string().min(1) }),
@@ -50,7 +49,6 @@ export const postRunChores = schemaTask({
   },
 });
 
-/** One job on the mates' computer. Long, and never retried: a push isn't safe to replay. */
 export const codeExecution = schemaTask({
   id: "cooper-code",
   schema: z.object({ runId: z.string().uuid() }),
@@ -63,7 +61,6 @@ export const codeExecution = schemaTask({
   },
 });
 
-/** Builds a deck. Safe to retry: it rewrites only its own row from the start. */
 export const deckBuild = schemaTask({
   id: "mate-deck",
   schema: z.object({ deckId: z.string().uuid() }),
@@ -76,7 +73,6 @@ export const deckBuild = schemaTask({
   },
 });
 
-/** Changes some slides of a deck and saves a new version. */
 export const deckEdit = schemaTask({
   id: "mate-deck-edit",
   schema: z.object({ deckId: z.string().uuid(), instruction: z.string().min(1).max(2_000), slideIds: z.array(z.string()).nullable() }),
@@ -89,7 +85,6 @@ export const deckEdit = schemaTask({
   },
 });
 
-/** Builds a page. Safe to retry: it rewrites only its own row from the start. */
 export const pageBuild = schemaTask({
   id: "mate-page",
   schema: z.object({ pageId: z.string().uuid() }),
@@ -102,7 +97,6 @@ export const pageBuild = schemaTask({
   },
 });
 
-/** Changes a page (or finds nothing to change) and saves a new version. */
 export const pageEdit = schemaTask({
   id: "mate-page-edit",
   schema: z.object({ pageId: z.string().uuid(), instruction: z.string().min(1).max(3_000) }),
@@ -115,7 +109,6 @@ export const pageEdit = schemaTask({
   },
 });
 
-/** One scheduled check of a web watch: a search and a judgement. Never retried; the next check comes anyway. */
 export const watchCheck = schemaTask({
   id: "mate-watch-check",
   schema: z.object({ watchId: z.string().uuid() }),
@@ -128,7 +121,6 @@ export const watchCheck = schemaTask({
   },
 });
 
-/** One person's nightly habit mining (with a calendar read for meeting prep), or just the calendar read. */
 export const habitsJob = schemaTask({
   id: "mate-habits",
   schema: z.object({ userId: z.string().min(1), job: z.enum(["mine", "sync"]) }),
@@ -142,7 +134,6 @@ export const habitsJob = schemaTask({
   },
 });
 
-/** A meeting prep brief, posted 20 minutes before the meeting. Not retried: a late brief is no use. */
 export const meetingPrep = schemaTask({
   id: "mate-meeting-prep",
   schema: z.object({ prepId: z.string().uuid() }),
@@ -155,7 +146,6 @@ export const meetingPrep = schemaTask({
   },
 });
 
-/** One person's brief. A saved occurrence and stable message ID make retries safe. */
 export const morningBriefJob = schemaTask({
   id: "mate-morning-brief",
   schema: z.object({ briefId: z.string().uuid() }),
@@ -168,7 +158,7 @@ export const morningBriefJob = schemaTask({
   },
 });
 
-/** A goal on the mates' desktop. One at a time per user (one mouse); never retried, since clicks aren't idempotent. */
+// Screen actions are not idempotent, so Trigger must not retry a goal.
 export const computerGoal = schemaTask({
   id: "computer-goal",
   schema: z.object({ goalId: z.string().uuid() }),
@@ -198,7 +188,6 @@ export const routineDispatcher = schedules.task({
     await dispatchDueRoutines();
     await dispatchMorningBriefs().catch((error) => console.warn("morning_brief_dispatch_failed", { message: error instanceof Error ? error.message : String(error) }));
     await dispatchWatches().catch((error) => console.warn("watch_dispatch_failed", { message: error instanceof Error ? error.message : String(error) }));
-    // Billing: store events not yet processed (or failed and due a retry), and plans whose grant lapsed.
     await processBillingEvents().catch((error) => console.warn("billing_events_failed", { message: error instanceof Error ? error.message : String(error) }));
     await expireGrants().catch((error) => console.warn("grant_expiry_failed", { message: error instanceof Error ? error.message : String(error) }));
     await processPendingBios().catch((error) => console.warn("bio_sweep_failed", { message: error instanceof Error ? error.message : String(error) }));

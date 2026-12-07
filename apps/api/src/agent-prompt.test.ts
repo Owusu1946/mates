@@ -31,7 +31,6 @@ describe("agent prompt cache prefix", () => {
 
   it("never treats a possible yes as trivial, since it may approve an action", () => {
     for (const reply of ["ok", "Okay", "got it", "great", "cool", "nice", "yes", "sure", "do it"]) expect(isTrivialChatMessage(reply)).toBe(false);
-    // Anything answering the mate's question keeps its tools, even a thank-you.
     expect(isTrivialChatMessage("thanks", "Want me to email Kofi the invoice?")).toBe(false);
     expect(isTrivialChatMessage("thanks", "Shall I book it? 🙂")).toBe(false);
     expect(isTrivialChatMessage("thanks", "Done. The invoice is on its way.")).toBe(true);

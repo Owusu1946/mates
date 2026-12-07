@@ -1,8 +1,3 @@
-/**
- * What a reply looks like once the person stopped it: whatever arrived stays, any card still
- * spinning reads "Stopped", and the message is marked cancelled so the app says "Request was
- * cancelled" (now, and when the chat is reopened).
- */
 import { activityCard } from "./run-activity.js";
 import type { WorkflowCard } from "./integrations.js";
 type Part = Record<string, unknown>;

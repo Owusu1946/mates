@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PcRegistry, type LinkSocket } from "./pc-link.logic.js";
 
-// The worker's check for a recently seen PC reads these rows; nothing else touches the database.
 const db = vi.hoisted(() => ({ rows: [] as unknown[], reads: 0 }));
 vi.mock("../db/client.js", () => ({
   getDb: () => {
@@ -75,7 +74,6 @@ describe("a notice to the desktop app", () => {
     expect(noticeLinked(links, "u1", message, NOW)).toEqual({ delivered: true, active: true });
     links.attach(DESK, "u1", fakeSocket(), false, { activeAt: NOW - PC_ACTIVE_MS - 1 });
     expect(noticeLinked(links, "u1", message, NOW)).toEqual({ delivered: true, active: false });
-    // In use, but its notifications are off: it didn't get it, so it doesn't count.
     links.attach(DESK, "u1", fakeSocket(), false, { notify: false, activeAt: NOW });
     expect(noticeLinked(links, "u1", message, NOW)).toEqual({ delivered: false, active: false });
   });

@@ -213,19 +213,12 @@ function runEventResponse(
   });
 }
 
-/**
- * The installed desktop app's pages (apps/desktop DesktopScheme.logic.ts). It's the same on every
- * install, so it's always allowed; the desktop's dev server goes in ALLOWED_ORIGINS like any other.
- */
 const DESKTOP_ORIGIN = "mates://app";
 
-/** The landing site, wherever it is served: its origins may call the /site routes. */
 const siteOrigins = () => (process.env.SITE_ORIGINS ?? "https://agents.askorin.app,https://pages.askorin.app,http://localhost:4321").split(",").map((origin: string) => origin.trim());
 
-/** A shared live page's visitor, only to pace them: the first address the proxy saw. Never stored. */
 const visitorOf = (c: { req: { header(name: string): string | undefined } }) => c.req.header("x-forwarded-for")?.split(",")[0]?.trim() || c.req.header("x-real-ip") || "unknown";
 
-/** A write to a live page's shared data: a value for a key (none removes it), or an item added to a list. */
 const sharedBody = z.union([
   z.object({ key: z.string().min(1).max(200), item: z.unknown() }).refine((body) => "item" in body),
   z.object({ key: z.string().min(1).max(200), value: z.unknown().optional() }),
@@ -262,7 +255,6 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
   });
 
   return new Hono<{ Variables: Variables }>()
-    // "/v1/github/callback/" (as GitHub settings are often pasted) reaches "/v1/github/callback".
     .use("*", trimTrailingSlash())
     .use("*", async (c, next) => {
       c.set("requestId", c.req.header("x-request-id") ?? crypto.randomUUID());
@@ -288,13 +280,10 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       if (!revenueCatAuthorized(c.req.header("authorization"))) return c.json(failure("UNAUTHORIZED", "Bad webhook authorization", c.get("requestId")), 401);
       const parsed = revenueCatWebhookSchema.safeParse(await c.req.json().catch(() => null));
       if (!parsed.success) return c.json(failure("INVALID_EVENT", "Invalid webhook event", c.get("requestId")), 400);
-      // Kept, then answered at once; processing (and retries) happen from the stored event.
       const { stored } = await storeEvent(parsed.data.event);
       return c.json({ ok: true, duplicate: !stored });
     })
-    // Landing-site analytics: public, cookie-free, and open only to the site's own origins.
     .use("/site/*", cors({ origin: (origin) => (siteOrigins().includes(origin) ? origin : siteOrigins()[0]!), allowMethods: ["GET", "POST"] }))
-    // A shared live page: its sandboxed versions, the data everyone with it shares, and questions to its mate.
     .get("/site/pages/:slug/v/:version/doc", async (c) => {
       const version = Number(c.req.param("version"));
       const doc = Number.isInteger(version) && version > 0 ? await publicAppDocument(c.req.param("slug"), version) : null;
@@ -336,7 +325,6 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       return "text" in result ? c.json(result) : c.json(failure("UNAVAILABLE", result.error, c.get("requestId")), result.status);
     })
     .post("/site/visit", bodyLimit({ maxSize: 2_000 }), async (c) => {
-      // Sent as text/plain by navigator.sendBeacon, which skips the CORS preflight.
       let body: { path?: unknown; referrer?: unknown } = {};
       try {
         body = JSON.parse(await c.req.text());
@@ -357,17 +345,12 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       const [stats, waiting] = await Promise.all([visitStats(days), waitlistSize()]);
       return c.json({ ...stats, waitlist: waiting });
     })
-    // The meeting bot's camera page (agents.askorin.app/meet-bot) joins and leaves through these,
-    // with the short-lived token in its link; nothing else about the meeting is reachable this way.
     .get("/site/meetings/:id/session", async (c) => {
       const session = await meetingSession(c.req.param("id"), c.req.query("t"));
       return session ? c.json(session) : c.json(failure("NOT_FOUND", "This meeting has ended", c.get("requestId")), 404);
     })
     .post("/site/meetings/:id/leave", async (c) => c.json({ ok: await leaveMeeting(c.req.param("id"), c.req.query("t")) }))
-    // A shared page, for the website to render at pages.askorin.app/<slug>: the document and the
-    // mate's name and colour, nothing about the owner. Private pages and revoked links are 404.
     .get("/site/pages/:slug", async (c) => {
-      // A live page shows through its own document; the site only needs what frames it.
       const live = await sharedApp(c.req.param("slug"));
       if (live) {
         c.header("cache-control", "public, max-age=0, s-maxage=30, stale-while-revalidate=300");
@@ -381,13 +364,11 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       c.header("cache-control", "public, max-age=0, s-maxage=30, stale-while-revalidate=300");
       return c.json(page);
     })
-    // An invite link's page on the website: only the inviter's first name and whether it still works.
     .get("/site/invites/:code", async (c) => {
       c.header("cache-control", "no-store");
       const preview = await previewInvite(c.req.param("code"), null);
       return preview ? c.json({ name: preview.name, open: preview.state === "open" }) : c.json(failure("NOT_FOUND", "This invite link doesn't work.", c.get("requestId")), 404);
     })
-    // A request to someone not on Mates, on the page their link opens: only what the token unlocks.
     .get("/site/requests/:token", async (c) => {
       c.header("cache-control", "no-store");
       const view = await guestView(c.req.param("token"));
@@ -411,7 +392,6 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       if (!ics) return c.json(failure("NOT_FOUND", "Nothing booked yet.", c.get("requestId")), 404);
       return c.body(ics, 200, { "content-type": "text/calendar; charset=utf-8", "content-disposition": 'attachment; filename="meeting.ics"', "cache-control": "no-store" });
     })
-    // The deck the mate is presenting, for its share page (?s=) or its camera page as a fallback (?t=).
     .get("/site/meetings/:id/presentation", async (c) => {
       c.header("cache-control", "no-store");
       const state = await presentationState(c.req.param("id"), { share: c.req.query("s"), page: c.req.query("t") });
@@ -427,7 +407,6 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       try {
         body = await c.req.json();
       } catch {}
-      // A hidden field people never see: bots fill it in and get a quiet, empty success.
       if (typeof body.website === "string" && body.website) return c.json({ position: null, already: false });
       const email = normalizeEmail(body.email);
       if (!email) return c.json(failure("INVALID_EMAIL", "That email doesn’t look right", c.get("requestId")), 400);
@@ -438,7 +417,6 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
     .get("/v1/capabilities", auth, (c) => c.json({ durableRuns: workerConfigured(), production: process.env.NODE_ENV === "production" }))
     .get("/v1/usage", auth, async (c) => {
       const state = await usageState(c.get("userId"));
-      // Shadow mode measures without stopping anyone, so the app shouldn't say they're stopped.
       return c.json({ ...state, blocked: enforcement() === "on" ? state.blocked : null, enforced: enforcement() === "on", upgradeUrl: upgradeUrl() });
     })
     .post("/v1/billing/sync", auth, async (c) => {
@@ -464,7 +442,6 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       const liveOneToOne = dependencies.liveChatEnabled() && chat?.kind === "mate";
       const run = await dependencies.submitRun(userId, input, { publish: !liveOneToOne });
       if (liveOneToOne) {
-        // API and Trigger compete for the same queued -> running transition, so only one executes.
         let handoffReason: "disconnect" | "deadline" | null = null;
         const handoffDeadline = setTimeout(() => { handoffReason ??= "deadline"; }, 60_000);
         if (run.status === "queued")
@@ -516,8 +493,6 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       if (!parsed.success) return c.json(failure("INVALID_SCHEDULE", "Check the time, timezone and task details", c.get("requestId")), 400);
       return parsed.data;
     }), async c => c.json({ routine: await draftRoutine(c.get("userId"), c.req.valid("json")) }, 201))
-    // Voice calls. The phone starts one; the voice agent, holding only the call's signed token,
-    // reads its context, hands work off to the chat and reports the transcript.
     .post("/v1/calls", auth, validator("json", (value, c) => {
       const parsed = startCallSchema.safeParse(value);
       if (!parsed.success) return c.json(failure("INVALID_CALL", "Check who's on the call", c.get("requestId")), 400);
@@ -559,7 +534,6 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       if (!userId) return c.json(failure("UNAUTHORIZED", "Invalid call token", c.get("requestId")), 401);
       return c.json(await endCall(userId, c.req.param("id"), c.req.valid("json")));
     })
-    // Presenting a deck in a meeting: the voice agent finds decks and moves through the slides.
     .get("/v1/calls/:id/agent/decks", async (c) => {
       const userId = verifyCallToken(c.req.header("x-call-token"), c.req.param("id"));
       if (!userId) return c.json(failure("UNAUTHORIZED", "Invalid call token", c.get("requestId")), 401);
@@ -579,7 +553,6 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       if (!userId) return c.json(failure("UNAUTHORIZED", "Invalid call token", c.get("requestId")), 401);
       return c.json(await stopPresenting(userId, c.req.param("id")));
     })
-    // Watches: listed with their cards, controlled from the card or the Routines screen.
     .get("/v1/watches", auth, async (c) => c.json({ watches: (await listWatches(c.get("userId"))).map(watchCard) }))
     .get("/v1/watches/:id/events", auth, async (c) => {
       const events = await watchHistory(c.get("userId"), c.req.param("id"));
@@ -594,7 +567,6 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       const watch = await controlWatch(c.get("userId"), c.req.param("id"), action, version);
       return watch ? c.json({ watch: watchCard(watch) }) : c.json(failure("CONFLICT", "This watch changed. Refresh and try again.", c.get("requestId")), 409);
     })
-    // Habits ("What I've noticed"): what mates learned, the nudge buttons, the switches, and what the app saw you open.
     .get("/v1/habits", auth, async (c) => c.json(await listHabits(c.get("userId"))))
     .patch("/v1/habits/:id", auth, validator("json", (value, c) => {
       const parsed = habitChangeSchema.safeParse(value);
@@ -636,7 +608,6 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       await recordReads(c.get("userId"), c.req.valid("json").events);
       return c.body(null, 204);
     })
-    // Composio's trigger events for app watches, signed with the project's webhook secret.
     .post("/v1/composio/webhook", async (c) => {
       const secret = process.env.COMPOSIO_WEBHOOK_SECRET;
       if (!secret) return c.json(failure("NOT_CONFIGURED", "App watches aren't set up", c.get("requestId")), 503);
@@ -648,8 +619,6 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       }
       const { payload } = event;
       invalidateIntegrationCache(payload.userId);
-      // Answered at once; the judgement and any firing happen after, so Composio never times out.
-      // A watch's event is judged; otherwise it may be one of the user's "learn from my apps" observers.
       const appEvent = { triggerId: payload.metadata.id, eventId: payload.id || payload.uuid, slug: payload.triggerSlug, payload: payload.payload ?? {} };
       void handleWatchEvent(appEvent)
         .then((result) => (result.handled ? result : recordAppEvent(appEvent)))
@@ -777,16 +746,12 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       if (!file.size || file.size > MAX_ATTACHMENT_BYTES) return c.json(failure("TOO_LARGE", "Files must be 4 MB or smaller", c.get("requestId")), 413);
       await assertUsage(c.get("userId"), "attachment");
       const attachment = await saveAttachment(c.get("userId"), { name: file.name || "attachment", contentType, bytes: Buffer.from(await file.arrayBuffer()) });
-      // Indexed while the user is still typing; the reply never waits on it.
       void analyzeAttachment(attachment.id).catch((error) => console.warn("attachment_analysis_failed", { id: attachment.id, message: error instanceof Error ? error.message : String(error) }));
       return c.json({ attachment }, 201);
     })
-    // Composer dictation: a short recorded clip in, text out. Clips stay under the 1 MB /v1 limit
-    // (the app caps recordings at 3 minutes of 32 kbps speech audio).
     .post("/v1/transcribe", auth, async (c) => {
       if (!transcriptionConfigured()) return c.json(failure("TRANSCRIPTION_UNAVAILABLE", "Voice typing isn’t set up on this server yet", c.get("requestId")), 503);
       await assertUsage(c.get("userId"), "transcribe");
-      // The phone sends the clip as a raw audio body; other clients may send multipart field "audio".
       const header = c.req.header("content-type") ?? "";
       let bytes: ArrayBuffer | null = null;
       let contentType = header.split(";")[0]!.trim();
@@ -808,7 +773,6 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       try {
         const text = await transcribe(bytes, { contentType, keyterms: keytermsFor(names), signal: c.req.raw.signal });
         console.info("transcription_done", { requestId: c.get("requestId"), bytes: bytes.byteLength, ms: Date.now() - started, empty: !text });
-        // The app records speech at 32 kbps, so the clip's length follows from its size.
         const seconds = Math.max(1, Math.round((bytes.byteLength * 8) / 32_000));
         void recordUsage({ userId: c.get("userId"), source: "transcribe", provider: "deepgram", seconds, costMicros: perMinute("TRANSCRIBE_MINUTE", seconds), estimated: true });
         return c.json({ text });
@@ -820,8 +784,6 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
     .get("/v1/attachments/:id", auth, async (c) => {
       const row = await getAttachment(c.get("userId"), c.req.param("id"));
       if (!row) return c.json(failure("NOT_FOUND", "Attachment not found", c.get("requestId")), 404);
-      // Ids are immutable, so a device can cache the bytes forever. Never sniffed, and anything but a
-      // picture downloads rather than opening in place (a file can come from the mates' computer).
       const picture = row.contentType.startsWith("image/");
       return c.body(new Uint8Array(row.data), 200, {
         "content-type": row.contentType, "cache-control": "private, max-age=31536000, immutable", "content-length": String(row.size), "x-content-type-options": "nosniff",
@@ -837,7 +799,6 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
     .get("/v1/github/install", auth, (c) =>
       githubConfigured() ? c.json({ url: installUrl(c.get("userId"), c.req.query("returnTo")) }) : c.json(failure("NOT_CONFIGURED", "GitHub isn’t set up on this server yet.", c.get("requestId")), 503),
     )
-    // GitHub sends the browser here after an install or sign-in; the signed state says whose it is.
     .get("/v1/github/callback", async (c) => {
       const rawState = c.req.query("state") ?? "";
       const state = verifyState(rawState);
@@ -849,7 +810,6 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       }
       const code = c.req.query("code");
       try {
-        // No code: the install finished without signing in. Sign in now, then come back here.
         if (!code) return c.redirect(authorizeUrl(rawState));
         await completeInstall(state.userId, code);
         return back("connected");
@@ -867,7 +827,6 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
     .get("/v1/slack/install", auth, (c) =>
       slackConfigured() ? c.json({ url: slackInstallUrl(c.get("userId"), safeReturn(c.req.query("returnTo"))) }) : c.json(failure("NOT_CONFIGURED", "Slack isn’t set up on this server yet.", c.get("requestId")), 503),
     )
-    // Slack sends the browser here after "Allow"; the signed state says which Mates account started it.
     .get("/v1/slack/callback", async (c) => {
       const state = verifyInstallState(c.req.query("state") ?? "");
       const returnTo = safeReturn(state?.returnTo);
@@ -910,15 +869,12 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       }
     })
     .post("/v1/meetings/:id/leave", auth, async (c) => c.json({ ok: await leaveMeeting(c.req.param("id"), undefined, c.get("userId")) }))
-    // Recall's bot status changes; signed with the workspace secret instead of a Clerk token.
     .post("/v1/recall/webhook", async (c) => {
       const raw = await c.req.text();
       if (!verifyRecallWebhook(raw, (name) => c.req.header(name))) return c.json(failure("BAD_SIGNATURE", "Not from Recall", c.get("requestId")), 401);
       void handleRecallEvent(JSON.parse(raw)).catch((error) => console.warn("recall_event_failed", { message: error instanceof Error ? error.message : String(error) }));
       return c.body(null, 200);
     })
-    // Slack's own calls (events, /mates, buttons) carry no Clerk token: each is checked against the signing secret instead.
-    // Texts to the Mates number, from Linq (texting/). Signed (Standard Webhooks); answered at once, worked after.
     .post("/v1/texting/webhook", async (c) => {
       const raw = await c.req.text();
       const event = verifiedEvent(raw, Object.fromEntries(c.req.raw.headers));
@@ -929,8 +885,6 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       else if (event.event_type === "phone_number.status_updated") void handleLineUpdate(event.data as unknown as Parameters<typeof handleLineUpdate>[0]).catch(done);
       return c.body(null, 200);
     })
-    // A texted link to something in the app (an approval, a page) lands here and opens that chat.
-    // A mate's voice note, fetched by Linq to send (texting/voice.ts): only with its signed link, for a day.
     .get("/v1/texting/voice/:file", async (c) => {
       const id = c.req.param("file").replace(/\.mp3$/, "");
       const userId = c.req.query("u") ?? "";
@@ -965,7 +919,6 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       if (!verifySlackSignature(raw, c.req.header("x-slack-request-timestamp"), c.req.header("x-slack-signature"))) return c.json(failure("BAD_SIGNATURE", "Not from Slack", c.get("requestId")), 401);
       const body = JSON.parse(raw) as { type: string; challenge?: string };
       if (body.type === "url_verification") return c.json({ challenge: body.challenge });
-      // Slack wants an answer within three seconds; the work carries on after it.
       void handleSlackEvent(body).catch((error) => console.warn("slack_event_failed", { message: error instanceof Error ? error.message : String(error) }));
       return c.body(null, 200);
     })
@@ -984,13 +937,11 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       void handleInteraction(payload).catch((error) => console.warn("slack_interaction_failed", { message: error instanceof Error ? error.message : String(error) }));
       return c.body(null, 200);
     })
-    // "Open Mates" buttons: Slack buttons need http links, so this page hands over to the app.
     .get("/v1/slack/open", (c) => {
       const to = c.req.query("to") === "connections" ? "connections" : "";
       const target = `mates://${to}`;
       return c.html(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="0;url=${target}"><title>Open Mates</title><body style="font-family:system-ui;padding:32px;line-height:1.5"><h1 style="font-size:22px">Opening Mates…</h1><p>If nothing happens, open Mates on your phone, or <a href="${target}">tap here</a>.</p></body>`);
     })
-    // The "Connect Mates" button in Slack lands here and opens the app with a signed, short-lived link token.
     .get("/v1/slack/connect", (c) => {
       const team = c.req.query("team") ?? "";
       const user = c.req.query("user") ?? "";
@@ -1045,7 +996,6 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       const row = await ownedPage(c.get("userId"), c.req.param("id"));
       return row ? c.json(pageView(row)) : c.json(failure("NOT_FOUND", "Page not found", c.get("requestId")), 404);
     })
-    // The page as the app's viewer shows it: the same renderer as the public page, private pages too.
     .get("/v1/pages/:id/html", auth, async (c) => {
       const html = await pageHtmlForOwner(c.get("userId"), c.req.param("id"));
       if (!html) return c.json(failure("NOT_FOUND", "Page not found", c.get("requestId")), 404);
@@ -1066,13 +1016,11 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       if (!result.row) return c.json(failure(result.status === 404 ? "NOT_FOUND" : "CONFLICT", result.error ?? "There's nothing to undo.", c.get("requestId")), result.status ?? 409);
       return c.json(pageView(result.row));
     })
-    // A live page: its current version's signed address and how it starts (page-apps.ts).
     .get("/v1/pages/:id/app", auth, async (c) => {
       const row = await ownedPage(c.get("userId"), c.req.param("id"));
       if (row?.format !== "app") return c.json(failure("NOT_FOUND", "Live page not found", c.get("requestId")), 404);
       return c.json(appView(row, c.get("userId")));
     })
-    // A live page's version, sandboxed. No sign-in header reaches it: the address is signed instead.
     .get("/v1/pages/:id/v/:version/doc", async (c) => {
       const pageId = c.req.param("id");
       const version = Number(c.req.param("version"));
@@ -1091,7 +1039,6 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       const result = await setState(c.get("userId"), c.req.param("id"), body.data.key, body.data.value);
       return "ok" in result ? c.json({}) : c.json(failure(result.status === 404 ? "NOT_FOUND" : "TOO_LARGE", result.error, c.get("requestId")), result.status);
     })
-    // The owner's side of a live page's shared data, its questions, and who may ask.
     .get("/v1/pages/:id/shared", auth, async (c) => {
       const page = await ownedLivePage(c.get("userId"), c.req.param("id"));
       if (!page) return c.json(failure("NOT_FOUND", "Live page not found", c.get("requestId")), 404);
@@ -1117,7 +1064,6 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       const page = await ownedLivePage(c.get("userId"), c.req.param("id"));
       return page ? c.json(await pageData(page, c.req.query("name") ?? "")) : c.json(failure("NOT_FOUND", "Live page not found", c.get("requestId")), 404);
     })
-    // A live page calling one of your connected apps: a tool it declared that only reads, run as you.
     .post("/v1/pages/:id/apps/call", auth, async (c) => {
       if (!visitorAllowed(`apps:${c.get("userId")}`, 30, 60_000)) return c.json(failure("RATE_LIMITED", "Too many calls; slow down.", c.get("requestId")), 429);
       const body = z.object({ app: z.string().regex(/^[a-z0-9_]{2,60}$/), tool: z.string().regex(/^[A-Z0-9_]{3,100}$/), arguments: z.record(z.string(), z.unknown()).optional() }).safeParse(await c.req.json().catch(() => null));
@@ -1139,13 +1085,11 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       const row = await setVisitorAsk(c.get("userId"), c.req.param("id"), body.data.visitorAsk);
       return row ? c.json({ visitorAsk: row.visitorAsk }) : c.json(failure("NOT_FOUND", "Live page not found", c.get("requestId")), 404);
     })
-    // A live page as it's written, for the chat to draw before it's done; gone once it's saved.
     .get("/v1/page-drafts/:id", auth, async (c) => {
       c.header("cache-control", "no-store");
       const draft = await readDraft(c.get("userId"), c.req.param("id"));
       return draft ? c.json(draft) : c.json(failure("NOT_FOUND", "That page is done or gone.", c.get("requestId")), 404);
     })
-    // Every page you've shared by link, newest first, for turning links off in one place.
     .get("/v1/shared-pages", auth, async (c) => c.json({ pages: await sharedPagesOf(c.get("userId")) }))
     .put("/v1/pages/:id/context", auth, async (c) => {
       const body = z.object({ text: z.string().max(4_000) }).safeParse(await c.req.json().catch(() => null));
@@ -1224,7 +1168,6 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
     .post("/v1/reminders/:id/cancel", auth, async (c) =>
       (await cancelReminder(c.get("userId"), c.req.param("id"))) ? c.json({ ok: true }) : c.json(failure("NOT_FOUND", "Reminder not found", c.get("requestId")), 404))
     .get("/v1/memories", auth, async (c) => c.json({ memories: await listMemories(c.get("userId")), settings: await memorySettings(c.get("userId")) }))
-    // "About you": what the user told their lead mate about themselves.
     .get("/v1/about", auth, async (c) => c.json(await getAbout(c.get("userId"))))
     .put("/v1/about", auth, validator("json", (value, c) => {
       const parsed = aboutSchema.safeParse(value);
@@ -1232,7 +1175,6 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       return parsed.data;
     }), async (c) => c.json(await saveAbout(c.get("userId"), c.req.valid("json"))))
     .patch("/v1/memories/:id", auth, validator("json", (value, c) => {
-      // mateId: null moves a mate's own note into the shared pool.
       const parsed = memoryInputSchema.partial().extend({ mateId: z.null().optional() }).safeParse(value);
       if (!parsed.success) return c.json(failure("INVALID_MEMORY", "Write the memory as a short sentence", c.get("requestId")), 400);
       return parsed.data;
@@ -1243,7 +1185,6 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
     .delete("/v1/memories/:id", auth, async (c) =>
       (await forgetMemory(c.get("userId"), c.req.param("id"))) ? c.json({ ok: true }) : c.json(failure("NOT_FOUND", "Memory not found", c.get("requestId")), 404))
     .delete("/v1/memories", auth, async (c) => {
-      // ?source=import:chatgpt removes one import, all at once; no source forgets everything.
       const source = c.req.query("source");
       if (source !== undefined) {
         const parsed = z.enum(IMPORT_SOURCES).safeParse(source.replace(/^import:/, ""));
@@ -1254,11 +1195,9 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       return c.json({ ok: true });
     })
     .get("/v1/memories/export", auth, async (c) => c.json(await exportMemories(c.get("userId"))))
-    // Permissions: what mates may do without asking ("Always allow"), each removable.
     .get("/v1/permissions", auth, async (c) => c.json({ grants: await listGrants(c.get("userId")) }))
     .delete("/v1/permissions/:id", auth, async (c) =>
       (await removeGrant(c.get("userId"), c.req.param("id"))) ? c.json({ ok: true }) : c.json(failure("NOT_FOUND", "Permission not found", c.get("requestId")), 404))
-    // Import reads what another assistant wrote about the user and returns a preview; confirm saves the ticked facts.
     .post("/v1/memories/import", auth, validator("json", (value, c) => {
       const parsed = importRequestSchema.safeParse(value);
       if (!parsed.success) return c.json(failure("INVALID_IMPORT", `Paste between 20 and ${MAX_IMPORT_CHARS.toLocaleString("en")} characters`, c.get("requestId")), 400);
@@ -1290,7 +1229,6 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       return parsed.data;
     }), async (c) => {
       const settings = await updateMemorySettings(c.get("userId"), c.req.valid("json"));
-      // Memory back on: a bio saved while it was off becomes memories now (the dispatcher would within a minute).
       if (c.req.valid("json").memoryEnabled) void processBio(c.get("userId")).catch(() => undefined);
       return c.json({ settings });
     })
@@ -1406,8 +1344,6 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
         );
       return c.json({ ok: true });
     })
-    // With `limit`, one page: the newest messages (or those above `before`), so a long chat opens
-    // without downloading all of it. Without, the whole history, for app versions from before paging.
     .get("/v1/chats/:id/messages", auth, validator("query", (value, c) => {
       const parsed = z.object({ limit: z.coerce.number().int().min(1).max(200).optional(), before: z.string().min(1).max(160).optional() }).safeParse(value);
       if (!parsed.success) return c.json(failure("INVALID_QUERY", "Invalid page", c.get("requestId")), 400);
@@ -1593,7 +1529,6 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       try { await closeBrowser(c.req.param("id"), c.get("userId"), "cancelled"); return c.json({ ok: true }); }
       catch { return c.json(failure("BROWSER_UNAVAILABLE", "Browser session not found.", c.get("requestId")), 404); }
     })
-    // Your own PCs, linked through the desktop app (pc/pc-link.ts).
     .get("/v1/pc", auth, async (c) => {
       const userId = c.get("userId");
       return c.json({ devices: await listDevices(userId, (deviceId) => pcRegistry.online(deviceId, userId)) });
@@ -1613,7 +1548,6 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       if (update.grants && pcRegistry.online(device.id, userId)) notifyGrants(device.id, device.grants);
       return c.json({ device: { ...device, online: pcRegistry.online(device.id, userId) } });
     })
-    // Signing out on a PC: its device secret stops working and its live link ends (pc/pc-link.ts).
     .delete("/v1/pc/:id/secret", auth, async (c) => {
       if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid PC", c.get("requestId")), 400);
       if (!(await revokePcSecret(c.get("userId"), c.req.param("id")))) return c.json(failure("NOT_FOUND", "PC not found", c.get("requestId")), 404);
@@ -1622,7 +1556,6 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
     .get("/v1/computer", auth, async (c) => {
       const userId = c.get("userId");
       if (!(await computerAvailableFor(userId))) return c.json({ available: false as const });
-      // `watching=1` comes only from screens showing the live view; it keeps an idle desktop on.
       return c.json({ available: true as const, ...(await computerView(userId, undefined, { watching: c.req.query("watching") === "1" })) });
     })
     .post("/v1/computer/start", auth, async (c) => {
@@ -1752,8 +1685,6 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       await blockFriend(c.get("userId"), c.req.param("userId"));
       return c.json({ ok: true });
     })
-    // The Trigger worker reaching a user's PC through this process's socket (pc/pc-call.ts). Before
-    // the admin check below: it has its own secret, PC_LINK_SECRET.
     .post("/internal/pc/:deviceId/call", bodyLimit({ maxSize: 2_000_000 }), async (c) => {
       if (!internalAuthorized(c.req.header("x-mates-internal"))) return c.json(failure("UNAUTHORIZED", "Internal secret required", c.get("requestId")), 401);
       const body = pcCallSchema.safeParse(await c.req.json().catch(() => null));
@@ -1767,7 +1698,6 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
         return c.json({ ok: false, code: pc.code, message: pc.message } satisfies PcCallReply, status);
       }
     })
-    // The worker sending a notice to the user's desktop app through the PCs linked here (pc/pc-notify.ts).
     .post("/internal/pc/notify", bodyLimit({ maxSize: 64_000 }), async (c) => {
       if (!internalAuthorized(c.req.header("x-mates-internal"))) return c.json(failure("UNAUTHORIZED", "Internal secret required", c.get("requestId")), 401);
       const body = pcNotifySchema.safeParse(await c.req.json().catch(() => null));

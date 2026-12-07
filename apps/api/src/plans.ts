@@ -23,7 +23,6 @@ const actionSchema = z.discriminatedUnion("kind", [
     title: z.string().min(1).max(160),
     remind_at: z.string().datetime({ offset: true }),
     message: z.string().max(500).optional(),
-    /** An app action whose result carries the link to open (e.g. the event's Meet link). */
     link_from: z.string().max(12).optional(),
     details: z.array(detailSchema).max(10).default([]),
   }),
@@ -84,7 +83,6 @@ const LINK_KEYS: Record<string, string> = {
   url: "Open",
 };
 
-/** Pulls the links a user would want from a tool result (Meet link, event page, file). */
 export function extractLinks(value: unknown, found = new Map<string, string>()) {
   if (found.size >= 3 || !value || typeof value !== "object") return found;
   for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
@@ -95,7 +93,6 @@ export function extractLinks(value: unknown, found = new Map<string, string>()) 
   return found;
 }
 
-/** Composio reports failures several ways; any of them means the action did not happen. */
 function failure(value: unknown): string | null {
   if (!value || typeof value !== "object") return null;
   const item = value as Record<string, unknown>;
@@ -109,11 +106,6 @@ function failure(value: unknown): string | null {
 
 type Session = Awaited<ReturnType<typeof getIntegrationSession>>;
 
-/**
- * Runs approved actions in plan order from the stored plan, never from client input. App
- * actions run one at a time so a failure is reported precisely; reminders go last so they can
- * carry links from the actions they follow. Nothing is retried: a timeout may have committed.
- */
 export async function executePlan(input: {
   plan: Plan;
   approved: Set<string>;
@@ -133,7 +125,6 @@ export async function executePlan(input: {
     results.push(await runAction(action, input, results));
   }
   input.onProgress(results);
-  // Back in plan order for the model and the card.
   return input.plan.actions.map((a) => results.find((r) => r.id === a.id)!);
 }
 
@@ -170,7 +161,6 @@ async function runAction(action: Action, input: { session: Session; userId: stri
 
 type ActionView = NonNullable<WorkflowCard["plan"]>["actions"][number];
 
-/** What Cooper did without asking, with links and Undo; one card per reply. */
 export function doneCard(actions: ActionView[]): WorkflowCard {
   return { kind: "plan", phase: "done", label: "Done", plan: { summary: "", actions } };
 }

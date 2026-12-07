@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// Each test sets the chat row the database "returns" for the routine's chat.
 let chatRows: { kind: string }[] = [];
 vi.mock("./db/client.js", () => ({
   getDb: () => ({ select: () => ({ from: () => ({ where: async () => chatRows }) }) }),

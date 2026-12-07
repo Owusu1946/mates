@@ -2,17 +2,12 @@ import { count, eq, lte } from "drizzle-orm";
 import { getDb } from "./db/client.js";
 import { waitlist } from "./db/schema.js";
 
-/** A plausible address, lower-cased and trimmed, or null. Deliverability is the email's job. */
 export function normalizeEmail(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
   const email = raw.trim().toLowerCase();
   return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) ? email : null;
 }
 
-/**
- * Adds someone to the waitlist and returns their place in line. Joining twice is not an error:
- * they keep their original place, and `already` lets the page say so.
- */
 export async function joinWaitlist(email: string, referrer: string | null) {
   const db = getDb();
   const [created] = await db.insert(waitlist).values({ email, referrer }).onConflictDoNothing({ target: waitlist.email }).returning({ id: waitlist.id });

@@ -3,7 +3,6 @@ import { SUMMARY_MODEL } from "./models.js";
 import { ModelSettingsError, summarySettings } from "./model-settings.js";
 import { meterOpenRouter, type MeterContext, type OpenRouterUsage } from "./usage/openrouter.js";
 
-/** Two to five bullets on what changed, written from the diff, for the PR and the chat. */
 export async function summarise(task: string, diffStat: string, coderNotes: string, meter: MeterContext) {
   const settings = await summarySettings(SUMMARY_MODEL);
   try {

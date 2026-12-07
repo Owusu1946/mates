@@ -13,9 +13,7 @@ import { meterOpenRouter, type MeterContext, type OpenRouterUsage } from "./usag
 import { perMinute } from "./usage/prices.js";
 import { recordUsage } from "./usage/record.js";
 
-// The callback keeps all browser inference on OpenRouter, including DOM extraction.
 
-/** Stagehand's model, charged to the person whose session it drives. */
 export const browserModelFor = (meter?: MeterContext): ClientLLM => ({
   async generate(request) {
     const messages: Record<string, unknown>[] = [];
@@ -54,7 +52,6 @@ export const browserModelFor = (meter?: MeterContext): ClientLLM => ({
     return { role: "assistant", content, outputFormat: "text", stopReason: answer.tool_calls?.length ? "tool_use" : "end_turn" };
   },
 });
-/** Unmetered, for scripts. */
 export const browserModel = browserModelFor();
 
 function configuration() {
@@ -103,7 +100,6 @@ export async function browserView(id: string, userId: string) {
   if (!["completed", "cancelled", "expired", "error", "blocked"].includes(row.status)) {
     try {
       const debug = await sdk().sessions.debug(row.providerId);
-      // Follow the page used by Stagehand instead of an initial blank/debug tab.
       const page = debug.pages.find(p => p.url === row.url)
         ?? debug.pages.find(p => /^https?:\/\//.test(p.url));
       const cached = liveViews.get(id);
@@ -136,7 +132,6 @@ export async function browserInput(id: string, userId: string, text?: string, ke
   if (!["login", "user_control", "verification"].includes(row.status)) throw new Error("Pause the browser before typing.");
   const { browser } = await handle(row); const page = await browser.context.activePage();
   if (!page) throw new Error("No browser page is open.");
-  // Input goes straight to the focused remote field, never the model or stored history.
   if (text !== undefined) await page.type(text);
   if (key) await page.keyPress(key);
 }
@@ -267,7 +262,6 @@ export async function executeBrowser(name: string, input: Record<string, unknown
     if (!action) throw new Error("The requested control was not found on this page.");
     const latest = await ownedBrowser(row.id, userId);
     if (latest.status !== "running") { emit(id, browserCard(latest)); return { sessionId: row.id, url: latest.url, waiting: true, status: latest.status, result: { paused: true } }; }
-    // Observe first, then act on exactly that control. Owner decision: no approval pause.
     result = (await stagehand.act(action)).data;
   }
   signal.throwIfAborted();
@@ -288,7 +282,6 @@ function pageDelay(ms: number, signal: AbortSignal) {
 }
 
 export async function finishBrowsers(runId: string, userId: string, status: string, emit: (id: string, card: WorkflowCard) => void) {
-  // The parent delegation delivers the result or decision push. A browser-session push would duplicate it.
   const rows = await getDb().select().from(browserSessions).where(and(eq(browserSessions.runId, runId), eq(browserSessions.clerkUserId, userId)));
   for (const row of rows) if (row.status === "running" || status === "cancelled" && !["completed", "cancelled", "expired", "error", "blocked"].includes(row.status)) { await closeBrowser(row.id, userId, status); emit(`browser_${row.id}`, browserCard(await ownedBrowser(row.id, userId))); }
 }

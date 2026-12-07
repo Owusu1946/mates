@@ -14,7 +14,6 @@ For additions when the input's speaker is null, always choose shared. For a spec
 
 type ExistingMemory = { id: string; text: string; category: string; mateId: string | null };
 
-/** JSON preserves data boundaries; callers still validate operations and ownership before applying them. */
 export function buildMemoryExtractionMessages(input: {
   existing: ExistingMemory[];
   userText: string;

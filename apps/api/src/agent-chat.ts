@@ -84,9 +84,7 @@ type ModelMessage = {
   content: string | null;
   tool_calls?: ToolCall[];
   tool_call_id?: string;
-  /** Ids only; expanded into content parts per provider call so history never stores file bytes. */
   attachments?: AttachmentRef[];
-  /** Send these attachments in full rather than as their saved analysis. */
   full?: boolean;
 };
 const viewAttachmentTool = {
@@ -103,9 +101,7 @@ const viewAttachmentTool = {
     },
   },
 };
-/** Opens the prompt when no mate persona is given (older clients, plain runs). */
 const DEFAULT_PREAMBLE = "You are a clear, thoughtful personal assistant in the Mates app.";
-/** When to reach for the desktop rather than the lighter tools. */
 const computerInstructions = `The user's own computer (computer_use) is for work a person would do at a desk: websites that need clicking, signing in, forms, many steps or downloads, and making files (spreadsheets, documents). Prefer web_search and web_read for reading public pages, and connected-app tools for anything an app's API does. Give computer_use one clear goal with every detail it needs. It runs in the background while the user can watch; never say it's done until its result arrives.`;
 
 const connectTool = {
@@ -124,7 +120,6 @@ const connectTool = {
 };
 
 
-/** Options to pick from when a toolkit has several connected accounts and none is pinned yet. */
 async function accountChoices(userId: string, toolkit: string, app: { name?: string; logo?: string } | null, messages: ModelMessage[]) {
   const chosen = messages.some(
     (m) => m.role === "system" && m.content?.includes('"cooperAccounts"') && m.content?.includes(`"${toolkit}"`),
@@ -143,9 +138,7 @@ async function accountChoices(userId: string, toolkit: string, app: { name?: str
 }
 
 type PendingPlan = { pendingPlan: Plan; hash: string; expiresAt: string; cardId: string; apps: [string, { name: string; logo?: string }][] };
-/** An app action held for the user's say-so: the exact call that runs, its grant keys, and the card it showed. */
 type PendingApproval = { pendingActionCall: ToolCall; expiresAt: string; keys?: string[]; canAlways?: boolean; card?: WorkflowCard };
-/** Held actions expire after a day; asked again after that, never run late. */
 const APPROVAL_TTL_MS = 24 * 60 * 60_000;
 
 export async function createAgentResponse(
@@ -157,25 +150,20 @@ export async function createAgentResponse(
   execution?: { runId: string; chatId?: string; timezone?: string; preamble?: string; speaker?: PersonaMate; otherSpeakers?: string[]; boardTask?: boolean; usageSource?: UsageSource; live?: boolean; resumeCheckpoint?: boolean; onModelStart?(): void; onFirstToken?(): void; onToolStep?(): void; checkpoint(pending: Record<string, unknown> | null, history?: Record<string, unknown>[]): Promise<void> },
 ): Promise<Response> {
   signal = AbortSignal.any([signal, AbortSignal.timeout(10 * 60_000)]);
-  // Embedded once, in parallel with session setup; memory and recall both search with it.
   const lastUserText = turns.filter((t) => t.role === "user").at(-1)?.content ?? "";
   const lastUserTurn = turns.filter((t) => t.role === "user").at(-1);
   const previousAssistantText = turns.slice(0, turns.findLastIndex((t) => t.role === "user")).filter((t) => t.role === "assistant").at(-1)?.content ?? "";
-  // Narrowed again once the nudge is known: a pending habit offer needs its reply tool.
   let trivialMessage = !resumeRunId && isTrivialChatMessage(lastUserText, previousAssistantText) && !lastUserTurn?.attachments?.length;
   const queryVector = lastUserText.trim() ? embedOne(lastUserText, undefined, { userId, source: "embed", ref: execution?.runId }).catch(() => null) : Promise.resolve(null);
-  // "@Web" forces a web search on the first step; the model never sees the tag itself.
   const webOn = webSearchConfigured();
   const ridesOn = ridesEnabled() && isTravelConversation(turns);
   const forced = forcedSearch(lastUserText);
   const lastUserIndex = turns.findLastIndex((t) => t.role === "user");
   const modelTurns = forced.forced ? turns.map((t, i) => (i === lastUserIndex ? { ...t, content: forced.text || "Search the web for this." } : t)) : turns;
-  // Who the user is talking to, for the few messages that name them.
   const mateName = execution?.speaker?.name ?? "Your mate";
   let [session, nudge, computerOn] = await Promise.all([
     getIntegrationSession(userId),
     resumeRunId ? null : pendingNudge(userId, execution?.chatId).catch(() => null),
-    // The desktop is Pro and Max only: on other plans the tool isn't offered at all.
     computerAvailableFor(userId).catch(() => false),
   ]);
   if (nudge) trivialMessage = false;
@@ -247,7 +235,6 @@ export async function createAgentResponse(
       );
     session = await getComposio().use(run.sessionId);
     let resumeInstruction = "";
-    // The most recent request waiting for an answer decides which kind it is: a plan or one held action.
     const latestHeld = run.status === "waiting_action"
       ? ([...run.messages].reverse().find(m => m.role === "tool" && typeof m.content === "string" && (m.content.includes('"pendingPlan"') || m.content.includes('"pendingActionCall"'))) as unknown as ModelMessage | undefined)
       : undefined;
@@ -272,7 +259,6 @@ export async function createAgentResponse(
       if (choice !== "decline" && !approval) return Response.json({ error: "Approve or decline the plan." }, { status: 409 });
       const pending = JSON.parse(planMessage.content) as PendingPlan;
       if (new Date(pending.expiresAt).getTime() < Date.now()) return Response.json({ error: "This plan has expired. Ask for it again to get a fresh one." }, { status: 409 });
-      // The stored plan is what runs; the hash guards it against any change since it was shown.
       if (planHash(pending.pendingPlan) !== pending.hash) return Response.json({ error: "This plan changed. Ask for it again to get a fresh one." }, { status: 409 });
       const known = new Set(pending.pendingPlan.actions.map(a => a.id));
       const approved = new Set((approval?.[1] ?? "").split(",").filter(id => known.has(id)));
@@ -281,7 +267,6 @@ export async function createAgentResponse(
         ? "The user approved the plan. The approved actions have already run; their results are in the tool history. Report them clearly with any links. Do not run any of them again."
         : "The user declined the plan. Nothing was changed. Ask what they would like instead only if it is useful.";
     } else if (run.status === "waiting_action") {
-      // "approve" is Allow, "always" also remembers it for that app and person, "decline" is Not now.
       if (!["approve", "always", "decline"].includes(choice ?? "")) return Response.json({ error: "Allow or decline the saved action." }, { status: 409 });
       const held = [...run.messages].reverse().find(m => m.role === "tool" && typeof m.content === "string" && m.content.includes('"pendingActionCall"')) as unknown as ModelMessage | undefined;
       if (!held?.content) return Response.json({ error: "This approval has expired." }, { status: 409 });
@@ -356,7 +341,6 @@ export async function createAgentResponse(
           toolkit: selected.toolkit,
         });
     } else {
-      // A plan can wait on several apps at once; all of them must be connected to continue.
       const apps = await Promise.all(run.pendingToolkit.split(",").map(slug => getApp(session, slug)));
       const missing = apps.filter(app => !app?.connected && !app?.noAuth);
       if (missing.length)
@@ -394,7 +378,6 @@ export async function createAgentResponse(
         return Response.json({ error: { message: error instanceof Error ? error.message : "The browser could not continue. Start a new request." } }, { status: 409 });
       }
     }
-    // Resume saved tool history, rather than replaying earlier actions.
     messages = run.messages as unknown as ModelMessage[];
     messages.push({
       role: "system",
@@ -415,7 +398,6 @@ export async function createAgentResponse(
     runId = run!.id;
   }
   const query = await queryVector;
-  // Resolve independent setup together so none of these waits on another service call.
   const [memory, mission, composioTools, connectedApps, shared, deck, page, liveApp, screenShared] = await Promise.all([
     memoryContext(userId, query, execution?.speaker ?? null, { live: execution?.live ?? false }).catch(() => ({ enabled: false as const, context: null, settings: null, crew: 0 })),
     execution?.boardTask ? null : liveMission(userId, execution?.chatId).catch(() => null),
@@ -425,14 +407,10 @@ export async function createAgentResponse(
     deckContext(userId, execution?.chatId ?? null).catch(() => null),
     pageContext(userId, execution?.chatId ?? null).catch(() => null),
     appContext(userId, execution?.chatId ?? null).catch(() => null),
-    // Asked with the summon bar's eye on: the mate is told what the screen files are.
     Promise.all((lastUserTurn?.attachments ?? []).map((ref) => attachmentMeta(userId, ref.id).catch(() => null)))
       .then((metas) => isScreenShare(metas.flatMap((meta) => meta?.name ?? []))),
   ]);
   const recallOn = memory.enabled && memory.settings.historyRecall;
-  // A group on a mission shares its goal and notes with every mate who speaks in it.
-  // A mate doing a board task already has its brief and inputs, and its reply is saved as the
-  // task's result, so it gets neither the notes digest nor the notes tool (no duplicate notes).
   const [recalled, playbook] = await Promise.all([
     recallOn && !trivialMessage ? recallContext(userId, query, execution?.chatId).catch(() => null) : null,
     !trivialMessage ? playbookContext(connectedApps.apps.map((app) => app.slug)).catch(() => null) : null,
@@ -460,7 +438,6 @@ export async function createAgentResponse(
     createMateTool,
     createGroupTool,
     ...(ridesOn ? [ridesTool] : []),
-    // Only offered when this server can run it; a user without GitHub connected gets a Connect card.
     ...(codingAvailable() ? [shipCodeTool] : []),
     ...(computerOn ? [computerUseTool] : []),
     ...(decksEnabled() ? [deckTool, editDeckTool] : []),
@@ -501,7 +478,6 @@ export async function createAgentResponse(
   });
   const sources = new Map<string, Map<string, Record<string, unknown>>>();
   const emptyLookups = new Set<string>();
-  // Pages seen earlier in this run keep their ids when it resumes.
   const ledger = new SourceLedger(
     messages.flatMap((message) => {
       if (message.role !== "tool" || !message.content?.includes('"cooperToolkit":"web"')) return [];
@@ -537,7 +513,6 @@ export async function createAgentResponse(
       } catch {}
     }
   const encoder = new TextEncoder();
-  // Loaded once per run; every loop turn resends the same files to the model.
   const attachmentCache = createAttachmentCache();
   const progressId = `workflow_${runId}`;
   const exhaustive = /\b(all|every|entire|exhaustive)\b/i.test(
@@ -549,11 +524,9 @@ export async function createAgentResponse(
   let finishWithResults = providerResume?.retry === false;
   let stopProviderTools = providerResume?.retry === false;
   let rideNeedsClarification = false;
-  /** Set once the person runs out of usage mid-run: one last step, without tools, to wrap up. */
   let outOfUsage = false;
   let hasResults = false;
   let lastApp: Awaited<ReturnType<typeof getApp>> = null;
-  // Each action's own app (one call can mix tools, e.g. a Notion page and Calendar events), looked up once per reply.
   const appsByToolkit = new Map<string, Promise<Awaited<ReturnType<typeof getApp>>>>();
   const appFor = (toolkit: string) => {
     if (lastApp?.slug === toolkit) return Promise.resolve(lastApp);
@@ -575,9 +548,6 @@ export async function createAgentResponse(
       const card = (id: string, state: WorkflowCard) => {
         send({ cooper: { type: "tool", id, state } });
       };
-      // A live page drawn in the chat as it's written (page-drafts.ts): about every 700ms its draft is
-      // saved and its card says "writing"; once saved, the same card becomes the page. A change to a
-      // page marks its card "updating" as soon as the page is named.
       const pageCards = new Map<string, string>();
       const drafts = new Map<string, { at: number; saving: Promise<void> }>();
       const draftIdOf = (callId: string) => `${runId}_${callId}`;
@@ -609,20 +579,18 @@ export async function createAgentResponse(
             () => undefined,
           );
       };
-      // One status line while working ("Checking your calendar…"), "Worked for 12s" after.
       const activitySteps: NonNullable<WorkflowCard["activity"]> = [];
       const startedAt = new Date().toISOString();
       const activity = (label: string, app?: string) => {
         const last = activitySteps.at(-1);
         if (last?.label === label && last.state === "running") return;
-        if (last) last.state = "observed"; // A later stage does not prove this provider call succeeded.
+        if (last) last.state = "observed";
         activitySteps.push({ label, state: "running", startedAt: new Date().toISOString(), ...(app ? { app } : {}) });
         card(progressId, { kind: "step", phase: "running", activityStatus: "running", label, activity: activitySteps.map((s) => ({ ...s })), startedAt });
       };
       const finishActivity = (status: "completed" | "waiting" | "failed" | "cancelled" = "completed") => {
         card(progressId, activityCard({ kind: "step", phase: "running", label: activitySteps.at(-1)?.label ?? "Working on your request", activity: activitySteps.map((step) => ({ ...step })), startedAt }, status, new Date().toISOString()));
       };
-      // What Cooper did without asking, each with its links and Undo.
       const doneActions: NonNullable<WorkflowCard["plan"]>["actions"] = messages.flatMap(message => {
         if (message.role !== "tool" || !message.content) return [];
         try { return JSON.parse(message.content).providerReceipts ?? []; } catch { return []; }
@@ -662,7 +630,6 @@ export async function createAgentResponse(
       };
       try {
         if (providerResume) card(`provider_${runId}`, { kind: "step", phase: providerResume.retry ? "running" : "done", label: providerResume.retry ? "Retrying the saved lookup" : "Using confirmed results" });
-        // Executing an approved plan happens before the model speaks, so it can report the results.
         if (planResume) {
           const { pending, approved, message } = planResume;
           const apps = new Map(pending.apps);
@@ -687,7 +654,6 @@ export async function createAgentResponse(
           }
           await execution?.checkpoint(null, messages as unknown as Record<string, unknown>[]);
         }
-        // A held action the user answered: it runs exactly as shown, and its card shows the choice.
         if (approvalResume) {
           const { call, choice, message, keys, canAlways, card: shown } = approvalResume;
           const always = choice === "always" && canAlways;
@@ -716,9 +682,7 @@ export async function createAgentResponse(
           }
           await execution?.checkpoint(null, messages as unknown as Record<string, unknown>[]);
         }
-        // Who is asking: the user in chat, or a routine, watch, habit or mission while they're away.
         const origin: Origin = execution?.live === false ? "unattended" : "chat";
-        // Actions allowed earlier in this task aren't asked again.
         const allowedInTask = new Set(
           messages.flatMap((m) => {
             if (m.role !== "tool" || typeof m.content !== "string" || !m.content.includes('"approvedKeys"')) return [];
@@ -747,7 +711,6 @@ export async function createAgentResponse(
             return;
           }
           signal.throwIfAborted();
-          // Long runs are checked between steps, so one task can't spend a whole week's usage.
           if (turn > 0 && !outOfUsage && !(await hasUsageLeft(userId))) {
             outOfUsage = true;
             messages.push({ role: "system", content: "The user has just reached their usage limit. Don't call any more tools. Reply now with what you've found or done so far, and say in one short sentence that you paused here because their usage limit was reached and they can pick this up after it resets." });
@@ -759,7 +722,6 @@ export async function createAgentResponse(
             orderedCalls = [{ ...saved, id: `retry_${providerResume.pending.id}`, function: { ...saved.function } }];
           } else {
             const provider = await expandAttachments(messages, userId, attachmentCache);
-            // A step with a picture goes to a model that can see it.
             const stepModel = await seeingModel(model, provider);
             const settings = await chatSettings(stepModel, trivialMessage);
             if (!modelStartObserved) {
@@ -781,7 +743,6 @@ export async function createAgentResponse(
                   ...settings,
                   stream: true,
                   ...conversationCache(stepModel, provider, userId, execution?.chatId ?? runId),
-                  // Once results are shown only the page tools remain, so a page asked for from that data is built in this reply.
                   tools: stopProviderTools || rideNeedsClarification || outOfUsage || turn === 31 ? [] : finishWithResults ? tools.filter((tool) => "function" in tool && PAGE_APP_TOOLS.has(tool.function.name)) : tools,
                   ...(forced.forced && webOn && turn === 0 && !resumeRunId ? { tool_choice: { type: "function", function: { name: "web_search" } } } : {}),
                   parallel_tool_calls: false,
@@ -789,7 +750,6 @@ export async function createAgentResponse(
               },
             );
             if (!response.ok || !response.body) {
-              // The provider's reason, so a failed reply can be traced in the logs.
               const reason = await response.text().catch(() => "");
               throw new Error(`The model is unavailable (${stepModel}, HTTP ${response.status}): ${reason.slice(0, 500)}`);
             }
@@ -801,9 +761,6 @@ export async function createAgentResponse(
             const decoder = new TextDecoder();
             let buffer = "";
             const calls = new Map<number, ToolCall>();
-            // The answer reaches the user as it's written; narration beside a tool call stays hidden.
-            // The user sees citations as source links; the run's own history keeps the [s1] ids.
-            // A reply that opens as another mate ("Ama: …") would speak for them; that opening is dropped.
             let opening = true;
             const answer = new AnswerStream(
               (chunk) => send({ choices: [{ delta: { content: chunk } }] }),
@@ -882,17 +839,14 @@ export async function createAgentResponse(
               stepCompleted = true;
             } finally {
               reader.releaseLock();
-              // Charged for whatever was generated, even if the step was cut short.
               void meterOpenRouter({ userId, source: execution?.usageSource ?? "chat", ref: execution?.runId ?? runId }, stepModel, stepUsage, { startedAt: modelStartedAt, firstTokenAt: stepFirstTokenAt, response: stepResponse, outcome: stepCompleted ? "completed" : "interrupted" });
             }
             const leaked = recoverLeakedCalls(text, toolNames);
             if (leaked.found) {
-              // The model wrote a tool call as text; run it for real and use the steadier model from here.
               model = FALLBACK_MODEL;
               text = leaked.text;
               for (const recovered of leaked.calls) calls.set(1_000 + calls.size, recovered);
               if (!calls.size) {
-                // Unreadable: retry this step on the fallback model, continuing anything already shown.
                 if (answer.streamed)
                   messages.push(
                     { role: "assistant", content: answer.shownText },
@@ -912,7 +866,7 @@ export async function createAgentResponse(
               }
               if (!hasResults)
                 for (const [toolkit, evidence] of sources) {
-                  if (toolkit === "web" && ledger.size) continue; // Shown as the Sources pill instead.
+                  if (toolkit === "web" && ledger.size) continue;
                   const items = fallbackItems(toolkit, evidence);
                   if (!items.length && !emptyLookups.has(toolkit)) continue;
                   const app = toolkit === "web" ? null : await getApp(session, toolkit);
@@ -1109,8 +1063,6 @@ export async function createAgentResponse(
                 return { error: "The page couldn’t be saved. Try again in a moment." };
               });
               if ("card" in result) {
-                // One card per page in a reply: a change replaces the card the page already has.
-                // A new page takes over the card it was drawn in; a change replaces its page's card in this reply.
                 const draft = drafts.get(call.id);
                 if (draft) await draft.saving;
                 const cardId = showing ? `page_call_${call.id}` : (pageCards.get(result.pageId) ?? `page_${result.pageId}`);
@@ -1127,7 +1079,6 @@ export async function createAgentResponse(
                   ),
                 });
               } else {
-                // A page drawn as it was written but not saved says so, instead of drawing forever.
                 const draft = drafts.get(call.id);
                 if (draft) {
                   await draft.saving;
@@ -1145,7 +1096,6 @@ export async function createAgentResponse(
             } else if (call.function.name === "cooper_mission_note") {
               activity(activityLabel("cooper_mission_note"));
               const result = mission ? await runMissionNote(mission.id, execution?.speaker?.id, args).catch(() => ({ error: "Notes are unavailable right now." })) : { error: "There is no live mission in this chat." };
-              // A written note shows in the chat, so the team's progress is visible as it happens.
               if ("saved" in result && execution?.chatId)
                 card(`note_${call.id}`, { kind: "note", phase: "done", label: String(result.saved), note: { title: String(result.saved), version: Number(result.version), author: execution.speaker?.name ?? "A mate", chatId: execution.chatId } });
               messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
@@ -1222,7 +1172,6 @@ export async function createAgentResponse(
               messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(triggers ? { triggers, note: "Pick the one that matches; fill trigger_config from its config schema, narrowed to the condition where it can be." } : { error: "That app's events couldn't be listed. Check that it's connected." }) });
             } else if (call.function.name === "cooper_schedule_draft") {
               try {
-                // Asking is the decision: active at once, scoped by the user's own words.
                 const routine = await scheduleRoutine(userId, routineSpecSchema.parse(args), execution?.chatId, turns[lastUserIndex]?.content ?? "");
                 card(call.id, { kind: "schedule", phase: "done", label: routine.title, detail: String(routine.spec.prompt), routineId: routine.id, routineVersion: routine.version, routineSpec: routine.spec, nextRunAt: routine.nextRunAt!.toISOString() });
                 messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ scheduled: true, active: true, nextRunAt: routine.nextRunAt, timezone: routine.spec.timezone, note: "It is active. Tell the user when it next runs, in their timezone; they can pause or cancel it from the card." }) });
@@ -1488,8 +1437,6 @@ export async function createAgentResponse(
                 stopProviderTools = true;
                 continue;
               }
-              // Permission grants: money and permanent deletes always ask; while the user is away,
-              // sends and shares to anyone but themselves ask too, unless they always allowed it.
               if (call.function.name === "COMPOSIO_MULTI_EXECUTE_TOOL" && tier === "write") {
                 const checks = batch.map((tool) => {
                   const slug = tool.tool_slug ?? "";
@@ -1504,9 +1451,6 @@ export async function createAgentResponse(
                   const isGranted = (item: (typeof firstPass)[number]) => item.decision === "ask" && item.keys.every((key) => granted.has(key));
                   const asking = firstPass.filter((item) => item.decision === "ask" && !isGranted(item));
                   const usedGrants = firstPass.filter(isGranted).flatMap((item) => item.keys);
-                  // Outbound check (A6): a send or share about to run without asking, to anyone but the
-                  // user, gets a last look; anything off is held with a reason. One card, never two:
-                  // when A1 already asks, the rest of the call is listed on that card instead.
                   const unasked = firstPass.filter((item) =>
                     (item.decision === "act" || isGranted(item)) &&
                     (item.check.category === "send" || item.check.category === "share") &&
@@ -1518,7 +1462,6 @@ export async function createAgentResponse(
                     const toolContent = messages.filter((m) => m.role === "tool" && typeof m.content === "string").slice(-2).map((m) => String(m.content)).join("\n---\n");
                     const reviews = await Promise.all(unasked.map(async (item) => {
                       const args = item.check.tool.arguments ?? {};
-                      // A token, API key or private key never leaves without a tap.
                       if (looksLikeSecret(JSON.stringify(args))) return { ok: false, reason: "This contains what looks like a password, key or token." };
                       const app = await appFor(item.check.toolkit);
                       const shown = describeAction(item.check.slug, args);
@@ -1542,7 +1485,6 @@ export async function createAgentResponse(
                     const app = await appFor(first!.check.toolkit);
                     const shown = describeAction(first!.check.slug, first!.check.tool.arguments ?? {});
                     const categories = held.map((item) => item.check.category);
-                    // Everything else this call would do, so Allow never covers something unseen.
                     const alongside = [...rest, ...unasked.filter((item) => !held.includes(item))];
                     const card_: WorkflowCard = {
                       kind: "approval",
@@ -1556,7 +1498,6 @@ export async function createAgentResponse(
                         mate: mateName,
                         category: first!.check.category as "send" | "share" | "delete" | "spend",
                         targets: [...new Set(held.flatMap((item) => item.check.targets.filter((target) => !self.has(target))))],
-                        // Held by the check: Always allow wouldn't skip the check, so it isn't offered.
                         canAlways: canAlwaysAllow(categories as ActionCategory[]) && !flagged.length,
                         unattended: origin === "unattended",
                         ...(flagged.length ? { reason: flagged[0]!.reason } : {}),
@@ -1568,15 +1509,12 @@ export async function createAgentResponse(
                     card(call.id, card_);
                     const pending: PendingApproval = { pendingActionCall: call, expiresAt: new Date(Date.now() + APPROVAL_TTL_MS).toISOString(), keys: held.flatMap((item) => item.keys), canAlways: card_.approval!.canAlways, card: card_ };
                     messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(pending) });
-                    // Away from the app: a push so the request doesn't sit unseen.
                     if (origin === "unattended")
                       void pushToUser(userId, { title: mateName, body: `Wants to ${shown.title.charAt(0).toLowerCase()}${shown.title.slice(1)}. Tap to review.`.slice(0, 180), data: { chatId: execution?.chatId } }).catch(() => false);
                     continue;
                   }
                 }
               }
-              // One line per tool, saying what it is doing with what it was given ("Writing the heading …").
-              // Composio's own meta tools (COMPOSIO_*) aren't an app of yours: no logo.
               const appOf = (slug: string) => (slug && !slug.startsWith("COMPOSIO_") ? toolkitOf(slug) : undefined);
               if (batch.length) for (const tool of batch) activity(describeStep(tool.tool_slug ?? "", tool.arguments ?? {}), appOf(tool.tool_slug ?? ""));
               else activity(describeStep(call.function.name, args), appOf(call.function.name));
@@ -1597,7 +1535,6 @@ export async function createAgentResponse(
                 if (stdout) {
                   try { collectSources(JSON.parse(stdout), inspected); } catch {}
                 }
-                // Workbench output carries no app provenance. Only enrich known IDs.
                 for (const map of sources.values()) {
                   for (const [id, record] of inspected) {
                     if (map.has(id)) map.set(id, record);
@@ -1615,7 +1552,6 @@ export async function createAgentResponse(
                 const recoveryToolkit = failedTools[0]?.tool_slug ? toolkitOf(failedTools[0].tool_slug) : toolkit;
                 const app = recoveryToolkit ? await appFor(recoveryToolkit).catch(() => null) : null;
                 card(`provider_${runId}`, {
-                  // Existing clients can use ordinary choices; updated mobile renders recovery controls.
                   kind: "choice", phase: "waiting", label: succeeded.length ? "Some steps need attention" : "The app could not finish this step",
                   options: [
                     ...(pending.call ? [{ id: `retry_provider:${pending.id}`, label: "Retry failed lookup", toolkit: recoveryToolkit ?? "provider", ...(pending.retryAt ? { detail: "Wait for the app's rate limit before retrying." } : {}) }] : []),
@@ -1629,7 +1565,6 @@ export async function createAgentResponse(
               messages.push({
                 role: "tool", tool_call_id: call.id,
                 content: JSON.stringify({
-                  // Omit a large duplicate envelope; keep structured outcomes and checkpoint JSON intact.
                   ...(JSON.stringify(parsed ?? null).length <= 80_000 ? { result: parsed } : { resultOmitted: true }),
                   cooperOutcomes: succeeded.map(o => ({ slug: o.slug, result: o.result })),
                   providerReceipts: doneActions.slice(receiptStart),

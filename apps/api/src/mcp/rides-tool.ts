@@ -30,16 +30,11 @@ function matchPlace(places: SearchPlace[], query: string): SearchPlace[] {
   const requested = normalize(query.replace(/(?:,\s*|\s+)(?:Ghana|Great Britain|United Kingdom|UK|GB)$/i, ""));
   const fullName = places.filter((place) => place.address && normalize(`${place.name}, ${place.address}`) === requested);
   if (fullName.length === 1) return fullName;
-  // Sail can return several results with the same city name. An exact address
-  // identifies the city-level result; prefer it over neighborhood addresses.
   const exactAddress = places.filter((place) => place.address && normalize(place.address) === requested);
   if (exactAddress.length === 1) return exactAddress;
   const exactAddressName = exactAddress.filter((place) => normalize(place.name) === requested);
   if (exactAddressName.length === 1) return exactAddressName;
-  // Also accept an exact place name or an explicit general listing.
   const exact = places.filter((place) => normalize(place.name) === requested);
-  // For a broad area such as Osu, Sail can return both a specific station and
-  // the area itself. Prefer the one attached directly to its parent city.
   const parentCity = exact.filter((place) => {
     const address = normalize(place.address ?? "");
     return address.split(" ").length === 1 && !/[0-9,/#()–—-]/.test(address);
@@ -71,7 +66,6 @@ async function pointFor(sail: Sail, match: SearchPlace): Promise<TripPoint> {
   return (await sail.resolvePlace(match.placeId)).place;
 }
 
-/** Resolve explicit user choices without giving a model responsibility for coordinates. */
 async function resolve(sail: Sail, place: Place, country: "gh" | "gb", near?: TripPoint): Promise<{ point: TripPoint } | { choices: Choice[] }> {
   if (place.kind === "point") return { point: place.point };
   if (place.kind === "selected") return { point: (await sail.resolvePlace(place.placeId)).place };
@@ -81,13 +75,7 @@ async function resolve(sail: Sail, place: Place, country: "gh" | "gb", near?: Tr
   return { point: await pointFor(sail, result.place) };
 }
 
-/**
- * The conversation layer resolves home/work and location permission before calling this.
- * A result requiring a place choice is never automatically retried with the first match.
- */
 export async function runRideRequest(sail: Sail, request: { from: Place; to: Place; country: "gh" | "gb"; mode: RideMode; service?: RideService }) {
-  // Both text searches are independent. Run them together, then resolve unique
-  // results together to avoid waiting for several sequential MCP round trips.
   if (request.from.kind === "search" && request.to.kind === "search") {
     const [fromSearch, toSearch] = await Promise.all([
       sail.searchPlaces(request.from.query, request.country),

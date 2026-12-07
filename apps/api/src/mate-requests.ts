@@ -11,18 +11,10 @@ import { ensureDefaultMate, mateChatId } from "./mates.js";
 import { bookEvent, busyFor, clockFor, emailFor, icsFor } from "./meetups/calendar.js";
 import { findSlots, MEETING_KINDS, type Interval, type MeetingKind } from "./meetups/slots.js";
 
-/**
- * Requests from your mate to a friend's: pass on an update (`tell`), ask a question (`ask`), find a
- * time to meet (`find_time`). Code decides everything that matters: whether you're friends, what
- * their permissions let through on its own, what waits for their tap. The sender's model only fills
- * in who and what; the friend's side drafts answers with a model that can't do anything
- * (./mate-answer). Someone not on Mates gets the same request on a web page their link opens.
- */
 
 export type MateRequest = typeof mateRequests.$inferSelect;
 
 export const REQUEST_HOURS = 48;
-/** A link sent to someone not on Mates waits longer: it travels by WhatsApp and gets opened late. */
 export const GUEST_HOURS = 7 * 24;
 export const SENT_PER_DAY = 50;
 export const PER_FRIEND_PER_DAY = 20;
@@ -36,7 +28,6 @@ export const icsUrl = (token: string) => `${API()}/site/requests/${token}/ics`;
 
 export class RequestError extends Error {}
 
-// ── What requests depend on, injectable so the rules can be tested without a database ────────
 
 type NewRequest = Omit<MateRequest, "id" | "createdAt" | "updatedAt" | "answeredAt" | "answer" | "guestName" | "guestEmail" | "token" | "meeting" | "slots" | "booked"> &
   Partial<Pick<MateRequest, "answer" | "answeredAt" | "guestName" | "guestEmail" | "token" | "meeting" | "slots" | "booked">>;
@@ -45,33 +36,24 @@ export type RequestStore = {
   create(row: NewRequest): Promise<MateRequest>;
   get(id: string): Promise<MateRequest | null>;
   byToken(token: string): Promise<MateRequest | null>;
-  /** Writes `values` only while the request still has `status` (when given); null if it changed. */
   update(id: string, values: Partial<MateRequest>, status?: MateRequest["status"]): Promise<MateRequest | null>;
   sentSince(userId: string, since: Date, toUserId?: string): Promise<number>;
   between(userId: string, friendUserId: string, limit: number): Promise<MateRequest[]>;
-  /** Requests either of two people made of the other while waiting on their friendship. */
   held(a: string, b: string): Promise<MateRequest[]>;
 };
 
 export type RequestDeps = {
   store: RequestStore;
-  /** The user's friends, by first name. */
   friends(userId: string): Promise<{ userId: string; name: string; aliases?: string[] }[]>;
-  /** What `friendUserId`'s mate may do with `owner`'s; null when not friends. */
   permissions(owner: string, friendUserId: string): Promise<FriendPermissions | null>;
   allowAnswers(owner: string, friendUserId: string): Promise<unknown>;
-  /** First names; with `viewer`, what that person calls them. */
   names(userIds: string[], viewer?: string): Promise<Map<string, string>>;
-  /** The account with this verified email, if any (exact match only). */
   byEmail(email: string): Promise<string | null>;
-  /** Sends a friend request to this email's account. */
   requestFriend(userId: string, email: string): Promise<unknown>;
   draft(input: { userId: string; name: string; asker: string; question: string; requestId: string }): Promise<Draft>;
-  /** The chat a friend's side of a request appears in: their lead mate's. */
   leadChat(userId: string): Promise<string>;
   post(chatId: string, messageId: string, content: unknown[]): Promise<void>;
   notify(userId: string, message: { title: string; body: string; data: Record<string, unknown> }): Promise<unknown>;
-  /** When someone is busy (never what they're doing); null without a calendar. */
   busy(userId: string, from: number, to: number): Promise<Interval[] | null>;
   clock(userId: string): Promise<{ timezone: string; quiet: { start: number; end: number } }>;
   email(userId: string): Promise<string | null>;
@@ -108,7 +90,6 @@ export const dbRequestStore: RequestStore = {
       .orderBy(mateRequests.createdAt),
 };
 
-/** Appends one assistant message to a chat, after its latest, with the metadata every message needs. */
 async function postToChat(chatId: string, messageId: string, content: unknown[]) {
   const [latest] = await getDb().select({ id: chatMessages.id }).from(chatMessages).where(eq(chatMessages.chatId, chatId)).orderBy(desc(chatMessages.createdAt)).limit(1);
   await getDb().batch([
@@ -142,10 +123,8 @@ export const realRequestDeps = (): RequestDeps => ({
   now: () => Date.now(),
 });
 
-// ── Cards ─────────────────────────────────────────────────────────────────────────────────
 
 const expired = (request: MateRequest, now: number) => request.status === "waiting" && request.expiresAt.getTime() < now;
-/** The person on the other side of a request from `viewer`: a friend's id, or a guest. */
 const otherOf = (request: MateRequest, viewer: string) => (viewer === request.clerkUserId ? request.toUserId : request.clerkUserId);
 const nameOf = (request: MateRequest, viewer: string, names: Map<string, string>) => {
   const other = otherOf(request, viewer);
@@ -153,10 +132,8 @@ const nameOf = (request: MateRequest, viewer: string, names: Map<string, string>
 };
 const peopleOf = (request: MateRequest) => [request.clerkUserId, ...(request.toUserId ? [request.toUserId] : [])];
 
-/** "Tue 25 Nov, 12:30" in someone's own timezone. */
 export const when = (iso: string, timezone: string) => DateTime.fromISO(iso).setZone(timezone).toFormat("ccc d LLL, HH:mm");
 
-/** The card as `viewer` sees it: the sender's "Asked Ama's mate", or the friend's "Kwame's mate asks". */
 export function requestCard(request: MateRequest, viewer: string, names: Map<string, string>, now = Date.now()): WorkflowCard {
   const sent = viewer === request.clerkUserId;
   const name = nameOf(request, viewer, names);
@@ -190,7 +167,6 @@ export function requestCard(request: MateRequest, viewer: string, names: Map<str
       text: request.text,
       status,
       policy: request.policy,
-      // The friend's own draft stays on their side.
       ...(!sent && request.draft && status === "waiting" ? { draft: request.draft } : {}),
       ...(request.answer ? { answer: request.answer } : {}),
       ...(request.meeting ? { meeting: { title: request.meeting.title, kind: request.meeting.kind, durationMin: request.meeting.durationMin, place: request.meeting.place ?? null } } : {}),
@@ -201,7 +177,6 @@ export function requestCard(request: MateRequest, viewer: string, names: Map<str
   };
 }
 
-/** What the sender's share sheet says when the person isn't on Mates. */
 function guestMessage(request: MateRequest, sender: string) {
   const url = guestUrl(request.token!);
   if (request.kind === "find_time") return `${sender}’s mate is finding a time for ${request.meeting?.title.toLowerCase() ?? "us to meet"}. Pick one that suits you: ${url}`;
@@ -209,16 +184,13 @@ function guestMessage(request: MateRequest, sender: string) {
   return `A message from ${sender}’s mate: ${url}`;
 }
 
-// ── Sending ───────────────────────────────────────────────────────────────────────────────
 
-/** Matches what the sender said ("Ama", "ama", "Ama's", "Sammy") to one friend: their name, or what the sender calls them. */
 export function matchFriend<T extends { name: string; aliases?: string[] }>(friends: T[], said: string): T[] {
   const wanted = said.trim().toLowerCase().replace(/[’']s$/, "").replace(/^@/, "");
   if (!wanted) return [];
   const namesOf = (f: T) => [f.name, ...(f.aliases ?? [])].map((n) => n.trim().toLowerCase()).filter(Boolean);
   const exact = friends.filter((f) => namesOf(f).includes(wanted));
   if (exact.length) return exact;
-  // "Amand" finds Amanda; "Kofi Mensah" finds Kofi. A bare prefix of a longer name never does.
   return friends.filter((f) => namesOf(f).some((n) => n.startsWith(wanted) || wanted.startsWith(`${n} `)));
 }
 
@@ -228,7 +200,6 @@ export type SendResult =
   | { ok: true; request: MateRequest; card: WorkflowCard; summary: Record<string, unknown> }
   | { ok: false; error: string; notFriend?: boolean };
 
-/** The window to look for times in, in the organiser's own days: today to a week out unless they said. */
 export function meetingWindow(input: MeetingInput, timezone: string, now: number) {
   const zone = IANAZone.isValidZone(timezone) ? timezone : "Africa/Accra";
   const today = DateTime.fromMillis(now, { zone }).startOf("day");
@@ -248,11 +219,6 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const doing = (kind: MateRequestKind, meeting?: MeetingInput | MeetingDetails | null) =>
   kind === "find_time" ? `find a time for ${meeting?.title.toLowerCase() ?? "you to meet"}` : kind === "ask" ? "ask them" : "pass it on";
 
-/**
- * Sends a request from `userId`'s mate (in `context.chatId`) to a friend's. Someone who isn't a
- * friend yet is reached by their email (a friend request, with this request held until they accept)
- * or by a link the user sends them.
- */
 export async function sendToFriend(userId: string, input: SendInput, context: { mateId?: string | null; chatId?: string | null; timezone?: string }, deps = realRequestDeps()): Promise<SendResult> {
   const text = input.text.trim().slice(0, MAX_TEXT);
   if (!text) return { ok: false, error: "Say what to ask or tell them." };
@@ -273,7 +239,6 @@ export async function sendToFriend(userId: string, input: SendInput, context: { 
       friend = friends.find((f) => f.userId === target);
       if (!friend) heldFor = target;
     } else {
-      // Not on Mates under that email: the link still reaches them, and their invite goes there.
       guest = true;
       guestEmail = email;
     }
@@ -302,7 +267,6 @@ export async function sendToFriend(userId: string, input: SendInput, context: { 
   const done = (request: MateRequest, summary: Record<string, unknown>): SendResult => ({ ok: true, request, card: requestCard(request, userId, names, deps.now()), summary });
 
   if (heldFor) {
-    // On Mates, not a friend yet: a friend request, with this held until they accept it.
     const name = names.get(heldFor)!;
     await deps.requestFriend(userId, input.email!.trim().toLowerCase());
     const meeting = input.meeting ? { kind: input.meeting.kind, title: input.meeting.title.trim().slice(0, 80) || "Meet up", durationMin: input.meeting.durationMin, from: input.meeting.from ?? "", to: input.meeting.to ?? "", place: input.meeting.place ?? null, timezone: context.timezone ?? "" } : null;
@@ -333,10 +297,6 @@ export async function sendToFriend(userId: string, input: SendInput, context: { 
 
 type Delivered = { ok: true; request: MateRequest; summary: Record<string, unknown> } | { ok: false; error: string };
 
-/**
- * Delivers a request (new, or held until a friendship was accepted) to a friend's mate: an update
- * lands in their chat, a question gets their mate's draft, a meeting gets three times.
- */
 async function deliver(row: MateRequest, friend: { userId: string; name: string }, permissions: FriendPermissions, meeting: MeetingInput | null, timezone: string | undefined, deps: RequestDeps): Promise<Delivered> {
   const sender = (await deps.names([row.clerkUserId], friend.userId)).get(row.clerkUserId)!;
   const names = await deps.names([row.clerkUserId, friend.userId], row.clerkUserId);
@@ -346,7 +306,6 @@ async function deliver(row: MateRequest, friend: { userId: string; name: string 
   const push = (title: string, body: string) => deps.notify(friend.userId, { title, body: body.slice(0, 160), data: { chatId: toChatId, chatKind: "mate", mateRequestId: row.id } }).catch(() => undefined);
 
   if (row.kind === "tell") {
-    // Updates always arrive; the permission decides whether they may also interrupt with a push.
     const request = (await deps.store.update(row.id, { status: "delivered", policy: permissions.messages ? "allowed" : "asked", toChatId, expiresAt })) ?? row;
     await post(request);
     if (permissions.messages) await push(`${sender}’s mate`, row.text);
@@ -354,8 +313,6 @@ async function deliver(row: MateRequest, friend: { userId: string; name: string 
   }
 
   if (row.kind === "ask") {
-    // The friend's mate drafts an answer; it goes out on its own only when they allow answers, the
-    // draft is confident, and nothing about the question is sensitive. Otherwise it waits on them.
     const draft = await deps.draft({ userId: friend.userId, name: friend.name, asker: sender, question: row.text, requestId: row.id });
     const auto = permissions.answers && draft.confident && !draft.sensitive && !!draft.answer;
     const request = (auto
@@ -382,10 +339,6 @@ async function deliver(row: MateRequest, friend: { userId: string; name: string 
 
 type Proposed = { ok: true; meeting: MeetingDetails; slots: MeetingSlot[]; proposed: string[]; friendBusyKnown: boolean } | { ok: false; error: string };
 
-/**
- * Three good times: the organiser's calendar, the friend's too when they allow it (otherwise it's
- * their pick from times that suit the organiser), inside sensible hours for the kind of meeting.
- */
 async function proposeTimes(userId: string, input: MeetingInput, friendId: string | null, permissions: FriendPermissions | null, timezone: string | undefined, deps: RequestDeps): Promise<Proposed> {
   const kind = (MEETING_KINDS as readonly string[]).includes(input.kind) ? input.kind : "other";
   const durationMin = Math.min(8 * 60, Math.max(15, Math.round(input.durationMin / 15) * 15 || 60));
@@ -411,10 +364,6 @@ async function proposeTimes(userId: string, input: MeetingInput, friendId: strin
   };
 }
 
-/**
- * Two people just became friends: requests either held for that go out now, and the sender hears
- * in their chat that it's on its way.
- */
 export async function releaseHeld(a: string, b: string, deps = realRequestDeps()) {
   for (const row of await deps.store.held(a, b)) {
     const friendId = row.toUserId!;
@@ -436,11 +385,9 @@ const cardPart = (request: MateRequest, viewer: string, names: Map<string, strin
   type: "tool-call", toolCallId: `request_${request.id}_${viewer}`, toolName: "cooper_workflow", args: {}, argsText: "{}", result: requestCard(request, viewer, names, now),
 });
 
-// ── Answering ─────────────────────────────────────────────────────────────────────────────
 
 export type Reply = { action: "send"; text?: string; always?: boolean } | { action: "decline" } | { action: "pick"; slot: number };
 
-/** Books the slot picked: one event in the organiser's calendar with the other person invited. */
 async function book(request: MateRequest, slotIndex: number, guestEmail: string | null, deps: RequestDeps) {
   const slot = request.slots?.[slotIndex];
   if (!slot || !request.meeting) throw new RequestError("That time isn't one of the options.");
@@ -453,13 +400,11 @@ async function book(request: MateRequest, slotIndex: number, guestEmail: string 
     });
     if (event) return (await deps.store.update(request.id, { booked: { start: slot.start, end: slot.end, eventId: event.eventId, link: event.link } })) ?? claimed;
   } catch (error) {
-    // Agreed either way: the card offers a calendar file when the event couldn't be made.
     console.warn("meetup_booking_failed", { requestId: request.id, message: error instanceof Error ? error.message : String(error) });
   }
   return claimed;
 }
 
-/** Tells the sender, in their chat and with a push, how their request was answered. */
 async function tellSender(request: MateRequest, updated: MateRequest, line: string, title: string, names: Map<string, string>, deps: RequestDeps) {
   if (request.fromChatId) await deps.post(request.fromChatId, `request_answer_${request.id}`, [cardPart(updated, request.clerkUserId, names, deps.now()), { type: "text", text: line }]);
   await deps.notify(request.clerkUserId, { title, body: line.slice(0, 160), data: { chatId: request.fromChatId ?? undefined, chatKind: "mate", mateRequestId: request.id } }).catch(() => undefined);
@@ -496,7 +441,6 @@ async function answer(request: MateRequest, name: string, reply: Reply, deps: Re
   return { updated, names };
 }
 
-/** The friend answers (their mate's draft, edited or as is), picks a time, or passes. */
 export async function replyToRequest(userId: string, id: string, reply: Reply, deps = realRequestDeps()) {
   const request = await deps.store.get(id);
   if (!request || request.toUserId !== userId) throw new RequestError("This request isn't for you.");
@@ -507,7 +451,6 @@ export async function replyToRequest(userId: string, id: string, reply: Reply, d
   return requestCard(updated, userId, names, deps.now());
 }
 
-/** The sender takes back a request nobody has answered yet. */
 export async function cancelRequest(userId: string, id: string, deps = realRequestDeps()) {
   const request = await deps.store.get(id);
   if (!request || request.clerkUserId !== userId) throw new RequestError("This request isn't yours.");
@@ -516,14 +459,12 @@ export async function cancelRequest(userId: string, id: string, deps = realReque
   return requestCard(updated, userId, await deps.names(peopleOf(request), userId), deps.now());
 }
 
-/** One request's card for either side; null for anyone else. */
 export async function requestFor(userId: string, id: string, deps = realRequestDeps()) {
   const request = await deps.store.get(id);
   if (!request || (request.clerkUserId !== userId && request.toUserId !== userId)) return null;
   return requestCard(request, userId, await deps.names(peopleOf(request), userId), deps.now());
 }
 
-/** Everything between you and one friend, newest first: what your mate shared, what you asked. */
 export async function activityWith(userId: string, friendUserId: string, deps = realRequestDeps()) {
   const rows = await deps.store.between(userId, friendUserId, 30);
   const names = await deps.names([userId, friendUserId], userId);
@@ -540,9 +481,7 @@ export async function activityWith(userId: string, friendUserId: string, deps = 
   }));
 }
 
-// ── The guest page (someone not on Mates) ─────────────────────────────────────────────────
 
-/** What the guest page shows: the sender's first name and the request, nothing about anyone else. */
 export async function guestView(token: string, deps = realRequestDeps()) {
   const request = await deps.store.byToken(token);
   if (!request || request.toUserId) return null;
@@ -572,19 +511,16 @@ export async function guestReply(token: string, reply: GuestReply, deps = realRe
   return guestView(token, deps);
 }
 
-/** The booked meeting as a calendar file, for anyone holding the request's link. */
 export async function icsForToken(token: string, deps = realRequestDeps()) {
   const request = await deps.store.byToken(token);
   if (!request?.booked || !request.meeting) return null;
   return icsFor({ id: request.id, title: request.meeting.title, start: Date.parse(request.booked.start), end: Date.parse(request.booked.end), place: request.meeting.place });
 }
 
-/** For account deletion: requests sent to this person (the ones they sent go with their rows). */
 export async function deleteRequestsTo(userId: string) {
   await getDb().delete(mateRequests).where(eq(mateRequests.toUserId, userId));
 }
 
-// ── The chat tools ────────────────────────────────────────────────────────────────────────
 
 export const askFriendTool = {
   type: "function" as const,

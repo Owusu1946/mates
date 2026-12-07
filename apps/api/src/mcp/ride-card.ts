@@ -4,7 +4,6 @@ import type { executeRideConversation } from "./ride-conversation.js";
 import { rideHandoff } from "./ride-links.js";
 import type { TripPoint } from "./sail.js";
 
-/** The card may carry provider URLs for resolved, named places; the model result stays coordinate-free. */
 export function rideCard(args: unknown, result: Awaited<ReturnType<typeof executeRideConversation>>, userText: string, trip?: { from: TripPoint; to: TripPoint }): WorkflowCard | undefined {
   if ("provider" in result) return { kind: "rides", phase: "done", label: result.service === "delivery" ? "Delivery quotes" : "Travel options", rides: { ...result, ...(trip && result.service !== "delivery" ? { handoffs: (result.rides ?? []).map((option) => rideHandoff(option.provider, trip.from, trip.to)) } : {}) } };
   const requested = rideInput.safeParse(args);
