@@ -10,7 +10,6 @@ export type RunView = { id: string; chatId: string | null; status: string; seque
 const active = new Map<string, string>();
 const stopRequested = new Set<string>();
 
-/** An API refusal that keeps its status and code, so callers can tell "out of usage" from a failure. */
 export class ApiError extends Error {
   constructor(message: string, readonly status: number, readonly code: string, readonly details: Record<string, unknown> = {}) {
     super(message);
@@ -18,18 +17,15 @@ export class ApiError extends Error {
   }
 }
 
-/** Out of usage (429 usage_limit) or no plan (402 plan_required): retrying won't help until it resets. */
 export const isUsageLimit = (error: unknown): error is ApiError =>
   error instanceof ApiError && (error.code === "usage_limit" || error.code === "plan_required");
 
 const usageListeners = new Set<() => void>();
 const planRequiredListeners = new Set<() => void>();
-/** Told when usage may have changed: a run finished, or the API said someone's out of usage. */
 export function onUsageChange(listener: () => void) {
   usageListeners.add(listener);
   return () => void usageListeners.delete(listener);
 }
-/** Notifies the app shell immediately when a request is refused for having no plan. */
 export function onPlanRequired(listener: () => void) {
   planRequiredListeners.add(listener);
   return () => void planRequiredListeners.delete(listener);
@@ -111,10 +107,6 @@ async function createDurableRun(getToken: () => Promise<string | null>, input: R
   return { id: data.runId, stream: null };
 }
 
-/**
- * Asks the server to stop a run, retrying briefly. Not tied to the request's abort signal, which
- * has already fired by the time someone taps Stop.
- */
 async function stopRun(getToken: () => Promise<string | null>, id: string) {
   let failure: unknown;
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -138,7 +130,6 @@ export async function* backgroundChat(getToken: () => Promise<string | null>, in
     let error: unknown;
     for (let attempt = 0; attempt < 3 && !id; attempt++) {
       try {
-        // Not aborted with the request: if Stop is tapped mid-send, the run's id still comes back so it can be stopped.
         const created = await createDurableRun(getToken, input);
         id = created.id;
         liveStream = created.stream;
@@ -154,7 +145,6 @@ export async function* backgroundChat(getToken: () => Promise<string | null>, in
     stopRequested.delete(chatId);
     return;
   }
-  // Stop on screen is instant; the server is told right away, in the background.
   active.set(chatId, id);
   let cursor = 0;
   let failures = 0;
@@ -181,7 +171,6 @@ export async function* backgroundChat(getToken: () => Promise<string | null>, in
       if (signal.aborted) return;
     } catch {
       if (signal.aborted) return;
-      // The durable run keeps going if this transport drops; polling recovers its latest saved state.
       failures++;
     }
     while (!signal.aborted) {
@@ -199,7 +188,7 @@ export async function* backgroundChat(getToken: () => Promise<string | null>, in
           return;
         }
       } catch (cause) {
-        if (signal.aborted) return; // Detach transport; the server run continues.
+        if (signal.aborted) return;
         failures++;
         if (failures > 8) throw new Error("Connection interrupted. The work carries on; reopen this chat to recover the saved result.");
         await delay(Math.min(5000, failures * 700), signal);
@@ -212,7 +201,6 @@ export async function* backgroundChat(getToken: () => Promise<string | null>, in
   }
 }
 
-/** SSE and polling publish the same shape, including terminal snapshots at an unchanged cursor. */
 function runResult(id: string, status: string, content: Record<string, unknown>[], error: unknown): ChatModelRunResult {
   const result = status === "failed" ? [...content, { type: "text", text: typeof error === "string" ? error : "This task couldn’t finish. Earlier findings are saved." }] : content;
   return {

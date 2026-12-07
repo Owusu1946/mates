@@ -7,13 +7,8 @@ import { onUsageChange, runRequest } from "../chat/background-chat";
 export type Usage = UsageResponse;
 export type UsageWindow = UsageWindowState;
 
-/** From this share of a window on, the composer gently says how much is used. */
 export const NEARLY_USED_PCT = 80;
 
-/**
- * Where you stand on your plan: refreshed after every run, whenever the API says you're out, and
- * the moment a used-up window resets, so a block lifts on time without pulling to refresh.
- */
 export function useUsage() {
   const { getToken, userId } = useAuth();
   const client = useQueryClient();
@@ -43,7 +38,6 @@ export function useUsage() {
 
 export const windowName = (kind: UsageWindow["kind"]) => (kind === "5h" ? "5-hour limit" : "weekly limit");
 
-/** "3:40 PM" today, "tomorrow 9:05 AM", or "Fri 9:05 AM" within the week. */
 export function resetTime(resetsAt: string, now = new Date()) {
   const at = new Date(resetsAt);
   const time = at.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
@@ -53,7 +47,6 @@ export function resetTime(resetsAt: string, now = new Date()) {
   return `${at.toLocaleDateString(undefined, { weekday: "short" })} ${time}`;
 }
 
-/** "2 h 10 m", "45 m", "3 d". */
 export function resetIn(resetsAt: string, now = new Date()) {
   const minutes = Math.max(1, Math.ceil((new Date(resetsAt).getTime() - now.getTime()) / 60_000));
   const days = Math.floor(minutes / 1440);
@@ -64,7 +57,6 @@ export function resetIn(resetsAt: string, now = new Date()) {
 
 const startOfDay = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
 
-/** The window to talk about: the blocking one, else the fullest one past NEARLY_USED_PCT. */
 export function usageNotice(usage: Usage | undefined) {
   if (!usage) return null;
   if (usage.blocked?.reason === "no_plan") return { kind: "no_plan" as const };

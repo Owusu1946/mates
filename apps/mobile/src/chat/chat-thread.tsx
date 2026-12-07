@@ -305,7 +305,6 @@ function MessageActions({ user }: { user: boolean }) {
   const [feedbackSheetOpen, setFeedbackSheetOpen] = useState(false);
   const branchNumber = useAuiState((state) => state.message.branchNumber);
   const branchCount = useAuiState((state) => state.message.branchCount);
-  // Resuming a task (approve, connect, pick) continues the reply; it is not an alternative answer.
   const resumed = useAuiState(
     (state) => (state.message.metadata as { custom?: { resumed?: boolean } } | undefined)?.custom?.resumed === true,
   );
@@ -619,7 +618,6 @@ function UserText({ text }: { text: string }) {
           lineHeight: 22,
         }}
       >
-        {/* Links show as typed (so copying keeps them whole), quietly underlined; a tap opens them. */}
         {linkify(visibleText).map((segment, i) =>
           segment.url ? (
             <Text
@@ -680,14 +678,8 @@ function UserText({ text }: { text: string }) {
   );
 }
 
-/**
- * A tool call's card. One component for the life of the app: assistant-ui mounts `renderToolCall`
- * as a component, so a new function each render would unmount and remount every card in the
- * message on every streamed token (losing what's typed in them, refetching, flickering).
- */
 function ToolCallPart({ part }: { part: { result?: unknown } }) {
   const cancelled = useAuiState((state) => state.message.status?.type === "incomplete" && state.message.status.reason === "cancelled");
-  // A stopped reply: cards that were still spinning read "Stopped".
   const card = shownCard(part.result as WorkflowCard | undefined, cancelled);
   if (!card) return <></>;
   if (card.recovery) return <ToolWorkflowCard state={card} />;
@@ -702,18 +694,15 @@ function ToolCallPart({ part }: { part: { result?: unknown } }) {
   );
 }
 
-/** A card as shown: in a stopped reply, one still spinning reads "Stopped" instead. */
 function shownCard(card: WorkflowCard | undefined, cancelled: boolean): WorkflowCard | undefined {
   if (!card || !cancelled || card.phase !== "running") return card;
   return { ...card, phase: "error", label: "Stopped", detail: undefined };
 }
 
-/** Named for whoever the chat is with; only mounted when a reply fails. */
 function ReplyFailed() {
   return <>{useMateName()} couldn’t reply. Please try again.</>;
 }
 
-/** A scheduled run's turn: a quiet marker, since the user didn't type it just now. */
 function RoutineMarker({ title, at }: { title: string; at: Date }) {
   const colors = useChatColors();
   const time = at.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
@@ -738,7 +727,6 @@ function ChatMessage() {
     return typeof custom?.delegationId === "string" ? custom.delegationId : null;
   });
   const { getToken } = useAuth();
-  // A routine's, a fired watch's or a habit's turn: the user didn't type it just now, so it shows as a marker.
   const routineTitle = useAuiState((state) => {
     const custom = state.message.metadata?.custom as { routine?: { title?: unknown }; watch?: { title?: unknown }; habit?: { title?: unknown } } | undefined;
     if (typeof custom?.routine?.title === "string") return custom.routine.title;
@@ -751,9 +739,7 @@ function ChatMessage() {
   const hasContent = useAuiState((state) =>
     state.message.content.some((part) => part.type !== "text" || part.text.trim().length > 0),
   );
-  // A reply that's only a chip or card ("Memory updated", "New mate") has nothing to copy, rate or regenerate.
   const hasText = useAuiState((state) => state.message.content.some((part) => part.type === "text" && part.text.trim().length > 0));
-  // Refused for usage: say so and when it comes back, instead of "couldn't reply · Try again".
   const limit = limitError(useAuiState((state) => state.message.status));
   const cancelled = useAuiState((state) => state.message.status?.type === "incomplete" && state.message.status.reason === "cancelled");
   const colors = useChatColors();
@@ -854,17 +840,14 @@ function ChatMessage() {
   );
 }
 
-/** A group's mission status under the header; nothing for one-to-one chats. */
 function GroupMissionBanner() {
   const chat = useCurrentChat();
   return chat?.kind === "group" ? <MissionBanner chatId={chat.id} /> : null;
 }
 
-/** Who is speaking in a group reply, above their part of it. */
 function SpeakerLabel({ state }: { state: WorkflowCard }) {
   const colors = useChatColors();
   if (!state.speaker) return null;
-  // Each mate's part of a team reply reads as its own message: a divider, then who's speaking.
   return (
     <View
       accessibilityRole="header"
@@ -1069,7 +1052,6 @@ function EmptyChat({ keyboardVisible }: { keyboardVisible: boolean }) {
   );
 }
 
-/** Placeholder bubbles while a chat's messages load, so loading never looks like an empty chat. */
 function MessagesLoading() {
   const colors = useChatColors();
   const reduceMotion = useReducedMotion();
@@ -1096,23 +1078,13 @@ function MessagesLoading() {
   );
 }
 
-/** How far from the newest message (in points) before the scroll-to-bottom button shows. */
 const AWAY_FROM_BOTTOM = 280;
-/**
- * Space between messages, as padding inside each row rather than `gap` on the list: FlatList
- * estimates the rows it hasn't drawn from the rows it has measured, and a `gap` isn't part of any
- * row, so long chats came out thousands of pixels short and scrolling jumped as rows were drawn.
- */
 const MESSAGE_GAP = 18;
 const KEEP_POSITION = { minIndexForVisible: 0 };
 const NO_PAGING = { hasMore: false, loading: false, known: false };
 const noSubscribe = () => () => {};
 
-/**
- * Older messages, loaded when the user scrolls to the top. Only after they've scrolled the chat
- * themselves: the list draws from the top before it settles at the newest message, which would
- * otherwise load a page on every open.
- */
+// FlatList initially lays out at the top; wait for a user scroll before paging older messages.
 function useEarlierMessages() {
   const sync = useContext(ChatSyncContext);
   const remoteId = useAuiState((state) => state.threadListItem.remoteId);
@@ -1133,11 +1105,6 @@ function EarlierLoading() {
   return <ActivityIndicator accessibilityLabel="Loading earlier messages" color={colors.mutedForeground} style={{ paddingBottom: 16 }} />;
 }
 
-/**
- * `topInset` and `bottomInset`: the floating header's and composer's heights, kept clear at the
- * ends of the list (and around the empty states). `onAway` reports whether the user has scrolled
- * up from the newest message.
- */
 function ChatBody({
   keyboardVisible,
   loading,
@@ -1181,7 +1148,6 @@ function ChatBody({
   useEffect(() => {
     if (isEmpty) onAway(false);
   }, [isEmpty, onAway]);
-  // One row renderer for the life of the list: a new one each render redraws every message.
   const renderMessage = useCallback(
     () => (
       <View style={{ paddingBottom: MESSAGE_GAP }}>
@@ -1219,7 +1185,6 @@ function ChatBody({
       earlier.history?.loadMore();
       return;
     }
-    // The run may predate this chat's retained history. Keep the chat usable at its newest point.
     router.setParams({ notificationRunId: undefined, notificationMessageId: undefined, notificationDeckId: undefined, notificationComputerGoalId: undefined });
     listRef.current?.scrollToEnd({ animated: true });
   }, [earlier.hasMore, earlier.history, earlier.known, earlier.loading, earlier.onUserScroll, isLoading, messageCount, router, targetMessageIndex, targetKey]);
@@ -1234,7 +1199,6 @@ function ChatBody({
       alignSelf: "center" as const,
       paddingHorizontal: 12,
       paddingTop: topInset + 12,
-      // The last row brings its own gap.
       paddingBottom: bottomInset + 16 - MESSAGE_GAP,
     }),
     [topInset, bottomInset],
@@ -1259,15 +1223,9 @@ function ChatBody({
           ListHeaderComponent={earlier.loading ? EarlierLoading : undefined}
           scrollEventThrottle={64}
           autoScroll
-          // Draw more of the chat than FlatList's defaults, so fewer rows are guessed at: message
-          // heights vary a lot (a line of text, a rides card, a deck), so guesses are poor. Chats
-          // open a page at a time, so this no longer means every message stays drawn.
           initialNumToRender={30}
           maxToRenderPerBatch={20}
           windowSize={21}
-          // Holding the top message still while rows above it are drawn is for reading back. At the
-          // bottom, auto-scroll keeps the latest message in view; with both on, they take turns
-          // moving the list and it swings up and down as rows are measured.
           maintainVisibleContentPosition={away ? KEEP_POSITION : undefined}
           style={{ flex: 1 }}
           contentContainerStyle={contentStyle}
@@ -1357,8 +1315,6 @@ function ChatComposer() {
   const composerText = useAuiState((state) => state.composer.text);
   const canSend = useAuiState((state) => state.thread.composer.canSend);
   const running = useAuiState((state) => state.thread.isRunning);
-  // A screen can open a chat with a message ready to send ("What do you know about me now?"): it
-  // lands once the chat has switched (notificationChatId is cleared), and the user sends it.
   const router = useRouter();
   const { draft, notificationChatId } = useLocalSearchParams<{ draft?: string; notificationChatId?: string }>();
   useEffect(() => {
@@ -1368,7 +1324,6 @@ function ChatComposer() {
   }, [aui, draft, notificationChatId, router]);
   const taggedCollaborator = useRef(false);
   const sawRunning = useRef(false);
-  // Out of usage: the line above says until when; sending waits for the reset.
   const usage = useUsage();
   const outOfUsage = !!usage.data?.enforced && !!usage.data.blocked;
   const [selectedApp, setSelectedApp] = useState<AppConnection | null>(null);
@@ -1380,14 +1335,12 @@ function ChatComposer() {
     setSelectedMates([]);
     setSelectedChief(false);
   }, [currentChat?.id]);
-  // Picked from the @ menu: the next message always searches the web (sent as "@Web").
   const [searchOn, setSearchOn] = useState(false);
   const [reduceTransparency, setReduceTransparency] = useState(false);
   const [isVoiceActive, setIsVoiceActive] = useState(false);
   const [isPlusMenuOpen, setIsPlusMenuOpen] = useState(false);
   const [isCameraOpen, setIsCameraOpen] = useState(false);
   const attachments = useAuiState((state) => state.composer.attachments);
-  // Picked files still uploading; they join the composer's attachments once the server has them.
   const [uploads, setUploads] = useState<{ key: string; uri?: string; name: string; image: boolean }[]>([]);
   const slots = MAX_ATTACHMENTS - attachments.length - uploads.length;
   const [voiceStatus, setVoiceStatus] = useState<"listening" | "transcribing">("listening");
@@ -1407,7 +1360,6 @@ function ChatComposer() {
     }
   };
 
-  /** Uploads as soon as something is picked, so pressing send never waits on the network. */
   const attach = async (prepare: () => Promise<UploadSource>, item: { uri?: string; name: string; image: boolean }) => {
     const key = `${Date.now()}-${Math.random()}`;
     setUploads((current) => [...current, { key, ...item }]);
@@ -1437,7 +1389,6 @@ function ChatComposer() {
     for (const uri of uris.slice(0, slots)) void attach(() => prepareImage(uri), { uri, name: "Photo", image: true });
   };
 
-  // The system photo picker runs out of process and needs no library permission.
   const pickPhotos = async () => {
     if (slots <= 0) return limitReached();
     try {
@@ -1445,7 +1396,7 @@ function ChatComposer() {
         mediaTypes: ["images"],
         allowsMultipleSelection: true,
         selectionLimit: slots,
-        quality: 1, // Re-encoded once in prepareImage.
+        quality: 1,
       });
       if (!result.canceled) attachPhotos(result.assets.map((asset) => asset.uri));
     } catch {
@@ -1471,13 +1422,11 @@ function ChatComposer() {
 
   const handleCameraCapture = (photo: { uri: string }) => attachPhotos([photo.uri]);
 
-  // Phones record and transcribe through the API (Deepgram); the web build keeps Web Speech.
   const nativeVoice = Platform.OS !== "web";
   const stopVoiceRef = useRef<() => void>(() => {});
   const dictation = useDictation({ onLevel: setAudioLevel, onAutoStop: () => stopVoiceRef.current() });
   const dictationRef = useRef(dictation);
   dictationRef.current = dictation;
-  /** Ends the current recording and returns what was said. */
   const finishVoice = async () => {
     if (nativeVoice) return dictation.stop();
     const session = voiceSessionRef.current;
@@ -1634,7 +1583,6 @@ function ChatComposer() {
   const mentionApps = (appsQuery.data ?? []).filter((app) =>
     `${app.name} ${app.slug}`.toLowerCase().includes(mentionQuery),
   ).slice(0, 6);
-  // "Web search" leads the @ menu while the typed word could still be it.
   const mentionWeb = !searchOn && ("web search".includes(mentionQuery) || "search".startsWith(mentionQuery));
   const collaborators = currentChat?.kind === "mate" ? currentChat.collaborators ?? [] : [];
   const selectMate = (mate: MateSummary) => {
@@ -1864,7 +1812,6 @@ function ChatComposer() {
               backgroundColor: "transparent",
             }}
           >
-            {/* A picked app (@) or web search gets its own strip, like attachments, so the text keeps the full width. */}
             {(selectedApp || searchOn) && (
               <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, paddingHorizontal: 2 }}>
                 {selectedApp && (
@@ -1913,7 +1860,6 @@ function ChatComposer() {
                 )}
               </View>
             )}
-            {/* Attachments get their own strip so the input row keeps its full width. */}
             {(attachments.length > 0 || uploads.length > 0) && (
               <ScrollView
                 horizontal
@@ -2005,7 +1951,6 @@ function ChatComposer() {
               >
                 <ChatIcon name="add" color={colors.foreground} size={23} />
               </Pressable>
-              {/* Grows with its content between min and max height; no height state per keystroke. */}
               <ComposerTextInput
                 concealMentionIds
                 maxLength={8000}
@@ -2053,8 +1998,6 @@ function ChatComposer() {
                   accessibilityLabel="Stop response"
                   accessibilityRole="button"
                   onPress={() => {
-                    // Stop on screen at once; the server is told in the background (and the run's
-                    // own client cancels it too). A failure only means the server may finish it.
                     const id = aui.threadListItem.getState().remoteId;
                     if (id) void cancelBackgroundChat(getToken, id).catch(() => setStopError("Couldn’t reach the server to stop it. It may still finish."));
                     aui.thread.cancelRun();
@@ -2091,7 +2034,6 @@ function ChatDrawer({
   const insets = useSafeAreaInsets();
   const menuItems = [
     { label: "Feed", icon: "feed", href: "/feed" },
-    // Ideas is hidden from the menu for now; the screen and its route stay in place.
     { label: "Routines", icon: "tasks", href: "/tasks" },
     { label: "Apps", icon: "connections", href: "/connections" },
   ] as const;
@@ -2165,7 +2107,6 @@ function ChatDrawer({
       </View>
 
       <View style={{ flex: 1 }} />
-      {/* Grouped so their Liquid Glass merges on iOS 26, as in the chat header. */}
       <GlassContainer
         spacing={12}
         style={{
@@ -2190,19 +2131,15 @@ function ChatDrawer({
   );
 }
 
-/** The open chat's mate (or group), tappable to edit them. */
 function ChatTitle({ maxWidth = 230 }: { maxWidth?: number }) {
   const colors = useChatColors();
   const router = useRouter();
   const chat = useCurrentChat();
   const leaderName = useLeaderName();
-  // A chat the list hasn't caught up with yet shows its own title, not the lead's name.
   const threadTitle = useThreadTitle();
   const name = chat?.kind === "mate" ? chat.mate?.name ?? chat.title : chat?.kind === "group" ? chat.title : !chat && threadTitle ? threadTitle : leaderName;
   const profile =
     chat?.kind === "mate" && chat.mate ? `/mate/${chat.mate.id}` : chat?.kind === "group" ? `/group/${chat.id}` : null;
-  // A glass capsule like the menu and call buttons beside it, so the name stays legible over
-  // messages scrolling underneath. Same fallbacks: blur, then solid (Android, Reduce Transparency).
   return (
     <LiquidGlassButton
       pill
@@ -2225,10 +2162,6 @@ function ChatTitle({ maxWidth = 230 }: { maxWidth?: number }) {
   );
 }
 
-/**
- * The top fade behind the floating header: solid under the status bar, then easing to clear just
- * below the buttons, so messages dissolve as they scroll up instead of meeting a hard edge.
- */
 function TopFade({ height, solid }: { height: number; solid: number }) {
   const colors = useChatColors();
   const fadeHeight = Math.max(0, height - solid);
@@ -2242,11 +2175,6 @@ function TopFade({ height, solid }: { height: number; solid: number }) {
   );
 }
 
-/**
- * The bottom fade behind the floating composer: clear where messages are still being read,
- * deepening behind the composer, so text slips softly underneath it rather than ending at an edge.
- * It fills the composer's area and reaches a little above it.
- */
 function BottomFade() {
   const colors = useChatColors();
   return (
@@ -2256,7 +2184,6 @@ function BottomFade() {
   );
 }
 
-/** A small glass arrow above the composer once the user has scrolled up; it eases in and out. */
 function ScrollToBottom({ visible, bottom, onPress }: { visible: boolean; bottom: number; onPress: () => void }) {
   const colors = useChatColors();
   const { isDark } = useTheme();
@@ -2265,8 +2192,6 @@ function ScrollToBottom({ visible, bottom, onPress }: { visible: boolean; bottom
   useEffect(() => {
     shown.value = reduced ? (visible ? 1 : 0) : withTiming(visible ? 1 : 0, { duration: visible ? 220 : 160 });
   }, [visible, reduced, shown]);
-  // No opacity here: iOS glass and blur don't draw under a parent with alpha below 1, which left only
-  // the arrow showing. The button scales and rises in instead; hidden, it's shrunk away.
   const style = useAnimatedStyle(() => ({ transform: [{ translateY: (1 - shown.value) * 10 }, { scale: 0.01 + shown.value * 0.99 }] }));
   return (
     <Animated.View
@@ -2275,7 +2200,6 @@ function ScrollToBottom({ visible, bottom, onPress }: { visible: boolean; bottom
       importantForAccessibility={visible ? "auto" : "no-hide-descendants"}
       style={[{ position: "absolute", bottom, left: 0, right: 0, alignItems: "center", zIndex: 3 }, style]}
     >
-      {/* A light tint, hairline edge and soft shadow, so it reads over the near-solid fade behind it. */}
       <View
         style={{
           borderRadius: 22,
@@ -2299,7 +2223,6 @@ function ScrollToBottom({ visible, bottom, onPress }: { visible: boolean; bottom
   );
 }
 
-/** Header buttons are 40pt with an 8pt gap; the title stays centred, clear of the wider side. */
 const HEADER_BUTTON = 40;
 
 function ChatHeader({ onBackToInbox }: { onBackToInbox: () => void }) {
@@ -2372,11 +2295,6 @@ function ChatHeader({ onBackToInbox }: { onBackToInbox: () => void }) {
   );
 }
 
-/**
- * The chat slides aside at full size like a card, as in ChatGPT: its corners round to match the
- * phone's own screen corners as the drawer opens, with a soft shadow where it meets the menu.
- * Driven by drawer progress, so it tracks the finger frame by frame on the UI thread.
- */
 function DrawerPushedContent({ children }: { children: React.ReactNode }) {
   const colors = useChatColors();
   const { isDark } = useTheme();
@@ -2387,9 +2305,6 @@ function DrawerPushedContent({ children }: { children: React.ReactNode }) {
   const corner = Platform.OS === "ios" ? (insets.bottom > 0 ? 44 : 0) : 24;
   const rounded = useAnimatedStyle(() => ({ borderRadius: interpolate(progress.get(), [0, 1], [0, corner]) }));
   return (
-    // The shadow lives on an outer layer: the inner one clips to the corners and would cut it off.
-    // A wide soft haze plus a tight edge, as ChatGPT's card casts onto its menu; stronger in dark
-    // mode, where a light shadow would vanish.
     <Animated.View
       style={[
         {
@@ -2408,7 +2323,6 @@ function DrawerPushedContent({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** Notifications open their target conversation while normal launches land on the inbox. */
 function useNotificationChat() {
   const aui = useAui();
   const router = useRouter();
@@ -2465,14 +2379,9 @@ export function ChatThread() {
         setDrawerOpen(true);
       }}
       onClose={() => setDrawerOpen(false)}
-      // "back": the menu stays still underneath and the chat card slides over it, so the card's
-      // shadow falls on the menu. With "slide" the menu is drawn on top and hides that shadow.
       drawerType="back"
       drawerStyle={{ width: Math.min(width * 0.82, 380), backgroundColor: colors.background }}
-      // No dimming in light mode, so the chat stays bright as in ChatGPT; the overlay still takes
-      // the tap that closes the drawer. Dark mode keeps a faint dim so the edge isn't harsh.
       overlayStyle={{ backgroundColor: isDark ? "rgba(0,0,0,0.12)" : "transparent" }}
-      // Open from anywhere on the left side, not only the edge; a short drag is still a scroll.
       swipeEdgeWidth={width * 0.4}
       swipeMinDistance={24}
       renderDrawerContent={() => <ChatDrawer onClose={() => setDrawerOpen(false)} />}
@@ -2598,7 +2507,6 @@ function ChatScreen({ onBackToInbox }: { onBackToInbox: () => void }) {
     initialSettleUntil.current = 0;
   }, []);
 
-  // A queued correction belongs to the current chat, never the next chat or an unmounted list.
   useEffect(() => () => {
     if (settleTimer.current !== null) clearTimeout(settleTimer.current);
     settleTimer.current = null;
@@ -2639,7 +2547,6 @@ function ChatScreen({ onBackToInbox }: { onBackToInbox: () => void }) {
       >
       <Stack.Screen options={{ headerShown: false }} />
       <ThreadPrimitive.Root style={{ flex: 1, minHeight: 0 }}>
-        {/* Messages run up under the header; the list's top padding follows the header's height. */}
         <View style={{ flex: 1, minHeight: 0 }}>
           <ChatBody keyboardVisible={keyboardVisible} loading={false} topInset={headerHeight} bottomInset={composerHeight} listRef={listRef} onAway={onAway} onContentSizeChange={followToEnd} onScrollBeginDrag={stopFollowing} away={away} />
           <View
@@ -2652,7 +2559,6 @@ function ChatScreen({ onBackToInbox }: { onBackToInbox: () => void }) {
             <GroupMissionBanner />
             <ChatSyncNotice />
           </View>
-          {/* The composer floats too: messages pass softly behind it and fade out at the bottom. */}
           <View
             pointerEvents="box-none"
             onLayout={(event) => setComposerHeight(Math.round(event.nativeEvent.layout.height))}
@@ -2665,8 +2571,6 @@ function ChatScreen({ onBackToInbox }: { onBackToInbox: () => void }) {
             </View>
             <View style={{ height: keyboardVisible ? 8 : insets.bottom + 6 }} />
           </View>
-          {/* Keep the arrow inside the full chat's bounds: a child drawn above the composer
-              can be visible there, but native hit testing won't reach outside its parent. */}
           <ScrollToBottom visible={away} bottom={composerHeight + 12} onPress={scrollToBottom} />
         </View>
       </ThreadPrimitive.Root>

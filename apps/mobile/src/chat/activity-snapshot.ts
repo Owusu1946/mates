@@ -4,7 +4,6 @@ type RunStatus = NonNullable<WorkflowCard["activityStatus"]>;
 const labels: Record<RunStatus, string> = { queued: "Queued", running: "Working on your request", waiting: "Waiting for your input", completed: "Completed", failed: "Couldn’t finish", cancelled: "Stopped" };
 export const isActivityStatus = (value: unknown): value is RunStatus => typeof value === "string" && Object.hasOwn(labels, value);
 
-/** Reconcile old API/cache cards with a confirmed run snapshot, using server timestamps only. */
 export function activitySnapshot(content: Record<string, unknown>[], status: RunStatus, info: { id: string; createdAt?: string; updatedAt?: string }) {
   const rootId = `run_activity_${info.id}`;
   const isFallback = (part: Record<string, unknown>) => part.type === "tool-call" && (part.result as WorkflowCard | undefined)?.kind === "step" && typeof part.toolCallId === "string" && (part.toolCallId.startsWith("run_activity_") || part.toolCallId.startsWith("queued_"));
@@ -35,7 +34,6 @@ export function activitySnapshot(content: Record<string, unknown>[], status: Run
     return part;
   });
   if (!result.some(part => part.type === "tool-call" && (part.result as WorkflowCard | undefined)?.kind === "step" && (part.result as WorkflowCard).activityStatus === status)) {
-    // No provider stage is invented when the run has only text or is still queued.
     result.unshift({ type: "tool-call", toolCallId: rootId, toolName: "cooper_workflow", args: {}, argsText: "{}", result: normalize({ ...fallback, kind: "step", phase: "running", label: labels[status], ...(fallback?.activityStatus !== status ? { finishedAt: undefined } : {}) }) });
   }
   return result;

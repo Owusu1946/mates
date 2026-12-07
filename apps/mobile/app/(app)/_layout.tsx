@@ -21,10 +21,8 @@ import { createChatModel } from "../../src/chat/chat-model";
 import { createRemoteChats, type HistoryPage } from "../../src/chat/remote-chats";
 import { planMerge } from "@muse-clone/client-core";
 
-/** How often an open chat checks its runs while one is going, and when none is. */
 const ACTIVE_CHECK = 2000;
 const IDLE_CHECK = 20_000;
-/** Run statuses that won't change again on their own (the server's terminalRun). */
 const FINISHED_RUN = new Set(["completed", "failed", "cancelled", "waiting"]);
 import { ChatSyncContext } from "../../src/chat/chat-sync";
 import { useSession } from "../../src/session/provider";
@@ -69,7 +67,6 @@ function AuthenticatedStack({ userId }: { userId: string }) {
     const listener = AppState.addEventListener("change", state => {
       if (state === "active") void openPending();
     });
-    // The extension can finish while Mates remains active, without an AppState event.
     const timer = Platform.OS === "ios" ? setInterval(() => {
       if (AppState.currentState === "active") void openPending();
     }, 2000) : null;
@@ -90,7 +87,6 @@ function AuthenticatedStack({ userId }: { userId: string }) {
         if (now - timestamp >= 2_000) handledResponses.current.delete(key);
       }
 
-      // Remove only the notification the user opened; keep unrelated reminders and alerts.
       void Notifications.dismissNotificationAsync(response.notification.request.identifier).catch(() => {});
       const data = response.notification.request.content.data;
       const chatId = data?.chatId;
@@ -116,7 +112,6 @@ function AuthenticatedStack({ userId }: { userId: string }) {
         else router.push("/(app)");
         return;
       }
-      // A screen of the app itself (Friends, the computer) when there's no chat to open.
       if (data?.url === "/return-trips" && Array.isArray(data.returnTripIds)) {
         const ids = data.returnTripIds.filter((id): id is string => typeof id === "string" && uuid(id)).slice(0, 20);
         if (!ids.length) return;
@@ -127,7 +122,6 @@ function AuthenticatedStack({ userId }: { userId: string }) {
         router.push(data.url as never);
         return;
       }
-      // A mate's or group's result (a routine, a background task) opens in their chat.
       if (typeof chatId === "string") {
         router.push({ pathname: "/(app)", params: { notificationChatId: chatId, ...target } });
         return;
@@ -139,14 +133,12 @@ function AuthenticatedStack({ userId }: { userId: string }) {
     void Notifications.getLastNotificationResponseAsync().then(response => { if (response) { open(response); void Notifications.clearLastNotificationResponseAsync(); } }).catch(() => {});
     return () => listener.remove();
   }, [router]);
-  // An invite link opened before signing in opens now.
   useEffect(() => {
     void takePendingInvite().then((code) => { if (code) router.push({ pathname: "/connect", params: { c: code } }); });
   }, [router]);
   useEffect(() => {
     const refresh = () => {
       void refreshNotificationRegistration(() => tokenRef.current(), userId).catch(() => {
-        // Keep the last saved registration when the API or Expo is temporarily unavailable.
       });
     };
     refresh();
@@ -160,7 +152,6 @@ function AuthenticatedStack({ userId }: { userId: string }) {
     adapter: chats.list,
     runtimeHook: function CooperThreadRuntime() {
       const aui = useAui();
-      // Counts this phone's own runs, so history refreshes never overwrite a reply mid-stream.
       const streamingHere = useRef(0);
       const model = useMemo<ChatModelAdapter>(() => {
         const base = createChatModel(() => tokenRef.current(), () => aui.threadListItem.initialize());
@@ -188,23 +179,16 @@ function AuthenticatedStack({ userId }: { userId: string }) {
         let disposed = false;
         let busy = false;
         let loadingEarlier = false;
-        // This chat's runs as "id:updatedAt". Unknown until the first check, which still looks at
-        // the newest messages if the chat has runs: one may have finished after a reply's stream
-        // broke off (the app went to the background), with nothing left to change after.
         let fingerprint: string | null = null;
         let active = false;
         let lastCheck = 0;
         const remote = () => aui.threadListItem.getState().remoteId;
-        // Server rows into the open chat: only what changed is swapped in, so the rest of the chat
-        // keeps its rows and its place. Never while this phone is streaming a reply.
         const merge = (id: string, page: HistoryPage, keepHead = false) => {
           if (disposed || id !== remote() || streamingHere.current > 0) return undefined;
           const plan = planMerge(local.thread.export(), page.messages, { realParents: chats.parentsOf(id), serverHead: page.headId, keepHead });
           if (plan) local.thread.import(plan);
           return plan;
         };
-        // Runs change as a mate works elsewhere (a routine, a mission, the computer). Check often
-        // only while one is going in this chat; otherwise now and then, and on coming back.
         const check = async (force = false) => {
           const id = remote();
           if (disposed || busy || !id || streamingHere.current > 0 || AppState.currentState !== "active") return;
@@ -218,20 +202,17 @@ function AuthenticatedStack({ userId }: { userId: string }) {
             const next = runs.map(run => `${run.id}:${run.updatedAt}`).join("|");
             if (next !== fingerprint && (fingerprint !== null || runs.length > 0)) {
               const plan = merge(id, await history.refresh());
-              // Fell further behind than the newest few: fill the gap with a full page.
               const caughtUp = plan && !plan.connected ? merge(id, await history.refresh(true)) : plan;
-              if (caughtUp === undefined) return; // a reply started streaming; look again next time
+              if (caughtUp === undefined) return;
             }
             fingerprint = next;
-          } catch { /* Keep what's on screen while disconnected. */ }
+          } catch {   }
           finally { busy = false; }
         };
         const timer = setInterval(() => void check(), ACTIVE_CHECK);
         const listener = AppState.addEventListener("change", state => { if (state === "active") void check(true); });
         void check(true);
-        // A cached chat on screen picks up the server's newest page as soon as it arrives.
         const unfresh = chats.onFreshHistory((id, page) => void merge(id, page));
-        // Scrolling to the top loads the page above the oldest message on the branch on screen.
         const unearlier = chats.sync.paging.register(aui.threadListItem.getState().id, async () => {
           const id = remote();
           if (disposed || loadingEarlier || !id || streamingHere.current > 0) return;
@@ -243,7 +224,7 @@ function AuthenticatedStack({ userId }: { userId: string }) {
           loadingEarlier = true;
           try {
             merge(id, await history.loadEarlier(top), true);
-          } catch { /* Try again on the next scroll to the top. */ }
+          } catch {   }
           finally { loadingEarlier = false; }
         });
         return () => { disposed = true; clearInterval(timer); listener.remove(); unfresh(); unearlier(); };
@@ -264,7 +245,6 @@ function AuthenticatedStack({ userId }: { userId: string }) {
           <Stack.Screen name="return-trips" options={{ title: "Ready for you", headerLargeTitle: true, headerLargeTitleShadowVisible: false }} />
           <Stack.Screen name="ideas" options={{ title: "Ideas" }} />
           <Stack.Screen name="tasks" options={{ title: "Routines" }} />
-          {/* A modal sheet (swipe down to close), as for New mate: a formSheet gives its content no height, so it renders blank. */}
           <Stack.Screen name="routine" options={{ headerShown: false, presentation: "modal" }} />
           <Stack.Screen name="settings" options={{ title: "Settings" }} />
           <Stack.Screen name="morning-brief" options={{ title: "Morning brief", headerLargeTitle: true, headerLargeTitleShadowVisible: false }} />
@@ -304,7 +284,6 @@ export default function ProtectedLayout() {
   const session = useSession();
   const { isLoaded, userId } = useAuth();
   const { colors } = useTheme();
-  // The device cache loads behind the splash, so the first frame can show the last known chats.
   const cacheReady = useCacheReady(userId ?? null);
   if (session.status === "loading" || !isLoaded) {
     return (

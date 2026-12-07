@@ -31,10 +31,6 @@ export function GitHubMark({ color, size = 26 }: { color: string; size?: number 
   );
 }
 
-/**
- * Installs the mates' bot on GitHub (or, once installed, changes which repos it can reach), then
- * refreshes what it can see. Shared by Apps & connections and the Connect GitHub card in chat.
- */
 export function useConnectGitHub(returnPath = "connections") {
   const { getToken } = useAuth();
   const github = useGitHub();
@@ -44,7 +40,6 @@ export function useConnectGitHub(returnPath = "connections") {
     setBusy(true);
     haptic.light();
     try {
-      // GitHub hands back to this link (mates:// in builds, exp:// in Expo Go), closing the sheet.
       const returnTo = Linking.createURL(returnPath);
       const { url } = await runRequest<{ url: string }>(getToken, `github/install?returnTo=${encodeURIComponent(returnTo)}`,
       );
@@ -63,10 +58,8 @@ export function useConnectGitHub(returnPath = "connections") {
   return { github, busy, connect };
 }
 
-/** Lets the mates' bot into the user's GitHub so it can ship code and open pull requests. */
 export function GitHubCard({ isDark }: { isDark: boolean }) {
   const { github, busy, connect: open } = useConnectGitHub();
-  // Coding runs are a Pro and Max feature: say so here, before anyone connects expecting them.
   const plan = useUsage().data?.plan.id;
   const canCode = plan === "pro" || plan === "max";
   if (!github.data?.configured) return null;

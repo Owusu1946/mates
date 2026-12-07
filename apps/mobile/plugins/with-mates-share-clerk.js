@@ -1,7 +1,6 @@
 const { withMod } = require("expo/config-plugins");
 
 const CLERK_IOS_PACKAGE_URL = "https://github.com/clerk/clerk-ios.git";
-// Keep aligned with the ClerkKit version declared by @clerk/expo 4.10.0's podspec.
 const CLERK_IOS_VERSION = "1.6.1";
 const SHARE_TARGET_NAME = "MatesShareExtension";
 const PRODUCT_NAME = "ClerkKit";

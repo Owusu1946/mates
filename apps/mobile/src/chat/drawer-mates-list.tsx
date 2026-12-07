@@ -14,7 +14,6 @@ import { SwipeRow, type SwipeAction } from "./swipe-row";
 
 type Colors = { foreground: string; mutedForeground: string; muted: string; border: string; background: string };
 
-/** iOS's own swipe colours, so the buttons feel native: pin, more, remove. */
 const SWIPE = { pin: "#FF9500", more: "#8E8E93", remove: "#FF3B30" } as const;
 type Row = { type: "chat"; chat: ChatSummary } | { type: "section"; title: string } | { type: "earlier"; count: number };
 
@@ -22,7 +21,6 @@ const isPeople = (chat: ChatSummary) => chat.kind === "mate" || chat.kind === "g
 const isPinnedMate = (chat: ChatSummary) => chat.kind === "mate" && !!chat.pinnedAt;
 const nameOf = (chat: ChatSummary) => (chat.kind === "mate" ? chat.mate?.name ?? chat.title : chat.title);
 
-/** "14:05" today, "Yesterday", a weekday this week, otherwise "12 Nov". */
 export function shortTime(iso: string) {
   const date = new Date(iso);
   const now = new Date();
@@ -41,17 +39,12 @@ function previewLine(chat: ChatSummary) {
   return chat.kind === "group" ? `${from}: ${text}` : text;
 }
 
-/**
- * iOS actions feed the native preview menu; Android keeps its native alert dialog. Android's
- * dialog has no text prompt, so "Edit" opens the profile where the name can be changed.
- */
 function useRowMenu(onNavigate: () => void, onSelectMate: (mateId: string) => void) {
   const aui = useAui();
   const router = useRouter();
   const mates = useMates();
   const actions = useMateActions();
   const fail = (error: Error) => Alert.alert("Couldn’t update", error.message);
-  // A deleted conversation that is open falls back to Cooper rather than a dead chat.
   const leave = (deletedChatId: string) => {
     const cooper = mates.data?.mates.find((m) => m.isDefault);
     if (cooper && aui.threadListItem.getState().remoteId === deletedChatId) void aui.threads.switchToThread(cooper.chatId);
@@ -126,7 +119,6 @@ function useRowMenu(onNavigate: () => void, onSelectMate: (mateId: string) => vo
       { text: "Cancel", style: "cancel" as const },
     ]);
   };
-  /** Every action but the swipe's own (pin, remove), as the system's action sheet. */
   const openMore = (chat: ChatSummary) => {
     const more = actionsFor(chat).filter((action) => action.icon !== "pin" && action.icon !== "pin.slash" && !action.destructive);
     if (Platform.OS === "ios") {
@@ -138,7 +130,6 @@ function useRowMenu(onNavigate: () => void, onSelectMate: (mateId: string) => vo
     }
     Alert.alert(nameOf(chat), undefined, [...more.map((action) => ({ text: action.title, onPress: action.onPress })), { text: "Cancel", style: "cancel" as const }]);
   };
-  /** Swipe right to pin or unpin a mate; swipe left for More and Remove. */
   const swipesFor = (chat: ChatSummary): { leading: SwipeAction[]; trailing: SwipeAction[] } => {
     const actions = actionsFor(chat);
     const pin = actions.find((action) => action.icon === "pin" || action.icon === "pin.slash");
@@ -154,7 +145,6 @@ function useRowMenu(onNavigate: () => void, onSelectMate: (mateId: string) => vo
   return { actionsFor, openMenu, swipesFor };
 }
 
-/** A chat row's height: the 46pt avatar and 8pt above and below. */
 const ROW_HEIGHT = 62;
 
 function ChatRow({ chat, isLeadMate, colors, rowWidth, onPress, onLongPress, actions, selecting = false, selected = false }: { chat: ChatSummary; isLeadMate: boolean; colors: Colors; rowWidth: number; onPress: () => void; onLongPress: () => void; actions: ChatContextAction[]; selecting?: boolean; selected?: boolean }) {
@@ -231,10 +221,6 @@ function EarlierRow({ chat, colors, onPress }: { chat: ChatSummary; colors: Colo
   );
 }
 
-/**
- * The inbox's people: mates and groups by most recent message, then the user's earlier chats
- * from before mates existed. Reads its own query so it refreshes quietly whenever it opens.
- */
 export function MatesList({ open, query, colors, onSelect }: { open: boolean; query: string; colors: Colors; onSelect: () => void }) {
   const aui = useAui();
   const router = useRouter();
@@ -274,7 +260,6 @@ export function MatesList({ open, query, colors, onSelect }: { open: boolean; qu
   const pinned = all.filter(isPinnedMate);
   const people = all.filter((chat) => isPeople(chat) && !isPinnedMate(chat));
   const earlier = all.filter((chat) => !isPeople(chat));
-  // A search shows every match; otherwise earlier chats stay folded away.
   const expanded = showEarlier || !!q;
   const rows: Row[] = [
     ...(pinned.length ? [{ type: "section" as const, title: "Pinned" }, ...pinned.map((chat) => ({ type: "chat" as const, chat }))] : []),

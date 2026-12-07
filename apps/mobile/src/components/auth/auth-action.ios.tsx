@@ -12,7 +12,6 @@ import { haptic } from "../../haptics";
 import { authLayout, useAuthTheme } from "../../theme/auth";
 import type { AuthActionProps } from "./auth-action";
 
-// The universal Button renders SwiftUI on iOS. Keep native press and accessibility behavior.
 export function AuthAction({
   title,
   onPress,

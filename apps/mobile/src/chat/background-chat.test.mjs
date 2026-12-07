@@ -5,7 +5,6 @@ import ts from 'typescript';
 import { readRunStreamEvents } from '@muse-clone/client-core';
 import { activitySnapshot, isActivityStatus } from './activity-snapshot.ts';
 
-// Exercise the real generator with local transports; never load Expo or make network calls.
 const compiled = ts.transpileModule(readFileSync(new URL('./background-chat.ts', import.meta.url), 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, esModuleInterop: true },
 }).outputText;

@@ -14,7 +14,6 @@ import { howText, useWatchControl, useWatches, type Watch } from "../../src/watc
 
 const font = { regular: "DMSans_400Regular", medium: "DMSans_500Medium", semibold: "DMSans_600SemiBold", bold: "DMSans_700Bold" };
 
-/** Routines: work the mates do on a schedule, grouped by what needs you, what runs, and what's paused. */
 export default function RoutinesScreen() {
   const { getToken, userId } = useAuth();
   const { colors } = useTheme();
@@ -29,11 +28,9 @@ export default function RoutinesScreen() {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<Record<string, boolean>>({});
   const [showEnded, setShowEnded] = useState(false);
-  // The spinner follows a pull only; the list also refreshes itself in the background.
   const pull = usePullToRefresh(() => Promise.all([routines.refetch(), reminders.refetch(), watches.refetch()]));
   useFocusEffect(useCallback(() => void Promise.all([routines.refetch(), reminders.refetch(), watches.refetch()]), [routines.refetch, reminders.refetch, watches.refetch]));
 
-  /** Pause or resume a watch from its switch; the switch moves at once and settles on the reply. */
   const toggleWatch = async (watch: Watch) => {
     setError(null);
     setPending((p) => ({ ...p, [watch.watchId]: watch.status !== "active" }));
@@ -50,7 +47,6 @@ export default function RoutinesScreen() {
     }
   };
 
-  /** What a watch is doing, and a way to stop it. */
   const showWatch = (watch: Watch) => {
     haptic.light();
     Alert.alert(watch.title, [watch.condition, watch.lastNote ? `Now: ${watch.lastNote}` : "", `Then: ${watch.action}`, `${howText(watch)} until ${new Date(watch.expiresAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}.`].filter(Boolean).join("\n\n"), [
@@ -68,7 +64,6 @@ export default function RoutinesScreen() {
     router.push({ pathname: "/routine", params });
   };
 
-  /** Turn a routine on or off (or confirm a draft); the switch moves at once and settles on the reply. */
   const control = async (routine: Routine, action: "confirm" | "pause" | "resume") => {
     setError(null);
     setPending((p) => ({ ...p, [routine.id]: action !== "pause" }));
@@ -263,7 +258,6 @@ export default function RoutinesScreen() {
   );
 }
 
-/** A titled group of rows on one surface, separated by hairlines: no boxes around each row. */
 function Group({ title, caption, children }: { title?: string; caption?: string; children: ReactNode }) {
   const { colors } = useTheme();
   const rows = (Array.isArray(children) ? children : [children]).flat().filter(Boolean);
@@ -326,7 +320,6 @@ function Pill({ label, busy, onPress }: { label: string; busy?: boolean; onPress
   );
 }
 
-/** Placeholder rows in the shape of the list while the first load runs. */
 function Skeleton() {
   const { colors } = useTheme();
   return (

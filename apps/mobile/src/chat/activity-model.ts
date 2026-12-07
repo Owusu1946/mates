@@ -3,7 +3,6 @@ import type { WorkflowCard } from "@expojet/api-contract";
 export type ActivityStatus = NonNullable<WorkflowCard["activityStatus"]> | "unknown" | "stopping";
 export type ActivityMessageStatus = { type?: string; reason?: string };
 
-/** A detached transport is not evidence that server-side work was cancelled. */
 export function activityStatus(card: WorkflowCard, live: boolean, message?: ActivityMessageStatus): ActivityStatus {
   if (card.activityStatus && !["running", "queued"].includes(card.activityStatus)) return card.activityStatus;
   if (card.phase === "waiting") return "waiting";
@@ -28,7 +27,6 @@ export function activityLabel(card: WorkflowCard, status: ActivityStatus) {
   }
 }
 
-/** Only recorded timestamps can start or finish a clock; malformed dates never reach the UI. */
 export function activityElapsed(card: WorkflowCard, status: ActivityStatus, now: number): number | null {
   const start = card.startedAt ? Date.parse(card.startedAt) : NaN;
   const end = status === "running" || status === "queued" ? now : card.finishedAt ? Date.parse(card.finishedAt) : NaN;

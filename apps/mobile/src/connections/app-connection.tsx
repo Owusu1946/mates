@@ -198,7 +198,6 @@ export function ConnectionButton({
       const refreshed = await status.refetch();
       if (cancelled && !refreshed.data?.connected && !refreshed.data?.noAuth) {
         setPending(false);
-        // Dismissing the provider sheet is an intentional choice, not a failure.
       }
     } catch {
       show({ message: `Couldn’t connect ${app.name}.`, tone: "error" });

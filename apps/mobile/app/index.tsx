@@ -14,10 +14,8 @@ export default function IndexScreen() {
       </View>
     );
   }
-  // The introduction is for newcomers; people already signed in go straight to the app.
   if (!onboarding.complete && session.status === "unauthenticated") return <Redirect href="/(onboarding)" />;
   if (session.status === "unauthenticated") return <Redirect href="/(public)/sign-in" />;
-  // The share intent survives the sign-in route while this Android process stays alive.
   if (Platform.OS === "android" && getSharedPayloads().length) return <Redirect href="/(app)/share-receive" />;
   return <Redirect href="/(app)" />;
 }

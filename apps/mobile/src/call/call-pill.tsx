@@ -35,7 +35,6 @@ function LiveDot({ speaking }: { speaking: boolean }) {
   );
 }
 
-/** Floating return-to-call pill shown on every screen while a minimized call is live. */
 export function CallPill() {
   const call = useCall();
   const pathname = usePathname();

@@ -1,7 +1,6 @@
 import { Text, View } from "react-native";
 import { friendColour } from "./data";
 
-/** A friend's initial on their own warm colour. */
 export function FriendAvatar({ userId, name, size = 40 }: { userId: string; name: string; size?: number }) {
   return (
     <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: friendColour(userId), alignItems: "center", justifyContent: "center" }}>

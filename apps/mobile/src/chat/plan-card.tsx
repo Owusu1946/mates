@@ -15,12 +15,6 @@ import { ShimmerText } from "./shimmer-text";
 const GREEN = "#30A46C";
 type Undone = Record<string, "busy" | "done" | "failed">;
 
-/**
- * What a mate is about to do (one approval for the whole plan) or has done, without a box: a
- * summary line, then one compact row per action with its app's logo and quiet Open and Undo links.
- * Repeated finished actions fold into one row. Unticked actions are skipped; the server runs the
- * stored plan, so only the chosen ids travel back, never the actions themselves.
- */
 export function PlanCard({ state }: { state: WorkflowCard }) {
   const aui = useAui();
   const running = useAuiState((s) => s.thread.isRunning);
@@ -69,7 +63,6 @@ export function PlanCard({ state }: { state: WorkflowCard }) {
 
   return (
     <Animated.View style={{ marginVertical: 4, gap: 8 }}>
-      {/* The summary line: what's proposed, happening, or done. Finished, it folds the rows away. */}
       <Pressable
         accessibilityRole={finished ? "button" : "header"}
         accessibilityState={finished ? { expanded: open } : undefined}
@@ -110,7 +103,6 @@ export function PlanCard({ state }: { state: WorkflowCard }) {
   );
 }
 
-/** One action, or a run of the same action folded into one row that unfolds. */
 function ActionRow({ row, reviewing, selected, onToggle, undone, onUndo, zone }: { row: Row; reviewing: boolean; selected: Set<string>; onToggle: (id: string) => void; undone: Undone; onUndo: (action: Action) => void; zone: string }) {
   const { colors } = useTheme();
   const [open, setOpen] = useState(false);
@@ -145,7 +137,6 @@ function ActionRow({ row, reviewing, selected, onToggle, undone, onUndo, zone }:
         ) : null}
         {failedUndo && <Text style={{ color: colors.error, fontFamily: "DMSans_400Regular", fontSize: 12.5 }}>Couldn’t undo. Check the app directly.</Text>}
       </View>
-      {/* Quiet actions on the right: status while it runs, Open and Undo once done. */}
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginTop: 1 }}>
         {first.status === "running" && <ActivityIndicator size="small" color={colors.textMuted} />}
         {first.status === "skipped" && <Text style={{ color: colors.textMuted, fontFamily: "DMSans_500Medium", fontSize: 12.5 }}>Skipped</Text>}
@@ -176,7 +167,6 @@ function ActionRow({ row, reviewing, selected, onToggle, undone, onUndo, zone }:
         body
       )}
       {group && open && (
-        // Each one in the group, with its own Open and Undo.
         <Animated.View entering={FadeIn.duration(160)} style={{ marginLeft: 9.5, paddingLeft: 20.5, borderLeftWidth: 1, borderLeftColor: colors.border, gap: 8 }}>
           {row.actions.map((action) => {
             const when = action.details.find((d) => d.label === "When")?.value;
@@ -226,7 +216,6 @@ export function Pill({ label, strong, disabled, onPress }: { label: string; stro
   );
 }
 
-/** Points right when folded, down when open. */
 function Chevron({ open }: { open: boolean }) {
   const { colors } = useTheme();
   const style = useAnimatedStyle(() => ({ transform: [{ rotate: withTiming(open ? "0deg" : "-90deg", { duration: 180 }) }] }));

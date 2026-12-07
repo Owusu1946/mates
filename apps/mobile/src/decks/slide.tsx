@@ -3,11 +3,6 @@ import { memo, useMemo } from "react";
 import { Text, View } from "react-native";
 import Svg, { Circle, Line, Path, Polyline, Rect } from "react-native-svg";
 
-/**
- * One slide drawn natively from the same shapes the PowerPoint export uses, scaled to `width`.
- * Vectors (rules, boxes, arrows, charts) share one SVG in canvas units; text is native Text with
- * scaled sizes, so it stays sharp at thumbnail and full size alike.
- */
 const FONT = { regular: "DMSans_400Regular", bold: "DMSans_700Bold" };
 type SlideDeck = Pick<Deck, "theme" | "sources" | "slides" | "meta">;
 

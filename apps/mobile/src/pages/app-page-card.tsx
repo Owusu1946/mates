@@ -14,13 +14,6 @@ import { ShimmerText } from "../chat/shimmer-text";
 import { useTheme } from "../theme/provider";
 import { usePageActions } from "./use-page";
 
-/**
- * A live page a mate wrote, in its reply: the page itself in a web view, sized to its content
- * (48 to 720), and full screen on demand. The page loads from its signed address (no sign-in header
- * reaches it) and talks to the app through the shared bridge, which runs here: the theme, its
- * height, window.mates.send saying it in this chat as you, setContext telling the mate what it
- * shows, and state saved through the API. Links open in the browser.
- */
 
 type AppView = { pageId: string; version: number; title: string; height: number | null; uses: { uses: AppUse[]; apps: { app: string; tools: string[] }[] }; doc: string };
 
@@ -42,7 +35,6 @@ async function put(getToken: () => Promise<string | null>, path: string, body: u
   if (!response.ok) throw new Error("That didn’t save.");
 }
 
-/** Heights pages reported, so a page shown again starts at its own size. */
 const heights = new Map<string, number>();
 
 function AppPageView({ view, fill }: { view: AppView; fill?: boolean }) {
@@ -67,7 +59,6 @@ function AppPageView({ view, fill }: { view: AppView; fill?: boolean }) {
       adapter: {
         post: (message) => webview.current?.injectJavaScript(`window.__matesReceive&&window.__matesReceive(${JSON.stringify(JSON.stringify(message))});true;`),
         send: async (text) => {
-          // The chat's own composer: what the page says goes in as you, as a follow-up does.
           aui.thread.composer().setText(text);
           aui.thread.composer().send();
         },
@@ -91,7 +82,6 @@ function AppPageView({ view, fill }: { view: AppView; fill?: boolean }) {
           heights.set(view.pageId, next);
           if (!fill) setHeight(next);
         },
-        // A touch on the page, seen by this view rather than claimed by the page, unlocks its apps for a while.
         engaged: () => Date.now() < engagedUntil.current,
         now: () => Date.now(),
       },
@@ -118,10 +108,8 @@ function AppPageView({ view, fill }: { view: AppView; fill?: boolean }) {
           try {
             bridge.current?.handle(JSON.parse(event.nativeEvent.data));
           } catch {
-            // Not ours.
           }
         }}
-        // The page stays where it is; anything it tries to open goes to the browser instead.
         onShouldStartLoadWithRequest={(request) => {
           if (request.url === uri || request.url.startsWith("about:")) return true;
           if (/^(https?:|mailto:)/i.test(request.url)) void Linking.openURL(request.url);
@@ -132,14 +120,8 @@ function AppPageView({ view, fill }: { view: AppView; fill?: boolean }) {
   );
 }
 
-/** A neutral tint while drawing; the finished page brings the mate's own. */
 const DRAFT_ACCENT = { light: "#007aff", dark: "#0a84ff" };
 
-/**
- * A live page drawing itself as the mate writes it: its draft so far, asked for every 700ms, in the
- * same kit and theme as the finished page, with scripts off so nothing in it runs. The card turns
- * into the working page once it's saved.
- */
 function DraftView({ draftId, title }: { draftId: string; title: string }) {
   const { getToken, userId } = useAuth();
   const { colors } = useTheme();
@@ -197,7 +179,6 @@ export function AppPageCard({ state }: { state: WorkflowCard }) {
           <Pressable accessibilityRole="button" onPress={() => setFull(true)} hitSlop={8} style={{ paddingVertical: 4 }}>
             <Text style={{ fontFamily: "DMSans_500Medium", fontSize: 13, color: colors.textMuted }}>Open full screen</Text>
           </Pressable>
-          {/* The same share as a block page: personal details on it are confirmed first. */}
           <Pressable accessibilityRole="button" onPress={() => void actions.share(page.title)} hitSlop={8} style={{ paddingVertical: 4 }}>
             <Text style={{ fontFamily: "DMSans_500Medium", fontSize: 13, color: colors.textMuted }}>Share</Text>
           </Pressable>

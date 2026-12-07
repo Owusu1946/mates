@@ -3,10 +3,6 @@ import { Pressable, Text, TextInput, View, type TextInputProps } from "react-nat
 import { Icon } from "../ui/icon";
 import { authLayout, useAuthTheme } from "../../theme/auth";
 
-/**
- * A borderless field whose placeholder is its label; the outline appears only while focused. An
- * `error` outlines it in red and says what's wrong underneath; otherwise a `hint` can sit there.
- */
 export function AuthField({
   label,
   secureTextEntry,
@@ -88,7 +84,6 @@ export function AuthMessage({ message, success = false }: { message?: string | n
   );
 }
 
-/** A quiet text action. `lead` is muted text before the action ("New here? Create an account"). */
 export function AuthLink({
   title,
   lead,
@@ -124,7 +119,6 @@ export function AuthLink({
   );
 }
 
-/** "or" between the one-tap providers and the email form. */
 export function AuthDivider() {
   const { colors } = useAuthTheme();
   return (

@@ -7,7 +7,6 @@ import { useMateActions, useMates } from "../../../src/mates/data";
 import { GroupForm } from "../../../src/mates/group-form";
 import { useTheme } from "../../../src/theme/provider";
 
-/** A group's info: rename, change members and leader, or delete the group. */
 export default function GroupProfileScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { colors } = useTheme();
@@ -22,7 +21,6 @@ export default function GroupProfileScreen() {
   if (!mates.data) return <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.background }}>{mates.isError ? <Text style={{ color: colors.error }}>Couldn’t load this group.</Text> : <ActivityIndicator />}</View>;
   if (!group) return <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.background }}><Text style={{ color: colors.textSecondary }}>This group no longer exists.</Text></View>;
 
-  // If the deleted conversation is the open one, fall back to Cooper rather than a dead chat.
   const leave = (deletedChatId: string) => {
     router.back();
     const cooper = mates.data?.mates.find((m) => m.isDefault);

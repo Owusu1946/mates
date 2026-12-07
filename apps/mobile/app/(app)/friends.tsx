@@ -20,7 +20,6 @@ const EMAIL_RESULT: Record<EmailInviteStatus, { message: string; tone: "success"
   not_found: { message: "", tone: "info" },
 };
 
-/** One line for what a friend's mate may do without asking. */
 function summary(p: FriendPermissions) {
   const allowed = [p.freeTimes && "free times", p.messages && "updates", p.answers && "answers"].filter(Boolean) as string[];
   if (!allowed.length) return "Asks you before anything";
@@ -28,10 +27,6 @@ function summary(p: FriendPermissions) {
   return list.charAt(0).toUpperCase() + list.slice(1);
 }
 
-/**
- * Friends: people whose mates work with yours. Invite by link (WhatsApp, SMS…) or by
- * email, accept requests, and choose per friend whether your mate shares when you're free or asks.
- */
 export default function FriendsScreen() {
   const { colors } = useTheme();
   const toast = useToast();
@@ -82,7 +77,6 @@ export default function FriendsScreen() {
     });
   };
 
-  // Friends find you by name, so it comes first: one question, then the rest of Friends.
   if (me.isSuccess && !me.data.name) {
     return (
       <ScrollView style={{ flex: 1, backgroundColor: colors.background }} contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 56, gap: 22 }}>

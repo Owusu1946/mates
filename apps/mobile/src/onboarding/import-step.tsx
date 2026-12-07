@@ -13,10 +13,6 @@ import { useTheme } from "../theme/provider";
 
 const MARKS: ImportSource[] = ["chatgpt", "claude", "gemini", "grok"];
 
-/**
- * The last step of setup: bring what ChatGPT, Claude, Gemini or Grok knows, so the new mate
- * doesn't start from zero. Always skippable; the same import lives in Settings → Memory.
- */
 export function ImportStep({ mate, onDone }: { mate: { name: string; gradient: Gradient; shape?: string }; onDone: () => void }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();

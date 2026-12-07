@@ -1,7 +1,6 @@
 import * as Haptics from "expo-haptics";
 import { Platform } from "react-native";
 
-/** No-ops on web and ignores failures on devices without haptic motors. */
 export const haptic = {
   selection: () => {
     if (Platform.OS === "web") return;

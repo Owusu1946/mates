@@ -20,7 +20,6 @@ function ago(iso: string | null) {
   return days <= 0 ? "Used today" : days === 1 ? "Used yesterday" : days < 30 ? `Used ${days} days ago` : `Used ${new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" })}`;
 }
 
-/** What mates may do without asking, from "Always allow" on an approval card; each one removable. */
 export default function PermissionsScreen() {
   const { getToken, userId } = useAuth();
   const { colors } = useTheme();
@@ -35,7 +34,6 @@ export default function PermissionsScreen() {
       return ((await response.json()) as unknown as { grants: Grant[] }).grants;
     },
   });
-  // Names and logos for the apps the grants are for.
   const apps = useQuery({
     queryKey: ["connected-apps", userId, "permissions"],
     staleTime: 5 * 60_000,

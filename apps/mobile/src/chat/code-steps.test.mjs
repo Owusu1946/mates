@@ -33,7 +33,6 @@ test("groups setup, coding, the run's own checks and the pull request", () => {
     "Opened PR #12",
   ]);
   assert.deepEqual(groups.setup, ["Starting the computer", "Cloning owner/app", "Installing dependencies with pnpm"]);
-  // The coder's own "Running pnpm test" stays with coding; the run's check (followed by its result) moves.
   assert.deepEqual(groups.coding, ["Starting the coder", "Reading src/app.tsx", "Running pnpm test", "Editing src/app.tsx", "Fixing test (try 1 of 3)", "Editing src/app.tsx"]);
   assert.deepEqual(groups.checks, ["Running pnpm test", "pnpm test failed", "Running pnpm test", "pnpm test passed"]);
   assert.deepEqual(groups.pr, ["Pushing mates/add-thing", "Opening the pull request", "Opened PR #12"]);

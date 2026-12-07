@@ -17,11 +17,6 @@ const STATUS: Record<string, string> = {
   editing: "Updating slides",
 };
 
-/**
- * A deck in the chat, the way an image or file sits in a reply: the cover slide large and rounded,
- * with the title and a quiet share button under it. No box around it. While it's being made, the
- * first finished slide becomes the cover and a thin bar shows progress.
- */
 export function DeckCard({ state }: { state: WorkflowCard }) {
   const { colors } = useTheme();
   const { getToken } = useAuth();

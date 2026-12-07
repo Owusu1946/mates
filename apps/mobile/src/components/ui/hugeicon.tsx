@@ -1,7 +1,6 @@
 import { SVG } from "@mhaadi/svg/react-native";
 import { iconSource, type IconData } from "@muse-clone/client-core/svg";
 
-/** Native icons share BetterSVG's source parsing and colour overrides with the web apps. */
 export function HugeiconsIcon({
   icon,
   size = 24,

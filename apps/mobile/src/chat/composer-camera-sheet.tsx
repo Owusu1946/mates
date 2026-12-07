@@ -45,21 +45,16 @@ export function ComposerCameraSheet({
   openRef.current = isOpen;
 
   const handleCapture = async () => {
-    // One capture at a time: a second tap while the first photo saves would take another.
     if (capturingRef.current) return;
     capturingRef.current = true;
     setIsCapturing(true);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
 
-    // The flash is a blink on tap, not a cover: the full-resolution capture can take a second or
-    // more (longer with the flash on), and holding the white over it read as a blank sheet. The
-    // live preview stays visible meanwhile (expo-camera advises against capturing while paused).
     setIsShutterFlashing(true);
     setTimeout(() => setIsShutterFlashing(false), 60);
 
     let captured: { uri: string; width: number; height: number } | null = null;
     try {
-      // Full quality here: the composer downscales once, so re-encoding twice would blur text.
       const photo = await cameraRef.current?.takePictureAsync({ quality: 1 });
       if (photo?.uri) captured = { uri: photo.uri, width: photo.width, height: photo.height };
     } catch (err) {
@@ -69,9 +64,8 @@ export function ComposerCameraSheet({
       setIsCapturing(false);
     }
 
-    if (!captured) return; // Stay open so the user can try again.
-    if (!openRef.current) return; // Closed while it saved: the user backed out of this photo.
-    // Straight to the composer, which shows the photo at once while it uploads.
+    if (!captured) return;
+    if (!openRef.current) return;
     onCapture(captured);
     onClose();
   };
@@ -112,14 +106,12 @@ export function ComposerCameraSheet({
       <BottomSheet
         isPresented={isOpen}
         onDismiss={onClose}
-        // One detent keeps the camera filling the sheet.
         snapPoints={[{ fraction: 0.7 }]}
         contentPadding={0}
         showDragIndicator={false}
         containerColor="#000000"
         modifiers={sheetModifiers}
       >
-        {/* Sized by the sheet, so the camera fills whatever height the platform gives it. */}
         <RNHostView>
           <View style={styles.sheetContainer}>
             {!permission?.granted ? (
@@ -144,7 +136,6 @@ export function ComposerCameraSheet({
               </View>
             ) : (
               <View style={styles.cameraFillContainer}>
-                {/* Camera Preview - pointerEvents none guarantees it cannot intercept touches */}
                 <CameraView
                   ref={cameraRef}
                   style={StyleSheet.absoluteFill}
@@ -156,7 +147,6 @@ export function ComposerCameraSheet({
                   pointerEvents="none"
                 />
 
-                {/* Shutter blink: in on tap, straight back out, whatever the capture is doing */}
                 {isShutterFlashing && (
                   <Animated.View
                     pointerEvents="none"

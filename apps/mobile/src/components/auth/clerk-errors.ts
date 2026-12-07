@@ -14,7 +14,6 @@ const FIELD_OF: Record<string, AuthFieldName> = {
   code: "code",
 };
 
-/** Clearer words than the API's for the errors people actually hit. */
 const FRIENDLY: Record<string, string> = {
   form_identifier_exists: "There’s already an account with this email.",
   form_identifier_not_found: "There’s no account with this email.",
@@ -28,10 +27,6 @@ const FRIENDLY: Record<string, string> = {
   user_locked: "Too many attempts. This account is locked for a while; try again later.",
 };
 
-/**
- * Reads a Clerk error into a message for the screen and messages for the fields they belong to.
- * Clerk's `message` is meant for developers; `longMessage` is the user-facing text.
- */
 export function readClerkError(error: unknown, fallback = "Something went wrong. Please try again."): ReadError {
   const list = ((error as { errors?: ApiError[] } | null)?.errors ?? []).filter(Boolean);
   const fields: FieldErrors = {};
@@ -54,11 +49,6 @@ export function readClerkError(error: unknown, fallback = "Something went wrong.
 
 export const isEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value.trim());
 
-/**
- * The instance's minimum password length, so sign-up can say it up front instead of after a failed
- * attempt. Read from Clerk's loaded environment; undefined if it isn't available, in which case
- * Clerk's own error still lands under the password field.
- */
 export function usePasswordMinLength(): number | undefined {
   const clerk = useClerk() as unknown as { __internal_environment?: { userSettings?: { passwordSettings?: { min_length?: number } } } | null };
   const length = clerk.__internal_environment?.userSettings?.passwordSettings?.min_length;

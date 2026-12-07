@@ -2,7 +2,6 @@ import { useAuth } from "@clerk/expo";
 import { useQuery } from "@tanstack/react-query";
 import { runRequest } from "../chat/background-chat";
 
-/** What a routine does and when, as the API stores it. Weekdays run 1 (Monday) to 7 (Sunday). */
 export type RoutineSpec = { title: string; prompt: string; frequency: "once" | "daily" | "weekly"; timezone: string; time: string; weekday: number | null; onceAt: string | null };
 export type RoutineStatus = "draft" | "active" | "paused" | "cancelled" | "finished";
 export type Routine = { id: string; title: string; spec: RoutineSpec; version: number; status: RoutineStatus; nextRunAt: string | null };
@@ -32,13 +31,11 @@ export function useReminders() {
   return useQuery({ queryKey: remindersKey(userId), queryFn: async () => (await runRequest<{ reminders: Reminder[] }>(getToken, "reminders")).reminders, refetchInterval: 30_000 });
 }
 
-/** "08:00" as the reader's clock shows it ("8:00 AM" or "08:00"). */
 export function clockTime(time: string) {
   const [h, m] = time.split(":").map(Number);
   return new Date(Date.UTC(2000, 0, 1, h ?? 0, m ?? 0)).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
 }
 
-/** When it runs, in plain words: "Every day at 8:00 AM", "Mondays at 9:00 AM", "Once, Fri 14 Nov at 3:00 PM". */
 export function scheduleText(spec: RoutineSpec) {
   if (spec.frequency === "daily") return `Every day at ${clockTime(spec.time)}`;
   if (spec.frequency === "weekly") return `${WEEKDAYS[(spec.weekday ?? 1) - 1]}s at ${clockTime(spec.time)}`;
@@ -47,7 +44,6 @@ export function scheduleText(spec: RoutineSpec) {
   return `Once, ${at.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", timeZone: spec.timezone })} at ${at.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", timeZone: spec.timezone })}`;
 }
 
-/** How soon the next run is: "in 25 min", "in 3 h", "tomorrow", "in 4 days". */
 export function untilText(iso: string | null, now = Date.now()) {
   if (!iso) return null;
   const minutes = Math.round((new Date(iso).getTime() - now) / 60_000);
@@ -61,7 +57,6 @@ export function untilText(iso: string | null, now = Date.now()) {
 
 export const isEnded = (routine: Routine) => routine.status === "cancelled" || routine.status === "finished";
 
-/** Ready-made routines to start from when there are none yet. */
 export const TEMPLATES: { key: string; title: string; caption: string; spec: Omit<RoutineSpec, "timezone" | "onceAt"> }[] = [
   {
     key: "briefing",

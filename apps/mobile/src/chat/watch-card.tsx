@@ -10,10 +10,6 @@ import { ChatIcon } from "./chat-icon";
 
 const font = { regular: "DMSans_400Regular", medium: "DMSans_500Medium", semibold: "DMSans_600SemiBold" };
 
-/**
- * A watch set up in chat: what it's watching for, how it's checked, the latest reading, and what
- * happens when it fires. Set like a reply, not a boxed card; kept current from the watches list.
- */
 export function WatchCard({ state }: { state: WorkflowCard }) {
   const { colors } = useTheme();
   const mateName = useMateName();

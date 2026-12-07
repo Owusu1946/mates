@@ -3,7 +3,6 @@ import type { WorkflowCard } from "@expojet/api-contract";
 type Code = NonNullable<WorkflowCard["code"]>;
 type Computer = NonNullable<WorkflowCard["computer"]>;
 
-/** Outcome copy for a terminal coding run. Active runs use their live activity label. */
 export function codeOutcome(code: Code): string {
   if (code.status === "failed") return "Couldn’t finish";
   if (code.status === "cancelled") return "Stopped";

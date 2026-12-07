@@ -1,14 +1,5 @@
-/**
- * Where each assistant keeps what it knows about you, and how to ask for it. None of them put
- * memories in their data export, so Mates does what Claude, Gemini and Grok do for imports: a
- * prompt the user runs in the old assistant, whose answer they paste back here.
- */
 export type ImportSource = "chatgpt" | "claude" | "gemini" | "grok" | "other";
 
-/**
- * Modelled on Anthropic's published import prompt: everything in one code block (one tap to copy),
- * dated lines so the newer of two conflicting facts wins, and a check that nothing was left out.
- */
 const BASE_PROMPT = `I'm moving to another assistant and need to export what you know about me. List every memory you have stored about me, as well as any context you've learned about me from our past conversations.
 
 Output everything in a single code block so I can easily copy it. Format each entry as:
@@ -27,12 +18,9 @@ Do not summarise, group or leave out entries. Leave out passwords, PINs and card
 type Source = {
   id: ImportSource;
   name: string;
-  /** Opens the assistant; `prefill` when the link carries the prompt into its message box. */
   url?: (prompt: string) => string;
   prefill: boolean;
-  /** One line added to the prompt for what this assistant keeps. */
   extra?: string;
-  /** What to do once there. */
   hint: string;
 };
 
@@ -57,7 +45,6 @@ export const SOURCES: Source[] = [
   {
     id: "gemini",
     name: "Gemini",
-    // Gemini ignores prompts in links, so the clipboard carries it.
     url: () => "https://gemini.google.com/app",
     prefill: false,
     extra: "Include your saved instructions and what you've learned from our past chats.",
@@ -83,7 +70,6 @@ export function promptFor(source: Source) {
   return source.extra ? `${BASE_PROMPT}\n\n${source.extra}` : BASE_PROMPT;
 }
 
-/** "Imported from ChatGPT", for the Memory screen's source line and group delete. */
 export function importedFrom(memorySource: string) {
   if (!memorySource.startsWith("import:")) return null;
   const source = SOURCES.find((item) => item.id === memorySource.slice("import:".length));

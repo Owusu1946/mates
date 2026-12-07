@@ -27,12 +27,10 @@ function ClerkSession({ children }: PropsWithChildren) {
     user: auth.isSignedIn && user ? { id: user.id, displayName: user.fullName ?? user.primaryEmailAddress?.emailAddress ?? undefined } : null,
     signIn: () => {},
     signOut: () => { void (async () => {
-      // Invalidate the purchase identity before Clerk begins signing out.
       void identifyPurchases(null).catch((error) => console.warn("purchase_identity_failed", error));
       if (auth.userId) await disableNotifications(auth.getToken, auth.userId).catch(() => {});
       const userId = auth.userId;
       await auth.signOut();
-      // Nothing of this account's chats stays on the device.
       if (userId) {
         await clearCache(userId);
         clearShareContext();

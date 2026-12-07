@@ -21,7 +21,6 @@ const THEMES: { label: string; value: ThemeMode }[] = [
 ];
 type SFSymbol = NonNullable<React.ComponentProps<typeof Label>["systemImage"]>;
 
-/** Everything the page shows and does, shared by the iOS and Android layouts. */
 function useSettings() {
   const session = useSession();
   const { getToken } = useAuth();
@@ -38,7 +37,6 @@ function useSettings() {
       const response = await createApiClient(getToken).v1.account.$delete();
       if (!response.ok) throw new Error();
       haptic.success();
-      // The sign-in no longer exists; clearing the local session is all that's left.
       await Promise.resolve(session.signOut()).catch(() => undefined);
       router.replace("/(public)/sign-in");
     } catch {
@@ -75,7 +73,6 @@ function useSettings() {
     openApps: () => router.navigate("/connections"),
     openPermissions: () => router.navigate("/permissions"),
     openFriends: () => router.navigate("/friends"),
-    // Typed routes catch up on the next dev-server start.
     openTexting: () => router.navigate("/texting" as never),
     openNotifications: () => void Linking.openSettings(),
     openMorningBrief: () => router.navigate("/morning-brief"),
@@ -99,10 +96,6 @@ function useSettings() {
 
 type Settings = ReturnType<typeof useSettings>;
 
-/**
- * The row's short value, one line like Settings' own: the plan, with a percentage only once an
- * allowance is nearly used ("Starter · 85%"), or "Limit reached". The detail lives a tap away.
- */
 function usageSummary(usage: Usage | undefined, trialEnd: string | null) {
   if (!usage) return "";
   if (usage.plan.id === "none") return "No plan";
@@ -112,7 +105,6 @@ function usageSummary(usage: Usage | undefined, trialEnd: string | null) {
   return fullest >= NEARLY_USED_PCT ? `${usage.plan.label} · ${fullest}%` : usage.plan.label;
 }
 
-/** A tappable row that opens something: icon, title, an optional value, and the system chevron. */
 function LinkRow({ title, icon, color, value, external, onPress }: { title: string; icon: SFSymbol; color: string; value?: string; external?: boolean; onPress: () => void }) {
   return (
     <Button onPress={onPress} modifiers={[buttonStyle("plain")]}>
@@ -126,9 +118,7 @@ function LinkRow({ title, icon, color, value, external, onPress }: { title: stri
   );
 }
 
-/** iOS: pure SwiftUI (Form, Label, Picker), so rows size themselves exactly like Settings. */
 function IosSettings({ s }: { s: Settings }) {
-  // UIKit's systemGroupedBackground: the header takes the form's own colour, so they read as one surface.
   const grouped = s.isDark ? "#000000" : "#F2F2F7";
   return (
     <>
@@ -181,7 +171,6 @@ function IosSettings({ s }: { s: Settings }) {
   );
 }
 
-/** Android: Material 3 grouped rows; each section already draws the row surface. */
 function AndroidSettings({ s }: { s: Settings }) {
   const title = { color: s.colors.text, fontSize: 17 };
   const muted = { color: s.colors.textMuted, fontSize: 14 };

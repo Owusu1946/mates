@@ -13,10 +13,6 @@ type Action = "confirm" | "pause" | "resume" | "cancel";
 
 const HEADINGS: Record<string, string> = { active: "Scheduled", paused: "Paused", cancelled: "Cancelled", finished: "Done", draft: "Schedule draft" };
 
-/**
- * A routine set up in chat. It's active as soon as it's asked for, so the card reports it and
- * offers Pause and Cancel; older draft cards keep their Confirm button.
- */
 export function ScheduleCard({ state }: { state: WorkflowCard }) {
   const { colors } = useTheme();
   const { getToken, userId } = useAuth();

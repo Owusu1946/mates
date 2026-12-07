@@ -22,12 +22,10 @@ export type DeckView = {
   error: string | null;
 };
 
-/** Still being made or changed: the card and viewer poll until it settles. */
 export const deckBusy = (status: DeckStatus | undefined) => status === "queued" || status === "outlining" || status === "writing" || status === "editing";
 
 export const deckKey = (userId: string | null | undefined, deckId: string) => ["deck", userId, deckId] as const;
 
-/** A deck kept live while it builds or changes; settled decks are read once. */
 export function useDeck(deckId: string | undefined) {
   const { getToken, userId } = useAuth();
   return useQuery({
@@ -35,13 +33,10 @@ export function useDeck(deckId: string | undefined) {
     enabled: !!deckId,
     queryFn: async () => (await runRequest<{ deck: DeckView; card: WorkflowCard }>(getToken, `decks/${deckId}`)).deck,
     refetchInterval: (query) => (deckBusy(query.state.data?.status) ? 1_500 : false),
-    // A finished deck is fresh for a while, so cards scrolled back into view don't refetch it; it
-    // can still change later (an edit from chat), so not for good.
     staleTime: (query) => (deckBusy(query.state.data?.status) ? 0 : 30_000),
   });
 }
 
-/** Downloads the deck as PowerPoint and opens the share sheet (AirDrop, Mail, Files, PowerPoint…). */
 export async function shareDeck(getToken: () => Promise<string | null>, deck: Pick<DeckView, "id" | "title" | "version">) {
   const base = resolveApiUrl();
   const token = await getToken();

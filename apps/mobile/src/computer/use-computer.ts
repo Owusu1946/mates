@@ -8,19 +8,11 @@ import { useMates } from "../mates/data";
 export type ComputerStatus = { available: false } | ({ available: true } & ComputerView);
 export type ComputerKey = "Enter" | "Tab" | "Backspace" | "Escape" | "Up" | "Down" | "Left" | "Right";
 
-/** Amber, the mates' own warm colour, for "it needs you". */
 export const NEEDS_YOU = "#d27e41";
 
-/**
- * How many mounted screens show the live view right now. Only those count as watching: a poll from
- * the chat header alone must not keep an idle desktop on.
- */
+// Header polling must not keep an idle desktop on; count only mounted live views.
 let watchers = 0;
 
-/**
- * The user's computer, shared by every screen that shows it. Polls fast while it's starting, on or a
- * mate is working, and slowly while it's off. Pass `watching` from screens that show the live view.
- */
 export function useComputer(options?: { enabled?: boolean; watching?: boolean }) {
   const { getToken, userId } = useAuth();
   const client = useQueryClient();
@@ -67,7 +59,6 @@ export function useComputer(options?: { enabled?: boolean; watching?: boolean })
     available: !!data?.available,
     loading: query.isPending,
     view,
-    /** The driving mate's name and colour, for the status dot and captions. */
     driver: driver ? { name: driver.name, color: driver.gradient[1] } : null,
     working: view?.goal?.status === "running",
     needsYou: view?.goal?.status === "waiting" && view.goal.waitingFor !== "user_control",

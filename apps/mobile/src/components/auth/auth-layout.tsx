@@ -11,10 +11,6 @@ import { LiquidGlassButton } from "../ui/liquid-glass-button";
 
 const HERO = 150;
 
-/**
- * Every auth screen. `hero` is the welcome: Cooper centred above the title, actions at the
- * bottom. Otherwise a step: a glass back button, a left-aligned title, and the form under it.
- */
 export function AuthLayout({
   children,
   title,
@@ -70,7 +66,6 @@ export function AuthLayout({
             </View>
           </View>
         ) : (
-          // Keyed by title so each step eases in rather than snapping.
           <Animated.View key={title} entering={FadeIn.duration(220)} style={{ gap: 8, paddingTop: 20, paddingBottom: 28 }}>
             <Text accessibilityRole="header" style={{ fontSize: authLayout.compactTitleSize, lineHeight: 38, letterSpacing: -1.2, fontWeight: "600", color: colors.text }}>
               {title}

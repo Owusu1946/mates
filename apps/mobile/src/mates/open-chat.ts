@@ -2,10 +2,6 @@ import { useAui } from "@assistant-ui/react-native";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 
-/**
- * Opens a chat that may have been created moments ago (by a mate, during a reply): the chat and
- * mate lists are refreshed first, so the header shows who it's with instead of the lead mate.
- */
 export function useOpenChat() {
   const aui = useAui();
   const client = useQueryClient();
@@ -19,7 +15,6 @@ export function useOpenChat() {
   );
 }
 
-/** A card announcing new mates or groups: the lists pick them up as soon as it appears. */
 export function useRefreshCrew() {
   const client = useQueryClient();
   return useCallback(() => {

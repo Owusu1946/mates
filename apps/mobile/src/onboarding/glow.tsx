@@ -3,7 +3,6 @@ import { escapeSvgAttribute } from "@muse-clone/client-core/svg";
 import { useId } from "react";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 
-/** A soft colour bloom that fades to nothing at its edges; sits behind a hero. */
 export function Glow({ color, size, opacity = 0.55, style,
 }: { color: string; size: number; opacity?: number; style?: StyleProp<ViewStyle>;
 }) {

@@ -7,7 +7,6 @@ import type { UsageResponse } from "@expojet/api-contract";
 
 type GetToken = () => Promise<string | null>;
 
-/** The store accepted the transaction, but the server hasn't confirmed the plan yet. */
 export class PurchaseSyncError extends Error {
   constructor(action: "purchase" | "restore", options: { cause: unknown }) {
     const unavailable = options.cause instanceof ApiError && options.cause.status === 404;
@@ -36,7 +35,6 @@ function apiKey(): string | undefined {
 
 export { purchaseUserCancelled } from "./purchase-user-cancelled";
 
-/** RevenueCat logs cancellations at error level; don't surface those as LogBox errors in dev. */
 function configureDevPurchaseLogging() {
   Purchases.setLogHandler((level, message) => {
     const text = `[RevenueCat] ${message}`;
@@ -115,7 +113,6 @@ export function showManageSubscriptions(): Promise<void> {
   });
 }
 
-/** Retries a store-to-server sync that failed after a purchase or restore, once the app opens again. */
 export function retryPendingPurchaseSync(userId: string, getToken: GetToken) {
   return enqueue(async () => {
     if (!configured || currentUserId !== userId || desiredUserId !== userId) return false;

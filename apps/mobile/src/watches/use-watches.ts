@@ -6,7 +6,6 @@ import { runRequest } from "../chat/background-chat";
 export type Watch = NonNullable<WorkflowCard["watch"]>;
 export type WatchAction = "pause" | "resume" | "cancel" | "renew";
 
-/** Every watch the user has, newest first, kept fresh while a card or the Routines screen is open. */
 export function useWatches() {
   const { getToken, userId } = useAuth();
   return useQuery({
@@ -17,7 +16,6 @@ export function useWatches() {
   });
 }
 
-/** Pause, resume, cancel or keep watching; refreshes every view of the watches after. */
 export function useWatchControl() {
   const { getToken } = useAuth();
   const client = useQueryClient();
@@ -36,5 +34,4 @@ export const STATUS_TEXT: Record<Watch["status"], string> = {
   failed: "Couldn’t keep watching",
 };
 
-/** "Checks every 4 hours" or "Waits for Gmail". */
 export const howText = (watch: Pick<Watch, "every" | "app">) => (watch.every ? `Checks ${watch.every}` : `Waits for ${watch.app ? watch.app.charAt(0).toUpperCase() + watch.app.slice(1) : "the app"}`);

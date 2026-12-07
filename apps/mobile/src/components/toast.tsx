@@ -13,7 +13,6 @@ type ToastState = ToastOptions & { id: number };
 type ToastContextValue = { show: (options: ToastOptions) => void; dismiss: () => void };
 const ToastContext = createContext<ToastContextValue | null>(null);
 
-/** One app-wide toast, rendered over native iOS sheets as well as ordinary screens. */
 export function ToastProvider({ children }: PropsWithChildren) {
   const [toast, setToast] = useState<ToastState | null>(null);
   const show = useCallback((options: ToastOptions) => setToast({ ...options, id: Date.now() }), []);

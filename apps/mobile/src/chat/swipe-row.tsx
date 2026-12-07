@@ -6,32 +6,22 @@ import { scheduleOnRN } from "react-native-worklets";
 import { haptic } from "../haptics";
 import { ChatIcon, type ChatIconName } from "./chat-icon";
 
-/**
- * A chat row you swipe, the way Messages and WhatsApp do: right for its quick action (pin), left
- * for More and Remove. The row follows your finger on the UI thread; past FULL_SWIPE a tick says
- * letting go will do the side's main action, and it does. Only one row stays open at a time.
- */
 
 export type SwipeAction = { label: string; icon: ChatIconName; color: string; onPress: () => void };
 
-/** Each revealed button's width. */
 const BUTTON = 76;
-/** Dragged this far, letting go does the side's first action. */
 const FULL_SWIPE = 190;
 
-/** The open row, so opening another closes it. */
 let openRow: SwipeableMethods | null = null;
 
 function Actions({ actions, side, translation, close }: { actions: SwipeAction[]; side: "left" | "right"; translation: SharedValue<number>; close: () => void }) {
   const width = actions.length * BUTTON;
-  // A tick when the drag crosses into (or back out of) a full swipe.
   useAnimatedReaction(
     () => Math.abs(translation.value) >= FULL_SWIPE,
     (full, was) => {
       if (was !== null && full !== was) scheduleOnRN(haptic.selection);
     },
   );
-  // Dragged past the buttons, they stretch to fill the gap rather than leave it empty.
   const fill = useAnimatedStyle(() => ({ width: Math.max(width, Math.abs(translation.value)) }));
   return (
     <Animated.View style={[{ flexDirection: side === "left" ? "row" : "row-reverse" }, fill]}>
@@ -45,7 +35,6 @@ function Actions({ actions, side, translation, close }: { actions: SwipeAction[]
 function ActionButton({ action, index, count, translation, close }: { action: SwipeAction; index: number; count: number; translation: SharedValue<number>; close: () => void }) {
   const style = useAnimatedStyle(() => {
     const dragged = Math.abs(translation.value);
-    // Buttons grow in one after another as the row opens; on a full swipe the first takes the space.
     const shown = interpolate(dragged, [BUTTON * index, BUTTON * (index + 1)], [0, 1], Extrapolation.CLAMP);
     const full = dragged >= FULL_SWIPE;
     return {
@@ -75,7 +64,6 @@ function ActionButton({ action, index, count, translation, close }: { action: Sw
 
 export function SwipeRow({ children, leading, trailing, enabled = true, background }: { children: ReactNode; leading: SwipeAction[]; trailing: SwipeAction[]; enabled?: boolean; background: string }) {
   const swipeable = useRef<SwipeableMethods>(null);
-  // How far the row was dragged when it settled open: a full swipe does the side's first action.
   const lastTranslation = useRef<SharedValue<number> | null>(null);
   const close = () => swipeable.current?.close();
   return (
@@ -113,7 +101,6 @@ export function SwipeRow({ children, leading, trailing, enabled = true, backgrou
         return <Actions actions={trailing} side="right" translation={translation} close={close} />;
       } : undefined}
     >
-      {/* The row covers the buttons until it's dragged aside. */}
       <View style={{ backgroundColor: background }}>{children}</View>
     </ReanimatedSwipeable>
   );

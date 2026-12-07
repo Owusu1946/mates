@@ -4,7 +4,6 @@ type RideData = NonNullable<WorkflowCard["rides"]>;
 const failedStatus = (status?: string) => status === "failed" || status === "unavailable";
 const priced = (amount: number | undefined, currency: string | undefined) => typeof amount === "number" && Number.isFinite(amount) && amount >= 0 && Boolean(currency?.trim());
 
-/** Keep provider failures separate from empty results, and links attached to their original option. */
 export function ridePresentation(data: RideData) {
   const delivery = data.service === "delivery";
   const includeRides = data.mode !== "transit" || delivery;

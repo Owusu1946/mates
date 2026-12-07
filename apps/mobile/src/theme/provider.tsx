@@ -53,7 +53,6 @@ export function ThemeProvider({ children }: PropsWithChildren) {
   const colors = colorScheme === "dark" ? darkColors : lightColors;
 
   useEffect(() => {
-    // Keep native appearance aligned with the persisted theme.
     Appearance.setColorScheme?.(mode === "system" ? systemScheme : resolvedMode);
   }, [mode, resolvedMode, systemScheme]);
 

@@ -9,7 +9,6 @@ import { MAX_BIO_CHARS } from "./about-data";
 
 const font = { regular: "DMSans_400Regular", medium: "DMSans_500Medium" };
 
-/** Starters for people who don't know where to begin: each adds a line to finish in their words. */
 const PROMPTS = [
   { label: "What you do", line: "I work as " },
   { label: "Your people", line: "The people who matter most to me are " },
@@ -17,10 +16,6 @@ const PROMPTS = [
   { label: "How you like things", line: "I like things done " },
 ];
 
-/**
- * A large text box for telling your mates about yourself, by typing or talking (the composer's
- * dictation: a live waveform, then text added where you left off), with starter prompts.
- */
 export function AboutField({ value, onChange, mateName, autoFocus }: { value: string; onChange: (text: string) => void; mateName: string; autoFocus?: boolean }) {
   const { colors } = useTheme();
   const input = useRef<TextInput>(null);
@@ -31,10 +26,8 @@ export function AboutField({ value, onChange, mateName, autoFocus }: { value: st
   const dictation = useDictation({ onLevel: setLevel, onAutoStop: () => stopRef.current() });
   const dictationRef = useRef(dictation);
   dictationRef.current = dictation;
-  // The latest text, for adding speech after a recording that outlived a few renders.
   const valueRef = useRef(value);
   valueRef.current = value;
-  // Dictation is for phones; the web build types.
   const canTalk = Platform.OS !== "web";
 
   useEffect(() => () => void dictationRef.current.cancel(), []);

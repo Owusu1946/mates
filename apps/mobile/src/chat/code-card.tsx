@@ -14,14 +14,8 @@ import { codeOutcome } from "./task-outcome";
 import { ShimmerText } from "./shimmer-text";
 
 const GREEN = "#30A46C";
-/** Activity lines shown per step before "+N more". */
 const STEP_LINES = 6;
 
-/**
- * A job on the mates' computer, kept live by polling while it runs. No card: one line says what it's
- * doing right now, in a brushed-metal shimmer (like ChatGPT's "Thinking"), and unfolds into the
- * steps, each with what the computer did in it. When it ends, the line says how.
- */
 export function CodeCard({ state, preview = false }: { state: WorkflowCard; preview?: boolean }) {
   const { colors, isDark } = useTheme();
   const { getToken, userId } = useAuth();
@@ -35,7 +29,6 @@ export function CodeCard({ state, preview = false }: { state: WorkflowCard; prev
     initialData: state,
     queryFn: async () => (await runRequest<{ card: WorkflowCard }>(getToken, `code-runs/${initial!.runId}`)).card,
     refetchInterval: (query) => (ACTIVE.includes(query.state.data?.code?.status ?? "done") ? 2_000 : false),
-    // A finished run never changes, so a card scrolled back into view doesn't fetch it again.
     staleTime: (query) => (ACTIVE.includes(query.state.data?.code?.status ?? "done") ? 0 : Infinity),
   });
   const code = live.data?.code ?? initial;
@@ -167,7 +160,6 @@ export function CodeCard({ state, preview = false }: { state: WorkflowCard; prev
               </Pressable>
             )
           )}
-          {/* Already failing before the change, diff warnings, a failed install or running out of time. */}
           {code.notes?.filter((note) => note.kind !== "still_failing").map((note) => (
             <Text key={note.kind + note.text} style={{ color: note.kind === "warning" ? colors.error : colors.textMuted, fontFamily: "DMSans_400Regular", fontSize: 13, lineHeight: 18 }}>
               {note.kind === "warning" ? "⚠️ " : note.kind === "out_of_time" ? "⏱️ " : "ℹ️ "}
@@ -183,7 +175,6 @@ export function CodeCard({ state, preview = false }: { state: WorkflowCard; prev
   );
 }
 
-/** How a finished run ended: a green check, a cross, or a muted stop mark. */
 function EndIcon({ status }: { status: string }) {
   const { colors } = useTheme();
   if (status === "done") return <ChatIcon name="check" color={GREEN} size={16} />;
@@ -191,7 +182,6 @@ function EndIcon({ status }: { status: string }) {
   return <View style={{ width: 10, height: 10, borderRadius: 2, backgroundColor: colors.textMuted, marginHorizontal: 3 }} />;
 }
 
-/** Points right when folded, down when open. */
 function Chevron({ open }: { open: boolean }) {
   const { colors } = useTheme();
   const style = useAnimatedStyle(() => ({ transform: [{ rotate: withTiming(open ? "0deg" : "-90deg", { duration: 180 }) }] }));
@@ -202,7 +192,6 @@ function Chevron({ open }: { open: boolean }) {
   );
 }
 
-/** One step: its mark and label, then what the computer did in it (and, for checks, the results). */
 function StepRow({ step, checks }: { step: Step; checks: NonNullable<WorkflowCard["code"]>["checks"] }) {
   const { colors } = useTheme();
   const [all, setAll] = useState(false);
@@ -224,7 +213,6 @@ function StepRow({ step, checks }: { step: Step; checks: NonNullable<WorkflowCar
         )}
       </View>
       {(lines.length > 0 || checks.length > 0) && (
-        // A thin rule ties the step's lines to it, like a timeline.
         <View style={{ marginLeft: 7.5, paddingLeft: 16.5, borderLeftWidth: 1, borderLeftColor: colors.border, gap: 3 }}>
           {hidden > 0 && (
             <Pressable accessibilityRole="button" hitSlop={4} onPress={() => setAll(true)}>

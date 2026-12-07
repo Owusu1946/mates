@@ -14,7 +14,6 @@ import { MateAvatar } from "./call-ui";
 type CallInfo = NonNullable<WorkflowCard["call"]>;
 type CallDetail = { transcript: { speaker: string; text: string; at: string }[] };
 
-/** A call's length in words: "45 sec", "4 min", "1 h 5 min". */
 function lengthText(seconds: number) {
   if (seconds < 60) return `${Math.max(1, Math.round(seconds))} sec`;
   const minutes = Math.round(seconds / 60);
@@ -23,10 +22,6 @@ function lengthText(seconds: number) {
   return `${Math.floor(minutes / 60)} h${rest ? ` ${rest} min` : ""}`;
 }
 
-/**
- * What a voice call or meeting left in the chat, set like a reply rather than a boxed card: a quiet
- * line with who was on it, the summary as reply text, the action items, and a pill for the transcript.
- */
 export function CallCard({ call, meeting = false }: { call: CallInfo; meeting?: boolean }) {
   const { isDark } = useTheme();
   const [open, setOpen] = useState(false);

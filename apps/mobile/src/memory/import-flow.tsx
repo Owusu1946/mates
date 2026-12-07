@@ -18,7 +18,6 @@ type Item = { key: string; text: string; category: string; importance: number; s
 type Preview = { items: Item[]; known: { text: string; existing: string }[]; truncated: boolean };
 type Category = "preference" | "identity" | "work" | "relationships" | "goals" | "projects" | "health" | "location" | "finance" | "other";
 
-/** The preview's groups, in the order people think about themselves. */
 const GROUPS: { title: string; categories: string[] }[] = [
   { title: "About you", categories: ["identity", "location"] },
   { title: "Work", categories: ["work"] },
@@ -31,10 +30,6 @@ const groupOf = (category: string) => GROUPS.find((group) => group.categories.in
 const MAIN = SOURCES.filter((source) => source.id !== "other");
 const OTHER = SOURCES.find((source) => source.id === "other")!;
 
-/**
- * Where the user is coming from: four logo tiles (onboarding) or logo rows (Settings), with
- * "another assistant" for the rest.
- */
 export function SourcePicker({ layout, onPick }: { layout: "grid" | "list"; onPick: (source: ImportSource) => void }) {
   const { colors } = useTheme();
   const pick = (source: ImportSource) => {
@@ -91,10 +86,6 @@ export function SourcePicker({ layout, onPick }: { layout: "grid" | "list"; onPi
   );
 }
 
-/**
- * The import itself, once a source is picked: run our prompt there, paste its answer back, tick
- * what to keep. Nothing is saved until "Import"; `done` draws what follows a finished import.
- */
 export function ImportFlow({ source: sourceId, onBack, done }: { source: ImportSource; onBack: () => void; done: (imported: number) => ReactNode }) {
   const { getToken, userId } = useAuth();
   const { colors } = useTheme();
@@ -114,7 +105,6 @@ export function ImportFlow({ source: sourceId, onBack, done }: { source: ImportS
   const [showKnown, setShowKnown] = useState(false);
   const [imported, setImported] = useState<number | null>(null);
 
-  // Coming back from the other assistant: offer its answer straight from the clipboard.
   useEffect(() => {
     if (preview) return;
     void Clipboard.hasStringAsync().then(setClipboardHasText).catch(() => setClipboardHasText(false));
@@ -143,7 +133,6 @@ export function ImportFlow({ source: sourceId, onBack, done }: { source: ImportS
       if (!response.ok) throw new Error(body.error?.message ?? "Couldn’t read that. Try again.");
       haptic.success();
       setPreview(body);
-      // Sensitive facts and conflicts start unticked: the user opts in to those.
       setTicked(Object.fromEntries(body.items.map((item) => [item.key, !item.sensitive && !item.conflict])));
       setUseTheirs({});
     } catch (cause) {

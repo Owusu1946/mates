@@ -28,7 +28,6 @@ function Dot({ index, color }: { index: number; color: string }) {
   return <Animated.View style={[{ width: 5, height: 5, borderRadius: 3, backgroundColor: color }, style]} />;
 }
 
-/** Three softly pulsing dots: "working on it". Still under reduced motion. */
 export function WorkingDots({ color }: { color: string }) {
   return (
     <View style={{ flexDirection: "row", gap: 3 }}>
@@ -37,7 +36,6 @@ export function WorkingDots({ color }: { color: string }) {
   );
 }
 
-/** One compact receipt, expandable while working or after a recorded outcome. */
 export function ActivityLine({ state, messageRunning, messageStatus, isDark }: { state: WorkflowCard; messageRunning: boolean; messageStatus?: ActivityMessageStatus; isDark: boolean }) {
   const [open, setOpen] = useState(false);
   const [now, setNow] = useState(Date.now);
