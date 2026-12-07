@@ -1,8 +1,10 @@
+import { useConnectedMentionApps } from "./use-connected-mention-apps";
+import { ChatComposer } from "./chat-composer";
+import { useChatColors, type ChatPalette } from "./chat-colors";
 import { SVG } from "@mhaadi/svg/react-native";
 import { escapeSvgAttribute } from "@muse-clone/client-core/svg";
 import {
   ActionBarPrimitive,
-  AuiIf,
   BranchPickerPrimitive,
   ComposerPrimitive,
   ErrorPrimitive,
@@ -13,10 +15,16 @@ import {
 } from "@assistant-ui/react-native";
 import * as Clipboard from "expo-clipboard";
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  AccessibilityInfo,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import {
   ActivityIndicator,
   Alert,
   AppState,
@@ -35,8 +43,6 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
 } from "react-native";
-import * as DocumentPicker from "expo-document-picker";
-import * as ImagePicker from "expo-image-picker";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Drawer, useDrawerProgress } from "react-native-drawer-layout";
 import Animated, {
@@ -68,9 +74,9 @@ import { RideLocationCard } from "./ride-location-card";
 import { BrowserCard } from "./browser-card";
 import type { WorkflowCard } from "@expojet/api-contract";
 import { useAuth } from "@clerk/expo";
-import { cancelBackgroundChat, runRequest } from "./background-chat";
+import { runRequest } from "./background-chat";
 import { FeedbackSheet, type FeedbackReason } from "./feedback-sheet";
-import { markSendTapped, takeFirstTextLayoutMs } from "./chat-timing";
+import { takeFirstTextLayoutMs } from "./chat-timing";
 import { ScheduleCard } from "./schedule-card";
 import { MemoriesChip, MemoryCard } from "./memory-card";
 import { GitHubConnectCard } from "./github-connect-card";
@@ -78,13 +84,22 @@ import { ConsultCard } from "./consult-card";
 import { ComparisonCard } from "./comparison-card";
 import { PlanCard } from "./plan-card";
 import { MatesList } from "./drawer-mates-list";
-import { DEFAULT_GRADIENT, useChats, useCurrentChat, useLeaderName, useMateActions, useMateName, useMates, useThreadTitle, type ChatSummary, type MateSummary } from "../mates/data";
+import {
+  DEFAULT_GRADIENT,
+  useChats,
+  useCurrentChat,
+  useLeaderName,
+  useMateName,
+  useMates,
+  useThreadTitle,
+  type ChatSummary,
+} from "../mates/data";
 import { Glow } from "../onboarding/glow";
 import { GroupAvatar, MateAvatar } from "../mates/mate-avatar";
 import { MateCard, MissionBanner, TeamCard } from "../mates/mission";
 import { useToast } from "../components/toast";
 import { HandoffCard, NoteChip } from "../mates/relay";
-import { CHIEF_OF_STAFF, collaboratorRefreshDue, mentionDraft, mentionMatesForChat, showChiefOfStaff, visibleMentionText, webSearchDraft } from "./mention-choices";
+import { visibleMentionText } from "./mention-choices";
 import { CodeCard } from "./code-card";
 import { ComputerCard } from "./computer-card";
 import { FriendRequestCard } from "./friend-request-card";
@@ -95,63 +110,18 @@ import { SourcesCard } from "./sources-card";
 import { ComposerTextInput } from "./composer-input";
 import { ActionApproval } from "./action-approval";
 import { AppLogo } from "../connections/app-connection";
-import { createApiClient } from "../data/api";
-import type { AppConnection } from "@expojet/api-contract";
-import { GlassContainer, GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from "expo-glass-effect";
+import { GlassContainer } from "expo-glass-effect";
 import { LiquidGlassButton } from "../components/ui/liquid-glass-button";
 import * as Haptics from "expo-haptics";
-import { VoiceDictationBar } from "./voice-dictation-bar";
-import { useDictation } from "./use-dictation";
-import {
-  startVoiceTranscription,
-  type VoiceTranscriptionSession,
-} from "./voice-transcription";
-import { ComposerPlusMenu, type PlusMenuOption } from "./composer-plus-menu";
-import { ComposerCameraSheet } from "./composer-camera-sheet";
-import { ComposerAttachmentChip, MessageAttachments } from "./attachment-views";
-import { DOCUMENT_TYPES, MAX_ATTACHMENTS, prepareImage, uploadAttachment, type UploadSource } from "./attachments";
+import { MessageAttachments } from "./attachment-views";
 import { LimitReply, limitError, UsageLine } from "../usage/usage-notice";
-import { useUsage } from "../usage/use-usage";
 import { WatchCard } from "./watch-card";
 import { MeetingPrepCard } from "./meeting-prep-card";
 import { MorningBriefCard, parseMorningBrief } from "./morning-brief-card";
 import { ThinkingStatus } from "./thinking-status";
 import { delegationMessageIndex, notificationMessageIndex } from "./run-message-target";
 
-const palettes = {
-  light: {
-    background: "#ffffff",
-    foreground: "#18181b",
-    muted: "#f4f4f5",
-    mutedForeground: "#71717a",
-    border: "#e4e4e7",
-    composer: "#fafafa",
-    primary: "#18181b",
-    primaryForeground: "#fafafa",
-    destructive: "#dc2626",
-    destructiveSurface: "rgba(220, 38, 38, 0.08)",
-  },
-  dark: {
-    background: "#18181b",
-    foreground: "#fafafa",
-    muted: "#3f3f46",
-    mutedForeground: "#a1a1aa",
-    border: "rgba(255, 255, 255, 0.1)",
-    composer: "#232326",
-    primary: "#e4e4e7",
-    primaryForeground: "#18181b",
-    destructive: "#f87171",
-    destructiveSurface: "rgba(248, 113, 113, 0.12)",
-  },
-};
-
-function useChatColors() {
-  const { isDark } = useTheme();
-  return isDark ? palettes.dark : palettes.light;
-}
-
 type ChatIconName = React.ComponentProps<typeof ChatIcon>["name"];
-type ChatPalette = (typeof palettes)["light"];
 
 const EMPTY_CHAT_WIDTH = 340;
 const EMPTY_CHAT_AVATAR_SIZE = 104;
@@ -555,35 +525,6 @@ function MessageEditComposer() {
       </View>
     </View>
   );
-}
-
-function useConnectedMentionApps() {
-  const { getToken, userId } = useAuth();
-  const tokenRef = useRef(getToken);
-  tokenRef.current = getToken;
-  const api = useMemo(() => createApiClient(() => tokenRef.current()), []);
-  return useQuery({
-    queryKey: ["connected-apps", userId, "mentions"],
-    enabled: !!userId,
-    staleTime: 5 * 60_000,
-    queryFn: async () => {
-      const apps: AppConnection[] = [];
-      let cursor: string | undefined;
-      do {
-        const response = await api.v1.apps.$get({
-          query: { connected: "true", ...(cursor ? { cursor } : {}) },
-        });
-        if (!response.ok) throw new Error("Couldn’t load connected apps.");
-        const page = (await response.json()) as {
-          apps: AppConnection[];
-          nextCursor: string | null;
-        };
-        apps.push(...page.apps.filter((app) => app.connected || app.noAuth));
-        cursor = page.nextCursor ?? undefined;
-      } while (cursor);
-      return apps;
-    },
-  });
 }
 
 function UserText({ text }: { text: string }) {
@@ -1236,790 +1177,6 @@ function ChatBody({
           {renderMessage}
         </ThreadPrimitive.MessagesFlatList>
       )}
-    </View>
-  );
-}
-
-function SendControl({
-  canSend,
-  onSend,
-}: {
-  canSend: boolean;
-  onSend: () => void;
-}) {
-  const colors = useChatColors();
-  return (
-    <Pressable
-      accessibilityLabel="Send message"
-      accessibilityRole="button"
-      accessibilityState={{ disabled: !canSend }}
-      disabled={!canSend}
-      onPress={onSend}
-      style={{
-        width: 38,
-        height: 38,
-        borderRadius: 999,
-        backgroundColor: canSend ? colors.primary : colors.muted,
-        alignItems: "center",
-        justifyContent: "center",
-      }}
-    >
-      <ChatIcon
-        name="send"
-        color={canSend ? colors.primaryForeground : colors.mutedForeground}
-        size={18}
-      />
-    </Pressable>
-  );
-}
-
-function ComposerSurface({
-  glass,
-  children,
-}: {
-  glass: boolean;
-  children: React.ReactNode;
-}) {
-  const colors = useChatColors();
-  const style = {
-    borderRadius: 28,
-    borderCurve: "continuous" as const,
-    backgroundColor: glass ? "transparent" : colors.composer,
-  };
-  return glass ? (
-    <GlassView glassEffectStyle="regular" colorScheme="auto" style={style}>
-      {children}
-    </GlassView>
-  ) : (
-    <View style={style}>{children}</View>
-  );
-}
-
-function ChatComposer() {
-  const aui = useAui();
-  const { getToken, userId } = useAuth();
-  const queryClient = useQueryClient();
-  const toast = useToast();
-  const mates = useMates();
-  const actions = useMateActions();
-  const appsQuery = useConnectedMentionApps();
-  const currentChat = useCurrentChat();
-  const previousChatId = useRef(currentChat?.id);
-  const leaderName = useLeaderName();
-  const currentMateName =
-    currentChat?.kind === "mate"
-      ? currentChat.mate?.name ?? currentChat.title
-      : currentChat?.kind === "group"
-        ? currentChat.title
-        : leaderName;
-  const composerText = useAuiState((state) => state.composer.text);
-  const canSend = useAuiState((state) => state.thread.composer.canSend);
-  const running = useAuiState((state) => state.thread.isRunning);
-  const router = useRouter();
-  const { draft, notificationChatId } = useLocalSearchParams<{ draft?: string; notificationChatId?: string }>();
-  useEffect(() => {
-    if (!draft || notificationChatId) return;
-    aui.composer.setText(draft);
-    router.setParams({ draft: undefined });
-  }, [aui, draft, notificationChatId, router]);
-  const taggedCollaborator = useRef(false);
-  const sawRunning = useRef(false);
-  const usage = useUsage();
-  const outOfUsage = !!usage.data?.enforced && !!usage.data.blocked;
-  const [selectedApp, setSelectedApp] = useState<AppConnection | null>(null);
-  const [selectedMates, setSelectedMates] = useState<MateSummary[]>([]);
-  const [selectedChief, setSelectedChief] = useState(false);
-  useEffect(() => {
-    if (previousChatId.current === currentChat?.id) return;
-    previousChatId.current = currentChat?.id;
-    setSelectedMates([]);
-    setSelectedChief(false);
-  }, [currentChat?.id]);
-  const [searchOn, setSearchOn] = useState(false);
-  const [reduceTransparency, setReduceTransparency] = useState(false);
-  const [isVoiceActive, setIsVoiceActive] = useState(false);
-  const [isPlusMenuOpen, setIsPlusMenuOpen] = useState(false);
-  const [isCameraOpen, setIsCameraOpen] = useState(false);
-  const attachments = useAuiState((state) => state.composer.attachments);
-  const [uploads, setUploads] = useState<{ key: string; uri?: string; name: string; image: boolean }[]>([]);
-  const slots = MAX_ATTACHMENTS - attachments.length - uploads.length;
-  const [voiceStatus, setVoiceStatus] = useState<"listening" | "transcribing">("listening");
-  const [liveTranscript, setLiveTranscript] = useState("");
-  const [audioLevel, setAudioLevel] = useState(0.3);
-  const voiceSessionRef = useRef<VoiceTranscriptionSession | null>(null);
-  const originalTextRef = useRef("");
-
-  const handleSelectPlusOption = (option: PlusMenuOption) => {
-    setIsPlusMenuOpen(false);
-    if (option === "camera") {
-      setIsCameraOpen(true);
-    } else if (option === "photos") {
-      void pickPhotos();
-    } else if (option === "files") {
-      void pickDocuments();
-    }
-  };
-
-  const attach = async (prepare: () => Promise<UploadSource>, item: { uri?: string; name: string; image: boolean }) => {
-    const key = `${Date.now()}-${Math.random()}`;
-    setUploads((current) => [...current, { key, ...item }]);
-    try {
-      const uploaded = await uploadAttachment(await prepare(), getToken);
-      await aui.composer.addAttachment({
-        id: uploaded.id,
-        name: uploaded.name,
-        type: uploaded.contentType.startsWith("image/") ? "image" : "document",
-        contentType: uploaded.contentType,
-        content: [{ type: "text", text: `[Attached ${uploaded.name}]` }],
-      });
-    } catch (cause) {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => { });
-      Alert.alert("Couldn’t attach", cause instanceof Error ? cause.message : "Try again.");
-    } finally {
-      setUploads((current) => current.filter((upload) => upload.key !== key));
-    }
-  };
-
-  const limitReached = () => {
-    Alert.alert("Attachment limit", `You can attach up to ${MAX_ATTACHMENTS} files to a message.`);
-  };
-
-  const attachPhotos = (uris: string[]) => {
-    if (slots <= 0) return limitReached();
-    for (const uri of uris.slice(0, slots)) void attach(() => prepareImage(uri), { uri, name: "Photo", image: true });
-  };
-
-  const pickPhotos = async () => {
-    if (slots <= 0) return limitReached();
-    try {
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ["images"],
-        allowsMultipleSelection: true,
-        selectionLimit: slots,
-        quality: 1,
-      });
-      if (!result.canceled) attachPhotos(result.assets.map((asset) => asset.uri));
-    } catch {
-      Alert.alert("Couldn’t open photos", "Try again.");
-    }
-  };
-
-  const pickDocuments = async () => {
-    if (slots <= 0) return limitReached();
-    try {
-      const result = await DocumentPicker.getDocumentAsync({ type: DOCUMENT_TYPES, multiple: true, copyToCacheDirectory: true });
-      if (result.canceled) return;
-      for (const asset of result.assets.slice(0, slots)) {
-        void attach(
-          async () => ({ uri: asset.uri, name: asset.name, contentType: asset.mimeType ?? "application/octet-stream", size: asset.size }),
-          { name: asset.name, image: false },
-        );
-      }
-    } catch {
-      Alert.alert("Couldn’t open files", "Try again.");
-    }
-  };
-
-  const handleCameraCapture = (photo: { uri: string }) => attachPhotos([photo.uri]);
-
-  const nativeVoice = Platform.OS !== "web";
-  const stopVoiceRef = useRef<() => void>(() => {});
-  const dictation = useDictation({ onLevel: setAudioLevel, onAutoStop: () => stopVoiceRef.current() });
-  const dictationRef = useRef(dictation);
-  dictationRef.current = dictation;
-  const finishVoice = async () => {
-    if (nativeVoice) return dictation.stop();
-    const session = voiceSessionRef.current;
-    voiceSessionRef.current = null;
-    return session ? (await session.stop()) || liveTranscript : liveTranscript;
-  };
-
-  useEffect(() => {
-    return () => {
-      if (voiceSessionRef.current) {
-        voiceSessionRef.current.cancel();
-        voiceSessionRef.current = null;
-      }
-      void dictationRef.current.cancel();
-    };
-  }, []);
-
-  const startVoice = async () => {
-    try {
-      await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    } catch { }
-    originalTextRef.current = composerText;
-    setLiveTranscript("");
-    setAudioLevel(0.25);
-    setVoiceStatus("listening");
-    setIsVoiceActive(true);
-
-    if (nativeVoice) {
-      if (!(await dictation.start())) setIsVoiceActive(false);
-      return;
-    }
-    const session = startVoiceTranscription({
-      onInterim: (text) => {
-        setLiveTranscript(text);
-      },
-      onAudioLevel: (level) => {
-        setAudioLevel(level);
-      },
-      onError: (err) => {
-        console.warn("Voice dictation error:", err);
-      },
-    });
-    voiceSessionRef.current = session;
-  };
-
-  const stopVoice = async () => {
-    setVoiceStatus("transcribing");
-    const finalSpeech = await finishVoice();
-
-    try {
-      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    } catch { }
-
-    setIsVoiceActive(false);
-    setVoiceStatus("listening");
-
-    const spokenText = finalSpeech.trim();
-    if (spokenText) {
-      const prev = originalTextRef.current.trim();
-      const updated = prev ? `${prev} ${spokenText}` : spokenText;
-      aui.composer.setText(updated);
-    }
-    setLiveTranscript("");
-  };
-
-  stopVoiceRef.current = () => void stopVoice();
-
-  const sendVoice = async () => {
-    setVoiceStatus("transcribing");
-    const finalSpeech = await finishVoice();
-
-    try {
-      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    } catch { }
-
-    setIsVoiceActive(false);
-    setVoiceStatus("listening");
-
-    const spokenText = finalSpeech.trim();
-    if (spokenText) {
-      const prev = originalTextRef.current.trim();
-      const updated = prev ? `${prev} ${spokenText}` : spokenText;
-      aui.composer.setText(updated);
-      setTimeout(() => {
-        markSendTapped();
-        aui.composer.send();
-      }, 50);
-    }
-    setLiveTranscript("");
-  };
-
-  const cancelVoice = () => {
-    if (voiceSessionRef.current) {
-      voiceSessionRef.current.cancel();
-      voiceSessionRef.current = null;
-    }
-    if (nativeVoice) void dictation.cancel();
-    setIsVoiceActive(false);
-    setVoiceStatus("listening");
-    setLiveTranscript("");
-  };
-
-  useEffect(() => {
-    let mounted = true;
-    AccessibilityInfo.isReduceTransparencyEnabled().then((enabled) => {
-      if (mounted) setReduceTransparency(enabled);
-    });
-    return () => {
-      mounted = false;
-    };
-  }, []);
-  const useGlass =
-    Platform.OS === "ios" &&
-    !reduceTransparency &&
-    isLiquidGlassAvailable() &&
-    isGlassEffectAPIAvailable();
-  const sendMessage = () => {
-    if (!canSend || uploads.length || outOfUsage) return;
-    const tags = [
-      ...selectedMates.map((mate) => mentionDraft("", mate.name, mate.id).trim()),
-      selectedChief ? `@${CHIEF_OF_STAFF}` : null,
-      selectedApp ? `@${selectedApp.name}` : null,
-      searchOn ? "@Web" : null,
-    ].filter(Boolean).join(" ");
-    if (tags) {
-      const text = composerText.trimEnd();
-      aui.composer.setText(`${text}${text ? " " : ""}${tags}`);
-    }
-    if (currentChat?.kind === "mate" && /(?:^|\s)@\S/.test(`${composerText} ${tags}`)) taggedCollaborator.current = true;
-    markSendTapped();
-    aui.composer.send();
-    setSelectedApp(null);
-    setSelectedMates([]);
-    setSelectedChief(false);
-    setSearchOn(false);
-  };
-  useEffect(() => {
-    const finished = collaboratorRefreshDue(sawRunning.current, running, taggedCollaborator.current);
-    sawRunning.current = running;
-    if (!finished) return;
-    taggedCollaborator.current = false;
-    void queryClient.invalidateQueries({ queryKey: ["chats", userId] });
-  }, [queryClient, running, userId]);
-  const mentionMatch = composerText.match(/(?:^|\s)@([^\s@]*)$/);
-  const mentionQuery = mentionMatch?.[1]?.toLowerCase() ?? "";
-  const mentionMates = mentionMatesForChat({
-    kind: currentChat?.kind,
-    primaryMateId: currentChat?.mate?.id ?? null,
-    groupMembers: currentChat?.kind === "group" ? currentChat.members : [],
-    ownedMates: mates.data?.mates ?? [],
-    query: mentionQuery,
-  });
-  const mentionChief = showChiefOfStaff(currentChat?.kind, mentionQuery);
-  const mentionApps = (appsQuery.data ?? []).filter((app) =>
-    `${app.name} ${app.slug}`.toLowerCase().includes(mentionQuery),
-  ).slice(0, 6);
-  const mentionWeb = !searchOn && ("web search".includes(mentionQuery) || "search".startsWith(mentionQuery));
-  const collaborators = currentChat?.kind === "mate" ? currentChat.collaborators ?? [] : [];
-  const selectMate = (mate: MateSummary) => {
-    aui.composer.setText(webSearchDraft(composerText));
-    setSelectedMates((current) => current.some((item) => item.id === mate.id) ? current : [...current, mate]);
-  };
-  const selectChief = () => {
-    aui.composer.setText(webSearchDraft(composerText));
-    setSelectedChief(true);
-  };
-  const collaboratorRemoval = useRef(Promise.resolve());
-  const removeCollaborator = (mateId: string) => {
-    if (!currentChat) return;
-    const chatId = currentChat.id;
-    collaboratorRemoval.current = collaboratorRemoval.current.catch(() => undefined).then(async () => {
-      const key = ["chats", userId] as const;
-      const previous = queryClient.getQueryData<ChatSummary[]>(key);
-      const listed = previous?.find((row) => row.id === chatId)?.collaborators ?? collaborators;
-      const mateIds = listed.filter((mate) => mate.id !== mateId).map((mate) => mate.id);
-      queryClient.setQueryData<ChatSummary[]>(key, (rows) => rows?.map((row) => row.id === chatId ? { ...row, collaborators: (row.collaborators ?? []).filter((mate) => mate.id !== mateId) } : row));
-      try {
-        await actions.setCollaborators.mutateAsync({ chatId, mateIds });
-      } catch {
-        queryClient.setQueryData(key, previous);
-        toast.show({ message: "Couldn’t remove that mate.", tone: "error" });
-      }
-    });
-  };
-  const [stopError, setStopError] = useState<string | null>(null);
-  const colors = useChatColors();
-  return (
-    <View style={{ width: "100%", maxWidth: 792, alignSelf: "center" }}>
-      {collaborators.length > 0 && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8, paddingHorizontal: 4, paddingBottom: 8 }}>
-          {collaborators.map((mate) => (
-            <Pressable key={mate.id} accessibilityRole="button" accessibilityLabel={`Remove ${mate.name} from this chat`} onPress={() => removeCollaborator(mate.id)} style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 4, paddingRight: 8, paddingVertical: 4, borderRadius: 16, backgroundColor: colors.muted }}>
-              <MateAvatar gradient={mate.gradient} shape={mate.shape} size={22} still />
-              <Text style={{ color: colors.foreground, fontFamily: "DMSans_500Medium", fontSize: 13 }}>{mate.name}</Text>
-              <ChatIcon name="close" color={colors.mutedForeground} size={14} />
-            </Pressable>
-          ))}
-        </ScrollView>
-      )}
-      {mentionMatch && (mentionWeb || mentionChief || appsQuery.data || mentionMates.length > 0) && (
-        <View
-          style={{
-            position: "absolute",
-            left: 0,
-            right: 0,
-            bottom: (collaborators.length ? 112 : 72) + (selectedMates.length || selectedChief || selectedApp || searchOn ? 38 : 0),
-            zIndex: 20,
-            maxHeight: 300,
-            padding: 8,
-            borderRadius: 20,
-            borderWidth: StyleSheet.hairlineWidth,
-            borderColor: colors.border,
-            backgroundColor: colors.background,
-            boxShadow: "0 8px 24px rgba(0, 0, 0, 0.12)",
-          }}
-        >
-          {mentionWeb || mentionChief || mentionApps.length || mentionMates.length ? (
-            <ScrollView
-              keyboardShouldPersistTaps="handled"
-              style={{ maxHeight: 284 }}
-            >
-              {currentChat?.kind === "mate" && mentionMates.length > 0 && (
-                <Text style={{ paddingHorizontal: 10, paddingVertical: 8, color: colors.mutedForeground, fontFamily: "DMSans_400Regular", fontSize: 12, lineHeight: 16 }}>
-                  Mentioning a mate shares this conversation with them.
-                </Text>
-              )}
-              {mentionWeb && (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Search the web"
-                  onPress={() => {
-                    aui.composer.setText(webSearchDraft(composerText));
-                    setSearchOn(true);
-                  }}
-                  style={({ pressed }) => ({
-                    minHeight: 52,
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 12,
-                    paddingHorizontal: 10,
-                    borderRadius: 14,
-                    backgroundColor: pressed ? colors.muted : "transparent",
-                  })}
-                >
-                  <View style={{ width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: colors.muted }}>
-                    <ChatIcon name="globe" color={colors.foreground} size={19} />
-                  </View>
-                  <View>
-                    <Text style={{ color: colors.foreground, fontFamily: "DMSans_500Medium", fontSize: 15 }}>Web search</Text>
-                    <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>Look it up on the web</Text>
-                  </View>
-                </Pressable>
-              )}
-              {mentionChief && (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Ask Chief of Staff"
-                  onPress={selectChief}
-                  style={({ pressed }) => ({
-                    minHeight: 52,
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 12,
-                    paddingHorizontal: 10,
-                    borderRadius: 14,
-                    backgroundColor: pressed ? colors.muted : "transparent",
-                  })}
-                >
-                  <View style={{ width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: colors.muted }}>
-                    <ChatIcon name="sparkles" color={colors.foreground} size={18} />
-                  </View>
-                  <View>
-                    <Text style={{ color: colors.foreground, fontFamily: "DMSans_500Medium", fontSize: 15 }}>Chief of Staff</Text>
-                    <Text style={{ color: colors.mutedForeground, fontSize: 12 }}>Ask the mates in this chat</Text>
-                  </View>
-                </Pressable>
-              )}
-              {mentionMates.map((mate) => (
-                <Pressable
-                  key={mate.id}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Ask ${mate.name}`}
-                  onPress={() => selectMate(mate)}
-                  style={({ pressed }) => ({
-                    minHeight: 52,
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 12,
-                    paddingHorizontal: 10,
-                    borderRadius: 14,
-                    backgroundColor: pressed ? colors.muted : "transparent",
-                  })}
-                >
-                  <MateAvatar gradient={mate.gradient} shape={mate.shape} size={34} still />
-                  <Text style={{ color: colors.foreground, fontFamily: "DMSans_500Medium", fontSize: 15 }}>{mate.name}</Text>
-                </Pressable>
-              ))}
-              {mentionApps.map((app) => (
-                <Pressable
-                  key={app.slug}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Use ${app.name}`}
-                  onPress={() => {
-                    const at = composerText.lastIndexOf("@");
-                    const prefix = composerText.slice(0, at).trimEnd();
-                    aui.composer.setText(prefix ? `${prefix} ` : "");
-                    setSelectedApp(app);
-                  }}
-                  style={({ pressed }) => ({
-                    minHeight: 52,
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 12,
-                    paddingHorizontal: 10,
-                    borderRadius: 14,
-                    backgroundColor: pressed ? colors.muted : "transparent",
-                  })}
-                >
-                  <AppLogo name={app.name} logo={app.logo} size={34} />
-                  <Text style={{ color: colors.foreground, fontFamily: "DMSans_500Medium", fontSize: 15 }}>
-                    {app.name}
-                  </Text>
-                </Pressable>
-              ))}
-            </ScrollView>
-          ) : (
-            <Text style={{ padding: 12, color: colors.mutedForeground, fontSize: 14 }}>
-              No mates or connected apps match “{mentionMatch[1]}”.
-            </Text>
-          )}
-        </View>
-      )}
-      <ComposerCameraSheet
-        isOpen={isCameraOpen}
-        onClose={() => setIsCameraOpen(false)}
-        onCapture={handleCameraCapture}
-      />
-      <ComposerPlusMenu
-        isOpen={isPlusMenuOpen}
-        useGlass={useGlass}
-        colors={colors}
-        onSelect={handleSelectPlusOption}
-        onClose={() => setIsPlusMenuOpen(false)}
-      />
-      <ComposerSurface glass={useGlass}>
-        {isVoiceActive ? (
-          <View
-            style={{
-              width: "100%",
-              flexDirection: "row",
-              alignItems: "center",
-              minHeight: 52,
-              paddingHorizontal: 8,
-              paddingVertical: 6,
-              borderRadius: 28,
-              borderCurve: "continuous",
-              borderWidth: useGlass ? 0 : 1,
-              borderColor: colors.border,
-              backgroundColor: "transparent",
-            }}
-          >
-            <VoiceDictationBar
-              status={voiceStatus}
-              transcript={liveTranscript}
-              audioLevel={audioLevel}
-              colors={colors}
-              onStop={stopVoice}
-              onSend={sendVoice}
-              onCancel={cancelVoice}
-            />
-          </View>
-        ) : (
-          <ComposerPrimitive.Root
-            style={{
-              width: "100%",
-              gap: 8,
-              paddingHorizontal: 14,
-              paddingVertical: 8,
-              borderRadius: 28,
-              borderCurve: "continuous",
-              borderWidth: useGlass ? 0 : 1,
-              borderColor: colors.border,
-              backgroundColor: "transparent",
-            }}
-          >
-            {(selectedApp || searchOn) && (
-              <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6, paddingHorizontal: 2 }}>
-                {selectedApp && (
-                  <View
-                    style={{
-                      flexDirection: "row",
-                      alignItems: "center",
-                      gap: 6,
-                      paddingLeft: 2,
-                      paddingRight: 8,
-                      paddingVertical: 4,
-                      borderRadius: 18,
-                      backgroundColor: "transparent",
-                    }}
-                  >
-                    <AppLogo name={selectedApp.name} logo={selectedApp.logo} size={28} />
-                    <Text
-                      numberOfLines={1}
-                      style={{
-                        maxWidth: 90,
-                        color: colors.foreground,
-                        fontFamily: "DMSans_500Medium",
-                        fontSize: 13,
-                      }}
-                    >
-                      {selectedApp.name}
-                    </Text>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`Remove ${selectedApp.name}`}
-                      hitSlop={6}
-                      onPress={() => setSelectedApp(null)}
-                    >
-                      <Text style={{ color: colors.mutedForeground, fontSize: 18, lineHeight: 20 }}>×</Text>
-                    </Pressable>
-                  </View>
-                )}
-                {searchOn && (
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 5, paddingLeft: 8, paddingRight: 8, paddingVertical: 5, borderRadius: 16, backgroundColor: colors.muted }}>
-                    <ChatIcon name="globe" color={colors.foreground} size={15} />
-                    <Text style={{ color: colors.foreground, fontFamily: "DMSans_500Medium", fontSize: 13 }}>Search</Text>
-                    <Pressable accessibilityRole="button" accessibilityLabel="Turn off web search" hitSlop={6} onPress={() => setSearchOn(false)}>
-                      <Text style={{ color: colors.mutedForeground, fontSize: 18, lineHeight: 20 }}>×</Text>
-                    </Pressable>
-                  </View>
-                )}
-              </View>
-            )}
-            {(attachments.length > 0 || uploads.length > 0) && (
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                keyboardShouldPersistTaps="handled"
-                contentContainerStyle={{ gap: 4, paddingHorizontal: 2 }}
-              >
-                {attachments.map((attachment) => (
-                  <ComposerAttachmentChip
-                    key={attachment.id}
-                    id={attachment.id}
-                    name={attachment.name}
-                    image={attachment.type === "image"}
-                    colors={colors}
-                    onRemove={() => void aui.composer.attachment({ id: attachment.id }).remove()}
-                  />
-                ))}
-                {uploads.map((upload) => (
-                  <ComposerAttachmentChip key={upload.key} uri={upload.uri} name={upload.name} image={upload.image} uploading colors={colors} />
-                ))}
-              </ScrollView>
-            )}
-            {(selectedMates.length > 0 || selectedChief || selectedApp || searchOn) && (
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                keyboardShouldPersistTaps="handled"
-                contentContainerStyle={{ gap: 6, paddingHorizontal: 4, paddingTop: 2 }}
-              >
-                {selectedMates.map((mate) => (
-                  <View key={mate.id} style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 5, paddingRight: 5, paddingVertical: 4, borderRadius: 16, backgroundColor: colors.muted }}>
-                    <MateAvatar gradient={mate.gradient} shape={mate.shape} size={20} still />
-                    <Text numberOfLines={1} style={{ color: colors.foreground, fontFamily: "DMSans_500Medium", fontSize: 13, maxWidth: 130 }}>{mate.name}</Text>
-                    <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${mate.name} from draft`} hitSlop={8} onPress={() => setSelectedMates((current) => current.filter((item) => item.id !== mate.id))} style={{ width: 22, height: 22, alignItems: "center", justifyContent: "center" }}>
-                      <ChatIcon name="close" color={colors.mutedForeground} size={14} />
-                    </Pressable>
-                  </View>
-                ))}
-                {selectedChief && (
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 16, backgroundColor: colors.muted }}>
-                    <ChatIcon name="sparkles" color={colors.foreground} size={16} />
-                    <Text style={{ color: colors.foreground, fontFamily: "DMSans_500Medium", fontSize: 13 }}>Chief of Staff</Text>
-                    <Pressable accessibilityRole="button" accessibilityLabel="Remove Chief of Staff from draft" hitSlop={8} onPress={() => setSelectedChief(false)} style={{ width: 22, height: 22, alignItems: "center", justifyContent: "center" }}>
-                      <ChatIcon name="close" color={colors.mutedForeground} size={14} />
-                    </Pressable>
-                  </View>
-                )}
-                {selectedApp && (
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 5, paddingRight: 5, paddingVertical: 4, borderRadius: 16, backgroundColor: colors.muted }}>
-                    <AppLogo name={selectedApp.name} logo={selectedApp.logo} size={20} />
-                    <Text numberOfLines={1} style={{ color: colors.foreground, fontFamily: "DMSans_500Medium", fontSize: 13, maxWidth: 130 }}>{selectedApp.name}</Text>
-                    <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${selectedApp.name} from draft`} hitSlop={8} onPress={() => setSelectedApp(null)} style={{ width: 22, height: 22, alignItems: "center", justifyContent: "center" }}>
-                      <ChatIcon name="close" color={colors.mutedForeground} size={14} />
-                    </Pressable>
-                  </View>
-                )}
-                {searchOn && (
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 16, backgroundColor: colors.muted }}>
-                    <ChatIcon name="globe" color={colors.foreground} size={16} />
-                    <Text style={{ color: colors.foreground, fontFamily: "DMSans_500Medium", fontSize: 13 }}>Web Search</Text>
-                    <Pressable accessibilityRole="button" accessibilityLabel="Turn off web search" hitSlop={8} onPress={() => setSearchOn(false)} style={{ width: 22, height: 22, alignItems: "center", justifyContent: "center" }}>
-                      <ChatIcon name="close" color={colors.mutedForeground} size={14} />
-                    </Pressable>
-                  </View>
-                )}
-              </ScrollView>
-            )}
-            <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 10 }}>
-              <Pressable
-                accessibilityLabel={isPlusMenuOpen ? "Close options" : "More options"}
-                accessibilityRole="button"
-                hitSlop={6}
-                onPress={() => {
-                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => { });
-                  setIsPlusMenuOpen((prev) => !prev);
-                }}
-                style={({ pressed }) => ({
-                  width: 38,
-                  height: 38,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  borderRadius: 19,
-                  opacity: pressed ? 0.7 : 1,
-                  transform: [
-                    { scale: pressed ? 0.94 : 1 },
-                    { rotate: isPlusMenuOpen ? "45deg" : "0deg" },
-                  ],
-                })}
-              >
-                <ChatIcon name="add" color={colors.foreground} size={23} />
-              </Pressable>
-              <ComposerTextInput
-                concealMentionIds
-                maxLength={8000}
-                multiline
-                blurOnSubmit={false}
-                onSubmitWeb={sendMessage}
-                placeholder={searchOn ? "Search the web…" : selectedApp ? `Ask ${selectedApp.name}…` : `Ask ${currentMateName}…`}
-                placeholderTextColor={colors.mutedForeground}
-                style={{
-                  flex: 1,
-                  minWidth: 0,
-                  minHeight: 42,
-                  maxHeight: 132,
-                  paddingHorizontal: 4,
-                  paddingVertical: 8,
-                  color: colors.foreground,
-                  fontFamily: "DMSans_400Regular",
-                  fontSize: 17,
-                  lineHeight: 22,
-                  textAlignVertical: "center",
-                }}
-              />
-              <Pressable
-                accessibilityLabel="Voice dictation"
-                accessibilityRole="button"
-                hitSlop={8}
-                onPress={startVoice}
-                style={({ pressed }) => ({
-                  width: 38,
-                  height: 38,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  borderRadius: 19,
-                  opacity: pressed ? 0.7 : 1,
-                  transform: [{ scale: pressed ? 0.94 : 1 }],
-                })}
-              >
-                <ChatIcon name="mic" color={colors.foreground} size={21} />
-              </Pressable>
-              <AuiIf condition={(state) => !state.thread.isRunning}>
-                <SendControl canSend={canSend && !uploads.length && !outOfUsage} onSend={sendMessage} />
-              </AuiIf>
-              <AuiIf condition={(state) => state.thread.isRunning}>
-                <Pressable
-                  accessibilityLabel="Stop response"
-                  accessibilityRole="button"
-                  onPress={() => {
-                    const id = aui.threadListItem.getState().remoteId;
-                    if (id) void cancelBackgroundChat(getToken, id).catch(() => setStopError("Couldn’t reach the server to stop it. It may still finish."));
-                    aui.thread.cancelRun();
-                    setStopError(null);
-                  }}
-                  style={{
-                    width: 38,
-                    height: 38,
-                    borderRadius: 999,
-                    backgroundColor: colors.foreground,
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  <ChatIcon name="stop" color={colors.background} size={15} />
-                </Pressable>
-              </AuiIf>
-            </View>
-            {stopError && <Text style={{ color: colors.destructive, fontSize: 12 }}>{stopError}</Text>}
-          </ComposerPrimitive.Root>
-        )}
-      </ComposerSurface>
     </View>
   );
 }
