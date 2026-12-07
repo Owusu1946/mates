@@ -1,31 +1,5 @@
-/**
- * Runs inside a mate's app, before the page's own scripts: the theme's colours, and `window.mates`,
- * a small client of the MCP Apps bridge (io.modelcontextprotocol/ui) the app talks to its host
- * through. Requests carry string ids ("mates:1"), so a page that brings its own MCP Apps client runs
- * beside this one without their answers crossing.
- *
- *   window.mates = {
- *     theme: "light" | "dark",
- *     send(text): Promise<void>,         // ui/message: as if you said it in the chat
- *     open(url): Promise<void>,          // ui/open-link: in your browser (or beside the chat)
- *     setContext(text): Promise<void>,   // ui/update-model-context: what the mate should know the page shows
- *     state: { get(key), set(key, value?), keys() },   // mates/state/*: saved for whoever is looking
- *     shared: { get(key), set(key, value?), keys(), append(key, item) },  // mates/shared/*: the same for everyone
- *     ask(question): Promise<string>,    // mates/ask: the mate's short answer
- *     data: { get(name) },               // mates/data/get: a snapshot the mate saved from your apps
- *     apps: { call(app, tool, args?) },                // mates/apps/call: a connected app, after a click in the page
- *     onTheme(listener): () => void,
- *   }
- *
- * The page's height goes to the host as it changes (one message a frame at most), plain links
- * open through the host, since the frame can't open windows itself, and what the person selects is
- * offered to the host to quote. In Point mode (the host turns it on) hovering outlines a part of
- * the page and a click picks it; Escape ends it.
- */
-
 export const APP_PROTOCOL_VERSION = "2026-01-26";
 
-/** Shared colours, light and dark, as CSS variables; `data-theme` on <html> pins one. */
 export function appThemeStyle(accent: { light: string; dark: string }): string {
   const vars = (t: { bg: string; ink: string; muted: string; soft: string; line: string; accent: string }) =>
     `--mates-bg:${t.bg};--mates-ink:${t.ink};--mates-muted:${t.muted};--mates-soft:${t.soft};--mates-line:${t.line};--mates-accent:${t.accent}`;
@@ -35,7 +9,6 @@ export function appThemeStyle(accent: { light: string; dark: string }): string {
   return `:root{color-scheme:light;${light};${font}}@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;${dark}}}:root[data-theme=dark]{color-scheme:dark;${dark}}`;
 }
 
-/** The client script. Plain ES2020, no dependencies, kept small: it loads on every app. */
 export const APP_HELPER = `(()=>{"use strict";
 const rn=window.ReactNativeWebView,pending=new Map,themeListeners=new Set;let n=0,ready,height=0,frame=0;
 const post=m=>{m.jsonrpc="2.0";rn?rn.postMessage(JSON.stringify(m)):parent.postMessage(m,"*")};

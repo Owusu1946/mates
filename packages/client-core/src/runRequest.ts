@@ -1,40 +1,27 @@
 import type { StoredMessage } from "./messages.ts";
 
-/**
- * Asking a mate to answer: the body of POST /v1/runs (apps/api/src/durable-runs.ts
- * submissionSchema), built the way the phone builds it (apps/mobile/src/chat/chat-model.ts).
- */
 
 export type RunTurn = { role: "user" | "assistant"; content: string; attachments?: { id: string }[] };
 
 export type RunRequest = {
   chatId: string;
-  /** The id the reply will have; chosen here so the client can show it before the server answers. */
   assistantMessageId: string;
-  /** The message being answered: the user message just sent, or the one asked about again. */
   parentId: string;
   timezone: string;
-  /** The same request sent twice (a retry) is the same run, never a second one. */
   requestKey: string;
   messages: RunTurn[];
   resumeRunId?: string;
   choice?: string;
 };
 
-/** A run that has stopped moving: finished, waiting on you, failed or stopped. */
 export const RUN_SETTLED = new Set(["completed", "waiting", "failed", "cancelled"]);
 
 const MAX_TURN = 8000;
 const MAX_TURNS = 40;
-/** Only ids the server gave out are sent; the API re-checks that each one belongs to this user. */
 const UPLOADED_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type ResultsCard = { kind?: string; items?: { preview?: string }[]; followUps?: unknown };
 
-/**
- * The conversation as the mate reads it: each message's text, with earlier app results passed
- * along as untrusted data (previews shortened), the last 40 turns at most.
- */
 export function turnsFrom(messages: StoredMessage[]): RunTurn[] {
   const turns = messages.flatMap((message): RunTurn[] => {
     if (message.role !== "user" && message.role !== "assistant") return [];
@@ -60,7 +47,6 @@ export function turnsFrom(messages: StoredMessage[]): RunTurn[] {
   return turns.slice(-MAX_TURNS);
 }
 
-/** The same key for the same ask: a new answer, a resumed run, or a choice made on a card. */
 export const requestKeyFor = (assistantMessageId: string, resumeRunId?: string, choice?: string) => `${assistantMessageId}_${resumeRunId ?? "new"}_${choice ?? ""}`.slice(0, 160);
 
 export function runRequest(input: Omit<RunRequest, "requestKey" | "messages"> & { history: StoredMessage[] }): RunRequest {

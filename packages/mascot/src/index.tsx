@@ -1,38 +1,11 @@
-/**
- * PolygonAvatar — an animated mascot built on the "Polygon" silhouette.
- *
- * Self-contained: React is the only dependency. Drop this file in and use it.
- *
- *   import PolygonAvatar from './PolygonAvatar'
- *
- *   <PolygonAvatar state="thinking" size={160} />
- *
- * The state drives everything — which expressions cycle, how often, and when it blinks.
- * Set `state` and it animates itself; see POLYGON_STATES for the full list.
- *
- * Props of note:
- *   state        one of POLYGON_STATES
- *   expression   pin a single face and stop the cycling
- *   lookAround   how much each expression glances around. 0 = always straight ahead
- *   gaze / turn  aim the eyes, or rotate the head around its implied sphere
- *   showMouth    false for an eyes-only face
- *
- * Made with Blob Studio.
- */
 import React, { useEffect, useId, useMemo, useRef } from 'react'
 
-/* ------------------------------------------------------------------- shape */
 
 export interface PolygonShape {
-  /** Human-readable name, used for the accessible label. */
   name: string
-  /** Transform mapping the artwork into the 228.541-unit face box. '' for none. */
   fit: string
-  /** SVG markup for the body. The token {{GRADIENT}} is replaced with the instance gradient. */
   body: string
-  /** SVG markup defining the clip region — the union of the silhouette's filled shapes. */
   clip: string
-  /** Where the face sits inside the silhouette, in face-space units. */
   anchor: { x: number; y: number; scale: number }
 }
 
@@ -46,35 +19,22 @@ export const SHAPE: PolygonShape = {
 
 export const DEFAULT_GRADIENT: [string, string, string] = ["#e5c59e","#d27e41","#9A3412"]
 
-/**
- * Where the eyes rest when no gaze is passed. Slightly off-centre reads as alive; dead
- * centre can look like a stare. Each axis is -1…1.
- */
 export const DEFAULT_GAZE: { x: number; y: number } = { x: 0.4545454545454546, y: -0.40187026515151514 }
 
-/** The face box every coordinate in this file is expressed in. */
 export const FACE_BOX = 228.541
 const VIEW_BOX = `-15 -15 ${FACE_BOX + 30} ${FACE_BOX + 30}`
 const SPHERE_C = 114.2705
 
-/**
- * Radius of the sphere the face is painted on. Exported because anyone re-implementing the
- * projection — a renderer that seeks instead of ticking, say — needs it to place an eye.
- */
 export const SPHERE_R = 105
-/** How far a full-deflection gaze moves the eyes, in face units. */
 export const GAZE_TRAVEL = { x: 13.2, y: 8.4 }
 const GAZE_X = GAZE_TRAVEL.x
 const GAZE_Y = GAZE_TRAVEL.y
 
-/** Face-space centre the expressions are normalised around. */
 export const FACE_CENTRE: [number, number] = [120, 122.5]
 
-/* ------------------------------------------------------------- expressions */
 
 export type Ring = [number, number][]
 
-/** 25 expressions × 2 eyes × 48 points, as "x,y x,y…|x,y x,y…". */
 const ENCODED: string[] = [
   "130.36,45.98 132.71,46.19 134.98,46.81 137.11,47.83 138.97,49.28 140.47,51.09 141.68,53.12 142.73,55.23 143.76,57.36 144.78,59.49 145.79,61.62 146.79,63.76 147.76,65.91 148.71,68.07 149.63,70.25 150.52,72.43 151.37,74.63 151.99,76.91 152.1,79.26 151.64,81.57 150.59,83.68 149.04,85.45 147.1,86.78 144.9,87.62 142.56,87.93 140.22,87.71 137.98,86.99 135.93,85.82 134.17,84.24 132.78,82.34 131.69,80.25 130.77,78.08 129.87,75.89 128.94,73.72 128,71.56 127.03,69.4 126.05,67.26 125.05,65.12 124.03,62.99 122.93,60.9 121.87,58.79 121.03,56.59 120.72,54.26 121.1,51.93 122.15,49.83 123.75,48.1 125.76,46.89 128.01,46.19|176.61,37.08 178.72,37.59 180.7,38.48 182.52,39.65 184.2,41.03 185.71,42.59 187.03,44.31 188.2,46.14 189.26,48.03 190.27,49.96 191.26,51.89 192.23,53.84 193.16,55.8 194.05,57.78 194.92,59.77 195.74,61.78 196.53,63.8 197.27,65.84 197.97,67.9 198.47,70.01 198.63,72.18 198.4,74.33 197.58,76.33 195.95,77.72 193.83,78.08 191.71,77.65 189.76,76.69 188.03,75.38 186.53,73.82 185.28,72.05 184.25,70.13 183.4,68.14 182.63,66.11 181.87,64.07 181.07,62.05 180.25,60.04 179.39,58.05 178.49,56.07 177.57,54.1 176.61,52.15 175.62,50.22 174.59,48.31 173.53,46.41 172.54,44.48 171.86,42.42 171.76,40.26 172.62,38.3 174.45,37.19",
   "86.14,124.79 89.16,124.92 92.06,125.76 94.68,127.27 96.86,129.36 98.48,131.92 99.51,134.76 100.12,137.73 100.56,140.72 101.01,143.72 101.52,146.71 102.06,149.69 102.62,152.67 103.2,155.64 103.81,158.61 104.44,161.57 105.11,164.52 105.81,167.47 106.49,170.42 106.72,173.44 106.01,176.37 104.37,178.9 102.03,180.81 99.26,181.99 96.27,182.46 93.25,182.25 90.34,181.43 87.65,180.04 85.32,178.11 83.51,175.7 82.37,172.9 81.66,169.96 80.98,167 80.32,164.05 79.69,161.08 79.08,158.12 78.5,155.14 77.94,152.16 77.4,149.18 76.89,146.2 76.4,143.21 75.93,140.21 75.56,137.21 75.7,134.19 76.6,131.3 78.22,128.76 80.47,126.74 83.18,125.4|147.23,112.87 150.24,113.13 153.07,114.19 155.53,115.94 157.46,118.26 158.73,121.01 159.53,123.93 160.21,126.88 160.88,129.84 161.52,132.8 162.15,135.76 162.74,138.73 163.32,141.71 163.87,144.69 164.39,147.67 164.9,150.66 165.39,153.65 165.8,156.65 165.76,159.67 164.98,162.59 163.56,165.26 161.61,167.58 159.23,169.45 156.52,170.77 153.57,171.46 150.55,171.4 147.67,170.52 145.19,168.79 143.45,166.33 142.57,163.44 142.08,160.45 141.61,157.46 141.11,154.47 140.59,151.48 140.04,148.5 139.47,145.53 138.87,142.56 138.25,139.59 137.6,136.63 136.94,133.68 136.25,130.72 135.59,127.77 135.47,124.75 136.07,121.78 137.34,119.04 139.19,116.65 141.53,114.74 144.26,113.44",
@@ -123,29 +83,18 @@ export const ringCentre = (ring: Ring): [number, number] => {
   return [x / ring.length, y / ring.length]
 }
 
-/**
- * Each expression's look-direction: the eye-pair centroid relative to face centre.
- * Split out so the resting face can look straight ahead.
- */
 export const GAZE: [number, number][] = RAW.map(ex => {
   const a = ringCentre(ex[0])
   const b = ringCentre(ex[1])
   return [(a[0] + b[0]) / 2 - FACE_CENTRE[0], (a[1] + b[1]) / 2 - FACE_CENTRE[1]]
 })
 
-/** Expressions with their look-direction removed — every one looks straight ahead. */
 export const EXPRESSIONS: Ring[][] = RAW.map((ex, i) =>
   ex.map(ring => ring.map(p => [p[0] - GAZE[i][0], p[1] - GAZE[i][1]] as [number, number]))
 )
 
 export const EXPRESSION_COUNT = EXPRESSIONS.length
 
-/**
- * One mouth per expression: [halfWidth, curve, gap, skew].
- *   curve  + bows the middle down => smile (U);  - => frown
- *   gap    clearance below the lowest eye edge
- *   skew   extra tilt in degrees on top of the eye-pair tilt, for smirks
- */
 export const MOUTHS: number[][] = [
   [14,3,20,0],
   [13,1,20,0],
@@ -174,30 +123,9 @@ export const MOUTHS: number[][] = [
   [11,6,20,0],
 ]
 
-/** Mouth thickness, in face-space units. */
 export const MOUTH_STROKE = 7.5
 
-/* ------------------------------------------------------------------ motion */
 
-/**
- * How the body itself moves. The face engine on its own leaves the silhouette perfectly
- * still, which reads as dead for states literally named `bouncing` or `spawning`.
- *
- * All of this is shape-agnostic — it moves whatever silhouette it is given, so an uploaded
- * logo animates exactly like the built-in circle.
- *
- *   bob     vertical travel, [amplitude in face units, period ms]
- *   sway    rotation, [degrees, period ms]
- *   pulse   uniform scale, [fraction, period ms] — breathing
- *   circle  orbital drift, [radius, period ms]
- *   jitter  fast nervous shake, [amplitude, period ms]
- *   tilt    constant lean, degrees
- *   squash  0..1, how much a bob squashes the body at the bottom of its arc
- *   enter   one-shot on entering the state, [starting scale, duration ms]
- *   settle  scale it eases to and holds, for exits like powering-down
- *   scale   constant resting scale — what the comet states use to buy their rings room
- *   dash    balled up and thrown along a flight path, [travel radius, period ms]
- */
 export interface BodyMotion {
   bob?: [number, number]
   sway?: [number, number]
@@ -213,7 +141,6 @@ export interface BodyMotion {
 }
 
 export const MOTION: Record<PolygonState, BodyMotion> = {
-  // Lifecycle — quiet, breathing, alive but not busy.
   sleeping: { pulse: [0.028, 4600], tilt: 2 },
   waking: { enter: [0.92, 700], pulse: [0.03, 2200] },
   idle: { pulse: [0.014, 3600] },
@@ -222,7 +149,6 @@ export const MOTION: Record<PolygonState, BodyMotion> = {
   searching: { bob: [3, 1400], sway: [2.2, 1400] },
   working: { bob: [2.5, 900], squash: 0.22 },
 
-  // Reactions — the loud half.
   excited: { bob: [9, 520], sway: [3, 1040], squash: 0.35 },
   surprised: { enter: [1.14, 340], jitter: [0.8, 120] },
   suspicious: { sway: [2.4, 2600], tilt: -3 },
@@ -240,22 +166,16 @@ export const MOTION: Record<PolygonState, BodyMotion> = {
   playful: { bob: [6, 620], sway: [5, 1240], squash: 0.3 },
   celebrate: { bob: [10, 480], sway: [4, 960], squash: 0.35 },
 
-  // Agent morphs — the mascot standing in for a process.
-  // The comet states sit back a little: at full size the silhouette fills the frame and the
-  // rings have nowhere to pass but across its face.
   orbit: { circle: [6, 3200], scale: 0.72 },
   radar: { sway: [6, 2400], pulse: [0.012, 2400], scale: 0.72 },
   progress: { pulse: [0.022, 1600], scale: 0.74 },
   'thinking-dots': {},
 
-  // Product cycle.
   spawning: { enter: [0.02, 820], pulse: [0.014, 3600] },
   humming: { pulse: [0.016, 2800] },
   loading: { sway: [2.2, 1500], pulse: [0.012, 1500], scale: 0.72 },
   dictating: { bob: [2, 2000] },
   writing: { bob: [1.6, 1100] },
-  // Balled up to a dot and thrown — outbound one way round the flight path, inbound the
-  // other, which is the whole difference between the two states.
   sending: { dash: [66, 1500], scale: 0.21 },
   receiving: { dash: [66, -1500], scale: 0.21 },
   uploading: { bob: [3, 1000], scale: 0.74 },
@@ -266,25 +186,12 @@ export const MOTION: Record<PolygonState, BodyMotion> = {
   'powering-down': { settle: 0.05, tilt: 4 },
 }
 
-/** How long a `settle` takes to reach its resting scale. */
 const SETTLE_MS = 1400
 
-/* ----------------------------------------------------------------- effects */
 
-/**
- * Confetti, motion ribbons, and glyph morphs.
- *
- * All three are shape-agnostic: they orbit, burst around, or stand in for whatever
- * silhouette they are given, so an uploaded logo behaves exactly like the built-in circle.
- *
- * These layers are driven imperatively from the frame loop rather than through React
- * state. A celebrate burst is ~14 elements changing every frame, and a page showing all
- * states at once would otherwise re-render continuously.
- */
 
 const TAU = Math.PI * 2
 
-/** Deterministic per-particle randomness — same seed, same particle, every run. */
 const hash01 = (n: number) => {
   const x = Math.sin(n * 127.1 + 311.7) * 43758.5453
   return x - Math.floor(x)
@@ -292,11 +199,6 @@ const hash01 = (n: number) => {
 
 const CONFETTI_COLORS = ['#F472B6', '#C084FC', '#818CF8', '#38BDF8', '#34D399', '#FACC15', '#FB7185']
 
-/**
- * Comet palettes — one per ribbon, each running through three neighbouring hues along its
- * own length. A single flat colour reads as wire; a hue that travels reads as something lit
- * and moving, which is the whole difference between an orbit and a circle.
- */
 const COMET_COLORS: [string, string, string][] = [
   ['#A855F7', '#6366F1', '#38BDF8'],
   ['#22D3EE', '#34D399', '#A3E635'],
@@ -307,100 +209,57 @@ const COMET_COLORS: [string, string, string][] = [
 ]
 
 export interface ConfettiSpec {
-  /** How many pieces are in flight per burst. */
   count: number
-  /** Milliseconds between bursts. */
   period: number
-  /** How long one piece lives, ms. */
   life: number
-  /** Radius the pieces launch from, so a burst clears the face instead of covering it. */
   origin: number
-  /** How far pieces travel beyond that, in face units. */
   spread: number
 }
 
 export interface TrailSpec {
-  /** How many comets orbit the body. */
   count: number
-  /** Milliseconds for one full orbit. */
   period: number
-  /** Orbit radius, in face units. */
   radius: number
-  /** Half-width at the head, in face units. The tail tapers from this to nothing. */
   width?: number
-  /** How much of the orbit one comet covers, in radians. Kept under π so a comet
-   *  crosses the horizon at most once and never splits into three pieces. */
   span?: number
 }
 
-/** A body shrunk to a dot and thrown across the frame, with tails streaming behind it. */
 export interface DashSpec {
-  /** How many tails stream off the dot. */
   count: number
-  /** Milliseconds for one full flight. */
   period: number
-  /** How far the dot travels from centre, in face units. */
   radius: number
-  /** How far back in the flight the longest tail reaches, ms. */
   length: number
-  /** Half-width where a tail meets the dot. */
   width?: number
 }
 
-/** The body dissolved into a row of dots — the loading indicator every chat app has. */
 export interface DotsSpec {
-  /** How many dots stand in for the body. */
   count: number
-  /** Milliseconds for one pass of the highlight along the row. */
   period: number
-  /** Dot radius, in face units. */
   radius: number
-  /** Distance between dot centres. */
   gap: number
-  /**
-   * How long the body takes to come apart into the row, ms.
-   *
-   * The dots are not a separate picture that replaces the mascot — they are the mascot,
-   * broken up. Over this window the body shrinks toward the middle dot while the outer ones
-   * slide out from behind it, so what you read is one thing dividing rather than a swap.
-   * Run the state's clock back down to zero and it plays in reverse: the row gathers and
-   * the body reforms.
-   */
   split: number
 }
 
-/** Small body-coloured dots flung off as the mascot collapses or springs into being. */
 export interface PopSpec {
   count: number
-  /** Milliseconds between rounds. */
   period: number
-  /** How long one dot lives, ms. */
   life: number
-  /** How far a dot travels from centre. */
   spread: number
-  /** Largest dot radius; the rest are scaled down from it. */
   radius: number
 }
 
-/** The unread dot that lands on the mascot's shoulder. */
 export interface BadgeSpec {
   color: string
   radius: number
-  /** Badge centre, in face units. */
   x: number
   y: number
-  /** Milliseconds between appearances. */
   period: number
-  /** How long it is held, ms. */
   hold: number
 }
 
 export interface GlyphSpec {
-  /** Markup drawn in place of the body. {{GRADIENT}} is replaced with the body paint. */
   markup: string
-  /** Milliseconds between appearances. */
   period: number
-  /** How long the glyph is held, ms. */
   hold: number
 }
 
@@ -414,59 +273,39 @@ export interface StateEffects {
   glyph?: GlyphSpec
 }
 
-/**
- * The exclamation mark the mascot becomes when something needs attention — drawn as a
- * tapered bar and a dot so it reads as a character rather than a rectangle.
- */
 const GLYPH_BANG =
   '<path fill="{{GRADIENT}}" d="M99 58 Q99 43 114.3 43 Q129.6 43 129.6 58 L123 150 Q122 161 114.3 161 Q106.6 161 105.6 150 Z"/>' +
   '<circle fill="{{GRADIENT}}" cx="114.3" cy="188" r="15"/>'
 
-/** The question mark for genuine confusion. Stroked, so it stays light against the body. */
 const GLYPH_QUERY =
   '<path fill="none" stroke="{{GRADIENT}}" stroke-width="19" stroke-linecap="round" ' +
   'd="M88 76 A27 27 0 1 1 114.3 112 L114.3 132"/>' +
   '<circle fill="{{GRADIENT}}" cx="114.3" cy="170" r="13"/>'
 
 export const EFFECTS: Partial<Record<PolygonState, StateEffects>> = {
-  // Celebration — the loud burst.
   // Travel is deliberately bounded: the viewBox only carries 15 units of margin, so a
   // piece thrown much past ~130 from centre would be clipped mid-flight.
   celebrate: { confetti: { count: 16, period: 1500, life: 1300, origin: 74, spread: 54 } },
   excited: { confetti: { count: 9, period: 2000, life: 1100, origin: 72, spread: 44 } },
   laughing: { confetti: { count: 7, period: 2400, life: 1000, origin: 70, spread: 38 } },
 
-  // Work in flight — comets orbiting the body on tilted rings.
-  // `radius` is bounded by the viewBox: a comet swells by up to ORBIT_NEAR at the near
-  // point of its ring, so radius × 1.06 (ring variation) × ORBIT_NEAR + width has to stay
-  // inside the 129 units from centre that the margin allows. The trail states also carry a
-  // MOTION `scale` under 1, which is what buys the rings room to clear the silhouette.
   orbit: { trails: { count: 6, period: 3000, radius: 105, width: 5, span: 2.5 } },
   radar: { trails: { count: 4, period: 2400, radius: 106, width: 4.5, span: 2.1 } },
   progress: { trails: { count: 5, period: 2000, radius: 104, width: 4.8, span: 2.3 } },
   loading: { trails: { count: 5, period: 2400, radius: 105, width: 5, span: 2.6 } },
   uploading: { trails: { count: 4, period: 1800, radius: 104, width: 4.8, span: 2.2 } },
 
-  // A packet in flight: the body balled up to a dot with its tails strung out behind.
-  // `period` here has to match MOTION's dash exactly, sign included — the tails are drawn
-  // from the same flight path the body is riding, and a mismatch detaches them.
   sending: { dash: { count: 3, period: 1500, radius: 66, length: 520, width: 9 } },
   receiving: { dash: { count: 3, period: -1500, radius: 66, length: 520, width: 9 } },
 
-  // The body dissolved into the three dots every chat app shows while it thinks.
   'thinking-dots': { dots: { count: 3, period: 1150, radius: 17, gap: 50, split: 460 } },
 
-  // Coming into being and winding down — the body collapses to a point either way, and
-  // sheds a few of itself on the way.
   spawning: { pops: { count: 5, period: 3200, life: 900, spread: 62, radius: 9 } },
   'powering-down': { pops: { count: 4, period: 2600, life: 1100, spread: 54, radius: 8 } },
 
-  // The mascot standing aside to show a symbol.
   alerting: { glyph: { markup: GLYPH_BANG, period: 2600, hold: 1100 } },
   confused: { glyph: { markup: GLYPH_QUERY, period: 5200, hold: 1200 } },
 
-  // Notification keeps its face and takes the badge on the shoulder instead — the mascot
-  // is telling you about something, not becoming it.
   notifying: { badge: { color: '#2E9BF0', radius: 17, x: 186, y: 46, period: 3400, hold: 2000 } },
 }
 
@@ -484,7 +323,6 @@ function getPolygonSvgDocument() {
   throw new Error('Polygon avatar effects require setPolygonSvgDocument on this runtime')
 }
 
-/** Grows or shrinks a layer's pool of <path> children to exactly `count`. */
 function poolPaths(layer: SVGGElement, count: number): SVGPathElement[] {
   while (layer.childNodes.length > count) layer.removeChild(layer.lastChild!)
   while (layer.childNodes.length < count) {
@@ -496,7 +334,6 @@ function poolPaths(layer: SVGGElement, count: number): SVGPathElement[] {
   return Array.from(layer.childNodes) as SVGPathElement[]
 }
 
-/** Confetti: short curved strokes thrown outward, arcing down as they fade. */
 function drawConfetti(
   layer: SVGGElement,
   spec: ConfettiSpec,
@@ -512,7 +349,6 @@ function drawConfetti(
     const seedB = hash01(i + 41)
     const seedC = hash01(i + 91)
 
-    // Stagger the pieces across the burst window so they don't leave as one wall.
     const t = (((elapsed + seedC * spec.period) % spec.period) / spec.life) * 1
     if (t > 1) {
       path.setAttribute('opacity', '0')
@@ -529,7 +365,6 @@ function drawConfetti(
     const spin = angle + (seedC - 0.5) * 5 * t
     const ex = x + Math.cos(spin) * length
     const ey = y + Math.sin(spin) * length
-    // A slight bend reads as paper rather than a matchstick.
     const bend = (seedA - 0.5) * length * 0.7
     const mx = (x + ex) / 2 - Math.sin(spin) * bend
     const my = (y + ey) / 2 + Math.cos(spin) * bend
@@ -541,37 +376,20 @@ function drawConfetti(
   }
 }
 
-/* ------------------------------------------------------------------ comets */
 
-/**
- * A comet is a filled outline, not a stroke.
- *
- * SVG cannot taper a stroke, and taper is most of what separates a comet from a hoop: a
- * round head at the leading edge thinning to nothing behind it. So each one is sampled
- * along its path, offset either side by a width that shrinks toward the tail, and closed
- * with a half-round cap at the head.
- */
+// SVG cannot taper strokes; sample a filled outline for the comet head and tail.
 interface Sample {
   x: number
   y: number
-  /** Half-width here. */
   h: number
 }
 
-/** How much a comet swells at the near point of its ring. Pure perspective cheat. */
 const ORBIT_NEAR = 1.1
 
-/**
- * Head→tail samples to one filled outline.
- *
- * `capHead` / `capTail` are false for the cut ends of a comet that has been split at the
- * horizon: a cap there would bulge in the middle of the comet and read as a bead.
- */
 function cometPath(s: Sample[], capHead: boolean, capTail: boolean): string {
   const n = s.length
   if (n < 2) return ''
 
-  // Screen-space normal at each sample, from the tangent through its neighbours.
   const nx: number[] = []
   const ny: number[] = []
   for (let i = 0; i < n; i++) {
@@ -592,13 +410,7 @@ function cometPath(s: Sample[], capHead: boolean, capTail: boolean): string {
     right.push(point(s[i].x - nx[i] * s[i].h, s[i].y - ny[i] * s[i].h))
   }
 
-  /**
-   * Caps are sampled rather than drawn with `A`, because the sweep flag an arc needs
-   * depends on which way the comet happens to be pointing, and half of an orbit points the
-   * other way. Sampling a semicircle around the end point is always the right one.
-   *
-   * `out` is the direction the cap bulges: away from the rest of the comet.
-   */
+  // Sample the semicircle: an SVG arc's sweep flag would flip as the comet turns.
   const cap = (i: number, out: 1 | -1) => {
     const STEPS = 6
     const { x, y, h } = s[i]
@@ -614,8 +426,6 @@ function cometPath(s: Sample[], capHead: boolean, capTail: boolean): string {
     return parts
   }
 
-  // Start at the head's right shoulder, over the nose, down the left flank to the tail,
-  // round the tail, then back up the right flank.
   const outline = [right[0]]
   if (capHead) outline.push(...cap(0, -1))
   outline.push(...left)
@@ -624,7 +434,6 @@ function cometPath(s: Sample[], capHead: boolean, capTail: boolean): string {
   return `M${outline.join('L')}Z`
 }
 
-/** Grows or shrinks a layer's pool of comet outlines, keeping any <defs> at the front. */
 function poolComets(layer: SVGGElement, count: number): SVGPathElement[] {
   const paths = Array.from(layer.querySelectorAll(':scope > path'))
   while (paths.length > count) layer.removeChild(paths.pop()!)
@@ -637,11 +446,6 @@ function poolComets(layer: SVGGElement, count: number): SVGPathElement[] {
   return paths as SVGPathElement[]
 }
 
-/**
- * One <linearGradient> per comet, kept alive across frames. Only the endpoints move — the
- * stops are set once — so a hue runs head-to-tail no matter how the ring is turned, and a
- * comet split across the horizon still reads as one continuous object.
- */
 function cometGradients(layer: SVGGElement, uid: string, count: number): SVGLinearGradientElement[] {
   let defs = layer.querySelector(':scope > defs')
   if (!defs) {
@@ -656,7 +460,6 @@ function cometGradients(layer: SVGGElement, uid: string, count: number): SVGLine
     grad.setAttribute('id', `${uid}-comet-${i}`)
     grad.setAttribute('gradientUnits', 'userSpaceOnUse')
     const colors = COMET_COLORS[i % COMET_COLORS.length]
-    // The last stop fades: taper alone ends the comet's shape, this ends its presence.
     const offsets = ['0%', '52%', '100%']
     const alphas = ['1', '1', '0.35']
     for (let s = 0; s < 3; s++) {
@@ -672,14 +475,6 @@ function cometGradients(layer: SVGGElement, uid: string, count: number): SVGLine
   return found as SVGLinearGradientElement[]
 }
 
-/**
- * Comets orbiting the body on tilted rings.
- *
- * Each ring is a circle in its own plane, tipped away from the viewer and rolled in the
- * screen plane, so the near half passes in front of the mascot and the far half behind it.
- * That is why this draws into two layers: a comet gets cut at the horizon and its pieces
- * are handed to whichever side of the body they belong on.
- */
 function drawTrails(
   back: SVGGElement,
   front: SVGGElement,
@@ -696,8 +491,6 @@ function drawTrails(
   const SAMPLES = 22
 
   const gradients = cometGradients(back, uid, count)
-  // A comet crosses the horizon at most once, so it is at most two pieces — but both can
-  // land on the same side, so each layer has to be able to hold two per comet.
   const backPaths = poolComets(back, count * 2)
   const frontPaths = poolComets(front, count * 2)
   let backUsed = 0
@@ -708,13 +501,6 @@ function drawTrails(
     const seedB = hash01(i + 29)
     const seedC = hash01(i + 71)
 
-    // Every ring gets its own tip, roll and speed. Shared values would stack the comets
-    // into what looks like one thick ring seen edge-on.
-    //
-    // The tip is what decides whether a ring's far half clears the silhouette and can be
-    // seen passing behind it: a near-flat ring projects almost to its full radius all the
-    // way round, a steep one folds its far half inside the body. Both are wanted — the mix
-    // is what makes the cluster read as a sphere of orbits rather than a stack of arches.
     const tilt = 0.3 + seedA * 0.66
     const roll = seedB * TAU
     const period = spec.period * (0.78 + seedC * 0.55)
@@ -727,17 +513,10 @@ function drawTrails(
     const cosR = Math.cos(roll)
     const sinR = Math.sin(roll)
 
-    // Split into runs of constant depth sign; each run becomes one path.
     const runs: { samples: Sample[]; front: boolean }[] = []
     let run: Sample[] = []
     let side = 0
 
-    /**
-     * A comet that clips the horizon leaves a stub on the far side — a few samples' worth,
-     * shorter than the comet is wide. Capped like a real end it reads as a bead floating
-     * off the comet, so anything under a few widths long is dropped and the surviving piece
-     * takes the cap.
-     */
     const keep = (samples: Sample[]) => {
       if (samples.length < 3) return false
       let length = 0
@@ -752,20 +531,16 @@ function drawTrails(
       const angle = head - direction * span * k
       const ox = Math.cos(angle) * radius
       const oy = Math.sin(angle) * radius
-      // Tip the ring away from the viewer, then roll it in the screen plane.
       const ty = oy * cosT
       const z = oy * sinT
       const near = 1 + (z / radius) * (ORBIT_NEAR - 1)
       const x = cx + (ox * cosR - ty * sinR) * near
       const y = cy + (ox * sinR + ty * cosR) * near
-      // Mostly full width, thinning to a third by the tail. Tapering all the way to a point
-      // reads as a brush stroke; keeping some weight back there keeps it a comet.
       const h = width * near * (1 - 0.68 * Math.pow(k, 1.5)) * strength
 
       const nowSide = z >= 0 ? 1 : -1
       if (nowSide !== side) {
         if (keep(run)) runs.push({ samples: run, front: side > 0 })
-        // Repeat the crossing sample so the two pieces meet rather than leaving a gap.
         run = run.length ? [run[run.length - 1]] : []
         side = nowSide
       }
@@ -774,8 +549,6 @@ function drawTrails(
     if (keep(run)) runs.push({ samples: run, front: side > 0 })
     if (!runs.length) continue
 
-    // The gradient spans the whole comet, not each piece, so a hue still runs head to tail
-    // across a horizon cut.
     const first = runs[0].samples
     const lastRun = runs[runs.length - 1].samples
     const grad = gradients[i]
@@ -789,8 +562,6 @@ function drawTrails(
       const index = runs[r].front ? frontUsed++ : backUsed++
       const path = pool[index]
       if (!path) continue
-      // Only the true ends get capped; the cut where the comet crosses the horizon is a
-      // seam between two pieces of one object.
       path.setAttribute('d', cometPath(runs[r].samples, r === 0, r === runs.length - 1))
       path.setAttribute('fill', `url(#${uid}-comet-${i})`)
       path.setAttribute('opacity', '1')
@@ -801,19 +572,11 @@ function drawTrails(
   for (let i = frontUsed; i < frontPaths.length; i++) frontPaths[i].setAttribute('opacity', '0')
 }
 
-/**
- * Where the dashing dot is at this instant, relative to centre.
- *
- * A figure-eight rather than a circle: a circle reads as a wheel, and the crossing in the
- * middle gives the flight a moment where it passes its own tail. Shared with the body
- * transform, which is the only reason the tails stay welded to the dot.
- */
 export function dashPoint(radius: number, period: number, elapsed: number) {
   const a = (elapsed / period) * TAU
   return { x: Math.cos(a) * radius, y: Math.sin(a * 2) * radius * 0.44 }
 }
 
-/** The tails streaming off a dashing dot — the flight path it has just come through. */
 function drawDash(
   layer: SVGGElement,
   spec: DashSpec,
@@ -831,7 +594,6 @@ function drawDash(
 
   for (let i = 0; i < count; i++) {
     const seed = hash01(i + 13)
-    // Staggered lengths and a small lateral offset fan the tails instead of stacking them.
     const length = spec.length * (0.66 + seed * 0.5)
     const offset = (i - (count - 1) / 2) * width * 0.85
     const samples: Sample[] = []
@@ -840,7 +602,6 @@ function drawDash(
       const k = s / (SAMPLES - 1)
       const at = elapsed - length * k
       const p = dashPoint(spec.radius * strength, spec.period, at)
-      // Push each tail off the flight line so they read as separate ribbons.
       const q = dashPoint(spec.radius * strength, spec.period, at + 1)
       const tx = q.x - p.x
       const ty = q.y - p.y
@@ -865,9 +626,7 @@ function drawDash(
   }
 }
 
-/* -------------------------------------------------------------------- dots */
 
-/** Grows or shrinks a layer's pool of <circle> children to exactly `count`. */
 function poolCircles(layer: SVGGElement, count: number): SVGCircleElement[] {
   while (layer.childNodes.length > count) layer.removeChild(layer.lastChild!)
   while (layer.childNodes.length < count) {
@@ -876,10 +635,6 @@ function poolCircles(layer: SVGGElement, count: number): SVGCircleElement[] {
   return Array.from(layer.childNodes) as SVGCircleElement[]
 }
 
-/**
- * The body dissolved into a row of dots, with a brightness that walks along the row.
- * The walk is what makes three dots read as thinking rather than as an ellipsis.
- */
 function drawDots(
   layer: SVGGElement,
   spec: DotsSpec,
@@ -894,10 +649,7 @@ function drawDots(
   for (let i = 0; i < spec.count; i++) {
     const circle = circles[i]
     const phase = elapsed / spec.period - i * 0.16
-    // Squared cosine peaks sharply, so one dot leads and the others trail it. Scaled by the
-    // split so the row is still while it is forming and only starts talking once it has.
     const lift = Math.pow(0.5 + 0.5 * Math.cos(TAU * phase), 3) * split
-    // Every dot starts stacked at the centre, under the body, and travels out to its place.
     const x = cx + (i - (spec.count - 1) / 2) * spec.gap * split
     const y = cy - lift * 9 * strength
     circle.setAttribute('cx', x.toFixed(1))
@@ -908,23 +660,13 @@ function drawDots(
   }
 }
 
-/**
- * How far the body has come apart into the row, 0..1.
- *
- * `share` shortens the window: the body finishes its part of the split before the dots
- * finish theirs. That ordering is the whole effect — the body is gone by the time the outer
- * dots are still travelling outward, so what you see is a thing that has already divided,
- * rather than a shape and some dots occupying the same space.
- */
 function splitAmount(spec: DotsSpec, elapsed: number, share = 1): number {
   if (spec.split <= 0) return 1
   return easeInOut(clamp(elapsed / (spec.split * share), 0, 1))
 }
 
-/** The body is done breaking up this far into the dots' own window. */
 const BODY_SPLIT_SHARE = 0.62
 
-/** Small body-coloured dots shed as the mascot arrives or winds down. */
 function drawPops(
   layer: SVGGElement,
   spec: PopSpec,
@@ -945,7 +687,6 @@ function drawPops(
       continue
     }
     const angle = seedA * TAU
-    // Decelerating travel: they are thrown, not driven.
     const distance = spec.spread * (0.4 + seedB * 0.6) * (1 - (1 - t) * (1 - t)) * strength
     circle.setAttribute('cx', (cx + Math.cos(angle) * distance).toFixed(1))
     circle.setAttribute('cy', (cy + Math.sin(angle) * distance).toFixed(1))
@@ -955,7 +696,6 @@ function drawPops(
   }
 }
 
-/** The unread dot, springing onto the mascot's shoulder and holding there. */
 function drawBadge(
   layer: SVGGElement,
   spec: BadgeSpec,
@@ -981,7 +721,6 @@ function drawBadge(
   circle.setAttribute('opacity', leaving.toFixed(3))
 }
 
-/** How present the glyph is right now, 0..1, with eased edges. */
 function glyphAmount(spec: GlyphSpec, elapsed: number): number {
   const position = elapsed % spec.period
   const start = spec.period - spec.hold
@@ -993,30 +732,23 @@ function glyphAmount(spec: GlyphSpec, elapsed: number): number {
 }
 
 export interface EffectFrame {
-  /** Comets on the far side of the ring. */
   trails: SVGGElement | null
-  /** Comets on the near side, plus dash tails. */
   trailsFront: SVGGElement | null
   confetti: SVGGElement | null
   glyph: SVGGElement | null
-  /** Pops and the notification badge, above the body. */
   overlay: SVGGElement | null
-  /** The dots the body dissolves into. */
   dots: SVGGElement | null
   bodyContent: SVGGElement | null
-  /** Eyes and mouth alone, so a dashing dot can lose its face but keep its body. */
   face: SVGGElement | null
   state: PolygonState
   elapsed: number
   strength: number
   paint: string
-  /** Instance id, for the comet gradients. */
   uid: string
   showEffects: boolean
   showGlyphs: boolean
 }
 
-/** Called once per frame from the engine loop. */
 export function updateEffects(frame: EffectFrame) {
   const spec = EFFECTS[frame.state]
   const centre = FACE_BOX / 2
@@ -1036,8 +768,6 @@ export function updateEffects(frame: EffectFrame) {
         frame.uid
       )
     } else if (spec?.dash && on) {
-      // Tails ride behind: they converge on the dot, and a tail is about as wide as the dot
-      // is across, so drawing them over it would swallow the thing they belong to.
       if (frame.trailsFront.childNodes.length) frame.trailsFront.replaceChildren()
       drawDash(frame.trails, spec.dash, frame.elapsed, strength, centre, centre, frame.uid)
     } else {
@@ -1050,8 +780,6 @@ export function updateEffects(frame: EffectFrame) {
     if (spec?.dots && on) {
       const split = splitAmount(spec.dots, frame.elapsed)
       drawDots(frame.dots, spec.dots, frame.elapsed, strength, centre, centre, frame.paint, split)
-      // The body shrinks into the middle dot rather than cutting to it, on its own shorter
-      // clock so it has finished before the row has.
       const shed = splitAmount(spec.dots, frame.elapsed, BODY_SPLIT_SHARE)
       const target = spec.dots.radius / (FACE_BOX / 2)
       const scale = 1 - (1 - target) * shed
@@ -1059,10 +787,6 @@ export function updateEffects(frame: EffectFrame) {
         'transform',
         `translate(${centre} ${centre}) scale(${scale.toFixed(4)}) translate(${-centre} ${-centre})`
       )
-      // Held solid while it is still big enough to recognise, then dissolved quickly once
-      // it is down near dot size. Fading it early instead leaves a large ghost with the
-      // dots showing through, which reads as two pictures crossfading rather than one thing
-      // dividing.
       frame.bodyContent.style.opacity = (1 - clamp((shed - 0.62) / 0.3, 0, 1)).toFixed(3)
     } else if (frame.dots.childNodes.length) {
       frame.dots.replaceChildren()
@@ -1081,7 +805,6 @@ export function updateEffects(frame: EffectFrame) {
   }
 
   if (frame.face) {
-    // A dot has no room for a face, and the eyes shrunk to specks read as grit.
     frame.face.style.opacity = spec?.dash && on ? '0' : '1'
   }
 
@@ -1102,13 +825,11 @@ export function updateEffects(frame: EffectFrame) {
         frame.glyph.innerHTML = markup
       }
       frame.glyph.style.opacity = String(amount)
-      // Scale up as it arrives, so the swap reads as a transformation.
       const scale = 0.72 + 0.28 * amount
       frame.glyph.setAttribute(
         'transform',
         `translate(${centre} ${centre}) scale(${scale.toFixed(3)}) translate(${-centre} ${-centre})`
       )
-      // The body steps aside rather than sitting behind the glyph.
       frame.bodyContent.style.opacity = String(1 - amount)
     } else {
       if (frame.glyph.getAttribute('data-glyph')) {
@@ -1116,46 +837,17 @@ export function updateEffects(frame: EffectFrame) {
         frame.glyph.replaceChildren()
       }
       frame.glyph.style.opacity = '0'
-      // Not `1` unconditionally: the dots may have stood the body down this same frame.
       if (!(spec?.dots && on)) frame.bodyContent.style.opacity = '1'
     }
   }
 }
 
-/* -------------------------------------------------------------------- life */
 
-/**
- * Micro-saccades — the thing that separates "still" from "dead".
- *
- * The body already breathes and bounces, but between expression changes the eyes were
- * perfectly motionless, which is uncanny in a way that is hard to name and easy to feel.
- * Real eyes never hold still: they make small fast jumps a few times a second, with slow
- * drift in between.
- *
- * Three properties this has to have:
- *
- * **Eyes only.** The mouth keeps its own position. A whole-face jitter reads as the picture
- * shaking; an eyes-only one reads as attention moving.
- *
- * **Fast in, slow out.** A saccade is ballistic — the jump takes about 40ms and the eye then
- * sits at the new target. Easing it symmetrically would read as a float rather than a flick.
- *
- * **Desynchronised per mascot.** A page showing every state at once has forty of these on
- * screen. Seeded from the instance rather than from the expression, so they do not all
- * twitch on the same frame — which would read as the page stuttering, not as forty
- * characters looking around.
- *
- * Bounded on purpose: the fit solver has to widen every eye point's required clearance by
- * this much, so a generous amplitude is paid for in face size on every silhouette.
- */
 export const SACCADE_TRAVEL = { x: 2.2, y: 1.4 }
 
-/** Worst-case excursion in any direction, which is what the solver has to leave room for. */
 export const SACCADE_RADIUS = Math.hypot(SACCADE_TRAVEL.x, SACCADE_TRAVEL.y)
 
-/** Mean time between jumps. Jittered per jump so the rhythm never reads as a metronome. */
 const SACCADE_INTERVAL = 1150
-/** How long the jump itself takes. Short — this is the ballistic part. */
 const SACCADE_RISE = 45
 
 const lifeHash = (n: number) => {
@@ -1163,19 +855,12 @@ const lifeHash = (n: number) => {
   return (x - Math.floor(x)) * 2 - 1
 }
 
-/** Stable per-instance number from the component's uid, so two mascots differ. */
 export const lifeSeed = (uid: string) => {
   let hash = 0
   for (let i = 0; i < uid.length; i++) hash = (hash * 31 + uid.charCodeAt(i)) % 100000
   return hash
 }
 
-/**
- * Where the eyes are looking right now, relative to their resting position.
- *
- * Each interval picks a fresh target and jumps to it. Between jumps the eyes drift very
- * slightly, which is what stops a held gaze from looking frozen while it waits.
- */
 export function saccadeOffset(
   elapsedMs: number,
   seed: number,
@@ -1183,7 +868,6 @@ export function saccadeOffset(
 ): [number, number] {
   if (strength <= 0) return [0, 0]
 
-  // Warp the clock so intervals vary; a fixed period is legible as a tick within seconds.
   const warped = elapsedMs + Math.sin(elapsedMs / 1900 + seed) * 260
   const step = Math.floor(warped / SACCADE_INTERVAL)
   const into = warped - step * SACCADE_INTERVAL
@@ -1191,21 +875,12 @@ export function saccadeOffset(
   const from = [lifeHash(step * 2 + seed), lifeHash(step * 2 + 1 + seed)]
   const to = [lifeHash((step + 1) * 2 + seed), lifeHash((step + 1) * 2 + 1 + seed)]
 
-  // Fast in: the whole move happens in the first SACCADE_RISE ms of the interval.
   const rise = Math.min(into / SACCADE_RISE, 1)
   const eased = rise * rise * (3 - 2 * rise)
   const held = (into - SACCADE_RISE) / SACCADE_INTERVAL
 
-  // Slow out: a little drift after landing, so the held position is not perfectly static.
   const drift = Math.sin(held * 2.4 + seed) * 0.06
 
-  /*
-    Clamped to the unit box before scaling, and this matters more than it looks: the hash
-    already spans -1…1, so the drift on top of it can land just outside. The fit solver
-    reserves exactly SACCADE_TRAVEL of clearance for this function, so an offset a
-    thousandth of a unit over is not a rounding detail — it is the clipping report being
-    wrong, which is the one thing it is for.
-  */
   return [
     unit(from[0] + (to[0] - from[0]) * eased + drift) * SACCADE_TRAVEL.x * strength,
     unit(from[1] + (to[1] - from[1]) * eased + drift * 0.6) * SACCADE_TRAVEL.y * strength,
@@ -1214,30 +889,14 @@ export function saccadeOffset(
 
 const unit = (value: number) => (value < -1 ? -1 : value > 1 ? 1 : value)
 
-/* ---------------------------------------------------------------- sequence */
 
-/**
- * Custom states.
- *
- * The built-in states cycle a pool at random within a cadence, which is right for a mood:
- * `thinking` should not play the same four faces in the same order forever. It is wrong for
- * a scripted beat — "look up, pause, nod" — where the order is the whole point, and it is
- * the only thing on offer if your app needs a state the lab never authored.
- *
- * A sequence is that other thing: ordered steps, each holding for its own time, with its own
- * transition feel. Everything here is deliberately framework-free and side-effect-free so
- * the same code runs the studio preview, the exported component, and the tests.
- */
 
 export type SequenceTransition = 'spring' | 'smooth' | 'snappy'
 export type SequencePlayback = 'loop' | 'once' | 'pingPong'
 
 export interface SequenceStep {
-  /** Index into EXPRESSIONS. Validated on the way in — see resolveSequence. */
   expression: number
-  /** How long this step is held once it has arrived. */
   holdMs: number
-  /** How long the morph into this step should feel like it takes. */
   transitionMs: number
   transition: SequenceTransition
 }
@@ -1246,16 +905,13 @@ export interface SequenceDef {
   name: string
   steps: SequenceStep[]
   playback: SequencePlayback
-  /** Null disables blinking for this sequence entirely. */
   blink: { minMs: number; maxMs: number } | null
-  /** Name of a built-in state whose body motion to borrow, or null to hold still. */
   motion: string | null
 }
 
 export interface SequenceCursor {
   index: number
   direction: 1 | -1
-  /** True once a `once` sequence has reached its last step and stopped. */
   done: boolean
 }
 
@@ -1265,13 +921,6 @@ export const sequenceCursorStart = (): SequenceCursor => ({
   done: false,
 })
 
-/**
- * Where the sequence goes next.
- *
- * pingPong turns around at the ends rather than repeating them, so a three-step sequence
- * reads 0,1,2,1,0,1,2… — repeating the endpoint would hold it for double time and read as
- * a stumble.
- */
 export function advanceSequence(
   stepCount: number,
   cursor: SequenceCursor,
@@ -1299,13 +948,6 @@ export function advanceSequence(
   return { index: cursor.index >= last ? 0 : cursor.index + 1, direction: 1, done: false }
 }
 
-/**
- * The spring constant a step should morph with.
- *
- * The engine's morph is a spring, not a duration, so `transitionMs` is a feel rather than a
- * measurement: a shorter time means a stiffer spring. The style then biases it — `smooth`
- * settles without overshoot, `snappy` arrives hard, `spring` keeps the engine's own bounce.
- */
 export function sequenceSpring(
   transition: SequenceTransition,
   transitionMs: number,
@@ -1316,13 +958,6 @@ export function sequenceSpring(
   return Math.min(Math.max(base * byDuration * byStyle, 1), 40)
 }
 
-/**
- * Makes an arbitrary object safe to play.
- *
- * Sequences arrive from localStorage, from a project file someone edited by hand, or from an
- * app passing a prop. A step pointing at expression 99 must not throw mid-frame, and a
- * sequence with no steps must not spin the timer at zero delay.
- */
 export function resolveSequence(
   value: SequenceDef | null | undefined,
   expressionCount: number
@@ -1366,22 +1001,13 @@ function clampNumber(value: number, min: number, max: number, fallback: number) 
     : fallback
 }
 
-/** Total wall time for one pass, for a UI that wants to say how long a sequence runs. */
 export function sequenceDuration(sequence: SequenceDef): number {
   const pass = sequence.steps.reduce((total, step) => total + step.holdMs + step.transitionMs, 0)
   return sequence.playback === 'pingPong' && sequence.steps.length > 1 ? pass * 2 : pass
 }
 
-/**
- * States built in Blob Studio and baked in at export.
- *
- * Empty in the studio's own copy — there, sequences arrive live through the `sequence`
- * prop as you edit them. An exported component carries whatever you chose to ship, and its
- * recipient plays one by name: `<Avatar sequenceName="greeting" />`.
- */
 export const SEQUENCES: Record<string, SequenceDef> = {}
 
-/* ------------------------------------------------------------------ states */
 
 export type PolygonState =
   | "sleeping"
@@ -1425,10 +1051,6 @@ export type PolygonState =
   | "dragging"
   | "powering-down"
 
-/**
- * Which expressions a state cycles through. The first is its resting face, chosen as the
- * pool's most forward-facing member so a mascot at rest looks at you rather than past you.
- */
 export const POOLS: Record<PolygonState, number[]> = {
   sleeping: [
     22,
@@ -1633,7 +1255,6 @@ export const POOLS: Record<PolygonState, number[]> = {
   ]
 }
 
-/** How long a state holds an expression before drifting to another, in ms. */
 export const EXPR_CADENCE: Record<PolygonState, [number, number]> = {
   sleeping: [
     6000,
@@ -1797,7 +1418,6 @@ export const EXPR_CADENCE: Record<PolygonState, [number, number]> = {
   ]
 } as Record<PolygonState, [number, number]>
 
-/** Blink cadence in ms, or null for states that never blink. */
 export const BLINK: Record<PolygonState, [number, number] | null> = {
   sleeping: null,
   waking: null,
@@ -1910,7 +1530,6 @@ export const BLINK: Record<PolygonState, [number, number] | null> = {
   "powering-down": null
 } as Record<PolygonState, [number, number] | null>
 
-/** Grouping, for pickers and docs. */
 export const STATE_GROUPS: Record<string, PolygonState[]> = {
   "Cycle de vie": [
     "sleeping",
@@ -1964,7 +1583,6 @@ export const STATE_GROUPS: Record<string, PolygonState[]> = {
 
 export const POLYGON_STATES = Object.keys(POOLS) as PolygonState[]
 
-/* ------------------------------------------------------------------- maths */
 
 export const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v))
 
@@ -1973,11 +1591,6 @@ export const toPath = (ring: Ring) =>
 
 export const clone = (rings: Ring[]): Ring[] => rings.map(r => r.map(p => [p[0], p[1]] as [number, number]))
 
-/**
- * The mouth hangs off the eyes: centred under the pair, tilted with them, and pushed clear
- * of whichever eye is tallest. It stays coherent for free as the eyes move, so only four
- * numbers per expression have to be authored.
- */
 export function mouthFrame(rings: Ring[], spec: number[]) {
   const c0 = ringCentre(rings[0])
   const c1 = ringCentre(rings[1])
@@ -2015,13 +1628,6 @@ export function mouthPath(frame: { x: number; y: number; angle: number }, spec: 
   )
 }
 
-/**
- * Per-eye [width, height] multipliers, indexed to match `rings`.
- *
- * Which path is the left eye is decided by where it sits, not by which was authored first —
- * expression rings are not in a guaranteed order, and a caller writing `left` means the eye
- * they can see on the left.
- */
 export function resolveEyeScale(
   scale: number | { left?: [number, number]; right?: [number, number] } | undefined,
   rings: Ring[]
@@ -2033,11 +1639,9 @@ export function resolveEyeScale(
   return ringCentre(rings[0])[0] <= ringCentre(rings[1])[0] ? [left, right] : [right, left]
 }
 
-/** Face-space transform placing the face inside a silhouette. */
 export const anchorTransform = (a: { x: number; y: number; scale: number }) =>
   `translate(${a.x} ${a.y}) scale(${a.scale}) translate(${-FACE_CENTRE[0]} ${-FACE_CENTRE[1]})`
 
-/** Overshooting ease, so a pop-in lands with a little life instead of stopping dead. */
 const easeOutBack = (t: number) => {
   const c = 1.7
   const u = t - 1
@@ -2046,12 +1650,6 @@ const easeOutBack = (t: number) => {
 
 const easeInOut = (t: number) => (t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t))
 
-/**
- * Builds the body's transform for this frame.
- *
- * `elapsed` is time since the state was entered, which is what one-shot entrances need;
- * loops read it too so every mascot on a page doesn't pulse in lockstep.
- */
 export function bodyTransform(motion: BodyMotion, elapsed: number, strength: number): string {
   if (strength <= 0) return ''
   const centre = FACE_BOX / 2
@@ -2070,7 +1668,6 @@ export function bodyTransform(motion: BodyMotion, elapsed: number, strength: num
     const p = wave(period)
     dy -= amplitude * strength * p
     if (motion.squash) {
-      // Squash at the bottom of the arc, stretch at the top. Volume roughly conserved.
       const amount = motion.squash * strength * Math.max(0, -p)
       sy = 1 - amount * 0.5
       sx = 1 + amount * 0.5
@@ -2091,7 +1688,6 @@ export function bodyTransform(motion: BodyMotion, elapsed: number, strength: num
   }
   if (motion.jitter) {
     const [amplitude, period] = motion.jitter
-    // Two incommensurate waves read as nervous rather than metronomic.
     dx += amplitude * strength * wave(period)
     dy += amplitude * strength * wave(period * 0.63, 1.1)
   }
@@ -2111,7 +1707,6 @@ export function bodyTransform(motion: BodyMotion, elapsed: number, strength: num
     dy += p.y
   }
   if (motion.scale !== undefined) {
-    // Eased by strength so `motion={0}` still gives the state's resting silhouette.
     scale *= 1 + (motion.scale - 1) * strength
   }
 
@@ -2122,62 +1717,34 @@ export function bodyTransform(motion: BodyMotion, elapsed: number, strength: num
     parts.push(`translate(${centre} ${centre}) scale(${scale.toFixed(4)}) translate(${-centre} ${-centre})`)
   }
   if (sx !== 1 || sy !== 1) {
-    // Squash pivots on the ground, not the middle — otherwise it floats instead of landing.
     parts.push(`translate(${centre} ${ground}) scale(${sx.toFixed(4)} ${sy.toFixed(4)}) translate(${-centre} ${-ground})`)
   }
   return parts.join(' ')
 }
 
-/* --------------------------------------------------------------- component */
 
 export interface PolygonAvatarProps {
   state?: PolygonState
-  /** Pin a specific expression. Stops the state's own cycling. */
   expression?: number
   size?: number | string
-  /** Eye offset, each axis -1…1. */
   gaze?: { x?: number; y?: number }
-  /**
-   * Head turn in degrees; the eyes wrap around the implied sphere.
-   */
   turn?: number
-  /** How much of each expression's own look-direction to apply. 0 = always forward. */
   lookAround?: number
   flip?: boolean
   spring?: number
-  /**
-   * Eye size. A number scales both eyes evenly; the object form sizes each one on its own,
-   * as `[width, height]` multipliers. Left and right are decided by where the eyes sit,
-   * not by which path was authored first.
-   */
   eyeScale?: number | { left?: [number, number]; right?: [number, number] }
   showMouth?: boolean
   mouthStroke?: number
-  /** How strongly the body itself moves. 0 holds it perfectly still, 1 is full motion. */
   motion?: number
-  /** Confetti and motion ribbons. */
   effects?: boolean
-  /** Let states like alerting replace the mascot with a symbol. */
   glyphs?: boolean
   autoBlink?: boolean
   autoExpression?: boolean
   paused?: boolean
-  /** Minimum ms between drawn frames, e.g. 1000 / 30 for small mascots in lists. Unset draws every frame. */
   frameInterval?: number
-  /**
-   * Play an ordered sequence of expressions instead of the state's random pool. Overrides
-   * the state's own cycling and blink cadence; the state still supplies body motion unless
-   * the sequence names its own.
-   */
   sequence?: SequenceDef | null
-  /** One of the states baked in at export — see SEQUENCES. Ignored if `sequence` is set. */
   sequenceName?: string
-  /**
-   * Micro-saccades — small eye movements between expression changes. Scaled by `motion`,
-   * so a caller who has already asked for stillness gets it.
-   */
   life?: boolean
-  /** Silhouette to wear. Defaults to the baked-in SHAPE. */
   shape?: PolygonShape
   gradient?: [string, string, string]
   eyeColor?: string
@@ -2354,19 +1921,12 @@ export interface PolygonEngineOptions {
   >
   uid: string
   motionStrength: number
-  /** Where frames are drawn: real SVG nodes on the web, a scene tree on native. */
   layers: () => PolygonAvatarLayers
   paint: () => string
-  /** Called after each drawn frame; native renderers re-render from the scene here. */
   onFrame?: () => void
-  /** Minimum ms between drawn frames. Unset draws on every animation frame. */
   frameInterval?: number
 }
 
-/**
- * The mascot's whole behaviour — expression cycling, sequences, blinks and the spring/frame
- * loop — independent of how frames reach the screen, so every renderer animates identically.
- */
 export function usePolygonEngine(options: PolygonEngineOptions): PolygonAvatarHandle {
   const {
     state = 'idle',
@@ -2390,10 +1950,6 @@ export function usePolygonEngine(options: PolygonEngineOptions): PolygonAvatarHa
   const optionsRef = useRef(options)
   optionsRef.current = options
 
-  /*
-    Validated once rather than per frame. A step pointing at an expression that does not
-    exist is a thing an app can hand us, and it must not throw inside the frame loop.
-  */
   const activeSequence = useMemo(
     () =>
       resolveSequence(
@@ -2402,10 +1958,8 @@ export function usePolygonEngine(options: PolygonEngineOptions): PolygonAvatarHa
       ),
     [sequence, sequenceName]
   )
-  // Per instance, so a page showing forty mascots does not saccade in lockstep.
   const saccadeSeed = useMemo(() => lifeSeed(uid), [uid])
 
-  // Frame-loop state lives in a ref so prop changes never restart a morph.
   const engine = useRef({
     current: clone(EXPRESSIONS[0]),
     target: EXPRESSIONS[0],
@@ -2419,7 +1973,6 @@ export function usePolygonEngine(options: PolygonEngineOptions): PolygonAvatarHa
     blinkStart: null as number | null,
     spinStart: null as number | null,
     spinDuration: 900,
-    /** Set by a sequence step so its transition feel outlives the effect that set it. */
     springOverride: null as number | null,
     last: 0,
     stateStart: 0,
@@ -2492,17 +2045,6 @@ export function usePolygonEngine(options: PolygonEngineOptions): PolygonAvatarHa
     selectExpression(expression ?? activeSequence?.steps[0].expression ?? POOLS[state][0])
   }, [state, expression, activeSequence])
 
-  /*
-    Two ways to change face, and only one runs at a time.
-
-    A state picks at random from its pool on a cadence, which is what makes a mood look
-    unscripted. A sequence walks its steps in order, holding each for its own time — the
-    order is the content, so randomising it would destroy the thing being authored.
-
-    Both stop dead when the caller pins an expression, and both stop when paused. The
-    sequence path also honours its own transition feel per step by overriding the spring
-    for the duration of that morph.
-  */
   useEffect(() => {
     if (!autoExpression || expression !== undefined || paused) return
     let timer: ReturnType<typeof setTimeout>
@@ -2568,14 +2110,11 @@ export function usePolygonEngine(options: PolygonEngineOptions): PolygonAvatarHa
     let frame = 0
     engine.current.last = performance.now()
 
-    // A paused mascot still draws once, so it shows a face rather than a bare body.
     let drawn = false
     const interval = optionsRef.current.frameInterval ?? 0
     const step = (now: number) => {
       const e = engine.current
       const p = e.props
-      // Paused and already drawn: the loop sleeps instead of waking every frame to do nothing.
-      // Unpausing re-runs this effect, which starts it again.
       if (p.paused && drawn) {
         frame = 0
         return
@@ -2608,9 +2147,6 @@ export function usePolygonEngine(options: PolygonEngineOptions): PolygonAvatarHa
 
     frame = requestAnimationFrame(step)
     return () => cancelAnimationFrame(frame)
-    // `uid` is stable for the component's life, so listing it re-runs nothing — it is
-    // here because the loop genuinely reads it, and a lie in a dependency array is the
-    // kind that bites later.
   }, [uid, options.frameInterval, options.props.paused])
 
   return handle
@@ -2670,7 +2206,6 @@ export const PolygonAvatar = React.forwardRef<PolygonAvatarHandle, PolygonAvatar
     const dotsLayer = useRef<SVGGElement | null>(null)
     const faceLayer = useRef<SVGGElement | null>(null)
 
-    // Respect the OS setting unless the caller states a preference explicitly.
     const prefersReducedMotion = useMemo(
       () =>
         typeof window !== 'undefined' &&
@@ -2680,18 +2215,6 @@ export const PolygonAvatar = React.forwardRef<PolygonAvatarHandle, PolygonAvatar
     )
     const motionStrength = motion ?? (prefersReducedMotion ? 0 : 1)
 
-    /*
-      What the extras are made of.
-
-      The loading dots, the pieces shed on spawn and shutdown, and the glyph the mascot
-      turns into are all meant to read as the same stuff as the body. That is the instance
-      gradient whenever the body takes it — but artwork that kept its own colours never
-      does, and those parts would then arrive in a gradient that appears nowhere else on
-      screen: a red logo dissolving into green dots.
-
-      Artwork gradients survive this, because the import inlines their defs alongside the
-      body, so a `url(#…)` fill still resolves.
-    */
     const paint = useMemo(() => {
       if (shape.body.includes('{{GRADIENT}}')) return `url(#${uid}-grad)`
       const own = shape.body.match(/fill="(?!none)([^"]+)"/)
@@ -2744,8 +2267,6 @@ export const PolygonAvatar = React.forwardRef<PolygonAvatarHandle, PolygonAvatar
             <stop offset="55%" stopColor={gradient[1]} />
             <stop offset="100%" stopColor={gradient[2]} />
           </linearGradient>
-          {/* The fit goes on the clipPath itself: a <g> inside one is ignored by browsers,
-              which is also why shape.clip is pre-flattened to bare shapes. */}
           <clipPath
             id={`${uid}-clip`}
             transform={shape.fit || undefined}
@@ -2753,15 +2274,8 @@ export const PolygonAvatar = React.forwardRef<PolygonAvatarHandle, PolygonAvatar
           />
         </defs>
         <g transform={flip ? `translate(${FACE_BOX} 0) scale(-1 1)` : undefined}>
-          {/* The far half of every orbit. Its near half is drawn after the body, which is
-              the only thing making the rings read as rings rather than as a halo. */}
           <g ref={trailLayer} />
-          {/* Under the body on purpose: the dots are what the body comes apart into, and
-              they have to slide out from behind it rather than across it. */}
           <g ref={dotsLayer} />
-          {/* Body and face move together — the face is painted on the body, not floating
-              in front of it, so a squash or a tilt has to carry both. The glyph rides the
-              same motion but is not faded with them, since it replaces them. */}
           <g ref={bodyGroup}>
           <g ref={bodyContent}>
           <g transform={shape.fit || undefined} dangerouslySetInnerHTML={{ __html: body }} />
@@ -2783,11 +2297,8 @@ export const PolygonAvatar = React.forwardRef<PolygonAvatarHandle, PolygonAvatar
           </g>
           <g ref={glyphLayer} style={{ opacity: 0 }} />
           </g>
-          {/* The near half of the orbits, and the tails a dashing dot drags through. */}
           <g ref={trailFrontLayer} />
           <g ref={confettiLayer} />
-          {/* Pops and the badge sit above everything — they are things happening to the
-              mascot, not parts of it. */}
           <g ref={overlayLayer} />
         </g>
       </svg>
@@ -2795,7 +2306,6 @@ export const PolygonAvatar = React.forwardRef<PolygonAvatarHandle, PolygonAvatar
   }
 )
 
-/* ----------------------------------------------------------------- helpers */
 
 export function displayed(e: { current: Ring[]; target: Ring[]; morph: number }): Ring[] {
   const m = clamp(e.morph, 0, 1)
@@ -2827,31 +2337,19 @@ export function blinkScale(e: { blinkStart: number | null }, now: number) {
     e.blinkStart = null
     return 1
   }
-  // Fast close, slower open.
   return Math.max(t < 0.42 ? 1 - t / 0.42 : (t - 0.42) / 0.58, 0.04)
 }
 
-/**
- * The hand-fitted avatars this engine replaced exposed these three separately. Kept so
- * existing imports keep working; the silhouette, its fit transform and the face anchor all
- * live in SHAPE now.
- */
 export const POLYGON_GRADIENT = DEFAULT_GRADIENT
 export const FACE_ANCHOR = anchorTransform(SHAPE.anchor)
 export const POLYGON_FIT = SHAPE.fit
 
-/* ------------------------------------------------------------------ shapes */
 
-/**
- * The other silhouettes a mascot can wear. Same 200-unit artwork box, fit and corner
- * construction as the hexagon, so the engine animates them exactly like it.
- */
 const outline = (d: string): Pick<PolygonShape, 'body' | 'clip'> => ({
   body: `<path xmlns="http://www.w3.org/2000/svg" fill="{{GRADIENT}}" d="${d}"/>`,
   clip: `<path xmlns="http://www.w3.org/2000/svg" d="${d}"/>`,
 })
 
-/** r=90: sized to look as heavy as the hexagon beside it. */
 export const CIRCLE: PolygonShape = {
   name: 'Circle',
   fit: SHAPE.fit,
@@ -2859,7 +2357,6 @@ export const CIRCLE: PolygonShape = {
   anchor: { x: 106, y: 103, scale: 1.14 },
 }
 
-/** Point up, corners rounded like the hexagon's. The face sits low and a little smaller, where the shape is wide. */
 export const TRIANGLE: PolygonShape = {
   name: 'Rounded triangle',
   fit: SHAPE.fit,
@@ -2867,7 +2364,6 @@ export const TRIANGLE: PolygonShape = {
   anchor: { x: 107, y: 150, scale: 0.8 },
 }
 
-/** A soft egg, a little wider than tall. */
 export const OVAL: PolygonShape = {
   name: 'Oval',
   fit: SHAPE.fit,
@@ -2875,7 +2371,6 @@ export const OVAL: PolygonShape = {
   anchor: { x: 106, y: 108, scale: 1.08 },
 }
 
-/** An app-icon squircle: straight sides, deep soft corners. */
 export const SQUIRCLE: PolygonShape = {
   name: 'Rounded square',
   fit: SHAPE.fit,
@@ -2883,7 +2378,6 @@ export const SQUIRCLE: PolygonShape = {
   anchor: { x: 106, y: 105, scale: 1.08 },
 }
 
-/** A wide capsule. Short, so the face sits small and centred. */
 export const PILL: PolygonShape = {
   name: 'Pill',
   fit: SHAPE.fit,
@@ -2891,7 +2385,6 @@ export const PILL: PolygonShape = {
   anchor: { x: 106, y: 111, scale: 0.76 },
 }
 
-/** Three puffs on a soft base; the face sits low, under the big puff. */
 export const CLOUD: PolygonShape = {
   name: 'Cloud',
   fit: SHAPE.fit,
@@ -2899,7 +2392,6 @@ export const CLOUD: PolygonShape = {
   anchor: { x: 104, y: 128, scale: 0.92 },
 }
 
-/** Point up, round below; the face sits in the round part. */
 export const TEARDROP: PolygonShape = {
   name: 'Teardrop',
   fit: SHAPE.fit,
@@ -2907,7 +2399,6 @@ export const TEARDROP: PolygonShape = {
   anchor: { x: 106, y: 140, scale: 0.92 },
 }
 
-/** A smooth river stone, leaning a little. */
 export const PEBBLE: PolygonShape = {
   name: 'Pebble',
   fit: SHAPE.fit,
@@ -2915,10 +2406,6 @@ export const PEBBLE: PolygonShape = {
   anchor: { x: 108, y: 108, scale: 1.04 },
 }
 
-/**
- * A starfish: five plump arms with round tips and soft inner curves, so the middle is wide
- * enough for the face. The face sits a little small and low, in the body's centre.
- */
 export const STAR: PolygonShape = {
   name: 'Star',
   fit: SHAPE.fit,
@@ -2940,7 +2427,6 @@ export const SHAPES: Record<ShapeName, PolygonShape> = {
   pebble: PEBBLE,
   star: STAR,
 }
-/** The silhouette for a stored name; anything unknown (or missing) is the hexagon. */
 export const shapeOf = (name: string | null | undefined): PolygonShape => SHAPES[name as ShapeName] ?? SHAPE
 
 export default PolygonAvatar
