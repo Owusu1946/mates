@@ -3,7 +3,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { fetch } from "expo/fetch";
 import { resolveApiUrl } from "./chat-model";
 import { bindRunTiming } from "./chat-timing";
-import { readRunStreamEvents } from "./run-stream";
+import { readRunStreamEvents } from "@muse-clone/client-core";
 import { activitySnapshot, isActivityStatus } from "./activity-snapshot";
 
 export type RunView = { id: string; chatId: string | null; status: string; sequence: number; content: Record<string, unknown>[]; error: string | null; assistantMessageId: string; parentId: string | null; createdAt: string; updatedAt: string };

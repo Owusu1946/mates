@@ -19,7 +19,7 @@ import {
 } from "react-native";
 import { createChatModel } from "../../src/chat/chat-model";
 import { createRemoteChats, type HistoryPage } from "../../src/chat/remote-chats";
-import { planMerge } from "../../src/chat/history-merge";
+import { planMerge } from "@muse-clone/client-core";
 
 /** How often an open chat checks its runs while one is going, and when none is. */
 const ACTIVE_CHECK = 2000;

@@ -1,7 +1,6 @@
 /**
  * Reading a durable run's event stream (GET /v1/runs/:id/events, apps/api/src/run-events.ts): SSE
- * frames with a sequence cursor, each carrying the whole content so far. From
- * apps/mobile/src/chat/run-stream.ts; the phone moves onto this copy in a later change.
+ * frames with a sequence cursor, each carrying the whole content so far.
  */
 
 export type RunStreamEvent = {

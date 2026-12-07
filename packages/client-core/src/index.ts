@@ -1,7 +1,6 @@
 /**
  * What every Mates client needs to talk to the API the same way: reading run streams and merging
- * history pages. Pure TypeScript, so the desktop and (later) the phone share one tested copy
- * (docs/desktop/desktop-app.md, packages/client-core).
+ * history pages. Pure TypeScript, shared by desktop and mobile.
  */
 export { readRunStreamEvents, type RunStreamEvent } from "./runStream.ts";
 export { branchTo, cleanMessage, headOf, leafUnder, siblingsOf, textOf, type StoredItem, type StoredMessage, type StoredPart, type StoredTextPart, type StoredToolPart } from "./messages.ts";

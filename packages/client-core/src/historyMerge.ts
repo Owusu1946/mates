@@ -4,8 +4,7 @@
  * messages, messages whose content changed, and messages whose parent is now known. Unchanged
  * messages keep their objects, so their rows don't redraw.
  *
- * Pure, so it runs and is tested anywhere (node --test). From apps/mobile/src/chat/history-merge.ts;
- * the phone moves onto this copy in a later change.
+ * Pure, so it runs and is tested anywhere (node --test).
  */
 
 export type HistoryMessage = { id: string };

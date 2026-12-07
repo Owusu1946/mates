@@ -5,7 +5,7 @@ import type {
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createApiClient } from "../data/api";
 import { readCache, readHistoryCache, writeCache, writeHistoryCache } from "../data/offline-cache";
-import { rootPage } from "./history-merge";
+import { rootPage } from "@muse-clone/client-core";
 import { activitySnapshot, isActivityStatus } from "./activity-snapshot";
 
 type HistoryItem = Awaited<
