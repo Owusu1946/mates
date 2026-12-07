@@ -1,4 +1,6 @@
 ---
+import ImportAssistants from "./ImportAssistants.astro";
+
 const memories = [
   { text: "Prefers meetings after 10.", meta: "Cooper · editable" },
   { text: "Home is Accra. Airport City is usual for work.", meta: "Daily Brief · editable" },
@@ -18,6 +20,7 @@ const memories = [
       </li>
     ))}
   </ul>
+  <ImportAssistants />
 </section>
 <style>
   .memory {
@@ -25,7 +28,7 @@ const memories = [
     margin: 112px auto 0;
     display: grid;
     grid-template-columns: 0.9fr 1.1fr;
-    gap: 56px;
+    gap: 32px 56px;
     align-items: center;
   }
   h2 {

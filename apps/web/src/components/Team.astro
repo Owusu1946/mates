@@ -69,9 +69,8 @@ const team = [
 
 <style>
   .team {
-    margin: 0;
-    width: 100%;
-    grid-column: 1 / -1;
+    width: min(1120px, calc(100% - 40px));
+    margin: clamp(72px, 9vw, 120px) auto 0;
   }
   .intro {
     text-align: center;
@@ -345,9 +344,6 @@ const team = [
   }
   /* Narrow: the flow runs top to bottom and the wires turn vertical. */
   @media (max-width: 860px) {
-    .team {
-      margin-top: 0;
-    }
     .scene {
       grid-template-columns: 1fr;
       gap: 0;
