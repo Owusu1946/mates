@@ -9,7 +9,6 @@ import { usePcLinkStatus } from "../remote/pc.ts";
 import { deviceRows, type DeviceRow } from "./devices.logic.ts";
 import { Group, Row, SettingsPage } from "./SettingsParts.tsx";
 
-/** You: your name and email, the devices you're signed in on, signing out, and deleting your account. */
 export function AccountSettings({ you, onSignOut }: { you: string; onSignOut: () => void }) {
   const { user } = useUser();
   const { getToken } = useAuth();

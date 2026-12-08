@@ -13,10 +13,6 @@ type ComputerCardData = Extract<Card, { type: "computer" }>;
 
 const SKIPPED = { too_big: "too big to bring back; open the computer", limit: "left on the computer", type: "not a file type that comes back" } as const;
 
-/**
- * What the task made, brought back as your attachments: each downloads with its own name. Files
- * that stayed on the computer are named, with why.
- */
 function TaskFiles({ files }: { files: ComputerFile[] }) {
   const { getToken } = useAuth();
   const [failed, setFailed] = useState<string | null>(null);
@@ -59,19 +55,12 @@ function TaskFiles({ files }: { files: ComputerFile[] }) {
   );
 }
 
-/**
- * A task on your computer, in the chat that asked for it: what it's doing now, and anything it
- * needs from you (your OK, a sign-in on the live view, an answer), the phone's way
- * (apps/mobile/src/chat/computer-card.tsx). While the task is live it follows the computer itself
- * (the same query as the panel); after, it shows how it ended. Watch opens the computer beside the chat.
- */
 export function ComputerCard({ card }: { card: ComputerCardData }) {
   const computer = useComputer();
   const openComputer = use(OpenComputerContext);
   const [reply, setReply] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // The computer's current task is this one: its live state wins over the card's snapshot.
   const live = computer.view?.goal?.id === card.goalId ? computer.view.goal : null;
   const status = live?.status ?? card.status;
   const waitingFor = live ? live.waitingFor : card.waitingFor;

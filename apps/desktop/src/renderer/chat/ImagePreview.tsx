@@ -2,7 +2,6 @@ import { useState } from "react";
 import { Dialog } from "../components/ui/Dialog.tsx";
 import { cn } from "../lib/utils.ts";
 
-/** Images stay as thumbnails, with a full-size preview on click and no filename in the UI. */
 export function ImagePreview({ src, compact = false }: { src: string; compact?: boolean }) {
   const [open, setOpen] = useState(false);
   return (

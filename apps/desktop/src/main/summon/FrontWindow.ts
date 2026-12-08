@@ -3,15 +3,7 @@ import * as Electron from "electron";
 import { parseFrontWindow, type FrontWindow } from "./ScreenContext.logic.ts";
 import { WINDOWS_HELPER } from "./windowsHelper.ps1.ts";
 
-/**
- * The window you were working in when you opened the bar: the topmost real window that isn't
- * Mates (the bar, the notch and the glow are all ours, so they're skipped). Its app, title and
- * place on screen (in the same points as Electron's screen), with no native module: on Windows a
- * small PowerShell helper that stays up while the eye is on (windowsHelper.ps1.ts), on a Mac the
- * window list through JXA. `handle` is the window's HWND on Windows and its app's pid on a Mac.
- */
 
-/** Past this, the capture goes ahead without knowing the window: the whole screen still helps. */
 const LOOKUP_MS = 2_500;
 
 const MAC_LOOKUP = `
@@ -28,7 +20,6 @@ function run(argv) {
   return "{}";
 }`;
 
-/** The Windows helper: one PowerShell, started when first needed, answering one line per question. */
 class WindowsHelper {
   private child: ChildProcessWithoutNullStreams | null = null;
   private buffer = "";
@@ -63,7 +54,6 @@ class WindowsHelper {
     return this.ready;
   }
 
-  /** One question (`front <pid>` or `read <hwnd>`); answers come back in the order asked. */
   async ask(question: string): Promise<string | null> {
     if (!(await this.warm()) || !this.child) return null;
     const child = this.child;
@@ -78,11 +68,9 @@ class WindowsHelper {
   }
 }
 
-/** The Windows helper, shared with the text reader (ScreenText.ts). */
 export const windowsHelper = process.platform === "win32" ? new WindowsHelper() : null;
 Electron.app.on("will-quit", () => windowsHelper?.stop());
 
-/** Starts the lookup early (when the eye turns on), so asking doesn't wait for it to start. */
 export function warmFrontWindow() {
   void windowsHelper?.warm();
 }
@@ -99,7 +87,6 @@ function lookup(): Promise<string | null> {
 export async function frontWindow(): Promise<FrontWindow | null> {
   const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), LOOKUP_MS));
   const found = parseFrontWindow(await Promise.race([lookup().catch(() => null), timeout]));
-  // Windows reports real pixels; everything else here works in the screen's points.
   if (found && process.platform === "win32") return { ...found, bounds: Electron.screen.screenToDipRect(null, found.bounds) };
   return found;
 }

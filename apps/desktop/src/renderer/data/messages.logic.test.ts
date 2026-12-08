@@ -46,7 +46,6 @@ test("a live reply shows what the mate is doing, even before it has words", () =
   assert.equal(reply!.live, true);
   assert.equal(reply!.step, "Finding a dentist slot");
   assert.equal(reply!.text, "");
-  // Finished and only cards: nothing to show until cards have their own rows.
   assert.equal(toRows(items, at(items), options).length, 1);
 });
 

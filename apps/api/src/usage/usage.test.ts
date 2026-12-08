@@ -146,7 +146,7 @@ describe("enforcement", () => {
     const select = vi.spyOn(getDb(), "select");
     expect(select).toBeDefined();
     db.plan = "starter";
-    db.windows = null as never; // evaluateUsage throws on this
+    db.windows = null as never;
     await expect(assertUsage("user_1")).resolves.toBeNull();
   });
 
@@ -155,7 +155,6 @@ describe("enforcement", () => {
     process.env.USAGE_ENFORCE = "on";
     db.windows = [{ kind: "5h", resetsAt: hours(3), spentMicros: 184_616 - price("CALL_MINUTE") * 5 }];
     expect(await usageCapMs("user_1", price("CALL_MINUTE"), 30 * 60_000)).toBe(5 * 60_000);
-    // A fresh Starter session holds under six minutes of voice; Max's week holds the full half hour.
     db.windows = [];
     expect(await usageCapMs("user_1", price("CALL_MINUTE"), 30 * 60_000)).toBe(Math.floor((184_616 / price("CALL_MINUTE")) * 60_000));
     db.plan = "max";

@@ -1,22 +1,14 @@
 import { exposeClerkBridge } from "@clerk/electron/preload";
 import { contextBridge, ipcRenderer } from "electron";
 
-// Clerk's narrow bridge: the session token kept by the app (encrypted on disk), and Apple or
-// Google sign-in opened in the system browser. Only a window's main frame may use it.
 exposeClerkBridge();
 
-/** Listens to one message from the app; the returned function stops listening. */
 function subscribe(channel: string, listener: () => void) {
   const handler = () => listener();
   ipcRenderer.on(channel, handler);
   return () => ipcRenderer.off(channel, handler);
 }
 
-/**
- * The only things a page can reach in the app: which system it's on, the colour scheme, the
- * summon bar's few controls, and conversations handed over from the bar. Nothing here can reach
- * Node or the disk, and the app checks everything a page sends.
- */
 contextBridge.exposeInMainWorld("mates", {
   platform: process.platform,
   setColorScheme: (scheme: string) => ipcRenderer.send("mates:color-scheme", scheme),
@@ -33,12 +25,10 @@ contextBridge.exposeInMainWorld("mates", {
     openInMates: (handoff: unknown) => ipcRenderer.send("mates:notch-open", handoff),
     onToggle: (listener: () => void) => subscribe("mates:notch-toggle", listener),
   },
-  /** Your computer's live view beside the chat (main/window/DesktopComputerView.ts). */
   computer: {
     show: (url: string, bounds: unknown, visible: boolean) => ipcRenderer.send("mates:computer-view", url, bounds, visible),
     close: () => ipcRenderer.send("mates:computer-view-close"),
   },
-  /** "Look at my screen" from the summon bar or the notch (main/summon/ScreenCapture.ts). */
   screen: {
     permission: () => ipcRenderer.invoke("mates:screen-permission"),
     capture: () => ipcRenderer.invoke("mates:screen-capture"),
@@ -48,7 +38,6 @@ contextBridge.exposeInMainWorld("mates", {
     openSettings: () => ipcRenderer.send("mates:screen-settings"),
     glow: (request: unknown) => ipcRenderer.send("mates:screen-glow", request),
   },
-  /** The page panel: a web page beside the chat (main/window/DesktopPageView.ts). */
   pages: {
     open: (url: string) => ipcRenderer.send("mates:page-open", url),
     place: (bounds: unknown, visible: boolean) => ipcRenderer.send("mates:page-bounds", bounds, visible),
@@ -61,7 +50,6 @@ contextBridge.exposeInMainWorld("mates", {
       return () => ipcRenderer.off("mates:page-state", handler);
     },
   },
-  /** This PC's link to Mates (main/pc/DeviceLink.ts): the main page connects it once signed in. */
   pc: {
     connect: (request: unknown) => ipcRenderer.send("mates:pc-connect", request),
     disconnect: () => ipcRenderer.send("mates:pc-disconnect"),

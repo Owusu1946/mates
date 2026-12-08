@@ -5,7 +5,7 @@ import type {
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createApiClient } from "../data/api";
 import { readCache, readHistoryCache, writeCache, writeHistoryCache } from "../data/offline-cache";
-import { rootPage } from "./history-merge";
+import { rootPage } from "@muse-clone/client-core";
 import { activitySnapshot, isActivityStatus } from "./activity-snapshot";
 
 type HistoryItem = Awaited<
@@ -23,34 +23,24 @@ type TitleStream = Awaited<
 type TitleChunk =
   TitleStream extends ReadableStream<infer Chunk> ? Chunk : never;
 type Repository = Awaited<ReturnType<ThreadHistoryAdapter["load"]>>;
-/** Server rows, ready to import, with the server's newest message and whether older ones are left. */
 export type HistoryPage = { messages: Repository["messages"]; headId: string | null; hasMore: boolean };
 export type ChatHistory = ThreadHistoryAdapter & {
-  /** The newest few messages, for bringing an open chat up to date; `wide` for a bigger page. */
   refresh(wide?: boolean): Promise<HistoryPage>;
-  /** The page above `oldestId` (the top of what's loaded). */
   loadEarlier(oldestId: string): Promise<HistoryPage>;
 };
-/** Whether a chat has older messages to load, and whether they're loading. */
 export type ChatPaging = { hasMore: boolean; loading: boolean; known: boolean };
 
-/** Cache key for the chat list the runtime opens chats from. */
 const THREADS = "threads";
-/** Messages kept per chat on the device: the newest branch only, enough to fill a screen or two. */
 const CACHED_MESSAGES = 40;
-/** Messages per page when opening a chat or scrolling back. */
 const PAGE = 50;
-/** Messages fetched to bring an open chat up to date: a reply being written is always among them. */
 const TAIL = 12;
 
-/** The newest leaf, not the newest row: rows saved with a skewed clock can sort a reply before its question. */
 function headOf(items: HistoryItem[]) {
   const parents = new Set(items.map((item) => item.parentId));
   const leaves = items.filter((item) => !parents.has(item.message.id));
   return (leaves.at(-1) ?? items.at(-1))?.message.id;
 }
 
-/** The last messages on the current branch, re-rooted so the shortened chain stays valid. */
 function recentBranch(items: HistoryItem[]): HistoryItem[] {
   const byId = new Map(items.map((item) => [item.message.id, item]));
   const chain: HistoryItem[] = [];
@@ -65,26 +55,16 @@ function recentBranch(items: HistoryItem[]): HistoryItem[] {
   return chain;
 }
 
-/**
- * The metadata every assistant-ui message carries. Messages the server writes straight into a chat
- * (a computer or code result, a skipped step) may have none, and assistant-ui reads
- * `metadata.unstable_state` without a guard, so one such row would break loading the whole thread.
- */
 export function withMetadata(metadata: unknown) {
   const given = (metadata && typeof metadata === "object" ? metadata : {}) as Record<string, unknown>;
   return { unstable_state: null, unstable_annotations: [], unstable_data: [], steps: [], custom: {}, ...given };
 }
 
-/** Server or cached rows as a repository the runtime can import. */
 function toRepository(items: HistoryItem[]): Repository {
   return {
     messages: items.map((item) => {
-      // Older rows may lack a status or hold malformed parts; one must not break the chat.
       const raw = item.message as unknown as { role: string; content?: unknown; status?: { type?: string }; metadata?: { custom?: Record<string, unknown> } };
       let content = Array.isArray(raw.content) ? raw.content.filter((part) => typeof (part as { type?: unknown })?.type === "string") : [];
-      // A reply the server is still writing (a mission round, a routine, a run started elsewhere)
-      // is marked live rather than running: assistant-ui treats a trailing running message as this
-      // phone's own run, which would lock the composer and stop history refreshes.
       const live = raw.role === "assistant" && raw.status?.type === "running";
       const custom = raw.metadata?.custom;
       const recordedStatus = custom?.runStatus;
@@ -199,7 +179,6 @@ export function createRemoteChats(
     });
   }
 
-  // Import the existing device history once. Keep the original copy if any save fails.
   async function importLocal() {
     const key = `cooper:chats:${userId}:v1`;
     if (await AsyncStorage.getItem(`${key}:imported`)) return;
@@ -228,12 +207,9 @@ export function createRemoteChats(
     return chats;
   }
 
-  // Chats refreshed from the server while a cached copy was on screen, for the open thread to merge.
   type FreshListener = (id: string, page: HistoryPage) => void;
   const freshListeners = new Set<FreshListener>();
 
-  // Per chat: every message's real parent as the server knows it (pages arrive re-rooted at their
-  // top), and whether older messages are left to load.
   const parents = new Map<string, Map<string, string | null>>();
   const paging = new Map<string, ChatPaging>();
   const pagingListeners = new Set<() => void>();
@@ -257,7 +233,6 @@ export function createRemoteChats(
     parents.set(id, known);
     const page: HistoryPage = {
       messages: toRepository(items).messages,
-      // A server from before paging sends the whole history and no head: work it out from the rows.
       headId: "headId" in data && typeof data.headId === "string" ? data.headId : (headOf(items) ?? null),
       hasMore: "hasMore" in data && data.hasMore === true,
     };
@@ -270,8 +245,6 @@ export function createRemoteChats(
   }
 
   const list: RemoteThreadListAdapter = {
-    // The cached list opens chats on the first frame; the server copy replaces it for next time.
-    // The sidebar keeps its own live query, so nothing waits on this refresh.
     async list() {
       const cached = readCache<ChatMetadata[]>(THREADS)?.data;
       if (!cached) return { threads: (await freshList()).map(metadata) };
@@ -331,8 +304,6 @@ export function createRemoteChats(
     getLocalId: () => string,
   ): ChatHistory {
     return {
-      // Cached messages first so the chat draws at once; the server's newest page follows and, if
-      // it differs, reaches the open thread through onFreshHistory. Older messages load on scroll.
       async load() {
         const id = getRemoteId();
         if (!id) return { messages: [] };
@@ -393,7 +364,6 @@ export function createRemoteChats(
         freshListeners.delete(listener);
       };
     },
-    /** Every message's real parent in a chat, as far as the server has said. */
     parentsOf: (id: string) => parents.get(id) ?? new Map<string, string | null>(),
     sync: {
       subscribe(listener: () => void) {
@@ -412,7 +382,6 @@ export function createRemoteChats(
           };
         },
         get: (id: string | undefined) => (id && paging.get(id)) || NO_PAGING,
-        /** The open thread's runtime says how to load its earlier messages, by local thread id. */
         register(threadId: string, load: () => Promise<void>) {
           earlier.set(threadId, load);
           return () => {

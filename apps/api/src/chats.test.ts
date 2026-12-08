@@ -161,7 +161,6 @@ describe("Persistent chats API", () => {
     store.list = vi.fn(async () => {
       throw new Error("Database unavailable");
     });
-    // createApp captures the store object, so replacing a method exercises the real error handler.
     const response = await app.request("/v1/chats", { headers });
     expect(response.status).toBe(500);
     expect(await response.json()).toMatchObject({

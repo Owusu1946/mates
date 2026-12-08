@@ -9,10 +9,6 @@ import { DiffWorkerPool } from "./DiffWorkerPool.tsx";
 
 export type DiffStyle = "split" | "unified";
 
-/**
- * Pierre draws inside a shadow root, which our CSS custom properties still reach: the diff sits
- * on our canvas, in our fonts, with sticky 32px file headers (T3 Code's StyledDiffCodeView).
- */
 const SURFACE_CSS = `
 [data-diffs-header], [data-diff], [data-file] {
   --diffs-header-font-family: var(--font-sans) !important;
@@ -37,7 +33,6 @@ const SURFACE_CSS = `
 
 type DiffPanelProps = {
   patchIds: string[];
-  /** A file to bring into view, e.g. one clicked in the changed-files card. */
   focusPath: string | null;
   diffStyle: DiffStyle;
   wrap: boolean;
@@ -45,7 +40,6 @@ type DiffPanelProps = {
   onWrap: (wrap: boolean) => void;
 };
 
-/** Every file the run changed, highlighted, split or unified (T3 Code's DiffPanel). */
 export function DiffPanel({ patchIds, focusPath, diffStyle, wrap, onDiffStyle, onWrap }: DiffPanelProps) {
   const { dark } = useAppearance();
   const scroller = useRef<HTMLDivElement>(null);

@@ -6,7 +6,6 @@ import { Group, Row, Select, SettingsPage } from "./SettingsParts.tsx";
 
 const PLATFORM = window.mates.platform;
 
-/** How Mates behaves on this computer: starting, closing, the summon bar and the notch. */
 export function ComputerSettings() {
   const { desktop, privacy } = usePreferences();
   const [choices, setChoices] = useState<string[]>([desktop.summonShortcut]);

@@ -1,11 +1,5 @@
-// Reads a window's text through macOS accessibility, for asking a mate about your screen
-// (src/main/summon/ScreenText.ts). Prints one JSON line, the same shape as the Windows reader:
 // { text, selected, partial, items: [[role, name, value, x, y, width, height]] }, in screen points.
-//
 // Usage: ScreenText <pid> <x> <y> <width> <height> <budgetMs> <maxItems>
-// The window is the app's window nearest that rectangle. Off-window controls are skipped, a secure
-// text field's value is never read, and it stops at the budget, returning what it has.
-// Built by scripts/mac-helper.mjs (swiftc), shipped in the app's Resources.
 
 import ApplicationServices
 import Foundation
@@ -52,7 +46,6 @@ func clip(_ text: String, _ limit: Int) -> String {
 }
 
 let app = AXUIElementCreateApplication(pid)
-// A hung app answers nothing rather than holding the look up.
 AXUIElementSetMessagingTimeout(app, 0.25)
 // Chromium and Electron apps build their web content's tree only when asked.
 AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
@@ -88,12 +81,10 @@ while let element = stack.popLast() {
     }
   }
   if let children = attribute(element, kAXChildrenAttribute) as? [AXUIElement] {
-    // Reversed onto the stack, so they're read in order.
     stack.append(contentsOf: children.reversed())
   }
 }
 
-// What you've selected: the app remembers its focused field even while Mates is in front.
 var selected: String? = nil
 if let focused = attribute(app, kAXFocusedUIElementAttribute), CFGetTypeID(focused) == AXUIElementGetTypeID() {
   let text = string(focused as! AXUIElement, kAXSelectedTextAttribute)

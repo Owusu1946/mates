@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { autostartEntry, DEFAULT_DESKTOP_PREFS, HIDDEN_ARG, loginItemSettings, parseDesktopPrefs, parsePrefsFile, startsHidden } from "./DesktopPrefs.logic.ts";
 
-// Starting at login, hidden in the tray (DesktopPrefs.ts and DesktopLifecycle.ts).
 
 test("a new install opens at login, hidden", () => {
   assert.equal(DEFAULT_DESKTOP_PREFS.openAtLogin, true);
@@ -13,7 +12,6 @@ test("start hidden is read from the page, and defaults to on when it isn't there
   const page = { openAtLogin: false, keepRunning: true, summonShortcut: "Alt+Space", notch: true };
   assert.equal(parseDesktopPrefs({ ...page, startHidden: false })?.startHidden, false);
   assert.equal(parseDesktopPrefs(page)?.startHidden, true);
-  // A choice made before is kept as it was.
   assert.equal(parseDesktopPrefs(page)?.openAtLogin, false);
   assert.equal(parseDesktopPrefs({ ...page, startHidden: "yes" })?.startHidden, true);
 });
@@ -50,6 +48,5 @@ test("a launch is hidden with --hidden, or on a Mac opened at login with start h
   assert.equal(startsHidden({ ...base, platform: "darwin", openedAtLogin: true }), true);
   assert.equal(startsHidden({ ...base, platform: "darwin", openedAtLogin: true, startHidden: false }), false);
   assert.equal(startsHidden({ ...base, platform: "darwin", openedAtLogin: false }), false);
-  // Only a Mac reads "opened at login"; elsewhere the argument says it.
   assert.equal(startsHidden({ ...base, openedAtLogin: true }), false);
 });

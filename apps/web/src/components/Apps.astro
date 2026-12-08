@@ -1,6 +1,4 @@
 ---
-// "Works with the apps you already use": two rows of the apps mates can sign in to, drifting in
-// opposite directions. Each shows the brand's real mark in its own colour on a neutral pill.
 import SVG from "@mhaadi/svg/astro";
 import { escapeSvgAttribute } from "@muse-clone/client-core/svg";
 import { LOGOS } from "../logos";
@@ -16,7 +14,7 @@ const rows = [LOGOS.slice(0, 10), LOGOS.slice(10)];
     {
       rows.map((row, index) => (
         <div class:list={["row", { reverse: index % 2 === 1 }]} aria-hidden="true">
-          {/* Two copies back to back so the loop has no seam. */}
+          { }
           <div class="track">
             {[...row, ...row].map((logo) => (
               <span class="pill">
@@ -79,7 +77,6 @@ const rows = [LOGOS.slice(0, 10), LOGOS.slice(10)];
   .rows:hover .track {
     animation-play-state: paused;
   }
-  /* The track is two copies long; sliding one copy's width loops it seamlessly. */
   @keyframes drift {
     to {
       transform: translateX(calc(-50% - 6px));

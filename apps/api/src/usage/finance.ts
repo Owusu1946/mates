@@ -2,17 +2,12 @@ import { sql } from "drizzle-orm";
 import { getDb } from "../db/client.js";
 import { usageState } from "./gate.js";
 
-/**
- * Read-only queries behind the admin dashboard's /internal/finance routes. Every amount is in
- * micro-dollars (divide by 1,000,000 for dollars); the SQL views they read are in migration 0027.
- */
 
 const rows = async <T>(query: ReturnType<typeof sql>) => ((await getDb().execute(query)) as unknown as { rows: T[] }).rows;
 
 export const GROUPS = { source: "source", provider: "provider", model: "model", plan: "plan", user: "clerk_user_id", day: "day" } as const;
 export type CostGroup = keyof typeof GROUPS;
 
-/** Months as YYYY-MM, days as YYYY-MM-DD; both inclusive. */
 export async function financeSummary(fromMonth: string, toMonth: string) {
   const [months, plans] = await Promise.all([
     rows(sql`SELECT * FROM v_profit_month WHERE month BETWEEN ${fromMonth} AND ${toMonth} ORDER BY month`),
@@ -66,7 +61,6 @@ export type LatencyRow = {
   device_p95_ms: number | null;
 };
 
-/** Completed chat runs only; tool and plain turns have very different latency profiles. */
 export async function financeLatency(fromDay: string, toDay: string) {
   return rows<LatencyRow>(sql`
     SELECT CASE WHEN t.tool_steps = 0 THEN 'no_tool' ELSE 'with_tool' END AS cohort,

@@ -20,22 +20,16 @@ const REPEAT: { label: string; value: RoutineSpec["frequency"] }[] = [
   { label: "Weekly", value: "weekly" },
 ];
 
-/** A run's state in plain words, and whether it needs attention. */
 const RUN_STATUS: Record<string, string> = { done: "Done", failed: "Failed", running: "Running", queued: "Starting", waiting: "Needs you", needs_input: "Needs you", cancelled: "Stopped" };
 
 const blank = (): RoutineSpec => ({ title: "", prompt: "", frequency: "daily", timezone: deviceTimezone(), time: "08:00", weekday: 1, onceAt: new Date(Date.now() + 3_600_000).toISOString() });
 
-/** "HH:MM" as a Date on a UTC clock, so the picker shows that exact time whatever the device zone. */
 const timeAsDate = (time: string) => {
   const [h, m] = time.split(":").map(Number);
   return new Date(Date.UTC(2000, 0, 1, h ?? 8, m ?? 0));
 };
 const dateAsTime = (date: Date) => `${String(date.getUTCHours()).padStart(2, "0")}:${String(date.getUTCMinutes()).padStart(2, "0")}`;
 
-/**
- * One routine in a native sheet: create it (from scratch or a template), or open an existing one to
- * see when it runs next, run it now, pause it, edit it, look at past runs, or delete it.
- */
 export default function RoutineSheet() {
   const { id, template } = useLocalSearchParams<{ id?: string; template?: string }>();
   const { getToken, userId } = useAuth();
@@ -59,7 +53,6 @@ export default function RoutineSheet() {
   const [saving, setSaving] = useState(false);
   const [acting, setActing] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  /** Which picker is open under its row; one at a time. */
   const [picking, setPicking] = useState<"date" | "time" | null>(null);
   const toggle = (which: "date" | "time") => {
     haptic.selection();
@@ -88,7 +81,6 @@ export default function RoutineSheet() {
         const response = await api.v1.schedules[":id"].$patch({ param: { id: routine.id }, json: { spec: clean, version: routine.version } });
         if (!response.ok) throw new Error("Someone changed this routine meanwhile. Close and open it again.");
       } else {
-        // Made here by the user, so it starts straight away: save it, then turn it on.
         const { routine: draft } = await runRequest<{ routine: { id: string; version: number } }>(getToken, "schedules/draft", clean);
         await runRequest(getToken, `schedules/${draft.id}/control`, { action: "confirm", version: draft.version });
       }
@@ -297,7 +289,6 @@ export default function RoutineSheet() {
             (spec.frequency === "once" ? (
               <PickerRow mode="time" value={new Date(spec.onceAt!)} timeZoneName={spec.timezone} onChange={(date) => change("onceAt", date.toISOString())} onDone={() => setPicking(null)} />
             ) : (
-              // A UTC clock shows "HH:MM" exactly as stored, whatever the device's own zone.
               <PickerRow mode="time" value={timeAsDate(spec.time)} timeZoneName="UTC" onChange={(date) => change("time", dateAsTime(date))} onDone={() => setPicking(null)} />
             ))}
         </Section>
@@ -343,7 +334,6 @@ export default function RoutineSheet() {
   );
 }
 
-/** A titled group of fields on one surface, separated by hairlines. */
 function Section({ title, caption, children }: { title: string; caption?: string; children: ReactNode }) {
   const { colors } = useTheme();
   const rows = (Array.isArray(children) ? children : [children]).flat().filter(Boolean);
@@ -374,7 +364,6 @@ function Field({ label, children }: { label?: string; children: ReactNode }) {
   );
 }
 
-/** A row's current value as a tappable pill; tapping opens its picker below. */
 function ValueButton({ label, open, disabled, onPress }: { label: string; open: boolean; disabled?: boolean; onPress: () => void }) {
   const { colors } = useTheme();
   return (
@@ -390,10 +379,6 @@ function ValueButton({ label, open, disabled, onPress }: { label: string; open: 
   );
 }
 
-/**
- * A full-width native picker under its row: a wheel for times and a calendar for dates on iOS; on
- * Android the system dialog, which closes itself once a value is picked or dismissed.
- */
 function PickerRow({ mode, value, timeZoneName, minimumDate, onChange, onDone }: { mode: "date" | "time"; value: Date; timeZoneName: string; minimumDate?: Date; onChange: (date: Date) => void; onDone: () => void }) {
   const { isDark } = useTheme();
   if (Platform.OS === "android")

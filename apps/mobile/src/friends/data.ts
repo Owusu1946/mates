@@ -3,9 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { createApiClient } from "../data/api";
 
-/** What a friend's mate may do with yours without asking you first. */
 export type FriendPermissions = { freeTimes: boolean; messages: boolean; answers: boolean };
-/** `name` is what you call them: your nickname, else their own name (`ownName`). */
 export type Friend = { userId: string; name: string; ownName: string; nickname: string | null; permissions: FriendPermissions; since: string };
 export type FriendsData = {
   friends: Friend[];
@@ -26,7 +24,6 @@ function useApi() {
   return useMemo(() => createApiClient(getToken), [getToken]);
 }
 
-/** Warm colours for friends' initials, from the mates' own palette, picked by id so they never change. */
 const AVATAR = ["#d27e41", "#57694D", "#BD8873", "#6366f1", "#9A3412", "#46653D"];
 export const friendColour = (userId: string) => AVATAR[[...userId].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % AVATAR.length]!;
 
@@ -50,7 +47,6 @@ export function useInvitePreview(code: string | undefined) {
   });
 }
 
-/** Every change to friends, each refreshing the list when it lands. */
 export function useFriendActions() {
   const api = useApi();
   const { userId } = useAuth();
@@ -77,7 +73,6 @@ export function useFriendActions() {
     setPermissions: useMutation({
       mutationFn: async ({ friend, change }: { friend: string; change: Partial<FriendPermissions> }) =>
         read<{ permissions: FriendPermissions }>(await api.v1.friends[":userId"].$patch({ param: { userId: friend }, json: { permissions: change } }), "Couldn’t save that."),
-      // Flip it on screen straight away; the server catches up.
       onMutate: ({ friend, change }) => {
         client.setQueryData<FriendsData>(["friends", userId], (data) => data && { ...data, friends: data.friends.map((f) => (f.userId === friend ? { ...f, permissions: { ...f.permissions, ...change } } : f)) });
       },
@@ -110,13 +105,11 @@ export type FriendActivity = {
   text: string;
   status: string;
   answer: { text: string; by: "mate" | "person" } | null;
-  /** Your mate answered their mate on its own, from your permissions. */
   sharedByYourMate: boolean;
   at: string;
   name: string;
 };
 
-/** Everything between you and one friend's mate, newest first. */
 export function useFriendActivity(friendUserId: string | undefined) {
   const api = useApi();
   const { userId } = useAuth();
@@ -130,7 +123,6 @@ export function useFriendActivity(friendUserId: string | undefined) {
 
 export type MyName = { name: string | null; suggestion: string | null };
 
-/** Your name as friends see it: null until you set one, with a suggestion from your sign-in. */
 export function useMyName() {
   const api = useApi();
   const { userId } = useAuth();

@@ -32,7 +32,6 @@ export function parseMorningBrief(value: unknown): MorningBrief | null {
 
 const viewed = new Set<string>();
 
-/** The saved chat message is the source of truth; chips only navigate. */
 export function MorningBriefCard({ brief }: { brief: MorningBrief }) {
   const { getToken, userId } = useAuth();
   const queryClient = useQueryClient();

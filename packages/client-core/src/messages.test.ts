@@ -35,7 +35,6 @@ test("the chat reads from the top down to its newest leaf, whatever order the ro
 });
 
 test("a regenerated reply is a version beside the first, and switching to one reads on to its end", () => {
-  // m1 (you) → r1 → m3 (you) → r3 ; and r2, a second answer to m1
   const items = [item("m1", null, "user"), item("r1", "m1"), item("m3", "r1", "user"), item("r3", "m3"), item("r2", "m1")];
   assert.deepEqual(siblingsOf(items, "r1"), ["r1", "r2"]);
   assert.equal(leafUnder(items, "r1"), "r3");

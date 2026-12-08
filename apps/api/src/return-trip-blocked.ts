@@ -4,7 +4,6 @@ import { pushReturnTripToUser } from "./delivery.js";
 
 const REMINDER_DELAY_MS = 3 * 60 * 60_000;
 
-/** Claims one reminder per unresolved waiting run across overlapping dispatcher ticks. */
 export async function remindBlockedRuns(now = new Date()) {
   const due = await getDb().execute(sql`
     WITH claimed AS (

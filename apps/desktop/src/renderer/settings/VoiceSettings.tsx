@@ -11,7 +11,6 @@ const SHORTCUTS = [
   { label: "Move between areas", keys: "F6" },
 ];
 
-/** Talking to your mates, and the keys worth knowing. */
 export function VoiceSettings() {
   const { voice } = usePreferences();
   return (

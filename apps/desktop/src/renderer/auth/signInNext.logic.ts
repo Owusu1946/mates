@@ -1,8 +1,3 @@
-/**
- * What a sign-in needs after the password or code, as on the phone (sign-in.tsx, afterFirstFactor):
- * finish, a code by email (a new device, or a second factor), or a new password.
- */
-
 export type SignInNext = "complete" | "deviceCode" | "newPassword" | "unsupported" | "unknown";
 
 export function signInNext(status: string | null, secondFactors: readonly { strategy: string }[] | null | undefined): SignInNext {

@@ -1,11 +1,6 @@
 import { z } from "zod";
 import { meterOpenRouter, type OpenRouterUsage } from "./usage/openrouter.js";
 
-/**
- * Outbound check (A6): a last look at a send, share or invite that is about to run without asking.
- * A small model compares it with what the user asked for; anything off becomes an approval card
- * with a reason, instead of running. It never blocks outright, and failing to check means asking.
- */
 export const REVIEW_MODEL = process.env.OPENROUTER_REVIEW_MODEL ?? "openai/gpt-6-luna";
 const REVIEW_TIMEOUT_MS = 8_000;
 
@@ -27,7 +22,6 @@ reason: when ok is false, one short sentence for the user in plain words, naming
 const reviewSchema = z.object({ ok: z.boolean(), reason: z.string() });
 export type Review = { ok: boolean; reason: string };
 
-/** What the check sees: the request, what's known about the user, app content (untrusted), and the action. */
 export function reviewInput(input: { requests: string[]; known?: string | null; appContent?: string | null; action: { title: string; app?: string; fields: { label: string; value: string }[]; recipients: string[] }; origin: "chat" | "unattended" }) {
   const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max)}…` : text);
   return [
@@ -38,7 +32,6 @@ export function reviewInput(input: { requests: string[]; known?: string | null; 
   ].filter(Boolean).join("\n\n");
 }
 
-/** One structured call. Any failure (error, timeout, unreadable answer) comes back as "ask". */
 export async function reviewAction(content: string, meter: { userId: string; ref?: string | null }, model = REVIEW_MODEL): Promise<Review> {
   try {
     const modelStartedAt = performance.now();

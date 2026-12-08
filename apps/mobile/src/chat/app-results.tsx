@@ -230,7 +230,6 @@ export function AppResponseCard({ state }: { state: WorkflowCard }) {
                     key={action.label}
                     accessibilityRole="button"
                     disabled={running}
-                    // The chat's own composer: inside a message, aui.composer is that message's edit composer.
                     onPress={() => aui.thread.composer().setText(action.prompt)}
                     style={({ pressed }) => ({
                       paddingHorizontal: 13,

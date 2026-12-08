@@ -7,22 +7,12 @@ import { pages, pageSnapshots } from "./db/schema.js";
 import { ownedApp } from "./page-apps.js";
 import type { PageRow } from "./pages.js";
 
-/**
- * A live page and your apps. Two ways, kept apart on purpose:
- * - Snapshots (window.mates.data): data the mate fetched from your apps and saved for the page by
- *   name, refreshed by a routine. A shared page shows only these, so visitors never reach your apps.
- *   Saving to a page that's already shared runs the personal-data check first.
- * - Live calls (window.mates.apps.call): a tool of a connected app, run as you, in the app only,
- *   after you click in the page (the host's word), only for tools the page declared, and only ones
- *   that read. Anything that changes something goes through the chat, where you approve it.
- */
 
 const SNAPSHOT_BYTES = 256 * 1024;
 const PAGE_SNAPSHOT_BYTES = 1024 * 1024;
 const SNAPSHOTS_PER_PAGE = 20;
 const NAME = /^[a-z0-9_-]{1,60}$/i;
 
-// ── Snapshots ─────────────────────────────────────────────────────────────────────────────
 
 export const savePageDataTool = {
   type: "function",
@@ -43,7 +33,6 @@ export const savePageDataTool = {
   },
 } as const;
 
-/** Every string in some JSON, for the personal-data check. */
 export function stringsIn(value: unknown, out: string[] = [], depth = 0): string[] {
   if (depth > 12) return out;
   if (typeof value === "string") out.push(value);
@@ -60,7 +49,6 @@ async function pageFor(userId: string, chatId: string | null, pageId: string) {
   return latest ?? null;
 }
 
-/** The mate's save: checked, sized, and on a shared page, checked for personal details first. */
 export async function savePageData(userId: string, chatId: string | null, raw: unknown): Promise<{ saved: string; pageId: string } | { error: string }> {
   const input = (raw ?? {}) as { pageId?: unknown; name?: unknown; data?: unknown; confirmedPublic?: unknown };
   const name = typeof input.name === "string" ? input.name.trim() : "";
@@ -90,7 +78,6 @@ export async function savePageData(userId: string, chatId: string | null, raw: u
     .insert(pageSnapshots)
     .values({ pageId: page.id, name, data, bytes })
     .onConflictDoUpdate({ target: [pageSnapshots.pageId, pageSnapshots.name], set: { data, bytes, updatedAt: new Date() } });
-  // A page that reads snapshots says so, so its bridge answers it.
   const uses = page.uses ?? { uses: [], apps: [] };
   if (!uses.uses.includes("data")) await getDb().update(pages).set({ uses: { ...uses, uses: [...uses.uses, "data"] } }).where(eq(pages.id, page.id));
   return { saved: name, pageId: page.id };
@@ -102,15 +89,12 @@ export async function pageData(page: PageRow, name: string) {
   return { value: row?.data, updatedAt: row?.updatedAt.toISOString() ?? null };
 }
 
-/** The words in a page's snapshots, for the check before sharing it. */
 export async function snapshotTexts(pageId: string) {
   const rows = await getDb().select({ data: pageSnapshots.data }).from(pageSnapshots).where(eq(pageSnapshots.pageId, pageId));
   return rows.flatMap((row) => stringsIn(row.data));
 }
 
-// ── Live calls ────────────────────────────────────────────────────────────────────────────
 
-/** What a page may run: a tool it declared, of that app, that only reads. */
 export function appCallAllowed(page: Pick<PageRow, "uses">, app: string, tool: string): string | null {
   const declared = page.uses?.apps.find((entry) => entry.app === app);
   if (!declared?.tools.includes(tool)) return `This page didn’t ask to use ${tool} in ${app}.`;
@@ -121,7 +105,6 @@ export function appCallAllowed(page: Pick<PageRow, "uses">, app: string, tool: s
 
 const RESULT_CHARS = 200_000;
 
-/** Runs a declared read tool as the page's owner; the answer is cut down if it's very large. */
 export async function callAppForPage(userId: string, pageId: string, app: string, tool: string, args: Record<string, unknown>) {
   const page = await ownedApp(userId, pageId);
   if (!page) return { error: "Live page not found", status: 404 as const };

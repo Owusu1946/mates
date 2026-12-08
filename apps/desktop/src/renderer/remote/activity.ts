@@ -4,10 +4,6 @@ import { useAuth } from "../auth/account.ts";
 import { apiFetch, read } from "../lib/api.ts";
 import { toActivity, type ApiFinding } from "./activity.logic.ts";
 
-/**
- * What mates did (the API's GET /v1/feed), refreshed every 30 seconds while the window is up, since
- * the desktop gets no push. Opening one marks it read (POST /v1/feed/:id/read), as on the phone.
- */
 
 export const activityKey = (userId: string | null | undefined) => ["findings", userId] as const;
 

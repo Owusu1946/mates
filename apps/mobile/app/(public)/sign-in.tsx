@@ -16,7 +16,6 @@ import { haptic } from "../../src/haptics";
 import { useSession } from "../../src/session/provider";
 import { authLayout } from "../../src/theme/auth";
 
-/** "device": a new device (or a second factor) needs the code Clerk emails before the sign-in completes. */
 type Mode = "welcome" | "email" | "forgot" | "code" | "new-password" | "device";
 const RESEND_AFTER = 30;
 const CODE_LENGTH = 6;
@@ -67,7 +66,6 @@ export default function SignInScreen() {
   };
   const done = () => signIn.finalize({ navigate: () => router.replace("/") });
 
-  /** After the password: finish, or take the extra step Clerk asks for (a code by email on a new device). */
   async function afterFirstFactor() {
     if (signIn.status === "complete") return done();
     if (signIn.status === "needs_client_trust" || signIn.status === "needs_second_factor") {
@@ -101,7 +99,6 @@ export default function SignInScreen() {
     const { error } = await signIn.password({ emailAddress: email, password });
     if (error) {
       const read = fail(error);
-      // A breached password can't be used to sign in here: go straight to setting a new one.
       if (read.codes.includes("form_password_pwned")) {
         changeMode("forgot");
         setNotice("Your password appeared in a data breach, so it can’t be used anymore. We’ll email you a code to set a new one.");
@@ -170,7 +167,6 @@ export default function SignInScreen() {
     }
   }
 
-  /** A code field that sends itself once all six digits are in. */
   const codeField = (testID: string, onComplete: (value: string) => Promise<void>) => (
     <AuthField
       label="Verification code"
@@ -200,7 +196,6 @@ export default function SignInScreen() {
     "new-password": ["Choose a new password", minLength ? `At least ${minLength} characters, and not one you’ve used before.` : "Make it something you haven’t used before."],
     device: ["Confirm it’s you", `Enter the code we sent to ${email}.`],
   };
-  // Each step steps back to the one before it, so no screen needs a row of "back" links.
   const previous: Partial<Record<Mode, Mode>> = { email: "welcome", forgot: "email", code: "forgot", "new-password": "email", device: "email" };
   const back = previous[mode];
   const resendTitle = cooldown > 0 ? `Send again in ${cooldown}s` : "Send again";

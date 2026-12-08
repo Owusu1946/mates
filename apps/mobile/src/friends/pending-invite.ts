@@ -3,13 +3,8 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Linking from "expo-linking";
 import { useEffect } from "react";
 
-/**
- * An invite link opened before signing in (or before signing up) would be lost at the sign-in
- * screen. It's kept here and opened once the person is in.
- */
 const KEY = "cooper:pending-invite";
 
-/** The invite code in a mates://connect?c= or https://…/connect?c= link, if it is one. */
 export function inviteCodeIn(url: string | null): string | null {
   if (!url) return null;
   try {
@@ -23,7 +18,6 @@ export function inviteCodeIn(url: string | null): string | null {
   }
 }
 
-/** Mounted at the root: remembers an invite link that arrives while signed out. */
 export function InviteCapture() {
   const url = Linking.useURL();
   const { isLoaded, isSignedIn } = useAuth();
@@ -34,7 +28,6 @@ export function InviteCapture() {
   return null;
 }
 
-/** The remembered invite, once; null if there's none. */
 export async function takePendingInvite(): Promise<string | null> {
   try {
     const code = await AsyncStorage.getItem(KEY);

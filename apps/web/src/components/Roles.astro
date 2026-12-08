@@ -1,6 +1,4 @@
 ---
-// "Give each mate a job": pick a role, the copy and the phone switch to it. Every role is in the
-// HTML already; the script below only flips which one is visible.
 import SVG from "@mhaadi/svg/astro";
 import { iconSource } from "@muse-clone/client-core/svg";
 import Clock01Icon from "@hugeicons/core-free-icons/Clock01Icon";
@@ -24,7 +22,6 @@ type Role = {
   name: string;
   gradient: Gradient;
   state: PolygonState;
-  /** Silhouette; the hexagon unless set. */
   shape?: ShapeName;
   lead: string;
   body: string;

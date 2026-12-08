@@ -17,7 +17,6 @@ export function useSlack() {
   return useQuery({ queryKey: ["slack", userId], enabled: !!userId, queryFn: () => runRequest<SlackState>(getToken, "slack") });
 }
 
-/** Slack's mark kept to one colour, like the GitHub card: a hash in a rounded square. */
 function SlackMark({ color }: { color: string }) {
   return (
     <View style={{ width: 26, height: 26, borderRadius: 7, borderWidth: 2, borderColor: color, alignItems: "center", justifyContent: "center" }}>
@@ -26,7 +25,6 @@ function SlackMark({ color }: { color: string }) {
   );
 }
 
-/** Adds the mates to a Slack workspace, where they answer in threads under their own names. */
 export function SlackCard({ isDark }: { isDark: boolean }) {
   const { getToken } = useAuth();
   const slack = useSlack();
@@ -38,7 +36,6 @@ export function SlackCard({ isDark }: { isDark: boolean }) {
   const muted = isDark ? "#a1a1aa" : "#71717a";
   const connected = slack.data.workspaces.length > 0;
 
-  /** Unlinks this person from one workspace; the workspace's install stays for its other members. */
   const disconnect = (workspace: { id: string; name: string }) =>
     Alert.alert(`Disconnect ${workspace.name}?`, "Your mates will stop answering you in this Slack workspace.", [
       { text: "Cancel", style: "cancel" },
@@ -64,7 +61,6 @@ export function SlackCard({ isDark }: { isDark: boolean }) {
     setBusy(true);
     haptic.light();
     try {
-      // Slack hands back to this link (mates:// in builds, exp:// in Expo Go), closing the sheet.
       const returnTo = Linking.createURL("connections");
       const { url } = await runRequest<{ url: string }>(getToken, `slack/install?returnTo=${encodeURIComponent(returnTo)}`);
       const result = await WebBrowser.openAuthSessionAsync(url, returnTo);

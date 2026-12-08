@@ -4,11 +4,6 @@ import { Icon } from "../components/ui/Icon.tsx";
 import { apiFetch } from "../lib/api.ts";
 import { ImagePreview } from "./ImagePreview.tsx";
 
-/**
- * Something you sent with a message (a pasted image, your screen from the summon bar), shown from
- * the API (GET /v1/attachments/:id): an image as a picture you can open full size, anything else as
- * a file chip. An attachment never changes, so it's fetched once and kept for the session.
- */
 export function SentAttachment({ id }: { id: string }) {
   const { userId, getToken } = useAuth();
   const file = useQuery({

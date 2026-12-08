@@ -3,12 +3,6 @@ import { useAuth } from "../auth/account.ts";
 import { apiFetch, read } from "../lib/api.ts";
 import { isEnded, toRoutine, toRun, toSpec, type ApiRoutine, type ApiRoutineRun, type Routine } from "./routines.logic.ts";
 
-/**
- * Routines through the same routes the phone uses (apps/mobile/src/routines/model.ts and
- * app/(app)/routine.tsx): the list, a routine's past runs, turning one on or off, saving changes
- * and deleting. Every change carries the version it was made from, so two devices can't overwrite
- * each other; the list loads again afterwards either way.
- */
 
 export const routinesKey = (userId: string | null | undefined) => ["routines", userId] as const;
 
@@ -43,7 +37,6 @@ export function useRoutineActions() {
   const post = async <T,>(path: string, method: string, body: unknown) =>
     read<T>(await apiFetch(() => getToken(), path, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) }), "Couldn’t update this routine. Try again.");
   const control = (id: string, action: "confirm" | "pause" | "resume" | "cancel", version: number) => post<{ routine: ApiRoutine }>(`/v1/schedules/${id}/control`, "POST", { action, version });
-  /** Runs a change, then loads the list and the routine's runs again whether or not it worked. */
   const settle = async <T,>(work: () => Promise<T>) => {
     try {
       return await work();
@@ -53,17 +46,11 @@ export function useRoutineActions() {
   };
 
   return {
-    /** On starts a drafted routine or resumes a paused one; off pauses it. */
     setOn: (routine: Routine, on: boolean) =>
       settle(async () => {
         if (on && (routine.drafted || !routine.on)) await control(routine.id, routine.drafted ? "confirm" : "resume", routine.version);
         if (!on && routine.on) await control(routine.id, "pause", routine.version);
       }),
-    /**
-     * Saves a routine; resolves with its id, or throws why it couldn't. A new one is made and, when
-     * on, started, as on the phone. A saved change goes back to draft (the API asks for the change to
-     * be confirmed), so a routine that was on is confirmed again straight away.
-     */
     save: (routine: Routine, isNew: boolean) =>
       settle(async () => {
         const result = toSpec(routine);
@@ -74,7 +61,6 @@ export function useRoutineActions() {
         if (routine.on) await control(saved.id, "confirm", saved.version);
         return saved.id;
       }),
-    /** It won't run again; past results stay in the chat. */
     remove: (routine: Routine) => settle(() => control(routine.id, "cancel", routine.version)),
   };
 }

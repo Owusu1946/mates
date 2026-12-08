@@ -3,7 +3,6 @@ import { usageLevel } from "./usage.logic.ts";
 
 const FILL = { ok: "bg-brand", high: "bg-caution", limit: "bg-danger" } as const;
 
-/** How much of a window is used: a bar that turns amber from 75% and red at the limit. */
 export function UsageBar({ percent, className }: { percent: number; className?: string }) {
   const level = usageLevel(percent);
   return (
@@ -13,5 +12,4 @@ export function UsageBar({ percent, className }: { percent: number; className?: 
   );
 }
 
-/** "59% used", or "Limit reached". */
 export const usedText = (percent: number) => (percent >= 100 ? "Limit reached" : `${Math.round(percent)}% used`);

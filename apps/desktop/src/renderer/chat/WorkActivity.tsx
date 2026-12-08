@@ -10,18 +10,10 @@ import { cn } from "../lib/utils.ts";
 import { observeVisibleAnimation } from "../lib/visibleAnimation.ts";
 import { activityIcon, activitySummary, workedFor } from "./activity.logic.ts";
 
-/** Zen hides a reply's finished work; Full activity keeps it (Settings → Chat activity). */
 export const QuietActivityContext = createContext(true);
 
 type Activity = Extract<Card, { type: "activity" }>;
 
-/**
- * What a reply is doing, and did (rules: activity.logic.ts). While it works: the step it's on,
- * with a light passing over it ("Searching for "kumasi hostels""), and how long it's been, which
- * writes its own text each second so nothing re-renders for it (T3 Code's AgentElapsed). Done: one
- * line, "Worked for 12s · searched 2 times · read 6 sources", opening onto the steps; Zen hides it,
- * as on the phone. Stopped mid-step says so.
- */
 export function WorkActivity({ card }: { card: Activity }) {
   const quiet = use(QuietActivityContext);
   const [open, setOpen] = useState(false);

@@ -26,11 +26,6 @@ function WindowRow({ title, window, now }: { title: string; window: UsageWindow;
   );
 }
 
-/**
- * Settings → Usage, laid out like Claude's: your plan, a heads-up when your pace would reach a
- * limit before it resets, the 5-hour session and the week as percentages (as the app counts them,
- * apps/api/src/usage/plans.ts), what draws on them, and the plans.
- */
 export function UsageSettings() {
   const [now] = useState(() => Date.now());
   const usage = useUsage();

@@ -5,11 +5,6 @@ import { cn } from "../lib/utils.ts";
 import { MATE_PALETTE } from "../theme/matePalette.ts";
 import { MateAvatar } from "./MateAvatar.tsx";
 
-/**
- * Who you're answering, in their own colours: their face, their name in their colour, and one
- * line of what they said. Inside your bubble once sent (clicking it goes back there), and above
- * the box while you write.
- */
 export function ReplyQuote({ quote, mate, name, onClick, className }: { quote: Quote; mate?: Mate; name: string; onClick?: () => void; className?: string }) {
   const tint = { "--tint": mate ? MATE_PALETTE[mate.color][1] : "var(--color-ink-soft)" } as CSSProperties;
   const body = (

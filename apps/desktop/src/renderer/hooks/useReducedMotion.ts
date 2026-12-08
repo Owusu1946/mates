@@ -6,7 +6,6 @@ const subscribe = (onChange: () => void) => {
   return () => query.removeEventListener("change", onChange);
 };
 
-/** The system's Reduce motion setting, live. */
 export function useReducedMotion() {
   return useSyncExternalStore(subscribe, () => query.matches);
 }

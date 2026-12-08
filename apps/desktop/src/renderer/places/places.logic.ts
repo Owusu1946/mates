@@ -1,11 +1,3 @@
-/**
- * The rules behind What mates did, Routines and Friends, as the phone has them
- * (apps/mobile/app/(app)/feed.tsx, routine.tsx, friends.tsx, friend.tsx): when things happened, in
- * words; a routine's schedule and next run; and what a friend's mate may do with yours.
- */
-
-// ── What mates did ────────────────────────────────────────────────────────────────────────
-
 export type ActivityStatus = "done" | "working" | "needsYou" | "failed";
 export type ActivityFilter = "all" | "needsYou" | "done";
 
@@ -19,7 +11,6 @@ const startOfDay = (time: number) => {
   return day.getTime();
 };
 
-/** "just now", "12 min ago", "3 h ago", "yesterday", "12 Nov", as the phone says it. */
 export function timeAgo(at: number, now: number): string {
   const minutes = Math.floor((now - at) / MINUTE);
   if (minutes < 1) return "just now";
@@ -30,7 +21,6 @@ export function timeAgo(at: number, now: number): string {
   return `${date.getDate()} ${MONTHS[date.getMonth()]}`;
 }
 
-/** The heading a day's items sit under. */
 export function dayLabel(at: number, now: number): string {
   if (startOfDay(at) === startOfDay(now)) return "Today";
   if (startOfDay(at) === startOfDay(now) - DAY) return "Yesterday";
@@ -38,7 +28,6 @@ export function dayLabel(at: number, now: number): string {
   return `${date.getDate()} ${MONTHS[date.getMonth()]}`;
 }
 
-/** Items newest first, under their days, narrowed by the filter. Needs you includes what's still running. */
 export function groupActivity<T extends { at: number; status: ActivityStatus }>(items: T[], filter: ActivityFilter, now: number): { day: string; items: T[] }[] {
   const shown = items
     .filter((item) => filter === "all" || (filter === "done" ? item.status === "done" : item.status === "needsYou"))
@@ -53,11 +42,9 @@ export function groupActivity<T extends { at: number; status: ActivityStatus }>(
   return groups;
 }
 
-// ── Routines ──────────────────────────────────────────────────────────────────────────────
 
 const DAY_NAMES = ["Sundays", "Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays"];
 
-/** "Every day at 7:00", "Weekdays at 7:00", "Mondays and Thursdays at 9:30". */
 export function scheduleText(days: number[], time: string): string {
   const set = [...new Set(days)].sort();
   const when =
@@ -70,7 +57,6 @@ export function scheduleText(days: number[], time: string): string {
   return set.length ? `${when} at ${time}` : when;
 }
 
-/** When a routine runs next, or null when it's off or has no days. */
 export function nextRun(days: number[], time: string, on: boolean, now: number): number | null {
   if (!on || days.length === 0) return null;
   const [hours, minutes] = time.split(":").map(Number);
@@ -82,11 +68,9 @@ export function nextRun(days: number[], time: string, on: boolean, now: number):
   return null;
 }
 
-// ── Friends ───────────────────────────────────────────────────────────────────────────────
 
 export type FriendGrants = { freeTime: boolean; updates: boolean; answers: boolean };
 
-/** One line for what a friend's mate may do without asking, as the phone writes it. */
 export function grantSummary(grants: FriendGrants): string {
   const can = [grants.freeTime && "see when you're free", grants.updates && "pass on updates", grants.answers && "get answers from your mate"].filter((part): part is string => Boolean(part));
   if (!can.length) return "Asks you before anything";
@@ -96,10 +80,6 @@ export function grantSummary(grants: FriendGrants): string {
 
 export type InviteCheck = "ok" | "invalid" | "yourself" | "friends" | "asked" | "notOnMates";
 
-/**
- * What can be told before asking the API (POST /v1/friends/invites/email): an address that isn't
- * one, or your own. Null means send it; the API says the rest (remote/friends.logic.ts inviteCheck).
- */
 export function checkInvite(email: string, me: string): InviteCheck | null {
   const address = email.trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) return "invalid";

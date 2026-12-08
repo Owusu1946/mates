@@ -2,23 +2,15 @@ import * as Electron from "electron";
 import { pageBounds } from "./DesktopPageView.logic.ts";
 import { COMPUTER_PARTITION, liveViewUrl, notReady, retryDelay, sameSite } from "./DesktopComputerView.logic.ts";
 
-/**
- * Your computer's screen beside the chat, live: the API's noVNC link in a WebContentsView laid over
- * the Computer panel. Sandboxed in its own session, with no preload, no permissions, no downloads
- * and no new windows, and kept to the link's own site. While you have the mouse, your clicks and
- * keys go straight to the desktop through it; a view-only link shows the screen and nothing more.
- */
 
 type Entry = { view: Electron.WebContentsView; url: string | null; attempts: number; retry?: ReturnType<typeof setTimeout> };
 const views = new Map<number, Entry>();
 
-/** Loads the view's link, from scratch: a new link starts its retries over. */
 function load(entry: Entry) {
   clearTimeout(entry.retry);
   if (entry.url) void entry.view.webContents.loadURL(entry.url).catch(() => undefined);
 }
 
-/** The screen server wasn't ready: try the same link again shortly (the phone's watchdog does the same). */
 function retry(entry: Entry) {
   const wait = retryDelay(entry.attempts);
   if (wait === null || entry.view.webContents.isDestroyed()) return;
@@ -37,7 +29,6 @@ function liveSession(): Electron.Session {
   return computerSession;
 }
 
-/** Whether a webContents is the live view's (the app's link guards leave it to this module). */
 export const isComputerContents = (contents: Electron.WebContents) => computerSession !== null && contents.session === computerSession;
 
 function entryFor(window: Electron.BrowserWindow) {
@@ -59,7 +50,6 @@ function entryFor(window: Electron.BrowserWindow) {
   });
   contents.on("will-attach-webview", (event) => event.preventDefault());
   contents.on("did-fail-load", (_event, code, _description, _url, isMainFrame) => {
-    // -3 is a navigation the page itself replaced: not a failure.
     if (isMainFrame && code !== -3) retry(entry);
   });
   contents.on("did-navigate", (_event, _url, status) => {
@@ -80,7 +70,6 @@ function close(windowId: number) {
   entry.view.webContents.close();
 }
 
-/** The live view's messages from the app's windows: which link, where, and whether it shows. */
 export function installComputerView() {
   Electron.ipcMain.on("mates:computer-view", (event, raw: unknown, rawBounds: unknown, visible: unknown) => {
     const window = Electron.BrowserWindow.fromWebContents(event.sender);
@@ -88,7 +77,6 @@ export function installComputerView() {
     const url = liveViewUrl(raw);
     if (!url) return close(window.id);
     const entry = entryFor(window);
-    // A new link (another stream, or control changing hands) reloads; the same one keeps streaming.
     if (entry.url !== url) {
       entry.url = url;
       entry.attempts = 0;

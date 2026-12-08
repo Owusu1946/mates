@@ -23,6 +23,7 @@ import { react } from "./texting/linq.js";
 import { TEXTING_NOTE, takeTapback } from "./texting/texting.logic.js";
 import { RunHandoffRequested, shouldHandoffBeforeTool } from "./run-handoff.js";
 import { returnTripSummary } from "./return-trip-summary.js";
+import { terminalRunStatus } from "./run-events.js";
 
 const activeExecutions = new Map<string, { executor: "api" | "worker"; cancel(): void }>();
 
@@ -33,8 +34,6 @@ export const submissionSchema = chatRequestSchema.extend({
   parentId: chatIdSchema,
 });
 export type Submission = z.infer<typeof submissionSchema>;
-export const terminalRun = (status: string) => ["completed", "failed", "cancelled", "waiting"].includes(status);
-// Trigger supplies its environment key inside hosted workers; project ref is deploy-time configuration.
 export const workerConfigured = () => process.env.COOPER_BACKGROUND_ENABLED === "true" && !!process.env.TRIGGER_SECRET_KEY;
 const owner = (userId: string, id: string) => and(eq(delegations.id, id), eq(delegations.clerkUserId, userId));
 
@@ -65,7 +64,6 @@ export async function submitRun(userId: string, input: Submission, options: { pu
   const last = input.messages.at(-1);
   if (last?.role !== "user") throw new Error("INVALID_TURN");
   const title = (last.content || (last.attachments?.length ? "Shared a file" : "New chat")).slice(0, 60);
-  // Who speaks is fixed when the message is sent, so editing or deleting a mate mid-run is harmless.
   const persona = await resolvePersona(userId, input.chatId);
   if (persona.kind === "group") await yieldMissionRound(input.chatId);
   try {
@@ -134,7 +132,6 @@ export async function cancelRun(userId: string, id: string) {
     .where(and(owner(userId, id), inArray(delegations.status, ["queued", "running"])))
     .returning({ status: delegations.status });
   if (updated?.status === "running") activeExecutions.get(id)?.cancel();
-  // A run stopped before the worker took it never runs, so its placeholder reply is closed here.
   if (updated?.status === "cancelled" && run.chatId) {
     const [row] = await getDb().select({ message: chatMessages.message }).from(chatMessages).where(and(eq(chatMessages.chatId, run.chatId), eq(chatMessages.id, run.assistantMessageId)));
     if (row) await getDb().update(chatMessages).set({ message: cancelledMessage(row.message as Record<string, unknown>) as typeof row.message }).where(and(eq(chatMessages.chatId, run.chatId), eq(chatMessages.id, run.assistantMessageId)));
@@ -192,7 +189,7 @@ export async function executeDelegation(
     finally { monitoring = false; }
   }, 2500);
   heartbeat.unref();
-  // One list for the whole run: updated in place, never replaced (see persistNow).
+
   const content: Content = structuredClone(run.content);
   const initialText = content.filter(part => part.type === "text").map(part => String(part.text ?? "")).join("");
   let sequence = run.sequence;
@@ -209,11 +206,11 @@ export async function executeDelegation(
   const persist = (type: string, finalStatus?: string) => (persisting = persisting.catch(() => undefined).then(() => persistNow(type, finalStatus)));
   const persistNow = async (type: string, finalStatus?: string) => {
     sequence++;
-    // In place, never a new array: the stream being read still merges into this same list, and a
-    // new one would leave everything streamed after the first save (the reply after a step card) unsaved.
+
+
     content.splice(0, content.length, ...runActivity(content, id, (finalStatus ?? "running") as "running" | "completed" | "waiting" | "failed" | "cancelled", run.createdAt.toISOString(), new Date().toISOString()));
     const createdAt = new Date(run.createdAt.getTime() + 1).toISOString();
-    // Stopped by the person: spinning cards read "Stopped" and the reply is marked cancelled.
+
     if (finalStatus === "cancelled" && userCancelled) content.splice(0, content.length, ...stoppedContent(content));
     const status = finalStatus === "cancelled" && userCancelled ? CANCELLED_STATUS : { type: finalStatus === "failed" ? "incomplete" : finalStatus ? "complete" : "running", ...(finalStatus ? { reason: finalStatus === "failed" ? "error" : "stop" } : {}) };
     const message = { id: run.assistantMessageId, role: "assistant", createdAt, content: structuredClone(content), metadata: { custom: { delegationId: id, resumed: !!request.resumeRunId, runStatus: finalStatus ?? "running" } }, status };
@@ -222,7 +219,6 @@ export async function executeDelegation(
       getDb().insert(runEvents).values({ delegationId: id, sequence, type, payload: { content: structuredClone(content), status: finalStatus ?? "running", error: failure, createdAt: run.createdAt.toISOString(), updatedAt: new Date().toISOString() } }),
     ] as const;
     if (run.chatId) {
-      // Owner and thread were checked at submission; FK deletion stops this insert.
       const thread = await createChatStore().get(run.clerkUserId, run.chatId);
       if (thread) {
         await getDb().batch([...statements, getDb().insert(chatMessages).values({ chatId: run.chatId, id: run.assistantMessageId, parentId: run.parentId, message, createdAt: new Date(createdAt) }).onConflictDoUpdate({ target: [chatMessages.chatId, chatMessages.id], set: { message } }), getDb().update(chats).set({ updatedAt: new Date() }).where(eq(chats.id, run.chatId))]);
@@ -236,18 +232,9 @@ export async function executeDelegation(
     }
     if (finalStatus) await markRunTiming(id, "doneAt").catch(() => console.warn("run_timing_done_failed", { id }));
   };
-  // Routine runs claimed in SQL carry no snapshot; they resolve it now.
   const persona = (run.request as { persona?: Persona }).persona ?? (await resolvePersona(run.clerkUserId, run.chatId));
-  /** Set when this run is one round of a group's mission rather than a reply to the user. */
   const missionInfo = (run.request as { mission?: { id: string; round: number } }).mission;
   let finishing = false;
-  /**
-   * Streams one agent response into `target`. The run's own content persists as it streams; a
-   * teammate's buffer (parallel work) only reports its current step. Returns whether it errored;
-   * only errors in the run's own content fail the run.
-   */
-  // A run asked by text (texting/): the mate may open its answer with a tapback tag; it's taken out
-  // as it streams, so the app never shows it, and sent at once as a reaction to their text.
   const textedMessage = run.requestKey.startsWith("text:") ? run.requestKey.slice(5) : null;
   let tapbackRead = !textedMessage;
   const readTapback = () => {
@@ -303,10 +290,6 @@ export async function executeDelegation(
     } finally { reader.releaseLock(); }
     return errored;
   };
-  /**
-   * One mate's turn through the shared agent, in its own agent-run row. `coordinator` is the
-   * leader coordinating its team: no tools at all, so it can only plan, review and report.
-   */
   type MateTurn = { turns?: typeof request.messages; resume?: { resumeRunId?: string; choice?: string }; coordinator?: boolean; boardTask?: boolean; signal?: AbortSignal; others?: string[] };
   const runMate = (mate: PersonaMate, agentRunId: string, asked: string, { turns = request.messages, resume, coordinator = false, boardTask = false, signal: turnSignal = signal, others = [] }: MateTurn = {}) => {
     const spoken = turns.map((turn) => turn.role === "user" ? { ...turn, content: visibleMentionText(turn.content) } : turn);
@@ -321,9 +304,7 @@ export async function executeDelegation(
           otherSpeakers: others,
           boardTask,
           resumeCheckpoint: executor === "worker" && run.resumeCheckpoint,
-          // The user is in the conversation now: not a routine, watch, habit, call summary or board task.
           live: !boardTask && !/^(occurrence_|watch_|habit_|call_|manual_|mission_)/.test(run.requestKey),
-          // Scheduled routine runs are claimed with an "occurrence_" key, a fired watch's with "watch_"; everything else is chat.
           usageSource: run.requestKey.startsWith("occurrence_") ? "routine" : run.requestKey.startsWith("watch_") ? "watch" : run.requestKey.startsWith("habit_") ? "habit" : "chat",
           onModelStart: () => recordTiming(markRunTiming(id, "setupDoneAt")),
           onFirstToken: () => recordTiming(markRunTiming(id, "firstTokenAt")),
@@ -357,7 +338,6 @@ export async function executeDelegation(
   const setLocal = (taskId: string, values: Partial<BoardTask>) => {
     board = board.map((t) => (t.id === taskId ? { ...t, ...values } : t));
   };
-  /** Pauses the mission on one clear question to the user and lets them know. */
   const checkIn = async (missionId: string, question: string) => {
     const leader = leaderOf();
     say(leader, question);
@@ -366,10 +346,6 @@ export async function executeDelegation(
     await pushToUser(run.clerkUserId, { title: chat?.title ?? leader.name, body: `${leader.name}: ${question}`.slice(0, 200), data: { chatId: run.chatId, chatKind: "group" } }).catch(() => false);
   };
 
-  /**
-   * One teammate does one task: its own brief, the results it builds on in full, a time limit.
-   * Its report joins the round as its own block; the result is saved for the leader to review.
-   */
   const runTask = async (missionId: string, goal: string, task: BoardTask, resume?: { resumeRunId?: string; choice?: string }) => {
     const leader = leaderOf();
     const mate = persona.mates.find((m) => m.id === task.mateId) ?? leader;
@@ -405,7 +381,6 @@ export async function executeDelegation(
       errored = true;
     }
     steps.delete(task.id);
-    // The run itself was stopped (the user wrote, or Pause): the task goes back in the queue next round.
     if (signal.aborted) return;
     const text = buffer.filter((p) => p.type === "text").map((p) => String(p.text)).join("\n").trim();
     mergePayload(content, { cooper: { id: `speaker_${id}_task_${task.id}`, state: speakerCard(mate) } });
@@ -428,7 +403,6 @@ export async function executeDelegation(
     await persist("progress");
   };
 
-  /** Resumes a task that stopped for the user, then the mission carries on from the board. */
   const runTaskResume = async (task: BoardTask & { missionId: string }, resume: { resumeRunId?: string; choice?: string }) => {
     const [mission] = await getDb().select().from(missions).where(eq(missions.id, task.missionId));
     if (!mission) return;
@@ -437,11 +411,6 @@ export async function executeDelegation(
     await runTask(mission.id, mission.goal, task, resume);
   };
 
-  /**
-   * A mission round on the work board. The leader (no tools) reviews what came back and plans;
-   * every task that's ready then runs at once, each by its own teammate. Nothing here asks the
-   * user unless the leader decides to, the board is stuck, or a limit is reached.
-   */
   const runMissionRound = async (missionId: string, round: number) => {
     const [mission] = await getDb().select().from(missions).where(eq(missions.id, missionId));
     if (!mission || mission.status !== "running") return;
@@ -455,7 +424,6 @@ export async function executeDelegation(
     if (round > LIMITS.rounds) return checkIn(mission.id, "We've been at this a long time. Should the team keep going, change course, or wrap up with what we have?");
 
     const before = new Map(board.map((t) => [t.id, t.status]));
-    // Shown at once, so a round never opens on a silent "preparing" while the leader thinks.
     const leaderStatus = (label: string, phase: "running" | "done") =>
       mergePayload(content, { cooper: { id: `leader_status_${id}`, state: { kind: "step", phase, label, activity: [{ label, state: phase }], startedAt: new Date().toISOString() } } });
     leaderStatus(board.some((t) => t.status === "review") ? `${leader.name} is reviewing the team’s work…` : board.length ? `${leader.name} is lining up the next step…` : `${leader.name} is planning the work…`, "running");
@@ -471,7 +439,6 @@ export async function executeDelegation(
     await persist("progress");
     if (decision?.action === "checkin") return checkIn(mission.id, decision.question);
     if (decision?.action === "finish") {
-      // The chief of staff compiles the team's results; it adds nothing of its own.
       finishing = true;
       const notes = await missionNotesOf(mission.id);
       const results = notes.map((n) => `### ${n.title}${n.author ? ` (by ${n.author})` : ""}\n${n.content}`).join("\n\n").slice(0, 40_000);
@@ -493,11 +460,9 @@ export async function executeDelegation(
       if (stuck && failed) return checkIn(mission.id, `“${failed.title}” didn't finish, and “${stuck.title}” needs it. Should the team try it another way, skip it, or change course?`);
       if (!decision) return checkIn(mission.id, "I couldn't plan the next step just now. Reply to let the team continue.");
     }
-    // Independent tasks run side by side; each reports as soon as it's done.
     await Promise.allSettled(ready.map((task) => runTask(mission.id, mission.goal, task)));
     if (signal.aborted) return;
 
-    // A round that moved nothing forward counts towards a check-in, so the team never loops.
     const progressed = board.some((t) => before.get(t.id) !== t.status) || (decision?.newTasks.length ?? 0) > 0;
     const [updated] = await getDb()
       .update(missions)
@@ -513,8 +478,6 @@ export async function executeDelegation(
     if (run.requestKey.startsWith("occurrence_") || missionInfo) await assertUsage(run.clerkUserId, missionInfo ? "mission" : "routine");
     let agentRunId = run.agentRunId ?? id;
     const leader = persona.mates.find((m) => m.id === persona.leaderId) ?? persona.mates[0]!;
-    // A direct chat stays one mate unless this message tags another mate or Chief of Staff,
-    // or a previous collaboration turn is waiting to resume.
     let directRoster: PersonaMate[] | null = null;
     let directPlan: ReturnType<typeof directCollaborationPlan> = null;
     let pausedQueue: typeof agentRuns.$inferSelect.groupQueue = null;
@@ -555,11 +518,9 @@ export async function executeDelegation(
       let steps: { assignment: Assignment; runId: string; resume?: { resumeRunId?: string; choice?: string } }[];
       const pausedTask = request.resumeRunId ? await taskByAgentRun(request.resumeRunId) : null;
       if (pausedTask) {
-        // A mission task that stopped for the user (e.g. to connect an app) picks up where it was.
         steps = [];
         await runTaskResume(pausedTask, { resumeRunId: request.resumeRunId, choice: request.choice });
       } else if (request.resumeRunId) {
-        // A paused mate continues where it stopped, then the hand-offs queued behind it run.
         const queue = pausedQueue;
         replies = queue?.replies ?? [];
         comparisonMates = (queue?.comparison?.mateIds ?? []).flatMap((mateId) => speaking.find((mate) => mate.id === mateId) ?? []);
@@ -570,12 +531,9 @@ export async function executeDelegation(
           ...(queue?.assignments ?? []).map((assignment) => ({ assignment, runId: randomUUID() })),
         ];
       } else if (missionInfo) {
-        // A mission round runs on the work board: the leader decides, mates work, results go to review.
         steps = [];
         await runMissionRound(missionInfo.id, missionInfo.round);
       } else if (directPlan) {
-        // A direct chat: tagged mates answer, then the primary mate coordinates. Chief of Staff
-        // with no name picks among the mates already attached to this chat.
         mentioned = directPlan.mentioned;
         if (isComparisonRequest(request.messages.at(-1)?.content ?? "", mentioned)) comparisonMates = mentioned;
         const plan = directPlan.mentioned.length
@@ -588,7 +546,6 @@ export async function executeDelegation(
         }
         steps = plan.assignments.filter((assignment) => !comparisonMates.length || mentioned.some((mate) => mate.id === assignment.mateId)).map((assignment, i) => ({ assignment, runId: i === 0 ? agentRunId : randomUUID() }));
       } else {
-        // Tagged mates answer in the order they were tagged; otherwise the leader hands off.
         mentioned = parseMentions(request.messages.at(-1)?.content ?? "", speaking);
         if (isComparisonRequest(request.messages.at(-1)?.content ?? "", mentioned)) comparisonMates = mentioned;
         const plan = mentioned.length
@@ -601,14 +558,10 @@ export async function executeDelegation(
         }
         steps = plan.assignments.map((assignment, i) => ({ assignment, runId: i === 0 ? agentRunId : randomUUID() }));
       }
-      // The relay: who the leader handed to, in order, and each one's live status. A single mate
-      // answering an ordinary message needs no card; missions always show it.
       const speakers = steps.map((step) => queuedSpeaker(speaking, step.assignment.mateId));
       const relay = speakers.flatMap((mate, index) => mate ? [{ mate, task: steps[index]!.assignment.task, status: "queued" as HandoffStatus }] : []);
       const relayIndex = new Map<number, number>();
       speakers.forEach((mate, index) => { if (mate) relayIndex.set(index, relayIndex.size); });
-      // Mates the user tagged themselves: one answering needs no card (their name heads the reply);
-      // several get "You asked …". A leader's own hand-off and missions keep the card.
       const userAsked = !missionInfo && mentioned.length > 0;
       const showRelay = !!missionInfo || relay.length > 1 || (relay.length === 1 && relay[0]!.mate.id !== leader.id && !userAsked);
       const relayId = `handoff_${id}`;
@@ -624,7 +577,6 @@ export async function executeDelegation(
         signal.throwIfAborted();
         const mate = speakers[i];
         if (!mate) {
-          // The queued mate is gone. Skipping keeps the primary mate from answering in their place.
           await getDb().update(agentRuns).set({ status: "failed", groupQueue: null, updatedAt: new Date() }).where(eq(agentRuns.id, step.runId));
           mergePayload(content, { choices: [{ delta: { content: "A mate queued for this reply is no longer available, so that step was skipped." } }] });
           await persist("progress");
@@ -635,8 +587,6 @@ export async function executeDelegation(
         await getDb().update(delegations).set({ agentRunId }).where(eq(delegations.id, id));
         mergePayload(content, { cooper: { id: `speaker_${id}_${i}`, state: speakerCard(mate) } });
         const from = content.length;
-        // Later mates build on what earlier mates said this turn, as context in their brief: a
-        // transcript of "Name: text" lines would invite them to continue it in someone else's voice.
         const coordinating = mate.id === leader.id && hasTeam && !mentioned.some((m) => m.id === leader.id) && !step.resume;
         const others = speaking.filter((m) => m.id !== mate.id).map((m) => m.name);
         const preamble = personaPreamble(mate, { members: speaking, task: step.assignment.task || undefined, coordinating, earlier: replies }) +
@@ -650,8 +600,6 @@ export async function executeDelegation(
         }
         const [state] = await getDb().select({ status: agentRuns.status }).from(agentRuns).where(eq(agentRuns.id, agentRunId));
         const waiting = state?.status.startsWith("waiting") && !interrupted;
-        // A stream may fail after a useful answer has already reached the chat. Keep that answer
-        // in the comparison instead of calling its author someone who couldn't answer.
         const answer = textSince(from);
         const stepFailed = comparisonMates.length ? !waiting && !answer : interrupted || state?.status === "failed";
         if (stepFailed && comparisonMates.length) comparisonFailures.push(mate);
@@ -659,7 +607,6 @@ export async function executeDelegation(
         await setRelay(i, waiting ? "waiting" : failure || stepFailed ? "failed" : "done");
         if (waiting) {
           comparisonWaiting = true;
-          // Waiting on the user (connect an app, sign in): keep the rest for when they resume.
           await getDb()
             .update(agentRuns)
             .set({ groupQueue: { mateId: mate.id, task: step.assignment.task, assignments: steps.slice(i + 1).map((s) => s.assignment), replies, ...(comparisonMates.length ? { comparison: { mateIds: comparisonMates.map((item) => item.id), failedIds: comparisonFailures.map((item) => item.id), question: comparisonQuestion } } : {}) } })
@@ -676,7 +623,6 @@ export async function executeDelegation(
           comparisonDone = true;
         } catch (error) {
           if (signal.aborted) throw error;
-          // Keep the mate answers even if the structured closer is unavailable.
           const missing = comparisonMates.filter((mate) => !replies.some((reply) => reply.mateId === mate.id)).map((mate) => mate.name);
           mergePayload(content, { cooper: { id: `speaker_${id}_lead`, state: speakerCard(leader) } });
           mergePayload(content, { choices: [{ delta: { content: `${missing.length ? `${missing.join(" and ")} couldn't answer. ` : ""}I couldn't put together a reliable comparison right now. The mates' answers are above.` } }] });
@@ -697,12 +643,8 @@ export async function executeDelegation(
       status = "queued";
     } else status = userCancelled ? "cancelled" : "failed";
     if (lostOwnership) {
-      // A stale executor has lost its lease. Its current work is discarded; the new owner uses the saved checkpoint.
     } else if (requestedHandoff) {
-      // The last agent history checkpoint is before the next tool call; the worker can safely continue there.
     } else if (error instanceof UsageLimitError) {
-      // A routine or mission round that came due while the person was out of usage: skipped, said
-      // plainly in the reply itself. Not a failure, so the app adds no error text under it.
       status = "cancelled";
       failure = null;
       content.push({ type: "text", text: `I skipped this ${missionInfo ? "round" : "run"} because ${error.message.charAt(0).toLowerCase()}${error.message.slice(1)}` });
@@ -717,7 +659,6 @@ export async function executeDelegation(
     await Promise.all(timingWrites);
     if (activeExecutions.get(id) === localControl) activeExecutions.delete(id);
     if (lostOwnership) {
-      // The replacement owner is responsible for publishing the next progress event.
     } else if (requestedHandoff) {
       await persisting;
       if (run.agentRunId) await getDb().update(agentRuns).set({ status: "checkpointed", updatedAt: new Date() }).where(and(eq(agentRuns.id, run.agentRunId), eq(agentRuns.status, "running")));
@@ -745,7 +686,6 @@ export async function executeDelegation(
       await getDb().update(delegations).set({ pendingTool: null, executionOwner: null }).where(and(eq(delegations.id, id), eq(delegations.executionOwner, executor)));
     }
     if (!lostOwnership && !requestedHandoff) {
-      // Rounds post in the group as they go; only the finished mission becomes a Feed item.
       if (!missionInfo || finishing) await saveFinding(id);
       if (run.chatId) await afterRunInChat(run.clerkUserId, run.chatId, !!missionInfo, status).catch(() => console.warn("mission_continue_failed", { id }));
     }
@@ -755,7 +695,7 @@ export async function executeDelegation(
 
 export async function saveFinding(id: string) {
   const [run] = await getDb().select().from(delegations).where(eq(delegations.id, id));
-  if (!run || !terminalRun(run.status) || run.status === "cancelled") return;
+  if (!run || !terminalRunStatus(run.status) || run.status === "cancelled") return;
   const request = run.request as { messages?: { content: string }[] };
   const title = request.messages?.at(-1)?.content.slice(0, 100) ?? "Mates result";
   await getDb().insert(findings).values({ delegationId: id, clerkUserId: run.clerkUserId, title, summary: returnTripSummary(run) }).onConflictDoNothing();
@@ -809,7 +749,6 @@ export async function recoverStalledRuns() {
     }
   }
   for (const run of stale) { await saveRecoveredActivity(run.id); await saveFinding(run.id); }
-  // Expired queued submissions are surfaced instead of stuck indefinitely.
   const expired = await getDb().update(delegations).set({ status: "failed", error: "The worker did not start within one hour. Check worker deployment and submit again.", updatedAt: new Date() }).where(and(eq(delegations.status, "queued"), lte(delegations.createdAt, new Date(Date.now() - 3600_000)))).returning({ id: delegations.id });
   for (const run of expired) { await saveRecoveredActivity(run.id); await saveFinding(run.id); }
 }

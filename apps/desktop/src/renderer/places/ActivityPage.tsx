@@ -26,7 +26,6 @@ function Row({ item, mate, now, onOpen, onRead }: { item: ActivityItem; mate: Ma
   const [open, setOpen] = useState(false);
   const status = STATUS[item.status];
   const toggle = () => {
-    // Seeing the result counts as reading it, as on the phone.
     if (!open && item.unread) onRead();
     setOpen(!open);
   };
@@ -57,11 +56,6 @@ function Row({ item, mate, now, onOpen, onRead }: { item: ActivityItem; mate: Ma
   );
 }
 
-/**
- * Everything your mates did for you, newest first, as on the phone (apps/mobile/app/(app)/feed.tsx):
- * what's running, what needs you, what's done and what didn't finish, each with its result and the
- * chat it came from.
- */
 export function ActivityPage({ mates, mateOf, onOpenChat }: { mates: Record<string, Mate>; mateOf: (chatId: string | null) => string | null; onOpenChat: (chatId: string) => void }) {
   const [filter, setFilter] = useState<ActivityFilter>("all");
   const [notify, setNotify] = useState(true);

@@ -3,7 +3,6 @@ import { Mascot } from "../components/ui/Mascot.tsx";
 import { gradientOf } from "../theme/matePalette.ts";
 import { OnboardingScreen } from "./OnboardingScreen.tsx";
 
-/** The first screen: new to Mates, or already using it on the phone. */
 export function ChooseScreen({ onNew, onExisting }: { onNew: () => void; onExisting: () => void }) {
   return (
     <OnboardingScreen.Root className="max-w-110">

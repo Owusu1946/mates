@@ -4,10 +4,8 @@ import { fetch } from "expo/fetch";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { resolveApiUrl } from "./chat-model";
 
-/** Mirrors the API limit; checked here so a too-large file fails before it uploads. */
 export const MAX_ATTACHMENT_BYTES = 4 * 1024 * 1024;
 export const MAX_ATTACHMENTS = 4;
-/** Sharp enough for the model to read text in a photo, small enough to upload in about a second. */
 const MAX_IMAGE_EDGE = 1600;
 
 export const DOCUMENT_TYPES = ["application/pdf", "text/plain", "text/csv", "text/markdown", "application/json", "text/*"];
@@ -15,7 +13,6 @@ export const DOCUMENT_TYPES = ["application/pdf", "text/plain", "text/csv", "tex
 export type UploadSource = { uri: string; name: string; contentType: string; size?: number | null };
 export type UploadedAttachment = { id: string; name: string; contentType: string; size: number };
 
-/** On-device copies of uploaded images, so the sender's own photos never wait on a download. */
 const previews = new Map<string, string>();
 export const localPreview = (id: string) => previews.get(id);
 
@@ -24,10 +21,6 @@ export function attachmentUrl(id: string) {
   return base ? `${base}/v1/attachments/${id}` : null;
 }
 
-/**
- * Downloads an attachment (a file a mate made on its computer) and opens the share sheet: Files,
- * AirDrop, Mail, or the app that opens it. Kept in the cache, so a second tap doesn't download again.
- */
 export async function shareAttachment(getToken: () => Promise<string | null>, file: { id: string; name: string; contentType?: string }) {
   const url = attachmentUrl(file.id);
   const token = await getToken();
@@ -39,7 +32,6 @@ export async function shareAttachment(getToken: () => Promise<string | null>, fi
   await Sharing.shareAsync(local.uri, { ...(file.contentType ? { mimeType: file.contentType } : {}), dialogTitle: file.name });
 }
 
-/** Downscales and re-encodes as JPEG: shrinks camera photos ~10x and turns HEIC into a type models read. */
 export async function prepareImage(uri: string): Promise<UploadSource> {
   const source = await ImageManipulator.manipulate(uri).renderAsync();
   const resized =

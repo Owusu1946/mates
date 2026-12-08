@@ -1,4 +1,3 @@
-/** Plain-text extraction for previews, including older cards saved with HTML bodies. */
 export function emailPreview(value: string | undefined): string {
   if (!value) return "";
   return value
@@ -30,7 +29,6 @@ export function emailSubtitle(value: string | undefined): string {
   return parts.join(" · ");
 }
 
-/** Older mixed-app lookups saved email rows under the calendar toolkit. */
 export function isEmailResult(
   toolkit: string | undefined,
   items: { sourceId: string; subtitle?: string }[],

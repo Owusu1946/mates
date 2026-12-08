@@ -3,15 +3,9 @@ import { useMemoryUndo, useRoutine, useWatch } from "../../remote/cardControls.t
 import { MemoryLine } from "./QuietCards.tsx";
 import { ScheduleCard, WatchCard } from "./StandingCards.tsx";
 
-/**
- * The standing cards (a routine, a watch, a saved memory) for real: each shows how it stands now
- * and changes through the API (cardControls.ts), not just on this screen. They draw the same cards
- * as the sample; what changes is where a change goes.
- */
 
 const Problem = ({ text }: { text: string | null }) => (text ? <p role="alert" className="text-xs text-danger-ink">{text}</p> : null);
 
-/** Pause, resume or cancel: the card's new status, as the API's action. */
 const actionFor = (status: string) => (status === "paused" ? "pause" : status === "cancelled" ? "cancel" : "resume");
 
 export function LiveScheduleCard({ card }: { card: Extract<Card, { type: "schedule" }> }) {

@@ -12,10 +12,6 @@ export type RichTextColors = { text: string; muted: string; surface: string; bor
 const SIZES = { chat: { font: 17, line: 27 }, compact: { font: 15, line: 23 } } as const;
 const MONO = Platform.select({ ios: "Menlo", default: "monospace" });
 
-/**
- * Column widths from what each column holds, so "Rank" stays narrow and descriptions get room.
- * The table scrolls sideways instead of squeezing six columns into a phone's width.
- */
 const widths = new WeakMap<ASTNode, number[]>();
 const textOf = (node: ASTNode): string => node.content || node.children.map(textOf).join("");
 const CODE_TOKENS = /("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\b(?:const|let|var|function|return|type|interface|async|await|export|import|from|new|class)\b|\b(?:true|false|null|undefined)\b|\b\d+(?:\.\d+)?\b)/g;
@@ -106,7 +102,6 @@ function columnWidths(table: ASTNode) {
       row.children.forEach((cell, i) => {
         longest[i] = Math.max(longest[i] ?? 0, textOf(cell).length);
       });
-  // Short values size to fit; prose gets a wider column so a row isn't dozens of lines tall.
   const result = longest.map((chars) => (chars > 60 ? 280 : Math.round(Math.min(220, Math.max(64, chars * 7.6 + 26)))));
   widths.set(table, result);
   return result;
@@ -134,7 +129,6 @@ const RULES: RenderRules = {
   heading4: renderHeading,
   heading5: renderHeading,
   heading6: renderHeading,
-  // Select a complete paragraph, including its inline emphasis and links.
   textgroup: (node, children, _parents, styles) => (
     <Text key={node.key} selectable style={styles.textgroup}>{children}</Text>
   ),
@@ -150,7 +144,6 @@ const RULES: RenderRules = {
       {children}
     </View>
   ),
-  // A checklist item's box is its marker; a bullet in front of it would be one mark too many.
   list_item: (node, children, parents, styles, inherited) =>
     /^[☐☑]/.test(textOf(node)) ? (
       <View key={node.key} style={styles._VIEW_SAFE_list_item}>
@@ -195,10 +188,6 @@ const RULES: RenderRules = {
   ),
 };
 
-/**
- * Every text size states its own line height. The renderer passes the body's line height down
- * to headings, table cells and code, so a 25pt line under a larger heading made lines overlap.
- */
 function createStyles(colors: RichTextColors, size: { font: number; line: number }) {
   const heading = (font: number, line: number, top: number) => ({ flexDirection: "column" as const, color: colors.text, fontFamily: "DMSans_600SemiBold", fontSize: font, lineHeight: line, letterSpacing: -0.35, marginTop: top, marginBottom: 8 });
   const code = { color: colors.text, fontFamily: MONO, fontSize: size.font - 3, lineHeight: size.line - 6, letterSpacing: 0 };
@@ -212,7 +201,6 @@ function createStyles(colors: RichTextColors, size: { font: number; line: number
     heading4: heading(size.font, size.line, 10),
     heading5: heading(size.font, size.line, 10),
     heading6: heading(size.font, size.line, 10),
-    // The bold face is its own font file; a bold weight on top would thicken it twice on Android.
     strong: { fontFamily: "DMSans_700Bold", fontWeight: "normal" as const },
     link: { color: colors.text, fontFamily: "DMSans_500Medium", textDecorationLine: "underline" as const },
     hr: { backgroundColor: colors.border, height: StyleSheet.hairlineWidth, marginVertical: 14 },
@@ -235,8 +223,6 @@ function createStyles(colors: RichTextColors, size: { font: number; line: number
     table: { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, borderRadius: 12, overflow: "hidden" as const },
     thead: { backgroundColor: colors.surface },
     tr: { flexDirection: "row" as const, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
-    // Cells are sized by the rules above with their own style: the library's th/td defaults flex
-    // to share the row, which is what squeezed wide tables. th/td here only style the text.
     cell: { flexGrow: 0, flexShrink: 0, paddingHorizontal: 12, paddingVertical: 10 },
     th: { fontFamily: "DMSans_600SemiBold", fontSize: size.font - 2, lineHeight: size.line - 4, letterSpacing: 0 },
     td: { fontSize: size.font - 2, lineHeight: size.line - 4, letterSpacing: 0 },
@@ -248,10 +234,6 @@ const openLink = (url: string) => {
   return false;
 };
 
-/**
- * What a mate wrote, rendered: headings, lists, tables that scroll sideways, code and links
- * (which open in the in-app browser). `compact` is for notes and results outside the chat.
- */
 export const RichText = memo(function RichText({ children, colors, size = "chat" }: { children: string; colors: RichTextColors; size?: keyof typeof SIZES }) {
   const { text, muted, surface, border, codeSurface } = colors;
   const styles = useMemo(() => createStyles({ text, muted, surface, border, codeSurface }, SIZES[size]), [text, muted, surface, border, codeSurface, size]);

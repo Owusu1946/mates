@@ -5,24 +5,19 @@ import { logoSrc } from "../settings/apps.logic.ts";
 import { MATE_COLORS, MATE_PALETTE } from "../theme/matePalette.ts";
 import { Icon, type IconName } from "./ui/Icon.tsx";
 
-/** The same colour for an app every time, from the mates' palette. */
 function tintOf(slug: string) {
   let hash = 0;
   for (const char of slug) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
   return MATE_PALETTE[MATE_COLORS[hash % MATE_COLORS.length]!];
 }
 
-/** Mates' own tools, which have no Composio logo: an icon of their own instead of a letter. */
+
 const BUILT_IN: Record<string, IconName> = { reminder: "bell" };
 
-/** Logos that didn't load this session, so they go straight to the tile next time. */
+
 const failed = new Set<string>();
 
-/**
- * An app's logo from Composio: the one the API gave, otherwise Composio's logo for the slug (cards
- * only carry the slug), loaded through the app (mates://app/logo). Mates' own tools
- * (a reminder) get their icon. If none loads, the app's first letter on a tile in a mates' colour.
- */
+
 export function AppLogo({ name, slug, logo, size = 32, className }: { name: string; slug: string; logo?: string; size?: number; className?: string }) {
   const builtIn = BUILT_IN[slug.toLowerCase()] ?? BUILT_IN[name.toLowerCase()];
   const src = builtIn ? null : logoSrc(logo ?? `https://logos.composio.dev/api/${encodeURIComponent(slug)}`);
@@ -54,7 +49,6 @@ export function AppLogo({ name, slug, logo, size = 32, className }: { name: stri
       <img
         src={src}
         alt=""
-        // Padding from the logo's own size: a percentage would be of the row it sits in.
         style={{ ...box, padding: Math.round(size * 0.14) }}
         onError={() => {
           failed.add(src);

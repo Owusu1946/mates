@@ -14,17 +14,13 @@ type ChatHeaderProps = {
   lead: Mate;
   mates: Mate[];
   side: SidePanel;
-  /** A call is live (here or in another chat). */
   inCall: boolean;
-  /** The mate's computer is doing something. */
   computerBusy: boolean;
   onCall: () => void;
   onComputer: () => void;
-  /** Edit the mate, or the group. */
   onEdit: () => void;
 };
 
-/** The chat's name and what its mate is up to, with Call and Computer on the right. */
 export function ChatHeader({ chat, lead, mates, side, inCall, computerBusy, onCall, onComputer, onEdit }: ChatHeaderProps) {
   const status = STATUS_TEXT[lead.status] ?? lead.role;
   const subtitle = chat.kind === "group" ? mates.map((mate) => mate.name).join(", ") : chat.kind === "thread" ? `${lead.name} · ${status}` : status;

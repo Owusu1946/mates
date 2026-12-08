@@ -1,33 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../auth/account.ts";
 
-/**
- * Your voice, as words while you speak: the mic is recorded in short Opus chunks and streamed to
- * the API's live dictation (GET /v1/transcribe/live), which sends back a guess for the phrase being
- * spoken (`interim`, light) and each phrase once it settles (`settled`). Stopping waits a moment for
- * the last words, so what you said is whole; cancelling drops it.
- */
 
 export type LiveDictation = {
   active: boolean;
-  /** The mic is opening and the connection starting: say something, it's buffered. */
   starting: boolean;
-  /** When it started listening, for the clock. */
   startedAt: number | null;
   settled: string;
   interim: string;
-  /** How loud you are right now, 0 to 1, for the meter. */
   level: number;
   error: string | null;
   start(): void;
-  /** Stops listening; resolves with everything said once the last words settle. */
   stop(): Promise<string>;
   cancel(): void;
 };
 
-/** Short enough for words to come back as you speak. */
 const CHUNK_MS = 250;
-/** How long to wait for the last words after you stop. */
 const LAST_WORDS_MS = 4_000;
 
 const liveUrl = () => {
@@ -94,7 +82,6 @@ export function useLiveDictation(options: { onPause?: () => void } = {}): LiveDi
     const current: Session = { socket, recorder, stream, audio, frame: 0, ready: false, waiting: [], finals: [], interim: "", finished: null };
     session.current = current;
 
-    // The meter: loudness, a few times a second is plenty to look alive.
     const samples = new Uint8Array(analyser.frequencyBinCount);
     let lastLevel = 0;
     const measure = () => {
@@ -149,7 +136,6 @@ export function useLiveDictation(options: { onPause?: () => void } = {}): LiveDi
     if (!current) return Promise.resolve(state.settled);
     return new Promise((resolve) => {
       current.finished = resolve;
-      // The last chunk goes, then the API is asked for the last words.
       current.recorder.onstop = () => {
         if (current.socket.readyState === WebSocket.OPEN) current.socket.send(JSON.stringify({ type: "stop" }));
       };
@@ -167,7 +153,6 @@ export function useLiveDictation(options: { onPause?: () => void } = {}): LiveDi
     setState((previous) => ({ ...previous, settled: "", interim: "" }));
   }
 
-  // Leaving drops whatever was being heard.
   useEffect(() => () => void (session.current && close(session.current)), []);
 
   return { ...state, start: () => void start(), stop, cancel };

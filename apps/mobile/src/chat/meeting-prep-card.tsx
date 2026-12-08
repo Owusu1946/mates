@@ -10,10 +10,6 @@ import { ChatIcon } from "./chat-icon";
 
 const font = { regular: "DMSans_400Regular", medium: "DMSans_500Medium", semibold: "DMSans_600SemiBold" };
 
-/**
- * A brief before a calendar meeting: who's coming and when you last spoke, what's still open,
- * what you usually do, and the offer to send the mate to take notes. Set like a reply.
- */
 export function MeetingPrepCard({ state }: { state: WorkflowCard }) {
   const { colors } = useTheme();
   const { getToken } = useAuth();

@@ -1,14 +1,4 @@
-/**
- * The PowerShell helper's script on Windows (FrontWindow.ts runs it, one process kept up while the
- * eye is on). Each line in is one question, each line out its JSON answer:
- * - `front <pid>`: the topmost real window not belonging to that process (Mates), in real pixels;
- * - `read <hwnd>`: that window's text and controls through UI Automation (ScreenText.ts), within
- *   READ_BUDGET_MS, skipping what's off screen and never reading a password field's value.
- * The C# is compiled once when the helper starts (Add-Type), so each question is quick.
- */
-
 export const READ_BUDGET_MS = 800;
-/** Enough controls to point at anything on a busy page, small enough for the mate to read. */
 export const READ_MAX_ITEMS = 300;
 
 export const WINDOWS_HELPER = String.raw`

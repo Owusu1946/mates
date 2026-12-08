@@ -1,6 +1,5 @@
 import type { Card } from "../../data/sampleCrew.ts";
 
-/** The morning brief: one line per part of the day. */
 export function BriefCard({ card }: { card: Extract<Card, { type: "brief" }> }) {
   return (
     <section className="overflow-hidden rounded-xl border border-line bg-raised">

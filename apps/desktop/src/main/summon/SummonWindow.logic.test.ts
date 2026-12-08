@@ -4,9 +4,7 @@ import { SUMMON_MAX_HEIGHT, SUMMON_MIN_HEIGHT, parseHandoff, shortcutLabel, summ
 
 test("the bar opens centred, a fifth of the way down the screen the pointer is on", () => {
   assert.deepEqual(summonBounds({ x: 0, y: 0, width: 1920, height: 1040 }, 96), { x: 620, y: 229, width: 680, height: 96 });
-  // A second screen to the right keeps its own offset.
   assert.equal(summonBounds({ x: 1920, y: 0, width: 1280, height: 800 }, 96).x, 1920 + 300);
-  // A narrow screen gets a narrower bar.
   assert.equal(summonBounds({ x: 0, y: 0, width: 500, height: 800 }, 96).width, 468);
 });
 

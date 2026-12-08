@@ -21,7 +21,6 @@ if (!args.includes("--until") || Number.isNaN(until.getTime()) || until.getTime(
   process.exit(1);
 }
 
-// Every account, from Clerk (the source of truth for who has signed up), a page at a time.
 const clerk = createClerkClient({ secretKey: getEnv().CLERK_SECRET_KEY });
 const ids: string[] = [];
 for (let offset = 0; ; offset += 500) {

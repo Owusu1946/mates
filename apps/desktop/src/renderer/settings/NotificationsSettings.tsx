@@ -9,12 +9,7 @@ import { Group, Row, Select, SettingsPage } from "./SettingsParts.tsx";
 
 const PLATFORM = window.mates.platform;
 
-/**
- * Notifications, in two parts. This computer: whether it shows them at all (also this PC's
- * `notify` with the API), which kinds, the sound, the badge, and starting with the computer so
- * they still arrive after a restart. Your account: how often mates reach out and quiet hours,
- * kept with the API for every mate, which the phone follows too.
- */
+
 export function NotificationsSettings({ mates }: { mates: Mate[] }) {
   return (
     <SettingsPage title="Notifications" description="What this computer shows, and when your mates may reach you.">
@@ -30,7 +25,7 @@ function ThisComputer() {
   const [linkError, setLinkError] = useState<string | null>(null);
   const set = (change: Partial<typeof notifications>) => setPreference("notifications", change);
 
-  /** Kept here at once; the API hears now too, so notices stop or start without waiting for the next link. */
+
   const setShow = async (show: boolean) => {
     set({ show });
     setLinkError(null);
@@ -78,11 +73,11 @@ function YourAccount({ mates }: { mates: Mate[] }) {
   const mateIds = mates.map((mate) => mate.id);
   const { settings, loading, error } = useNotificationSettings(mateIds);
   const save = useSaveNotificationSettings();
-  // What you just chose, shown while it saves; the loaded settings take over once it has.
+
   const [draft, setDraft] = useState<NotificationSettingsInput | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  // Only the latest change ends the saving state, when changes overlap.
+
   const latest = useRef(0);
   const summary = settings ? summarize(settings) : null;
 

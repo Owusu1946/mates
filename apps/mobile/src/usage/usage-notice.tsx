@@ -17,7 +17,6 @@ const openPaywall = () => {
   router.push("/paywall");
 };
 
-/** A quiet line above the composer: nearly used, out until a time, or no plan. Nothing otherwise. */
 export function UsageLine({ colors }: { colors: Colors }) {
   const { data } = useUsage();
   const notice = data?.enforced ? usageNotice(data) : null;
@@ -46,14 +45,12 @@ export function UsageLine({ colors }: { colors: Colors }) {
   );
 }
 
-/** Whether a failed reply was refused for usage, from the error the chat runtime kept. */
 export function limitError(status: unknown): { message: string; code: "usage_limit" | "plan_required" } | null {
   const error = (status as { type?: string; reason?: string; error?: { code?: unknown; message?: unknown } } | undefined)?.error;
   if (!error || (error.code !== "usage_limit" && error.code !== "plan_required")) return null;
   return { code: error.code, message: typeof error.message === "string" ? error.message : "You’ve reached your usage limit." };
 }
 
-/** In place of "couldn't reply · Try again": why, when it comes back, and where to see plans. */
 export function LimitReply({ message, code, colors }: { message: string; code: "usage_limit" | "plan_required"; colors: Colors }) {
   const { data } = useUsage();
   const resetsAt = data?.blocked?.resetsAt;

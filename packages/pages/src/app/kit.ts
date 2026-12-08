@@ -1,12 +1,3 @@
-/**
- * Mates UI: the kit every live page gets, so a page looks designed because the kit is, not because
- * each generation got it right. iOS-standard by default: the system font (SF on Apple devices), the
- * Dynamic Type sizes, inset grouped lists with hairline separators, 44px targets, the system
- * colours in light and dark, and quick, calm motion with no bounce. Tinted with the mate's colour
- * (--mates-accent from helper.ts). The page writes semantic HTML with these classes; anything it
- * styles itself should use these tokens.
- */
-
 export const KIT_CSS = `
 :root{
 --m-font:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,"Segoe UI Variable Text","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
@@ -113,5 +104,4 @@ button,input,select,textarea{font:inherit;color:inherit;letter-spacing:inherit}
   .replace(/\n/g, "")
   .trim();
 
-// Generated offline so exported pages carry artwork, not an icon library.
 export { KIT_ICON_NAMES, KIT_SPRITE } from "./icon-artwork.js";

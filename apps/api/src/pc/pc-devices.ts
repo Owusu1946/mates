@@ -4,26 +4,15 @@ import { getDb } from "../db/client.js";
 import { pcActivity, pcDevices, proactiveNotifications, type PcGrants } from "../db/schema.js";
 import { PC_REPLAY_MAX, type CallLog, type HelloDevice, type SentNotice } from "./pc-link.logic.js";
 
-/** The user's linked PCs and what mates did on them, as the app's routes read and change them. */
 
 export const pcUpdateSchema = z.object({
   grants: z.object({ screen: z.boolean(), chrome: z.boolean(), internet: z.boolean() }).partial().strict().optional(),
   paused: z.boolean().optional(),
-  /** This PC's notifications switch (Settings → Notifications on the PC). */
+
   notify: z.boolean().optional(),
 }).strict();
 export type PcUpdate = z.infer<typeof pcUpdateSchema>;
 
-/**
- * Records the PC's hello. Its row is created or refreshed, but only for its owner: the id taken by
- * another account gives null. Paused is kept if either side paused it (the phone may have paused it
- * while the PC was off); the app then adopts what `ready` says. Its timezone is kept when the hello
- * leaves it out, and its notifications switch is whatever the hello says.
- *
- * `secretHash` keeps a new device secret's hash (a hello with a Clerk token rotates it). A hello with
- * a device secret passes `requireSecretHash` instead: the row is only refreshed while it still has
- * that hash, so a secret revoked a moment ago gives null.
- */
 export async function upsertDevice(userId: string, device: HelloDevice, paused: boolean, extra: { timezone?: string; notify?: boolean; secretHash?: string; requireSecretHash?: string } = {}) {
   const now = new Date();
   const fields = {
@@ -41,19 +30,16 @@ export async function upsertDevice(userId: string, device: HelloDevice, paused: 
   return row ?? null;
 }
 
-/** A PC's owner and its device secret's hash, for a hello that comes with a secret. */
 export async function secretOf(deviceId: string) {
   const [row] = await getDb().select({ userId: pcDevices.clerkUserId, secretHash: pcDevices.secretHash }).from(pcDevices).where(eq(pcDevices.id, deviceId)).limit(1);
   return row ?? null;
 }
 
-/** Forgets the user's own PC's device secret (signing out); false when the PC isn't theirs. */
 export async function revokeDeviceSecret(userId: string, deviceId: string) {
   const rows = await getDb().update(pcDevices).set({ secretHash: null }).where(and(eq(pcDevices.id, deviceId), eq(pcDevices.clerkUserId, userId))).returning({ id: pcDevices.id });
   return rows.length > 0;
 }
 
-/** Notices the user was sent since then (results and unprompted ones), newest first, to send a PC again on linking. */
 export async function recentSentNotices(userId: string, since: Date): Promise<SentNotice[]> {
   return getDb()
     .select({ id: proactiveNotifications.id, title: proactiveNotifications.title, body: proactiveNotifications.body, data: proactiveNotifications.data, sentAt: proactiveNotifications.sentAt })
@@ -71,7 +57,6 @@ export async function touchDevice(userId: string, deviceId: string) {
   await getDb().update(pcDevices).set({ lastSeenAt: new Date() }).where(and(eq(pcDevices.id, deviceId), eq(pcDevices.clerkUserId, userId)));
 }
 
-/** The person is using this PC: while recent, the phone stays quiet (pc-notify.ts). */
 export async function setDeviceActive(userId: string, deviceId: string, at: Date) {
   await getDb().update(pcDevices).set({ activeAt: at }).where(and(eq(pcDevices.id, deviceId), eq(pcDevices.clerkUserId, userId)));
 }
@@ -90,7 +75,7 @@ export async function listDevices(userId: string, online: (deviceId: string) => 
   }));
 }
 
-/** Changes the user's own PC's grants (merged), paused and notifications switch; null when it isn't theirs. */
+
 export async function updateDevice(userId: string, deviceId: string, update: PcUpdate) {
   const set = {
     ...(update.grants ? { grants: sql`${pcDevices.grants} || ${JSON.stringify(update.grants)}::jsonb` } : {}),

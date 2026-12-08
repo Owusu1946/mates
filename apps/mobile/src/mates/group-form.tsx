@@ -9,7 +9,6 @@ import { MateAvatar } from "./mate-avatar";
 const MIN = 2;
 const MAX = 8;
 
-/** Create or edit a group: name, members (2–8) and the leader who hands work out. */
 export function GroupForm({
   mates,
   initial,
@@ -29,7 +28,6 @@ export function GroupForm({
   const [name, setName] = useState(initial?.name ?? "");
   const [picked, setPicked] = useState<string[]>(initial?.mateIds ?? []);
   const [leader, setLeader] = useState<string | undefined>(initial?.leaderMateId);
-  // The leader must be a member: Cooper if picked, otherwise the first one picked.
   const cooperId = mates.find((m) => m.isDefault)?.id;
   const effectiveLeader = leader && picked.includes(leader) ? leader : cooperId && picked.includes(cooperId) ? cooperId : picked[0];
   const valid = name.trim().length > 0 && picked.length >= MIN && picked.length <= MAX;

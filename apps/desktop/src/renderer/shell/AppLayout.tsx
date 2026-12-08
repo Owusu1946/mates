@@ -63,7 +63,6 @@ import { FOCUS_ORDER, nextFocusArea, type FocusArea } from "./focusAreas.logic.t
 import { TitleBar } from "./TitleBar.tsx";
 import { useGlobalShortcuts } from "./useGlobalShortcuts.ts";
 
-/** Moves focus into an area: the selected sidebar row, or the area itself. */
 function focusArea(area: FocusArea) {
   const element = document.querySelector<HTMLElement>(`[data-focus-area="${area}"]`);
   const target = area === "sidebar" ? (element?.querySelector<HTMLElement>('[aria-current="page"]') ?? element?.querySelector<HTMLElement>("button")) : element;
@@ -73,29 +72,24 @@ function focusArea(area: FocusArea) {
 type AppLayoutProps = {
   you: string;
   email: string | undefined;
-  /** Your crew from the API (remote/crew.ts). */
   crew: Crew;
   unread: Record<string, boolean>;
-  /** You looked at a chat: it stops counting as unread on this device. */
   onSeen: (chatId: string) => void;
   hasProjects?: boolean;
   onSignOut: () => void;
 };
 
-/** The crew window: title bar, sidebar and whatever's selected (T3 Code's AppSidebarLayout). */
+
 export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSignOut }: AppLayoutProps) {
-  // Conversations are still the sample's until they read the API (the next change).
+
   const [flow, dispatch] = useChatFlowFrom(() => initialFlow({}, {}));
   const leadChatId = crew.chats.find((candidate) => candidate.kind === "mate" && candidate.leadId === crew.leadId)?.id ?? crew.chats[0]?.id ?? "";
   const [selection, setSelection] = useState<Selection>({ kind: "chat", id: leadChatId });
   const actions = useCrewActions();
   const [newMenuOpen, setNewMenuOpen] = useState(false);
   const [creating, setCreating] = useState<"mate" | "group" | null>(null);
-  // Call and Computer: one call for the whole app, so switching chats doesn't drop it, and your
-  // one computer, shared by your mates. The panel beside the chat shows one or the other.
   const [call, callDispatch] = useCall();
   const computer = useComputer();
-  // This PC's link to Mates, kept while you're signed in (main/pc/DeviceLink.ts).
   usePcLink();
   const queryClient = useQueryClient();
   const [side, setSide] = useState<SidePanel>(null);
@@ -121,11 +115,9 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
     try {
       localStorage.setItem("mates.chat-activity", next);
     } catch {
-      // The selected mode still applies for this session.
     }
   };
   const composerRef = useRef<ComposerEditorHandle>(null);
-  // The Code view: every run's playback, drafts per run or repo, and the panels you keep open.
   const [runs, setRuns] = useState<Run[]>(RUNS);
   const [runStates, runDispatch] = useRunPlayer(RUNS);
   const [codeDrafts, setCodeDrafts] = useState<Record<string, string>>({});
@@ -134,22 +126,16 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
 
   const [editing, setEditing] = useState<string | null>(null);
   const allMates = crew.mates;
-  // Mates and groups first, newest first; then the older chats the sidebar folds away.
   const chats: CrewChat[] = [...crew.chats, ...crew.earlier];
-  // A mate's mood shows everywhere, its sidebar face and the header: listening while you type to
-  // it, thinking, working, happy when it's done (chat/mateMood.logic.ts).
-  // Replies in progress in any chat (remote/liveRuns.ts): each one's mate thinks, works on its step, or waits on you.
   const live = useLiveChats();
   const leadOf = (chatId: string) => chats.find((candidate) => candidate.id === chatId)?.leadId;
-  // Who did a piece of work, from the chat it ran in (What mates did and Routines).
   const mateOf = (chatId: string | null) => mateForChat(chatId, chats, crew.leadId);
-  // The sidebar's counts: results that need you, and friend requests or friends' mates waiting on you.
   const activity = useActivity(mateOf);
   const friendsBadge = useFriendsBadge();
-  // The same count on the taskbar button or the Dock (main/app/DesktopBadge.ts).
+
   const needsYouCount = activity.items.filter((item) => item.status === "needsYou").length;
   useEffect(() => window.mates.notifications.setBadge(needsYouCount), [needsYouCount]);
-  // A notice just arrived (main/app/DesktopNotifications.ts): the counts catch up now, not on the next poll.
+
   useEffect(() => window.mates.notifications.onNotice(() => void queryClient.invalidateQueries({ queryKey: ["findings"] })), [queryClient]);
   const replies: Record<string, Reply> = Object.fromEntries(
     Object.entries(live).flatMap(([chatId, state]) => {
@@ -165,14 +151,12 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
       const now = steps[mate.id];
       if (now?.phase === "waiting") return [mate.id, { ...mate, status: "waiting", step: now.step ?? "Waiting on you" }];
       if (status) return [mate.id, { ...mate, status, ...(now?.step ? { step: now.step } : {}) }];
-      // The mate using the computer shows it: working on its current step, or needing you.
       if (computerGoal?.mateId === mate.id) {
         return [mate.id, { ...mate, status: needsYou(computerGoal) ? "waiting" : "working", step: computerGoal.step ?? "Using your computer" }];
       }
       return [mate.id, mate];
     }),
   );
-  // The timeline uses the crew as it is, so a streaming reply doesn't re-render every row.
   const crewMates: Record<string, Mate> = Object.fromEntries(allMates.map((mate) => [mate.id, mate]));
   const { pins } = usePins();
   const targets = jumpTargets(
@@ -180,20 +164,19 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
     chats.filter((chat) => chat.kind === "group").map((chat) => chat.id),
     pins.filter((id) => chats.some((chat) => chat.id === id)),
   );
-  // Typing to a mate makes it listen; groups listen through their lead.
   const chatDispatch = (action: ChatAction) => {
     if (action.type === "draft") moods.noteTyping(action.text.trim() ? (chats.find((candidate) => candidate.id === action.chatId)?.leadId ?? null) : null);
     if (action.type === "send") moods.noteTyping(null);
     dispatch(action);
   };
   const chat = selection.kind === "chat" ? chats.find((candidate) => candidate.id === selection.id) : undefined;
-  // The chat on screen: a notice about it isn't shown while you're in this window.
+
   useEffect(() => {
     window.mates.notifications.setCurrentChat(chat?.id ?? null);
     return () => window.mates.notifications.setCurrentChat(null);
   }, [chat?.id]);
-  // The chat on screen stays read as messages arrive, but only while you're in this window: a
-  // reply that lands while you're in another app is still new when you come back.
+
+
   const seeOpenChat = useStableCallback(() => {
     if (chat && document.hasFocus()) onSeen(chat.id);
   });
@@ -203,9 +186,7 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
     return () => window.removeEventListener("focus", seeOpenChat);
   }, [chat?.id, chat?.at, seeOpenChat]);
   const run = selection.kind === "run" ? runs.find((candidate) => candidate.id === selection.id) : undefined;
-  // The code runs are still the sample's; your lead mate stands in for their coder.
   const coder = (crew.leadId && crewMates[crew.leadId]) || allMates[0]!;
-  // Coding is a side of Mates, not the centre: its tools show only for people who code.
   const coding = useCoding();
   const codingOn = showsCoding(coding.preference, { engaged: coding.engaged, hasProjects: hasProjects !== false });
   const runRows = runs.flatMap((candidate) => (runStates[candidate.id] ? [{ run: candidate, status: runStatus(runStates[candidate.id]!) }] : []));
@@ -216,11 +197,9 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
       dispatch({ type: "open", chatId: next.id });
       onSeen(next.id);
     }
-    // A run plays the first time you open it.
     if (next.kind === "run") runDispatch({ type: "start", runId: next.id, at: Date.now() });
   };
 
-  // Seeing a mate's code work counts as starting to code: in Automatic, Projects appears from here.
   const openRun = (runId: string) => {
     markCodingEngaged();
     select({ kind: "run", id: runId });
@@ -244,12 +223,10 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
 
   const inCall = call !== null && call.phase !== "ended";
   const openSide = (next: SidePanel, from: Chat) => {
-    // Calling starts one with everyone in the chat, unless a call is already on.
     if (next === "call" && !inCall) callDispatch({ type: "start", chatId: from.id, memberIds: from.mateIds, at: Date.now() });
     if (side === "page" && next !== "page") closePage();
     setSide(next);
   };
-  // A web page beside the chat (a citation, a source), in the same panel as Call and Computer.
   const [page, setPage] = useState<string | null>(null);
   const openPage = (url: string) => {
     setPage(url);
@@ -260,14 +237,12 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
     window.mates.pages.close();
     setPage(null);
   };
-  // A live page the mate wrote, beside the chat (chat/cards/AppFrame.tsx), in the same panel.
   const [appPage, setAppPage] = useState<{ pageId: string; title: string } | null>(null);
   const openApp = (next: { pageId: string; title: string }) => {
     if (side === "page") closePage();
     setAppPage(next);
     setSide("app");
   };
-  // Hanging up leaves the summary in the chat the call started from.
   const endCall = () => {
     if (!call || call.phase === "ended") return;
     const at = Date.now();
@@ -282,13 +257,11 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
     setSide(null);
   };
 
-  /** Opens a chat and puts the cursor in its composer, once the chat view has mounted. */
   const openChat = (chatId: string) => {
     select({ kind: "chat", id: chatId });
     requestAnimationFrame(() => composerRef.current?.focus());
   };
 
-  // A new mate joins your crew on every device, with its own chat, where it says hello (the API's greeting).
   const createMate = async (input: NewMate) => {
     const result = await actions.createMate(input);
     if (result.error !== null) return result.error;
@@ -297,7 +270,6 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
     return null;
   };
 
-  // A new group: the first mate chosen leads it.
   const createGroup = async ({ title, mateIds }: NewGroup) => {
     const result = await actions.createGroup({ title, mateIds });
     if (result.error !== null) return result.error;
@@ -306,11 +278,11 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
     return null;
   };
 
-  // A conversation carried over from the summon bar opens in its mate's chat, as if it had been here.
-  // From the summon bar or the notch: what you asked there is already in this mate's chat, so it opens
-  // that chat and loads it fresh (the bar is its own window, with its own copy of the data).
+
+
+
   const { getToken } = useAuth();
-  /** Scrolls to a message once its chat has loaded it, for a notification about it. */
+
   const jumpWhenShown = (messageId: string) => {
     let tries = 0;
     const look = () => {
@@ -319,12 +291,9 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
     };
     setTimeout(look, 100);
   };
-  /**
-   * Where a clicked notification points (packages/client-core notificationTarget, the phone's
-   * order). Web links never get here: the main process opens them in the browser.
-   */
+
   const openTarget = (target: NotificationTarget) => {
-    // A chat this window doesn't know yet (just made elsewhere) falls back to your lead mate's.
+
     const showChat = (chatId: string | undefined, messageId?: string) => {
       const found = chatId ? chats.find((candidate) => candidate.id === chatId) : undefined;
       const shown = found ?? chats.find((candidate) => candidate.id === leadChatId);
@@ -346,7 +315,7 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
         return;
       case "chat": {
         const shown = showChat(target.chatId, target.messageId);
-        // A computer task's notice opens the computer beside its chat.
+
         if (shown && target.computerGoalId) openSide("computer", shown);
         return;
       }
@@ -363,7 +332,7 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
           if (shown) openSide("computer", shown);
           return;
         }
-        // Already checked by notificationTarget: /page/ and the page's id.
+
         const pageId = target.path.startsWith("/page/") ? target.path.slice("/page/".length) : null;
         if (pageId && showChat(chat?.id ?? undefined)) openApp({ pageId, title: "Page" });
         return;
@@ -387,12 +356,10 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
   });
   useEffect(() => {
     const take = () => void window.mates.takeHandoff().then((handoff) => handoff && receiveHandoff(handoff));
-    // One may be waiting from before this window opened, and more can arrive while it's open.
     take();
     return window.mates.onHandoff(take);
   }, [receiveHandoff]);
 
-  // Everything Ctrl/⌘ K can reach: where to go, the runs, and what to do.
   const paletteItems: PaletteItem[] = [
     ...chats.map((candidate): PaletteItem => {
       const lead = liveMates[candidate.leadId]!;
@@ -455,7 +422,6 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
     onSettings: () => settingsOpen ? setSettingsOpen(false) : openSettings(),
     onCycleFocus: (backwards) => {
       const current = document.activeElement?.closest<HTMLElement>("[data-focus-area]")?.dataset.focusArea as FocusArea | undefined;
-      // Only the areas on screen take part: a run adds its open terminal and panel.
       const shown = FOCUS_ORDER.filter((area) => {
         const element = document.querySelector(`[data-focus-area="${area}"]`);
         return element && !element.closest("[inert]");
@@ -597,7 +563,6 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
             mates={allMates}
             initial={{ title: target.title, mateIds: target.mateIds }}
             onCreate={async ({ title, mateIds }) => {
-              // The lead stays if still in the group; otherwise the first mate leads.
               const leadId = mateIds.includes(target.leadId) ? target.leadId : mateIds[0]!;
               const error = await actions.updateGroup(target.id, { title, mateIds, leadId });
               if (!error) setEditing(null);

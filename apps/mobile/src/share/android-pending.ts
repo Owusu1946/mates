@@ -30,7 +30,7 @@ export async function discardAndroidPendingShare(share: PendingShare) {
   if ((await readAndroidPendingShare(share.userId))?.id !== share.id) return;
   await AsyncStorage.removeItem(pendingKey(share.userId));
   if (share.filePath) {
-    try { new File(share.filePath).delete(); } catch { /* The staged file may already be gone. */ }
+    try { new File(share.filePath).delete(); } catch {   }
   }
 }
 

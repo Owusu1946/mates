@@ -1,7 +1,6 @@
 import { useState } from "react";
 import Mascot from "./Mascot";
 
-/** Hero face: still until you hover, then it lights up. */
 export default function HeroMascot({ size }: { size: number }) {
   const [live, setLive] = useState(false);
   return (

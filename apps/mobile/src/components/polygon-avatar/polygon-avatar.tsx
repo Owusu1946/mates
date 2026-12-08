@@ -14,7 +14,6 @@ import {
 import { createMockSvgDocument, type MockSvgElement } from "./mock-svg-element";
 import { createPolygonAvatarScene } from "./polygon-avatar-scene";
 
-// Effects create their pooled nodes through this document instead of a browser's.
 setPolygonSvgDocument(createMockSvgDocument());
 
 const VIEW_BOX = `-15 -15 ${FACE_BOX + 30} ${FACE_BOX + 30}`;
@@ -43,9 +42,7 @@ function nodeProps(node: MockSvgElement, inherited?: string) {
     if (name.startsWith("data-")) continue;
     props[PROP_NAMES[name] ?? name] = value;
   }
-  // As in CSS, an inline style opacity wins over the presentation attribute.
   if (node.style.opacity !== undefined) props.opacity = node.style.opacity;
-  // A clipPath's own transform applies to its contents; react-native-svg reads it per shape.
   if (inherited) props.transform = props.transform ? `${inherited} ${props.transform}` : inherited;
   return props;
 }
@@ -66,14 +63,9 @@ function renderNode(node: MockSvgElement, key: number, inherited?: string): Reac
 
 export interface NativePolygonAvatarProps extends Omit<PolygonAvatarProps, "size" | "className" | "style"> {
   size?: number;
-  /** Drawn frames per second. Lower it for small or secondary avatars on slow phones. */
   frameRate?: number;
 }
 
-/**
- * Native PolygonAvatar: the same engine, shapes and states as the web component, drawn with
- * react-native-svg instead of a DOM, so it needs no WebView.
- */
 export function PolygonAvatar({
   state = "idle",
   expression,
@@ -104,7 +96,6 @@ export function PolygonAvatar({
   const reactId = useId();
   const uid = useMemo(() => "mascot" + reactId.replace(/[^a-zA-Z0-9]/g, ""), [reactId]);
   const reducedMotion = useReducedMotion();
-  // Only a real background pauses it: at launch the state can still read "unknown".
   const [background, setBackground] = useState(AppState.currentState === "background");
   const [, redraw] = useReducer((n: number) => n + 1, 0);
 

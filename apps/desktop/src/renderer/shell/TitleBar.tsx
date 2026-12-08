@@ -6,7 +6,6 @@ import { cn } from "../lib/utils.ts";
 
 const platform = window.mates.platform;
 
-/** Window drag region and sidebar controls, with room for native caption buttons. */
 export function TitleBar({ sidebarOpen = true, onToggleSidebar, newChat }: {
   sidebarOpen?: boolean;
   onToggleSidebar?: () => void;

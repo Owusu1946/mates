@@ -2,10 +2,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import ts from 'typescript';
-import { readRunStreamEvents } from './run-stream.ts';
+import { readRunStreamEvents } from '@muse-clone/client-core';
 import { activitySnapshot, isActivityStatus } from './activity-snapshot.ts';
 
-// Exercise the real generator with local transports; never load Expo or make network calls.
 const compiled = ts.transpileModule(readFileSync(new URL('./background-chat.ts', import.meta.url), 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, esModuleInterop: true },
 }).outputText;
@@ -13,7 +12,7 @@ function client(fetch) {
   const dependencies = {
     '@react-native-async-storage/async-storage': { __esModule: true, default: { getItem: async () => 'run-A' } },
     'expo/fetch': { fetch }, './chat-model': { resolveApiUrl: () => 'https://local-fixture.invalid' },
-    './chat-timing': { bindRunTiming() {} }, './run-stream': { readRunStreamEvents },
+    './chat-timing': { bindRunTiming() {}, markRunTerminal() {} }, '@muse-clone/client-core': { readRunStreamEvents },
     './activity-snapshot': { activitySnapshot, isActivityStatus },
   };
   const exports = {};

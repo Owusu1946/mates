@@ -2,18 +2,7 @@ import { PROPERTY_ICONS } from "./app/icon-artwork.js";
 import { contrast, mix } from "@muse-clone/decks";
 import type { Block, BlockOf, PageDoc, Source, ThemeName } from "./schema.js";
 
-/**
- * Draws a page as one self-contained HTML document: inline CSS, charts as inline SVG, system fonts
- * (nothing to download), and a few lines of script only for ticking a checklist.
- *
- * The look follows Notion: content sits on the page rather than in boxes, a big emoji and a bold
- * title, quiet properties under it, warm greys, thin rules, callouts with an icon on a soft tint,
- * simple tables with a light grid, gallery cards with grey tags. The mate's colour is a single
- * accent for ticked boxes and the point a chart makes. Everything from the document is escaped;
- * links must be http(s).
- */
 
-/** `a` moved toward `b` by `t` (0 = a, 1 = b). Decks' `mix(a, b, amount)` weighs `a` by `amount`. */
 const toward = (a: string, b: string, t: number) => mix(a, b, 1 - t);
 
 export type Theme = {
@@ -26,8 +15,6 @@ const SANS = `ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", "Hel
 const SERIF = `"Lyon-Text", Georgia, "Iowan Old Style", "Palatino Linotype", serif`;
 const MONO = `"iawriter-mono", Nitti, Menlo, Courier, monospace`;
 
-// Notion's own greys: warm, quiet, and readable. Paper is its default page, Ink its dark mode, Warm
-// its serif font, Ledger its monospace figures for trackers and budgets.
 const LIGHT = { bg: "#FFFFFF", ink: "#37352F", muted: "#787774", faint: "#A6A299", rule: "#E9E9E7", soft: "#F7F7F5", callout: "#F1F1EF", tip: "#EDF3EC", warning: "#FBF3DB", tag: "#E3E2E0", tagInk: "#32302C", dark: false,
 } as const;
 export const THEME_TOKENS: Record<ThemeName, Theme> = {
@@ -38,7 +25,6 @@ export const THEME_TOKENS: Record<ThemeName, Theme> = {
   ledger: { ...LIGHT, body: SANS, heading: SANS, numbers: MONO },
 };
 
-/** The mate's colour, darkened or lightened until it reads on the page (3:1 for marks). */
 export function accentFor(color: string, theme: Theme) {
   let accent = /^#[0-9a-f]{6}$/i.test(color) ? color : "#d27e41";
   for (let i = 0; i < 10 && contrast(accent, theme.bg) < 3; i++) accent = toward(accent, theme.ink, 0.15);
@@ -51,7 +37,6 @@ export const escape = (value: string) => value.replace(/[&<>"']/g, (ch) => ESCAP
 const safeUrl = (value: string | null | undefined) =>
   value && /^https?:\/\//i.test(value) ? escape(value) : null;
 
-/** Bold, italic and http(s) links, on already-escaped text. */
 function inline(value: string) {
   return escape(value)
     .replace(/\[([^\]]{1,200})\]\((https?:\/\/[^\s)]{1,500})\)/g, (_, label: string, href: string) => `<a href="${href}" rel="noopener nofollow" target="_blank">${label}</a>`,
@@ -62,7 +47,6 @@ function inline(value: string) {
 
 type Ctx = { theme: Theme; accent: string; sourceNumber: Map<string, number> };
 
-/** Citations after a block (a table, figures, cards): a small line, not a stray number. */
 function sourceLine(cites: string[], ctx: Ctx) {
   const refs = cites.map((id) => ctx.sourceNumber.get(id)).filter((n): n is number => !!n);
   return refs.length ? `<p class="cites">Source${refs.length > 1 ? "s" : ""} ${refs.map((n) => `<a href="#source-${n}">${n}</a>`).join(", ")}</p>` : "";
@@ -75,21 +59,18 @@ function citations(cites: string[], ctx: Ctx) {
 
 const isNumeric = (cell: string) => /^[\s(]*[-+]?(?:GH¢|GHS|₵|\$|£|€|USD|GBP)?\s?[\d.,]+\s?(?:%|k|m|bn|GH¢|GHS)?\)?\s*$/i.test(cell);
 
-// ── Charts: inline SVG, near-monochrome with the accent on the highlighted label ──────────────
 
 function seriesColors(ctx: Ctx, n: number) {
   const base = [ctx.theme.ink, toward(ctx.theme.ink, ctx.theme.bg, 0.45), toward(ctx.theme.ink, ctx.theme.bg, 0.7),
   ];
   return base.slice(0, n);
 }
-/** "GH¢1,440" for currencies, "40 km" for anything else. */
 const withUnit = (value: string, unit: string | null) =>
   !unit ? value : /^(GH¢|GHS|₵|\$|£|€|USD|GBP|EUR)$/i.test(unit.trim()) ? `${unit.trim()}${value}` : `${value} ${unit}`;
 const fmt = (n: number) =>
   Math.abs(n) >= 1000 ? n.toLocaleString("en-GB", { maximumFractionDigits: 0 }) : String(Math.round(n * 100) / 100);
 
 function chartSvg(block: BlockOf<"chart">, ctx: Ctx) {
-  // A narrow canvas, so chart text stays readable when scaled down to a phone.
   const W = block.kind === "donut" ? 260 : 420;
   const H = 260;
   const label = escape(block.title ?? `${block.kind} chart`);
@@ -155,13 +136,11 @@ function chartSvg(block: BlockOf<"chart">, ctx: Ctx) {
   const legend = block.kind !== "donut" && block.series.length > 1
     ? `<p class="legend">${block.series.map((s, i) => `<span><i style="background:${colors[i]}"></i>${escape(s.name)}</span>`).join("")}</p>`
     : "";
-  // The numbers again as a table for screen readers; the picture is decoration for them.
   const data = `<table class="sr">${block.labels.map((l, i) => `<tr><th>${escape(l)}</th>${block.series.map((s) => `<td>${escape(fmt(s.values[i] ?? 0))}</td>`).join("")}</tr>`).join("")}</table>`;
   const svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}" font-family="${escape(ctx.theme.body)}">${body}</svg>`;
   return block.kind === "donut" ? `<div class="donut">${svg}${donutLegend}</div>${data}` : `${svg}${legend}${data}`;
 }
 
-// ── Blocks ────────────────────────────────────────────────────────────────────────────────
 
 const CALLOUT_ICON = { info: "📌", tip: "💡", warning: "⚠️" } as const;
 
@@ -215,7 +194,6 @@ function sourcesList(sources: Source[]) {
   }).join("")}</ol></section>`;
 }
 
-/** "2h ago", "yesterday", "3 Nov". */
 export function ago(iso: string, now = Date.now()) {
   const minutes = Math.round((now - Date.parse(iso)) / 60_000);
   if (minutes < 1) return "just now";
@@ -226,20 +204,14 @@ export function ago(iso: string, now = Date.now()) {
   return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 }
 
-// ── The document ──────────────────────────────────────────────────────────────────────────
 
 export type RenderOptions = {
   mate: { name: string; color: string };
-  /** When the page last changed, and the change's one-line summary. */
   updatedAt: string | null;
   summary: string | null;
-  /** Keys checklist ticks in the reader's browser. */
   pageKey: string;
-  /** The public link, for link previews; null in the app. */
   url: string | null;
-  /** Preview image for link cards. */
   image?: string | null;
-  /** In the app: no footer. */
   inApp?: boolean;
   now?: number;
 };
@@ -350,10 +322,8 @@ footer a:hover{color:${t.ink}}
 `;
 }
 
-// Ticks a checklist in this reader's browser only; the list itself changes only through the mate.
 const SCRIPT = `document.querySelectorAll('.checklist input').forEach(function(box){var k='mates:'+box.dataset.key;try{var v=localStorage.getItem(k);if(v!==null)box.checked=v==='1'}catch(e){}box.addEventListener('change',function(){try{localStorage.setItem(k,box.checked?'1':'0')}catch(e){}})})`;
 
-// Notion-style property icons: a person and a clock, 16px, drawn in the muted grey.
 const propertyIcon = (source: string, color: string) =>
   source.replace(
     "<svg ",
@@ -362,7 +332,6 @@ const propertyIcon = (source: string, color: string) =>
 const PERSON = (color: string) => propertyIcon(PROPERTY_ICONS.user, color);
 const CLOCK = (color: string) => propertyIcon(PROPERTY_ICONS.clock, color);
 
-/** The whole page as an HTML document. */
 export function renderPage(doc: PageDoc, options: RenderOptions): string {
   const theme = THEME_TOKENS[doc.theme] ?? THEME_TOKENS.paper;
   const accent = accentFor(options.mate.color, theme);

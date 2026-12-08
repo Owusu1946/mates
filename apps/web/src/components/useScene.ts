@@ -1,10 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 
-/**
- * Plays a demo forward one step at a time while it is on screen. `wait(step)` says how long to
- * hold a step before the next (undefined = hold until the visitor acts). Reduced motion jumps
- * straight to the finished last step.
- */
 export function useScene<S extends string>(steps: readonly S[], wait: (step: S) => number | undefined) {
   const root = useRef<HTMLDivElement>(null);
   const [step, setStep] = useState<S>(steps[0]!);

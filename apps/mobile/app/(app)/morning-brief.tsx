@@ -17,7 +17,6 @@ const AVAILABLE: { id: Section; label: string; detail: string }[] = [
 ];
 const LATER = "Weather, light-off windows, bills and deferred items are coming later.";
 
-/** The brief is off until the person saves their choices. */
 export default function MorningBriefSettings() {
   const { getToken, userId } = useAuth();
   const { colors } = useTheme();

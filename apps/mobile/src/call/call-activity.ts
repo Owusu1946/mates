@@ -14,7 +14,6 @@ function getFactory() {
     factory = (require("./call-live-activity") as { default: CallActivityFactory }).default;
     return factory;
   } catch (error) {
-    // Expo Go, an older dev build, or disabled native support must not break calls.
     console.warn(
       "[call-live-activity] Factory unavailable:",
       error instanceof Error ? error.message : String(error),
@@ -39,7 +38,6 @@ export const clearOrphanedCallActivities = controller.clearOrphans;
 export const getCurrentCallActivityCallId = controller.getCallId;
 export const getCurrentCallActivityId = controller.getActivityId;
 
-/** LiveActivityIntent delivers taps in the app process, including during an active background call. */
 export function listenForCallActivityActions(listener: (event: UserInteractionEvent) => void) {
   if (!getFactory()) return () => {};
   try {

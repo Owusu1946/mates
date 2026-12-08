@@ -26,19 +26,11 @@ export function App() {
   );
 }
 
-/**
- * Signed out: the ways in. Signed in: setting up the lead mate if it isn't yet, then the app.
- * Until Clerk has loaded (slow, or offline, where it never does), the account last signed in here
- * opens from its saved copy (auth/account.ts), as T3 Code opens without a connection; once Clerk
- * says who you are, that's who it is.
- */
 function Session() {
   const { isLoaded, isSignedIn, userId } = useClerkAuth();
   const online = useOnline();
   const saved = isLoaded ? null : savedAccount();
   const account = isLoaded ? (isSignedIn ? userId : null) : (saved?.id ?? null);
-  // Clerk's script fails when it starts offline and doesn't try again: once back online, start again
-  // (from the saved copy, so nothing blinks). Only then: a slow start online just waits.
   const [missedClerk, setMissedClerk] = useState(false);
   if (!online && !isLoaded && !missedClerk) setMissedClerk(true);
   useEffect(() => {
@@ -61,7 +53,6 @@ function Session() {
       </>
     );
   }
-  // Each account gets its own data and cache, so switching accounts never shows the last one's.
   return (
     <OfflineAccountContext value={isLoaded ? null : account}>
       <DataProvider key={account} userId={account}>
@@ -83,13 +74,10 @@ function SignedIn({ userId }: { userId: string }) {
   const saved = savedAccount();
   const email = user?.primaryEmailAddress?.emailAddress ?? (saved?.id === userId ? saved.email : undefined);
   const you = user?.firstName || user?.primaryEmailAddress?.emailAddress.split("@")[0] || (saved?.id === userId ? saved.name : "") || "there";
-  // Kept so the next launch can open without a connection.
   useEffect(() => {
     if (user) saveAccount({ id: userId, name: you, ...(email ? { email } : {}) });
   }, [user, userId, you, email]);
-  // Signing out leaves nothing of this account on this device: its cache, then its session.
   const leave = async () => {
-    // This PC first: its device secret is revoked while the session still works.
     await signOutPc();
     await forget();
     forgetAccount();
@@ -107,7 +95,6 @@ function SignedIn({ userId }: { userId: string }) {
           start="leader"
           onFinish={(result) => {
             startCoding(preferenceFromOnboarding(result.codes));
-            // Setup saved the lead mate's name and look: load the crew fresh, not from an older copy.
             void client.invalidateQueries({ queryKey: ["mates"] });
             setJoined(true);
           }}
@@ -117,7 +104,7 @@ function SignedIn({ userId }: { userId: string }) {
   );
 }
 
-/** Your crew from the API: the saved copy at once when there is one, the loading sidebar otherwise. */
+
 function Workspace({ you, email, joined, onSignOut }: { you: string; email: string | undefined; joined: boolean; onSignOut: () => void }) {
   const live = useCrew();
   const online = useOnline();
@@ -127,7 +114,6 @@ function Workspace({ you, email, joined, onSignOut }: { you: string; email: stri
       <WorkspaceLoading
         error={online ? live.error : "You’re offline, and this account has nothing saved here yet."}
         onRetry={() => {
-          // A failed Clerk script doesn't retry itself; a query refresh alone would hang again.
           if (!isLoaded) window.location.reload();
           else live.refresh();
         }}

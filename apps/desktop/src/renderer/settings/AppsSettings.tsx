@@ -9,14 +9,8 @@ import { useAppControls, useAppList, useConnecting } from "../remote/apps.ts";
 import { appState, STATE_LABEL, type AppConnection } from "./apps.logic.ts";
 import { SettingsPage } from "./SettingsParts.tsx";
 
-/** Typing settles this long before the search goes to the API. */
 const SEARCH_DELAY_MS = 250;
 
-/**
- * The apps your mates can use for you, as the phone's Settings → Apps: find one (searched by the
- * API, across every app Composio has), connect it in your browser, disconnect it. What needs you
- * (a sign-in that expired) comes first. A reply's Connect card is the same connection.
- */
 export function AppsSettings() {
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");

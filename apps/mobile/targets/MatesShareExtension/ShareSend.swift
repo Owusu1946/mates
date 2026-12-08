@@ -153,9 +153,7 @@ enum ShareSend {
     }
   }
 
-  /// Save the share message as a child of the current chat head before submitRun creates its reply.
-  /// Without this, submitRun's fallback insert makes the synthetic user message a new root, and the
-  /// mobile history view follows that new branch instead of the earlier conversation.
+  // Inserting without parentId starts a new branch, hiding the earlier chat history.
   private static func saveUserMessage(_ share: PendingShare, token: String, base: URL) async throws {
     let id = "user_share_\(share.id)"
     var historyRequest = URLRequest(url: base.appending(path: "v1/chats/\(share.chatId)/messages"))

@@ -2,7 +2,6 @@ import { Select as BaseSelect } from "@base-ui/react/select";
 import { buttonVariants } from "./Button.tsx";
 import { Icon } from "./Icon.tsx";
 
-/** A compact choice with the same surface and keyboard behaviour as the app's menus. */
 export function Select<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: string }[]; onChange: (value: T) => void; label: string }) {
   return (
     <BaseSelect.Root items={options} value={value} onValueChange={(next) => next !== null && onChange(next)}>

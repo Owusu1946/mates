@@ -20,7 +20,6 @@ for (const [alias, icon] of Object.entries(aliases)) {
   const markup = iconSource(data);
   const svg = optimize(markup, { floatPrecision: 2, multipass: true }).data;
   icons[alias] = svg;
-  // The kit's .m-icon class supplies these shared presentation attributes.
   symbols.push(svg.replace(/^<svg\b[^>]*>/, `<symbol id="i-${alias}" viewBox="0 0 24 24">`).replace(/<\/svg>$/, "</symbol>").replace(/ (?:stroke="currentColor"|stroke-width="1.5"|stroke-linecap="round"|stroke-linejoin="round"|fill="none")/g, ""));
 }
 const sprite = `<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">${symbols.join("")}</svg>`;

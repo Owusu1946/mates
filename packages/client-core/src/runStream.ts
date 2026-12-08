@@ -1,9 +1,3 @@
-/**
- * Reading a durable run's event stream (GET /v1/runs/:id/events, apps/api/src/run-events.ts): SSE
- * frames with a sequence cursor, each carrying the whole content so far. From
- * apps/mobile/src/chat/run-stream.ts; the phone moves onto this copy in a later change.
- */
-
 export type RunStreamEvent = {
   version: 1;
   sequence: number;
@@ -38,7 +32,6 @@ function parseFrame(frame: string): RunStreamEvent | null {
   return event as RunStreamEvent;
 }
 
-/** Reads durable SSE frames while tolerating arbitrary network chunk and UTF-8 boundaries. */
 export async function* readRunStreamEvents(stream: ReadableStream<Uint8Array>, signal?: AbortSignal): AsyncGenerator<RunStreamEvent> {
   const reader = stream.getReader();
   const decoder = new TextDecoder();

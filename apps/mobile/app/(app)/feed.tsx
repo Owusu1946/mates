@@ -19,7 +19,6 @@ type Finding = { id: string; title: string; summary: string; readAt: string | nu
 const font = { regular: "DMSans_400Regular", medium: "DMSans_500Medium", semibold: "DMSans_600SemiBold" };
 const ACTIVE = ["queued", "running"];
 
-/** "just now", "12 min ago", "3 h ago", "yesterday", "12 Nov". */
 function ago(iso: string, now = Date.now()) {
   const minutes = Math.round((now - new Date(iso).getTime()) / 60_000);
   if (minutes < 1) return "just now";
@@ -43,7 +42,6 @@ function dayLabel(iso: string) {
 
 const statusText = (status: string) => (status === "waiting" || status === "needs_input" ? "Needs your input" : status === "failed" ? "Didn’t finish" : ACTIVE.includes(status) ? "Working" : status === "cancelled" ? "Stopped" : null);
 
-/** What the mates finished while you were away: a plain list, newest first, with the open result on top. */
 export default function FeedScreen() {
   const { userId, getToken } = useAuth();
   const { colors } = useTheme();
@@ -76,7 +74,6 @@ export default function FeedScreen() {
         const enabled = await refreshNotificationRegistration(getToken, userId);
         if (active) setNotifications(enabled);
       } catch {
-        /* Keep the last saved preference when status cannot be checked. */
       }
     };
     void refresh();
@@ -87,7 +84,6 @@ export default function FeedScreen() {
 
   const id = selected ?? params.runId ?? null;
   const feed = useQuery({ queryKey: ["findings", userId], queryFn: () => runRequest<{ items: Finding[] }>(getToken, "feed"), refetchInterval: 15_000 });
-  // A result only needs polling while it's still being worked on.
   const result = useQuery({
     queryKey: ["finding-result", userId, id],
     queryFn: () => runRequest<{ run: RunView }>(getToken, `runs/${id}`),
@@ -95,7 +91,6 @@ export default function FeedScreen() {
     refetchInterval: (query) => (ACTIVE.includes(query.state.data?.run.status ?? "queued") ? 2_500 : false),
   });
   const delivery = useQuery({ queryKey: ["finding-delivery", userId, id], queryFn: () => runRequest<{ deliveries: { id: string; status: string; error: string | null }[] }>(getToken, `runs/${id}/deliveries`), enabled: !!id });
-  // The spinner shows only for a pull, never for the background refreshes.
   const pull = usePullToRefresh(() => Promise.all([feed.refetch(), id ? result.refetch() : null]));
   useFocusEffect(useCallback(() => void feed.refetch(), [feed.refetch]));
 
@@ -306,7 +301,6 @@ function Pill({ label, strong, onPress }: { label: string; strong?: boolean; onP
   );
 }
 
-/** Rows in the list's shape while the first load runs, instead of a spinner. */
 function ListSkeleton() {
   const { colors } = useTheme();
   return (

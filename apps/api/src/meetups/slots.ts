@@ -1,10 +1,5 @@
 import { DateTime } from "luxon";
 
-/**
- * Finds the best few times for people to meet: inside sensible hours for what it is, outside
- * everyone's quiet hours and existing events (with a gap either side), soon but not rushed, and
- * spread over different days so there's a real choice. Pure: no calendars, no clock of its own.
- */
 
 export const MEETING_KINDS = ["lunch", "dinner", "breakfast", "coffee", "drinks", "brunch", "call", "meeting", "other"] as const;
 export type MeetingKind = (typeof MEETING_KINDS)[number];
@@ -12,27 +7,21 @@ export type MeetingKind = (typeof MEETING_KINDS)[number];
 export type Interval = { start: number; end: number };
 export type Person = {
   timezone: string;
-  /** Known busy times; null when we can't see their calendar (it's their pick, then). */
   busy: Interval[] | null;
-  /** Hours (0–23) their phone is quiet, e.g. 22 → 8. */
   quiet?: { start: number; end: number };
 };
 export type SlotRequest = {
   kind: MeetingKind;
   durationMin: number;
-  /** The window to look in, as instants. */
   from: number;
   to: number;
   now: number;
-  /** The organiser first: the kind's hours are read in their local time. */
   people: Person[];
-  /** A place to get to means a bigger gap around other events. */
   inPerson?: boolean;
 };
 export type Slot = { start: number; end: number; reason: string };
 
 type Window = { from: number; to: number };
-/** Each kind's hours (in minutes from midnight), its ideal start, and which days suit it. */
 const HOURS: Record<MeetingKind, { windows: Window[]; ideal: number; days: "any" | "weekdays" | "weekends" }> = {
   breakfast: { windows: [{ from: 7 * 60 + 30, to: 10 * 60 }], ideal: 8 * 60 + 30, days: "any" },
   coffee: { windows: [{ from: 8 * 60, to: 11 * 60 }, { from: 15 * 60, to: 17 * 60 }], ideal: 10 * 60, days: "any" },
@@ -44,7 +33,6 @@ const HOURS: Record<MeetingKind, { windows: Window[]; ideal: number; days: "any"
   meeting: { windows: [{ from: 9 * 60, to: 18 * 60 }], ideal: 11 * 60, days: "weekdays" },
   other: { windows: [{ from: 9 * 60, to: 20 * 60 }], ideal: 12 * 60, days: "any" },
 };
-/** Nobody gets offered a time outside this, in their own local time, whatever the kind. */
 const AWAKE = { from: 7 * 60, to: 22 * 60 };
 const STEP_MIN = 15;
 const LEAD_MIN = 60;
@@ -58,7 +46,6 @@ function inQuiet(minute: number, quiet?: { start: number; end: number }) {
   return start < end ? minute >= start && minute < end : minute >= start || minute < end;
 }
 
-/** Whether this person can make [start, end): awake, not in quiet hours, free with a gap either side. */
 function fits(person: Person, start: number, end: number, gapMs: number) {
   const localStart = DateTime.fromMillis(start, { zone: person.timezone });
   const localEnd = DateTime.fromMillis(end, { zone: person.timezone });
@@ -91,7 +78,6 @@ export function findSlots(request: SlotRequest, count = 3): Slot[] {
         if (start < earliest || end > request.to) continue;
         if (!request.people.every((person) => fits(person, start, end, gapMs))) continue;
         const daysAhead = (start - request.now) / 86_400_000;
-        // Closeness to the ideal hour matters most, then sooner over later.
         const score = Math.abs(minute - hours.ideal) / 30 + daysAhead * 0.6;
         candidates.push({ start, end, score, day: day.toISODate()!, reason: "" });
       }
@@ -99,7 +85,6 @@ export function findSlots(request: SlotRequest, count = 3): Slot[] {
   }
 
   candidates.sort((a, b) => a.score - b.score || a.start - b.start);
-  // Different days first, so the choice is real; then the same day, at least two hours apart.
   const picked: typeof candidates = [];
   for (const candidate of candidates) {
     if (picked.length >= count) break;

@@ -10,7 +10,6 @@ vi.mock("./db/client.js", () => ({ getDb: () => { throw new Error("no database i
 const USER = "user_1";
 let sandboxes = 0;
 
-/** An in-memory store and a fake provider that records what it was asked to do. */
 function harness(start?: Partial<Computer>) {
   const sbx = `sbx${++sandboxes}`;
   let clock = 1_000_000;
@@ -69,7 +68,6 @@ function harness(start?: Partial<Computer>) {
       error: (error) => (error instanceof Error && error.message.length < 200 ? error.message : "The computer couldn't be reached."),
       configured: () => true,
       },
-      // The other service: records its calls with a prefix, for the switch.
       e2b: {
         create: async () => { calls.push("e2b:create"); return { providerId: "e2b-sbx", snapshot: "mates-desktop-v1" }; },
         start: async () => { calls.push("e2b:start"); return desktop; },
@@ -117,7 +115,6 @@ describe("ensureComputer", () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     await expect(ensureComputer(USER, h.deps)).rejects.toThrow("socket hang up");
     expect(h.row()).toMatchObject({ state: "error", error: "socket hang up" });
-    // The log keeps what actually went wrong, whatever the user is shown.
     expect(logged).toHaveBeenCalledWith("computer_start_failed", expect.objectContaining({ provider: "daytona", error: expect.objectContaining({ name: "Error", message: "socket hang up" }) }));
     logged.mockRestore();
   });
@@ -153,7 +150,6 @@ describe("sweepComputers", () => {
     h.addGoal("running");
     h.tick(30_000);
     await sweepComputers(h.deps);
-    // Under a minute built up: nothing yet.
     expect(h.recorded).toHaveLength(0);
     h.tick(3 * 60_000);
     await sweepComputers(h.deps);
@@ -164,7 +160,6 @@ describe("sweepComputers", () => {
     h.tick(20_000);
     await stopComputer(h.row(), h.deps);
     expect(h.recorded[2]).toMatchObject({ seconds: 20, key: `computer:c1:${1_000_000 + 300_000}` });
-    // Only the first span carries the minute's minimum.
     expect(h.recorded[2]!.costMicros).toBe(Math.round((5_520 * 20) / 60));
     expect(h.recorded.reduce((total, entry) => total + (entry.seconds ?? 0), 0)).toBe(320);
     expect(h.row()).toMatchObject({ state: "off", chargedUntil: null });
@@ -411,8 +406,6 @@ describe("switching providers", () => {
   });
 
   it("keeps using a computer's own service until it moves", async () => {
-    // On Daytona and on; the setting changed to E2B meanwhile. Stopping, the live view and typing
-    // all go to Daytona, where the desktop actually is.
     const h = harness({ providerId: "sbx", state: "on", controller: "user", onSince: new Date(999_000) });
     h.deps.active = "e2b";
     await computerView(USER, h.deps, { watching: true });

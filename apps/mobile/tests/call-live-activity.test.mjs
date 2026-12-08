@@ -4,8 +4,6 @@ import { test } from 'node:test';
 import ts from 'typescript';
 import { callActivityAction } from '../src/call/call-activity-actions.ts';
 
-// Execute the production layout without loading iOS modules. These stubs retain the
-// native component types, action targets and accessibility labels for inspection.
 const components = new Proxy({}, { get: (_, name) => name });
 const modifiers = new Proxy({}, {
   get: (_, name) => name === 'shapes'
@@ -33,7 +31,6 @@ const nodes = node => !node || typeof node !== 'object' ? []
     : [node, ...nodes(node.props?.children)];
 const props = {
   callId: 'current-call', leadId: 'selected-mate',
-  // Lead deliberately comes second: identity must follow the selected mate ID.
   mates: [{ id: 'other-mate', name: 'Kofi', shape: 'circle' }, { id: 'selected-mate', name: 'Kwame', shape: 'squircle' }],
   speakerId: null, startedAtMs: 1_800_000_000_000,
   isMuted: false, speakerOn: true, reconnecting: false, isDark: true,

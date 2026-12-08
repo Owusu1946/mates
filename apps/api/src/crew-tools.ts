@@ -5,23 +5,16 @@ import { mates } from "./db/schema.js";
 import type { WorkflowCard } from "./integrations.js";
 import { createGroup, createMate, GROUP_LIMITS, gradientOf, MateError, MATE_PALETTE, ROLE_PRESETS, type MateColor, type MateRole, type PersonaMate } from "./mates.js";
 
-/**
- * The lead building out the crew from chat: one new mate ("create a CFO for me"), or a group to
- * talk to together. Missions (a team carrying out a goal over time) stay in missions.ts.
- */
 
 type CrewMate = Pick<typeof mates.$inferSelect, "id" | "name" | "role" | "isDefault">;
 
-/** A mate name as the app allows it: letters, numbers, spaces and a little punctuation. */
 export const cleanName = (name: string) => name.replace(/[^\p{L}\p{N} .'_-]/gu, "").trim().slice(0, 24);
 
-/** A specialist the user already has for this role (custom and companion roles never count). */
 export function sameRole<T extends CrewMate>(crew: T[], role: string): T | undefined {
   if (role === "custom" || role === "companion") return undefined;
   return crew.find((m) => !m.isDefault && m.role === role);
 }
 
-/** The user's mates by name, case-insensitively, and the names that matched no one. */
 export function resolveNames<T extends CrewMate>(crew: T[], names: string[]) {
   const found: T[] = [];
   const unknown: string[] = [];
@@ -105,7 +98,6 @@ const mateFailure = (error: unknown, name: string) => {
   throw error;
 };
 
-/** One new mate. With a specialist already in that role, it asks first (unless duplicate_ok). */
 export async function runCreateMate(userId: string, raw: unknown) {
   const args = newMateSchema.extend({ duplicate_ok: z.boolean().optional() }).safeParse(raw);
   if (!args.success) return { ok: false, error: "Give the mate a name, a role and a short description of its job." } as const;
@@ -123,7 +115,6 @@ export async function runCreateMate(userId: string, raw: unknown) {
   }
 }
 
-/** A group with the lead and the named mates (plus any new ones asked for). No mission. */
 export async function runCreateGroup(userId: string, leader: PersonaMate, raw: unknown) {
   const args = z
     .object({ name: z.string().trim().min(1).max(60), members: z.array(z.string()).max(GROUP_LIMITS.max - 1), new_members: z.array(newMateSchema).max(3).optional() })

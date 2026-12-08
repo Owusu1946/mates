@@ -2,11 +2,6 @@ import * as Electron from "electron";
 import { areaPage, parsePicked } from "./AreaPicker.logic.ts";
 import type { Rect } from "./ScreenContext.logic.ts";
 
-/**
- * Lets you drag a box over part of a display (AreaPicker.logic.ts): a dimmed, see-through window
- * over it that takes the mouse until you let go or press Esc, and is left out of the capture.
- * Resolves with the box in screen points, or null when you cancel.
- */
 export async function pickArea(display: Electron.Display, tint: string): Promise<Rect | null> {
   const picker = new Electron.BrowserWindow({
     ...display.bounds,

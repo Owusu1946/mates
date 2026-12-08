@@ -1,6 +1,3 @@
-// Builds the Mac's screen text reader (native/mac/ScreenText.swift) into native/mac/bin/ScreenText,
-// for both Apple silicon and Intel, when it's missing or older than its source. Elsewhere, or
-// without Xcode's command line tools, it skips: the app then asks about the screen with pictures only.
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'

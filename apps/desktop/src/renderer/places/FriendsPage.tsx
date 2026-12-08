@@ -15,7 +15,6 @@ const GRANTS: { key: keyof FriendGrants; label: string; detail: (friend: Friend)
 
 const SINCE = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
 
-/** A friend's initial. The API doesn't say which mate they have, so none is shown with it. */
 function FriendFace({ friend, size = 34 }: { friend: Friend; size?: number }) {
   return (
     <span className="relative block shrink-0" style={{ width: size, height: size }}>
@@ -35,7 +34,6 @@ type DetailProps = {
 
 function FriendDetail({ friend, notes, onGrants, onNickname, onRemove, onBlock }: DetailProps) {
   const [ending, setEnding] = useState(false);
-  // Saved when you leave the field, not on every key.
   const [nickname, setNickname] = useState(friend.nickname);
   return (
     <div className="mx-auto flex max-w-xl flex-col gap-6 px-6 py-6">
@@ -112,11 +110,6 @@ function FriendDetail({ friend, notes, onGrants, onNickname, onRemove, onBlock }
   );
 }
 
-/**
- * Friends whose mates can work with yours, as on the phone (apps/mobile/app/(app)/friends.tsx and
- * friend.tsx): requests, your friends and what their mates may do, inviting someone, and each
- * friend's permissions and what passed between your mates.
- */
 export function FriendsPage({ myEmail }: { myEmail: string }) {
   const { friends, requests, loading, error: loadError } = useFriends();
   const notesById = useFriendNotes(friends.map((candidate) => candidate.id));
@@ -126,11 +119,9 @@ export function FriendsPage({ myEmail }: { myEmail: string }) {
   const [sending, setSending] = useState(false);
   const [result, setResult] = useState<{ check: InviteCheck; linkCopied?: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // The one you picked while they're still a friend, else the first.
   const friend = friends.find((candidate) => candidate.id === selected) ?? friends[0];
   const notesOf = (id: string) => (notesById[id] ?? []).map(toNote);
 
-  /** Runs a change; when the API says no, its reason shows under the invite box. */
   const attempt = async <T,>(work: () => Promise<T>): Promise<T | undefined> => {
     setError(null);
     try {
@@ -152,7 +143,6 @@ export function FriendsPage({ myEmail }: { myEmail: string }) {
     setResult({ check: inviteCheck(status) });
   };
 
-  // Not on Mates yet: a link they can open anywhere, copied to send however you like.
   const sendLink = async () => {
     const link = await attempt(() => actions.createLink());
     if (!link) return;

@@ -12,19 +12,12 @@ import { ShimmerLetters } from "./shimmer-text";
 
 const ITALIC = "DMSans_500Medium_Italic";
 
-/** Lines that have already played their entrance this session: scrolling back never replays it. */
 const played = new Set<string>();
 
 const SHIMMER_MS = 950;
 
-/**
- * A quiet, slanted "✦ Memory updated" line instead of a card. When it appears, the sparkle eases
- * in with the faintest turn and a soft highlight sweeps once across the words, like a thinking
- * shimmer. `onPress` opens it (details, or the Memory screen).
- */
 function MemoryLine({ id, label, detail, struck, onPress, accessibilityLabel }: { id: string; label: string; detail?: string; struck?: boolean; onPress: () => void; accessibilityLabel: string }) {
   const { colors } = useTheme();
-  // Still when reduced motion is on, or when this line already played (decided once, on mount).
   const motionOff = useReducedMotion();
   const [replay] = useState(() => played.has(id));
   const reduced = motionOff || replay;
@@ -41,7 +34,6 @@ function MemoryLine({ id, label, detail, struck, onPress, accessibilityLabel }: 
     transform: [{ scale: 0.88 + twinkle.value * 0.12 }, { rotate: `${(1 - twinkle.value) * -14}deg` }],
   }));
   const text = { color: colors.textMuted, fontFamily: ITALIC, fontSize: 13.5, letterSpacing: 0.1 };
-  // The letters shimmer only the first time and when not struck through; otherwise plain text.
   const shimmer = !reduced && !struck;
   return (
     <Animated.View entering={reduced ? undefined : FadeIn.duration(260)} style={{ alignSelf: "flex-start", marginVertical: 2 }}>
@@ -66,7 +58,6 @@ function MemoryLine({ id, label, detail, struck, onPress, accessibilityLabel }: 
   );
 }
 
-/** A memory a mate saved mid-chat: "Memory updated"; tap to see it, undo it or manage memories. */
 export function MemoryCard({ state }: { state: WorkflowCard }) {
   const { colors } = useTheme();
   const { getToken } = useAuth();
@@ -108,7 +99,6 @@ export function MemoryCard({ state }: { state: WorkflowCard }) {
   );
 }
 
-/** Several memories saved at once (from "About you"): the same line, opening Memory. */
 export function MemoriesChip({ state }: { state: WorkflowCard }) {
   const router = useRouter();
   const count = state.memories?.count ?? 0;

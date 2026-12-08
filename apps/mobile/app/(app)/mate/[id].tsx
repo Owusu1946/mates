@@ -8,7 +8,6 @@ import { MateForm } from "../../../src/mates/mate-form";
 import { MateNotificationSettings } from "../../../src/mates/mate-notification-settings";
 import { useTheme } from "../../../src/theme/provider";
 
-/** A mate's profile: edit name, colour and role, or remove the mate and its conversation. */
 export default function MateProfileScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { colors } = useTheme();
@@ -23,7 +22,6 @@ export default function MateProfileScreen() {
   if (!mates.data) return <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.background }}>{mates.isError ? <Text style={{ color: colors.error }}>Couldn’t load this mate.</Text> : <ActivityIndicator />}</View>;
   if (!mate) return <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.background }}><Text style={{ color: colors.textSecondary }}>This mate no longer exists.</Text></View>;
 
-  // If the deleted conversation is the open one, fall back to Cooper rather than a dead chat.
   const leave = (deletedChatId: string) => {
     router.back();
     const cooper = mates.data?.mates.find((m) => m.isDefault);

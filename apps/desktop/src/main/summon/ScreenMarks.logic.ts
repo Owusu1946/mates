@@ -1,20 +1,12 @@
 import type { Rect } from "./ScreenContext.logic.ts";
 
-/**
- * A mate pointing at your screen (ScreenMarks.ts): rings around what its answer is about, from the
- * ids and boxes in its cooper_point_screen card, placed on the screen as it was when it looked, and
- * moved along with the window if you've moved it since. "Show me how" walks steps with a small
- * panel. Nothing here clicks or types.
- */
 
 export type ImageName = "Front window.jpg" | "Whole screen.jpg" | "Selected area.jpg";
 export type Mark = { label: string; element?: string; box?: { image: ImageName; x: number; y: number; width: number; height: number } };
 export type Point = { marks: Mark[]; steps: { text: string; marks: Mark[] }[] };
 
-/** What the last look saw, in screen points, kept until the next one (ScreenCapture.ts). */
 export type Look = {
   display: Rect;
-  /** The front window, and its handle so a later window isn't mistaken for it. */
   window: Rect | null;
   handle: string;
   images: Partial<Record<ImageName, Rect>>;
@@ -23,9 +15,7 @@ export type Look = {
 
 export type DrawnMark = { label: string; rect: Rect };
 
-/** A ring this long and no more: the mate pointed, you looked. */
 export const MARK_MS = 8_000;
-/** Space between a control and its ring. */
 const PAD = 6;
 
 const IMAGES: readonly ImageName[] = ["Front window.jpg", "Whole screen.jpg", "Selected area.jpg"];
@@ -44,7 +34,6 @@ function parseMark(value: unknown): Mark | null {
   return mark.element || mark.box ? mark : null;
 }
 
-/** The bar's request, checked: a card's marks and steps. */
 export function parsePoint(value: unknown): Point | null {
   if (typeof value !== "object" || value === null) return null;
   const { marks, steps } = value as Record<string, unknown>;
@@ -59,10 +48,6 @@ export function parsePoint(value: unknown): Point | null {
   return point.marks.length || point.steps.length ? point : null;
 }
 
-/**
- * Where a mark goes on screen now: its control's place, or its box within the picture it was drawn
- * on, shifted by how far the window has moved since. Null when the look didn't have it.
- */
 export function placeMark(mark: Mark, look: Look, moved: { x: number; y: number } = { x: 0, y: 0 }): DrawnMark | null {
   let rect: Rect | undefined;
   let followsWindow = true;
@@ -83,17 +68,12 @@ export function placeMark(mark: Mark, look: Look, moved: { x: number; y: number 
   return { label: mark.label, rect: { x: Math.round(rect.x + shift.x), y: Math.round(rect.y + shift.y), width: Math.round(rect.width), height: Math.round(rect.height) } };
 }
 
-/**
- * How far the window has moved since the look, or null when it's no longer the window in front
- * (you've switched apps), so its marks would land on the wrong thing.
- */
 export function windowMoved(look: Look, now: { handle: string; bounds: Rect } | null): { x: number; y: number } | null {
   if (!look.window) return { x: 0, y: 0 };
   if (!now || now.handle !== look.handle) return null;
   return { x: now.bounds.x - look.window.x, y: now.bounds.y - look.window.y };
 }
 
-/** Marks as the overlay draws them: relative to the display, ring padded, label kept on screen. */
 export function overlayMarks(marks: DrawnMark[], display: Rect): { x: number; y: number; width: number; height: number; label: string; below: boolean }[] {
   return marks.map(({ label, rect }) => {
     const x = Math.max(0, rect.x - display.x - PAD);
@@ -102,7 +82,6 @@ export function overlayMarks(marks: DrawnMark[], display: Rect): { x: number; y:
   });
 }
 
-/** The see-through overlay's page: `draw(marks)` rings them in the mate's colour, `draw([])` clears. */
 export function marksPage(tint: string): string {
   return `<!doctype html><html><head><meta charset="utf-8"><style>
 :root{--tint:${tint};color-scheme:dark}
@@ -122,7 +101,6 @@ requestAnimationFrame(()=>requestAnimationFrame(()=>ring.classList.add("on")))}}
 </script></body></html>`;
 }
 
-/** The step panel's page: `show(step)` sets it, `action()` settles with "back", "next" or "done". */
 export function stepsPage(tint: string): string {
   return `<!doctype html><html><head><meta charset="utf-8"><style>
 :root{--tint:${tint};color-scheme:dark}

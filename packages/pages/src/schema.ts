@@ -1,11 +1,5 @@
 import { z } from "zod";
 
-/**
- * Mates' pages. A mate fills in a validated page document (sections of blocks); code we own draws
- * it (./render), so a page always looks right and the model's tokens go only on content. Optional
- * fields are nullable rather than absent, so the same shapes work as strict JSON schemas for the
- * model, as with decks.
- */
 
 export const LIMITS = {
   title: 90,
@@ -49,7 +43,6 @@ const text = (max: number) => z.string().trim().min(1).max(max);
 const maybe = (max: number) => text(max).nullable();
 const list = <T extends z.ZodType>(item: T, [min, max]: readonly [number, number]) => z.array(item).min(min).max(max);
 const id = z.string().min(1).max(8);
-/** Which sources back a block's figures, by id. */
 const cites = z.array(z.string().max(8)).max(4);
 const url = z.string().url().max(500).nullable();
 
@@ -58,7 +51,6 @@ export type PageKind = (typeof PAGE_KINDS)[number];
 export const THEMES = ["paper", "ink", "warm", "ledger"] as const;
 export type ThemeName = (typeof THEMES)[number];
 
-/** What a block can be, without its id: the shape the model fills in. */
 export const blockContent = {
   text: z.strictObject({ type: z.literal("text"), text: text(LIMITS.text), cites }),
   list: z.strictObject({ type: z.literal("list"), ordered: z.boolean(), items: list(text(LIMITS.item), LIMITS.items) }),
@@ -71,7 +63,6 @@ export const blockContent = {
     caption: maybe(LIMITS.heading),
     columns: list(text(LIMITS.cell), LIMITS.columns),
     rows: list(z.array(z.string().max(LIMITS.cell)), LIMITS.rows),
-    /** A last row of totals, drawn heavier. */
     totals: z.boolean(),
     cites,
   }),
@@ -87,7 +78,6 @@ export const blockContent = {
     unit: maybe(LIMITS.unit),
     labels: list(text(LIMITS.chartLabel), LIMITS.chartLabels),
     series: list(z.strictObject({ name: text(LIMITS.seriesName), values: z.array(z.number().finite()) }), LIMITS.series),
-    /** The label to emphasise with the accent; null for none. */
     highlight: z.number().int().min(0).nullable(),
     cites,
   }),
@@ -131,7 +121,6 @@ export const pageSchema = z.strictObject({
 });
 export type PageDoc = { title: string; subtitle: string | null; emoji: string | null; theme: ThemeName; sections: Section[]; sources: Source[] };
 
-/** Problems the schema can't express: citations to unknown sources, chart shapes, table widths, size. */
 export function pageProblems(doc: PageDoc): string[] {
   const problems: string[] = [];
   const parsed = pageSchema.safeParse(doc);
@@ -153,7 +142,6 @@ export function pageProblems(doc: PageDoc): string[] {
   return problems;
 }
 
-/** One block's problems beyond its schema; `sources` is the page's source ids. */
 export function blockProblems(block: BlockContent, sources: Set<string>): string[] {
   const problems: string[] = [];
   if ("cites" in block) for (const cite of block.cites) if (!sources.has(cite)) problems.push(`cites unknown source "${cite}"`);
@@ -169,7 +157,6 @@ export function blockProblems(block: BlockContent, sources: Set<string>): string
   return problems;
 }
 
-/** A one-line description of a block, for the outline a model edits from (never its full content). */
 export function blockSummary(block: Block): string {
   const cut = (value: string, n = 60) => (value.length > n ? `${value.slice(0, n - 1)}…` : value);
   switch (block.type) {
@@ -187,12 +174,10 @@ export function blockSummary(block: Block): string {
   }
 }
 
-/** The page as an outline: headings and one line per block, with ids, for edits. */
 export function pageOutline(doc: PageDoc): string {
   return doc.sections.map((s) => [`[${s.id}] ## ${s.heading}`, ...s.blocks.map((b) => `  [${b.id}] ${blockSummary(b)}`)].join("\n")).join("\n");
 }
 
-/** Every bit of text a reader sees, for checks like personal data. */
 export function pageText(doc: PageDoc): string[] {
   const out: string[] = [doc.title, doc.subtitle ?? ""];
   for (const section of doc.sections) {

@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { checkInvite, dayLabel, grantSummary, groupActivity, nextRun, scheduleText, timeAgo } from "./places.logic.ts";
 
-// Tuesday 24 November 2026, 10:00 local time.
 const now = new Date(2026, 10, 24, 10, 0).getTime();
 const minutesAgo = (minutes: number) => now - minutes * 60_000;
 

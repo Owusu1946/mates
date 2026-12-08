@@ -1,5 +1,3 @@
-/* Google Meet's layout in the page palette: camera-off tiles tinted by each person's colour, the
-   mate's tile with its mascot, captions over the grid, and Meet's pill of round controls. */
 .meet-demo {
   width: 100%;
   max-width: 940px;
@@ -25,7 +23,6 @@
   place-items: center;
   aspect-ratio: 16 / 9;
   border-radius: 16px;
-  /* Camera off, as in Meet: a quiet tile, the person's colour only in a hint and their avatar. */
   background: color-mix(in srgb, var(--tint) 18%, var(--soft));
   box-shadow: inset 0 0 0 0 var(--accent);
   transition: box-shadow 0.25s ease, opacity 0.4s ease;
@@ -85,7 +82,6 @@
   animation: md-blink 1.6s ease-in-out infinite;
 }
 
-/* Meet's speaking indicator: three bars that bounce while someone talks. */
 .md-bars {
   position: absolute;
   top: 12px;
@@ -141,7 +137,6 @@
   opacity: 0.65;
 }
 
-/* After the call: the tiles dim and Nova's notes slide in over them. */
 .md-screen.ended .md-tile {
   opacity: 0.45;
 }
@@ -333,7 +328,6 @@ button.md-btn {
     right: 6px;
     transform: scale(0.8);
   }
-  /* On phones the captions and notes sit under the grid instead of over it. */
   .md-caption {
     position: static;
     width: 100%;

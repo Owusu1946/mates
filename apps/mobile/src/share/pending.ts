@@ -48,7 +48,6 @@ function savePendingShare(share: PendingShare) {
   storage?.set(PENDING_KEY, JSON.stringify(share));
 }
 
-/** Attach a share turn to the current conversation before submitRun creates its assistant row. */
 async function saveShareMessage(share: PendingShare, uploadedId: string | undefined, getToken: () => Promise<string | null>) {
   const api = createApiClient(getToken);
   const response = await api.v1.chats[":id"].messages.$get({ param: { id: share.chatId }, query: {} });
@@ -77,7 +76,6 @@ async function saveShareMessage(share: PendingShare, uploadedId: string | undefi
   if (!saved.ok) throw new Error("Couldn’t add this share to the chat. Try again.");
 }
 
-/** Save the shared user turn and submit it through the same run contract on every platform. */
 export async function submitShareRun(share: PendingShare, uploadedId: string | undefined, getToken: () => Promise<string | null>) {
   const content = [share.note, share.link ?? ""].filter(Boolean).join("\n\n");
   await saveShareMessage(share, uploadedId, getToken);
@@ -97,11 +95,10 @@ export function discardPendingShare(share: PendingShare) {
   if (readPendingShare(share.userId)?.id !== share.id) return;
   storage?.remove(PENDING_KEY);
   if (share.filePath) {
-    try { new File(`file://${share.filePath}`).delete(); } catch { /* The file may already be gone. */ }
+    try { new File(`file://${share.filePath}`).delete(); } catch {   }
   }
 }
 
-/** Reuses any completed upload and the original run key after an ambiguous send failure. */
 export async function sendPendingShare(share: PendingShare, getToken: () => Promise<string | null>) {
   const current = readPendingShare(share.userId);
   if (current?.id !== share.id) throw new Error("This share is no longer pending.");

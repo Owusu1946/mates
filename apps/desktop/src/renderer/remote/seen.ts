@@ -1,7 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { markSeen, parseSeen, type Seen } from "../data/unread.logic.ts";
 
-/** When you last looked at each chat, saved on this device per account (data/unread.logic.ts). */
 
 const keyOf = (userId: string) => `mates.seen.${userId}`;
 const listeners = new Set<() => void>();
@@ -13,7 +12,6 @@ function load(userId: string): Seen {
   try {
     raw = localStorage.getItem(keyOf(userId));
   } catch {
-    // Unreadable storage starts fresh: everything so far counts as read.
   }
   const seen = parseSeen(raw, Date.now());
   current = { userId, seen };
@@ -25,7 +23,6 @@ function save(userId: string, seen: Seen) {
   try {
     localStorage.setItem(keyOf(userId), JSON.stringify(seen));
   } catch {
-    // Not saved, but it still holds for this session.
   }
 }
 
@@ -38,12 +35,10 @@ export function markChatSeen(userId: string, chatId: string, at = Date.now()) {
   for (const listener of listeners) listener();
 }
 
-/** Signing out forgets this account's read times here too. */
 export function forgetSeen(userId: string) {
   try {
     localStorage.removeItem(keyOf(userId));
   } catch {
-    // Nothing saved to forget.
   }
   if (current?.userId === userId) current = null;
 }

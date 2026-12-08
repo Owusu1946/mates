@@ -2,7 +2,6 @@ import { createHash, randomUUID } from "node:crypto";
 import type { UsageSource } from "../db/schema.js";
 import { recordUsage, usdToMicros } from "./record.js";
 
-/** OpenRouter Chat Completions usage. Missing fields mean unknown, not zero. */
 export type OpenRouterUsage = {
   prompt_tokens?: number | null;
   completion_tokens?: number | null;
@@ -17,7 +16,6 @@ export function metered<T extends Record<string, unknown>>(body: T): T & { usage
   return { ...body, usage: { include: true } };
 }
 
-/** Billing compatibility: analytics must use readMeasurements for unknown-field coverage. */
 export function readUsage(usage: OpenRouterUsage | null | undefined) {
   const usd = (usage?.cost ?? 0) + (usage?.is_byok ? (usage.cost_details?.upstream_inference_cost ?? 0) : 0);
   return {
@@ -31,7 +29,6 @@ export function readUsage(usage: OpenRouterUsage | null | undefined) {
 const nonnegative = (value: unknown): number | null => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
 const tokens = (value: unknown) => Number.isInteger(value) ? nonnegative(value) : null;
 
-/** Native token breakdowns overlap; reasoning is part of output, not an additional charge. */
 export function readMeasurements(usage: OpenRouterUsage | null | undefined) {
   const routerCostUsd = nonnegative(usage?.cost);
   const upstreamCostUsd = nonnegative(usage?.cost_details?.upstream_inference_cost);
@@ -46,7 +43,6 @@ export function readMeasurements(usage: OpenRouterUsage | null | undefined) {
     byok,
     routerCostUsd,
     upstreamCostUsd,
-    // Billing scope and every required component must be known for a measured total.
     totalCostUsd: byok === null || routerCostUsd === null || (byok === true && upstreamCostUsd === null)
       ? null : routerCostUsd + (byok === true ? upstreamCostUsd! : 0),
   };
@@ -54,7 +50,6 @@ export function readMeasurements(usage: OpenRouterUsage | null | undefined) {
 
 export type MeterContext = { userId: string | null | undefined; source: UsageSource; ref?: string | null; key?: string };
 export type ModelObservation = {
-  /** Monotonic performance.now(), immediately before fetch. */
   startedAt?: number;
   firstTokenAt?: number;
   response?: unknown;
@@ -69,13 +64,11 @@ const elapsed = (start: number | undefined, end: number | undefined) => {
 };
 const label = (value: unknown) => typeof value === "string" && /^[a-zA-Z0-9_./:@ -]{1,160}$/.test(value) ? value : null;
 
-/** Whitelist identity fields: never forward raw response bodies into telemetry. */
 export function responseIdentity(response: unknown) {
   const body = response && typeof response === "object" ? response as Record<string, unknown> : {};
   return { resolvedModel: label(body.model), upstreamProvider: label(body.provider) };
 }
 
-/** Structured server logs are the nullable measurement source; the ledger retains its billing semantics. */
 export async function meterOpenRouter(context: MeterContext, model: string, usage: OpenRouterUsage | null | undefined, observation: ModelObservation = {}) {
   if (!context.userId) return;
   try {
@@ -100,7 +93,6 @@ export async function meterOpenRouter(context: MeterContext, model: string, usag
   await recordUsage({ userId: context.userId, source: context.source, provider: "openrouter", model, ref: context.ref, key: context.key, ...readUsage(usage) });
 }
 
-/** Reads at consumer pace, preserving bytes and recording partial usage on error/cancellation. */
 export function meterStream(response: Response, context: MeterContext, model: string, startedAt?: number): Response {
   if (!response.ok || !response.body || !context.userId) return response;
   const reader = response.body.getReader();

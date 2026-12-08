@@ -18,7 +18,6 @@ const timeAsDate = (time: string) => {
 const dateAsTime = (date: Date) => `${String(date.getUTCHours()).padStart(2, "0")}:${String(date.getUTCMinutes()).padStart(2, "0")}`;
 const timeLabel = (time: string) => timeAsDate(time).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
 
-/** Mate-specific push policy and local quiet-hour controls. */
 export function MateNotificationSettings({ mateId, mateName }: { mateId: string; mateName: string }) {
   const { colors, isDark } = useTheme();
   const query = useMateNotificationSettings(mateId);

@@ -3,11 +3,9 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import iconPath from "../../../build/icon.png?asset";
 
-// Kept for the app's lifetime: a tray that's garbage-collected disappears from the screen.
 let tray: Electron.Tray | null = null;
 const runFile = promisify(execFile);
 
-/** Wayland has no legacy GTK tray; only create an icon when a StatusNotifier host can show it. */
 async function hasWaylandTrayHost() {
   try {
     const { stdout } = await runFile("dbus-send", [
@@ -18,16 +16,10 @@ async function hasWaylandTrayHost() {
     ], { timeout: 1500 });
     return /boolean\s+true\b/.test(stdout);
   } catch {
-    // No host, unavailable session bus or missing dbus-send: there is no confirmed tray to use.
     return false;
   }
 }
 
-/**
- * Mates in the tray (the menu bar on a Mac), so it's still there with the window closed: open the
- * app, ask a mate from the summon bar, or quit. Who's working, Pause and See activity join it
- * with lending (desktop-app.md, "Tray / menu bar").
- */
 export async function installTray({ showMain, summon, summonLabel }: { showMain: () => void; summon: () => void; summonLabel: string | null }) {
   const wayland = process.platform === "linux"
     && Boolean(process.env.WAYLAND_DISPLAY || process.env.XDG_SESSION_TYPE === "wayland")
@@ -51,6 +43,5 @@ export async function installTray({ showMain, summon, summonLabel }: { showMain:
       { label: "Quit Mates", role: "quit" },
     ]),
   );
-  // Windows and Linux open the app on a click; the menu is on right-click. A Mac shows the menu.
   if (process.platform !== "darwin") tray.on("click", showMain);
 }

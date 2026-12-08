@@ -9,10 +9,6 @@ import { Group, Row, Select, SettingsPage } from "./SettingsParts.tsx";
 
 const BRIEF_TIMES = ["6:00", "6:30", "7:00", "7:30", "8:00", "8:30", "9:00"].map((time) => ({ value: time, label: time }));
 
-/**
- * What your mates notice and may do without asking, and your morning brief, as the phone's
- * Settings has them (morning brief, what I've noticed, permissions). Memory has its own page.
- */
 export function MatesSettings() {
   const { noticed, brief } = usePreferences();
   return (

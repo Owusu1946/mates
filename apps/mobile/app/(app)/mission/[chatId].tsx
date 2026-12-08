@@ -7,7 +7,6 @@ import { RichText } from "../../../src/components/rich-text/rich-text";
 import { useMission } from "../../../src/mates/mission";
 import { useTheme } from "../../../src/theme/provider";
 
-/** The team's shared workspace: every note a mate wrote, newest first, expandable in full. */
 export default function MissionNotesScreen() {
   const { chatId } = useLocalSearchParams<{ chatId: string }>();
   const { colors } = useTheme();

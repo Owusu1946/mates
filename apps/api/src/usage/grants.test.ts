@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const db = vi.hoisted(() => ({ results: [] as unknown[][], writes: [] as string[], deletes: 0 }));
 
-// Every query builder method returns the chain; awaiting it (or .returning()) takes the next queued result.
 const chain = (): Record<string, unknown> => {
   const take = () => Promise.resolve(db.results.shift() ?? []);
   const self: Record<string, unknown> = {};
@@ -54,14 +53,10 @@ describe("the plan in force", () => {
 
   it("follows someone through the grace period, a purchase, a cancellation and the cutoff", () => {
     const grandfather = { kind: "grandfather" as const, plan: "starter" as const, expiresAt: at(30) };
-    // Grace period only.
     expect(effectivePlan([grandfather], now)).toMatchObject({ plan: "starter", source: "grandfather" });
-    // Buys Pro for a month: Pro wins, and the plan is checked again when Pro lapses.
     const pro = { kind: "revenuecat" as const, plan: "pro" as const, expiresAt: at(10) };
     expect(effectivePlan([grandfather, pro], now)).toMatchObject({ plan: "pro", recheckAt: at(10) });
-    // Cancels; Pro runs out: back to the grace period's Starter, not to nothing.
     expect(effectivePlan([grandfather, pro], at(11))).toMatchObject({ plan: "starter", source: "grandfather" });
-    // After the cutoff: the server default.
     expect(effectivePlan([grandfather, pro], at(31)).plan).toBeNull();
   });
 });

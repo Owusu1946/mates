@@ -1,5 +1,3 @@
-// The mates' colours, exactly as the app gives them (apps/api/src/mates.ts MATE_PALETTE).
-// Copied rather than imported so the desktop never pulls in server code. Keep the two in step.
 export const MATE_PALETTE = {
   amber: ["#e5c59e", "#d27e41", "#9A3412"],
   teal: ["#9fd8d1", "#3a9c94", "#155e63"],

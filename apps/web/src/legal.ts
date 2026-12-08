@@ -1,4 +1,3 @@
-// The facts the legal pages rest on. Change them here and both pages follow.
 export const LEGAL = {
   operator: "Owusu Kenneth",
   product: "Mates",

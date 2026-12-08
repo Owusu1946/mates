@@ -91,7 +91,7 @@ describe("plain chat request construction", () => {
   it("validates plain-chat overrides against the actual vision-selected model", async () => {
     deps.seeing.mockResolvedValue("test/vision");
     vi.stubEnv("OPENROUTER_TASK_SETTINGS", JSON.stringify({ plain_chat: { "test/vision": { max_tokens: 800 } } }));
-    const fetcher = vi.fn(async (url: string, init?: RequestInit) => url.endsWith("/models")
+    const fetcher = vi.fn(async (url: string, _init?: RequestInit) => url.endsWith("/models")
       ? Response.json({ data: [{ id: "test/vision", supported_parameters: ["max_tokens"], top_provider: { max_completion_tokens: 2000 } }] })
       : new Response("answer"));
     vi.stubGlobal("fetch", fetcher);

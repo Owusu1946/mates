@@ -10,7 +10,6 @@ const KWAME = "user_kwame";
 const AMA = "user_ama";
 const KOFI = "user_kofi";
 
-/** An in-memory store, named people, and a record of notifications. */
 function harness() {
   let clock = 1_000_000_000;
   const invites = new Map<string, Invite>();
@@ -190,7 +189,6 @@ describe("after connecting", () => {
     const h = await connected();
     await blockFriend(AMA, KWAME, h.deps);
     const fromAma = codeOf((await createInviteLink(AMA, h.deps)).url);
-    // Kwame gets Ama's link second-hand: it doesn't work for him, and doesn't say why.
     expect((await previewInvite(fromAma, KWAME, h.deps))?.state).toBe("unavailable");
     await expect(acceptInvite(KWAME, fromAma, h.deps)).rejects.toThrow(/doesn't work/);
     expect(await areFriends(KWAME, AMA, h.deps)).toBe(false);

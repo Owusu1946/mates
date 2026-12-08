@@ -20,7 +20,6 @@ import {
 
 const DEVICE = "6f1c2b0e-4a0d-4d8e-9b3e-1f2a3b4c5d6e";
 
-/** A clock whose timers run only when told to. */
 function fakeClock() {
   let next = 0;
   const timers = new Map<number, { run: () => void; ms: number }>();
@@ -191,7 +190,6 @@ describe("PC registry", () => {
     registry.attach(DEVICE, "u1", second, false);
     expect(await codeOf(call)).toBe("PC_OFFLINE");
     expect(first.closes).toEqual([{ code: 4000, reason: "Replaced" }]);
-    // The old socket closing afterwards doesn't take the new link down.
     registry.detach(DEVICE, first);
     expect(registry.online(DEVICE)).toBe(true);
     void registry.call("u1", DEVICE, "ping", null).catch(() => undefined);
@@ -320,7 +318,6 @@ describe("catching up on notices", () => {
     const acks = new NoticeAcks();
     acks.cover("batch", ["r1"], NOW);
     acks.ack("desk", "r2", NOW);
-    // A minute past the window: the next write prunes both.
     acks.ack("laptop", "x", NOW + PC_REPLAY_MS + 60_001);
     acks.ack("desk", "batch", NOW + PC_REPLAY_MS + 60_001);
     expect(acks.has("desk", "r1", NOW + PC_REPLAY_MS + 60_001)).toBe(false);

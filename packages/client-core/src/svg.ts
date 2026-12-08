@@ -1,4 +1,3 @@
-/** Hugeicons' portable element data, shared by web and native renderers. */
 export type IconData = readonly (readonly [string, Readonly<Record<string, string | number>>])[];
 
 export const escapeSvgAttribute = (value: string | number) =>
@@ -9,7 +8,6 @@ export const escapeSvgAttribute = (value: string | number) =>
 
 const sources = new WeakMap<IconData, string>();
 
-/** Convert imported icon data once; BetterSVG handles parsing, sanitisation and rendering. */
 export function iconSource(icon: IconData) {
   const cached = sources.get(icon);
   if (cached) return cached;

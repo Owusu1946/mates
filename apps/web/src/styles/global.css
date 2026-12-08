@@ -102,7 +102,6 @@ a {
   }
 }
 
-/* Keep keyboard navigation visible and section headings clear of the sticky header. */
 a:focus-visible,
 button:focus-visible,
 summary:focus-visible {

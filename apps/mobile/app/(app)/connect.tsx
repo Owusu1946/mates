@@ -17,7 +17,6 @@ const CLOSED: Partial<Record<InvitePreview["state"], { title: string; body: stri
   unavailable: { title: "This invite doesn’t work", body: "Ask for a new link." },
 };
 
-/** Opened from an invite link (mates://connect?c=…): who's asking, what connecting means, one tap. */
 export default function ConnectScreen() {
   const { c } = useLocalSearchParams<{ c?: string }>();
   const router = useRouter();

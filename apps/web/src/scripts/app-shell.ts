@@ -1,11 +1,5 @@
 import { APP_SANDBOX, createAppBridge, type AppUse } from "@muse-clone/pages";
 
-/**
- * A shared live page's frame and its bridge, on pages.askorin.app/<slug>. The page runs sandboxed
- * from the API; this side answers it as a visitor: the theme, its height, links in a new tab, what
- * it saves kept in this browser only, data everyone with the link shares, and questions to the
- * mate when the owner allows them. Sending to a chat and telling the mate anything do nothing here.
- */
 
 const root = document.getElementById("live")!;
 const { api, doc, slug, uses: usesText, height } = root.dataset as Record<string, string>;
@@ -27,7 +21,6 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
   return json as T;
 }
 
-/** What this visitor's page saves, in this browser only. */
 const local = (key: string) => `mates:${slug}:${key}`;
 const store = {
   get: async (key: string) => {

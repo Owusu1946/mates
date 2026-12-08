@@ -6,22 +6,10 @@ import { embedOne } from "./embeddings.js";
 import { MEMORY_MODEL, memorySettings } from "./memory.js";
 import { meterOpenRouter, type OpenRouterUsage } from "./usage/openrouter.js";
 
-/**
- * A friend's mate asked about you; your mate drafts an answer. This is the only model that ever sees
- * text from another person's mate, and it can't do anything: no tools, no chat history, just the
- * question and the few memories closest to it. Memories about health, location, money and other
- * people are never given to it at all, and code (not the model) decides whether the draft may go
- * out on its own (./mate-requests).
- */
 
-/** Memory categories a friend's question is allowed to draw on. */
 export const ANSWERABLE_CATEGORIES = ["preference", "identity", "work", "goals", "projects", "other"] as const;
 const NOTES = 8;
 
-/**
- * Questions that always go to the person, whatever the model thinks: where they are or live, money,
- * health, ID and secrets, other people's details. Deliberately broad; a false alarm only means a tap.
- */
 const SENSITIVE = new RegExp(
   [
     String.raw`\b(address|where (?:does|do|is) (?:she|he|they) (?:live|stay|work)|live[sd]? (?:at|in)|location|gps|coordinates|house number|room number)\b`,
@@ -45,7 +33,6 @@ const PROMPT = (name: string, asker: string) => `You are ${name}'s personal assi
 
 const schema = z.object({ answer: z.string().max(1_000), confident: z.boolean(), sensitive: z.boolean() });
 
-/** The notes a friend's question may draw on: the closest few, from the answerable categories only. */
 async function notesFor(userId: string, question: string) {
   if (!(await memorySettings(userId)).memoryEnabled) return [];
   const where = and(eq(memories.clerkUserId, userId), inArray(memories.category, [...ANSWERABLE_CATEGORIES]));
@@ -56,7 +43,6 @@ async function notesFor(userId: string, question: string) {
   return rows.map((row) => row.text);
 }
 
-/** Drafts `userId`'s answer to a friend's question. Never throws: a failure is "not sure". */
 export async function draftAnswer(input: { userId: string; name: string; asker: string; question: string; requestId: string }): Promise<Draft> {
   const sensitive = isSensitiveQuestion(input.question);
   try {

@@ -30,11 +30,8 @@ export interface LiquidGlassButtonProps {
   style?: StyleProp<ViewStyle>;
   hitSlop?: number;
   disabled?: boolean;
-  /** Tints the glass; solid fallbacks use it as their fill. */
   tintColor?: string;
-  /** A capsule as wide as its content (e.g. a title), instead of a circle `size` wide. */
   pill?: boolean;
-  /** Overrides the default "button" role (e.g. "header" for a title that isn't tappable). */
   accessibilityRole?: "button" | "header";
 }
 
@@ -90,13 +87,11 @@ export function LiquidGlassButton({
   };
 
   const borderRadius = size / 2;
-  // A circle is `size` square; a pill keeps the height and grows with its content.
   const box: ViewStyle = pill ? { height: size, minWidth: size } : { width: size, height: size };
   const inner: ViewStyle = pill
     ? { height: "100%", flexDirection: "row", alignItems: "center", justifyContent: "center", paddingLeft: 6, paddingRight: 14 }
     : { width: "100%", height: "100%", alignItems: "center", justifyContent: "center" };
 
-  // Native iOS Liquid Glass
   if (canUseGlass) {
     return (
       <GlassView
@@ -131,7 +126,6 @@ export function LiquidGlassButton({
     );
   }
 
-  // Fallback with BlurView when transparency is allowed
   if (Platform.OS === "ios" && !reduceTransparency) {
     return (
       <View
@@ -180,7 +174,6 @@ export function LiquidGlassButton({
     );
   }
 
-  // Accessible solid fallback for Reduce Transparency or Android / Web
   return (
     <Pressable
       accessibilityRole={accessibilityRole}

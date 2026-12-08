@@ -14,7 +14,6 @@ const SWITCHES: { key: keyof FriendPermissions; title: string; detail: (name: st
   { key: "answers", title: "Get answers from your mate", detail: () => "Your mate answers their questions from what it knows about you. Off: it asks you first." },
 ];
 
-/** One friend: what their mate may do with yours without asking you, and ending it. */
 export default function FriendScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
@@ -99,7 +98,6 @@ export default function FriendScreen() {
   );
 }
 
-/** One line per exchange, so you always know what your mate shared and what was asked of you. */
 function describe(item: FriendActivity) {
   if (item.kind === "find_time") return item.direction === "sent" ? `You asked to find a time: ${item.text}` : `${item.name}’s mate asked to find a time: ${item.text}`;
   if (item.direction === "sent") return item.kind === "tell" ? `You told ${item.name}: ${item.text}` : `You asked: ${item.text}`;
@@ -107,7 +105,6 @@ function describe(item: FriendActivity) {
   return `${item.name}’s mate asked: ${item.text}`;
 }
 
-/** Everything between you and this friend's mate, newest first: what your mate shared, what was asked. */
 function Activity({ friendUserId, name }: { friendUserId: string; name: string }) {
   const { colors } = useTheme();
   const activity = useFriendActivity(friendUserId);
@@ -141,7 +138,6 @@ function Activity({ friendUserId, name }: { friendUserId: string; name: string }
   );
 }
 
-/** What you call this friend ("Sammy", "Uncle Kofi"): shown to you, and what your mate listens for. */
 function Nickname({ friendUserId, ownName, nickname }: { friendUserId: string; ownName: string; nickname: string | null }) {
   const { colors } = useTheme();
   const { setNickname } = useFriendActions();

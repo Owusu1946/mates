@@ -12,10 +12,6 @@ import { ThoughtText } from "./ThoughtText.tsx";
 import { WorkLogDetails, WorkLogRow } from "./WorkLog.tsx";
 import { stepIcon } from "./workGroup.logic.ts";
 
-/**
- * "Read `apps/mobile/app/sign-in.tsx`": the step's verb, then its path or command in mono. A
- * thought reads as its heading.
- */
 export function StepLabel({ step, className }: { step: Step; className?: string }) {
   if (step.thought) return <span className={className}>{thoughtLine(step.thought)}</span>;
   return (
@@ -30,10 +26,6 @@ export function StepIcon({ step, highlighted = false }: { step: Step; highlighte
   return <Icon name={stepIcon(step.kind)} size={16} className={cn(step.failed ? "text-danger-ink" : highlighted ? "text-ink" : "text-ink-soft opacity-80")} />;
 }
 
-/**
- * One settled step (T3 Code's SimpleWorkEntryRow). A thought opens to its reasoning, a command to
- * its output and an edit to its change; what they show is looked up only when opened.
- */
 export const WorkEntryRow = memo(function WorkEntryRow({ step }: { step: Step }) {
   const [open, setOpen] = useState(false);
   const patch = step.patchId ? PATCHES[step.patchId] : undefined;

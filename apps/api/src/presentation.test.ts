@@ -23,7 +23,6 @@ vi.mock("./db/client.js", () => {
   return {
     getDb: () => ({
       select: () => ({ from: () => ({ where: rows }) }),
-      // Updates are SQL objects (jsonb_set) with cycles; keep their text and parameters to check.
       update: () => ({ set: (value: unknown) => ({ where: async () => void db.updates.push(flatten(value)) }) }),
     }),
   };

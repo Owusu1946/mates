@@ -1,10 +1,6 @@
 import { dedent } from '@livekit/agents';
 import type { CallContext, CallMate } from './api.ts';
 
-/**
- * What each mate is told on a call. Spoken replies, one persona per voice, and the facts the
- * API gave us (memories, the chat so far); nothing invented.
- */
 export function mateInstructions(mate: CallMate, others: CallMate[], context: Pick<CallContext, 'memories' | 'recent' | 'chatTitle'>, userName?: string) {
   const who = userName ? `the user, ${userName}` : 'the user';
   const team = others.length
@@ -37,20 +33,15 @@ export function mateInstructions(mate: CallMate, others: CallMate[], context: Pi
   `.trim();
 }
 
-/** What a mate says first: the lead greets; a mate taking over picks up the thread. */
 export const greeting = (mate: CallMate, isLead: boolean, userName?: string) =>
   isLead
     ? `Greet ${userName ?? 'the user'} warmly as ${mate.name}, in one short sentence, and ask what's on their mind.`
     : `You've just been brought into the conversation. In one short sentence, pick up the question that was passed to you, as ${mate.name}.`;
 
-/** The user just spoke to this mate by name; it answers them, and only as itself. */
 export const addressedReply = (mate: CallMate) =>
   `The user just spoke to you, ${mate.name}, by name. Answer what they said, as yourself, in one to three short sentences. Don't greet them again or mention a handover.`;
 
-/**
- * What a mate is told when it sits in on someone's meeting. Everyone else's speech arrives mixed
- * together as one voice, so the mate can't tell who is talking unless they say so.
- */
+// Meeting audio arrives as one mixed voice; speaker identity is unavailable unless spoken.
 export function meetingInstructions(mate: CallMate, context: Pick<CallContext, 'memories' | 'recent' | 'chatTitle' | 'brief'>, userName?: string) {
   const owner = userName ?? 'the user';
   const brief = context.brief ? `Your prep for this meeting (from ${owner}'s calendar, earlier meetings and email; use it to follow along, don't read it out):\n${context.brief}` : '';

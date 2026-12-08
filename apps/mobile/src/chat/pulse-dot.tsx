@@ -1,10 +1,6 @@
 import { useEffect } from "react";
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming } from "react-native-reanimated";
 
-/**
- * The mate is working on a reply and no tool is running yet: one small filled sphere that breathes,
- * like ChatGPT's. It rests at full size when the system asks for reduced motion.
- */
 export function PulseDot({ color, size = 12 }: { color: string; size?: number }) {
   const reducedMotion = useReducedMotion();
   const pulse = useSharedValue(0);

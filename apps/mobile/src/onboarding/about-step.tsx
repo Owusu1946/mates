@@ -11,11 +11,6 @@ import { useMyName, useSetMyName } from "../friends/data";
 import { useSaveAbout } from "./about-data";
 import { AboutField } from "./about-field";
 
-/**
- * The second step of setup: tell the new lead mate about yourself, typed or spoken. Skippable,
- * since the mates also learn as you chat, and never a dead end: if saving fails you can retry or
- * carry on.
- */
 export function AboutStep({ mate, onDone }: { mate: { name: string; gradient: Gradient; shape?: string }; onDone: () => void }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -23,7 +18,6 @@ export function AboutStep({ mate, onDone }: { mate: { name: string; gradient: Gr
   const toast = useToast();
   const [bio, setBio] = useState("");
   const ready = bio.trim().length >= 3;
-  // The name friends know you by; sign-up never asks, so it's asked here (pre-filled from Apple or Google).
   const myName = useMyName();
   const setMyName = useSetMyName();
   const [name, setName] = useState("");

@@ -11,12 +11,6 @@ import { ensureDefaultMate, mateChatId } from "../mates.js";
 import { runRecall } from "../recall.js";
 import { learningFor, structured } from "./shared.js";
 
-/**
- * Meeting prep: 20 minutes before a calendar meeting with other people, the lead mate posts a
- * short brief in its chat (who's coming, when you last met, what's still open, what you usually
- * do) and offers to join and take notes. Plus and up, at most 6 a day. Calendar and mail are
- * only read, never changed.
- */
 
 export const PREP_PLANS = ["plus", "pro", "max"];
 export const MAX_PREPS_PER_DAY = 6;
@@ -36,10 +30,6 @@ type CalendarEvent = {
 
 const MEETING_LINK = /https?:\/\/(?:[\w-]+\.)?(?:zoom\.us\/[jw]\/|meet\.google\.com\/|teams\.microsoft\.com\/l\/meetup-join\/|teams\.live\.com\/meet\/)[^\s"<>)]+/i;
 
-/**
- * Which calendar events get a prep: timed (not all-day), not cancelled or declined, with at least
- * one other person who isn't a room.
- */
 export function prepFromEvent(event: CalendarEvent) {
   if (!event.id || event.status === "cancelled" || !event.start?.dateTime) return null;
   const people = event.attendees ?? [];
@@ -57,7 +47,6 @@ export function prepFromEvent(event: CalendarEvent) {
   };
 }
 
-/** Reads the next 24 hours of the user's Google Calendar into meeting_preps. Quietly does nothing without it. */
 export async function syncPreps(userId: string, now = new Date()) {
   const learning = await learningFor(userId);
   if (!learning.prep || !PREP_PLANS.includes(learning.plan ?? "")) return 0;
@@ -81,7 +70,6 @@ export async function syncPreps(userId: string, now = new Date()) {
   return saved;
 }
 
-/** People due a calendar read: Plus and up with prep on, not read in the last 3 hours. Stamped first. */
 export async function claimPrepSync(limit = 50) {
   const result = (await getDb().execute(sql`
     UPDATE profiles SET preps_synced_at = now()
@@ -96,10 +84,6 @@ export async function claimPrepSync(limit = 50) {
   return result.rows.map((r) => r.clerk_user_id);
 }
 
-/**
- * Claims preps whose meeting starts within 20 minutes (marking them briefed first, so each runs
- * once). Over today's limit, the rest are skipped.
- */
 export async function claimDuePreps(now = new Date()) {
   const due = await getDb()
     .update(meetingPreps)
@@ -115,7 +99,6 @@ export async function claimDuePreps(now = new Date()) {
     if ((today?.count ?? 0) >= MAX_PREPS_PER_DAY) await getDb().update(meetingPreps).set({ status: "skipped" }).where(eq(meetingPreps.id, prep.id));
     else ready.push(prep.id);
   }
-  // Anything that started without being briefed (the worker was down) isn't worth briefing now.
   await getDb().update(meetingPreps).set({ status: "skipped" }).where(and(eq(meetingPreps.status, "scheduled"), lte(meetingPreps.startsAt, now)));
   return ready;
 }
@@ -134,7 +117,6 @@ const BRIEF_SCHEMA = {
 
 type Brief = { brief: string; open_items: string[]; usual: string | null; last_contact: { email: string; when: string | null }[] };
 
-/** Recent mail with the attendees: subjects, senders and dates only, from the last 30 days. */
 async function recentMail(userId: string, emails: string[]) {
   if (!emails.length) return [];
   try {
@@ -147,7 +129,6 @@ async function recentMail(userId: string, emails: string[]) {
   }
 }
 
-/** Builds and posts one prep: what's known about these people and this meeting, as a card in the lead mate's chat. */
 export async function runPrep(prepId: string) {
   const [prep] = await getDb().select().from(meetingPreps).where(eq(meetingPreps.id, prepId));
   if (!prep || prep.brief) return;
@@ -226,7 +207,6 @@ export async function runPrep(prepId: string) {
   await pushProactiveToUser({ userId, mateId: mate.id, sourceKey: `meeting-prep:${prep.id}`, title: mate.name, body: `Prep for “${prep.title}” in ${Math.max(1, Math.round((prep.startsAt.getTime() - Date.now()) / 60_000))} min`, data: { chatId, chatKind: "mate" } }).catch(() => false);
 }
 
-/** The prep brief for a meeting a mate is joining, so it knows the people and what's open. */
 export async function briefForMeeting(userId: string, meetingUrl: string, at = new Date()) {
   const [prep] = await getDb()
     .select({ title: meetingPreps.title, brief: meetingPreps.brief, attendees: meetingPreps.attendees })

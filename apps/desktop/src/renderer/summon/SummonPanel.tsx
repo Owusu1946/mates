@@ -20,16 +20,12 @@ import { MicButton } from "../voice/MicButton.tsx";
 import { useLiveDictation } from "../voice/useLiveDictation.ts";
 import { chatOfMate, defaultMate, latestExchange, matchMates, mentionQuery, screenFiles, wantsScreen, withoutMention } from "./summonInput.logic.ts";
 
-/** Open Mates on this mate's chat (what you asked here is already in it); null just brings Mates forward. */
 export type SummonHandoff = { mateId: string | null };
 
 type SummonPanelProps = {
-  /** Starts a fresh conversation (Escape after an answer, or after Open in Mates). */
   onReset: () => void;
-  /** Escape with nothing to clear: the pill hides, the notch closes. */
   onHide: () => void;
   onOpenInMates: (handoff: SummonHandoff) => void;
-  /** Changes each time the surface opens, so the cursor is ready in the field. */
   focusSignal: number;
 };
 
@@ -45,20 +41,12 @@ const remember = (mateId: string) => {
   try {
     localStorage.setItem(REMEMBERED, mateId);
   } catch {
-    // Not remembered; the lead is asked next time.
   }
 };
 
 const MAX_IMAGES = 4;
-/** Keep watching ends on its own after this long without a question. */
 const WATCH_IDLE_MS = 5 * 60_000;
 
-/**
- * What the summon bar holds, wherever it's shown: the floating pill (SummonBar) or the MacBook
- * notch. Ask the mate you asked last (or `@` another); what you ask goes into that mate's own chat
- * and the answer streams in underneath, from that chat, so Open in Mates is just that chat. Paste
- * an image to ask about it.
- */
 export function SummonPanel(props: SummonPanelProps) {
   const live = useCrew();
   if (!live.crew) {
@@ -88,10 +76,8 @@ function Asker({ crew, onReset, onHide, onOpenInMates, focusSignal }: SummonPane
   const [picked, setPicked] = useState(0);
   const [images, setImages] = useState<Image[]>([]);
   const [asked, setAsked] = useState<string | null>(null);
-  // The eye: look at your screen when you send. A question about the screen turns it on, unless you've set it yourself.
   const [look, setLook] = useState(false);
   const [lookSet, setLookSet] = useState(false);
-  // Keep watching: the eye stays on from one question to the next, glowing even while the bar is hidden.
   const [watching, setWatching] = useState(false);
   const [lastAsk, setLastAsk] = useState(0);
   const stopWatching = () => {
@@ -108,12 +94,10 @@ function Asker({ crew, onReset, onHide, onOpenInMates, focusSignal }: SummonPane
   const mate = crew.mates.find((candidate) => candidate.id === mateId);
   const chat = mateId ? chatOfMate(crew.chats, mateId) : undefined;
 
-  // Each time the bar opens, the cursor is ready in the field.
   useEffect(() => {
     input.current?.focus();
   }, [focusSignal]);
 
-  // While the eye is on and the bar is up, the screen's edges glow in the mate's colour: it can look.
   const tint = mate ? MATE_PALETTE[mate.color][1] : "#0a84ff";
   const name = mate?.name ?? "";
   useEffect(() => {
@@ -190,7 +174,6 @@ function Asker({ crew, onReset, onHide, onOpenInMates, focusSignal }: SummonPane
         setDraft("");
         clearImages();
         setLastAsk(Date.now());
-        // While watching, the next question looks again too.
         if (!watching) {
           setLook(false);
           setLookSet(false);
@@ -234,7 +217,6 @@ function Conversation({ chatId, mate, draft, setDraft, look, setLook, watching, 
   useRunWatch(chatId);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<{ message: string; screenAccess?: boolean } | null>(null);
-  // What the mate saw of your screen for the latest question, shown small above its answer.
   const [shot, setShot] = useState<string | null>(null);
   useEffect(() => () => void (shot && URL.revokeObjectURL(shot)), [shot]);
   const [copied, setCopied] = useState(false);
@@ -245,9 +227,7 @@ function Conversation({ chatId, mate, draft, setDraft, look, setLook, watching, 
   const answer = replies.map((row) => row.text).filter(Boolean).join("\n\n");
   const cards = replies.flatMap((row) => row.cards ?? []);
   const sources = sourcesOf(cards);
-  // Cards in the reply (an approval, a page) are better in the app; the bar says there's something.
   const extras = cards.filter((card) => card.type !== "activity" && card.type !== "sources" && card.type !== "consult" && card.type !== "screenMarks").length;
-  // The mate's marks on your screen, drawn once as its reply brings them.
   const pointing = cards.find((card) => card.type === "screenMarks");
   const pointKey = pointing ? `${exchange?.question.id}:${JSON.stringify(pointing.point)}` : null;
   const [pointed, setPointed] = useState<{ key: string; result: Awaited<ReturnType<typeof window.mates.screen.point>> | null } | null>(null);
@@ -262,7 +242,6 @@ function Conversation({ chatId, mate, draft, setDraft, look, setLook, watching, 
   const step = replies.find((row) => row.live)?.step;
   const { choices, choice, setPicked, pickMate } = mentions;
 
-  // Your voice: hold Space to talk and let go to send, or the mic to talk hands-free and Enter to send.
   const dictation = useLiveDictation();
   const holding = useRef(false);
   useEffect(() => {
@@ -290,7 +269,6 @@ function Conversation({ chatId, mate, draft, setDraft, look, setLook, watching, 
       return;
     }
     if (look) {
-      // Captured now: the window you were in, the screen around it, and what they are. The bar is never in it.
       const capture = await window.mates.screen.capture();
       if ("error" in capture) {
         setError(
@@ -325,7 +303,6 @@ function Conversation({ chatId, mate, draft, setDraft, look, setLook, watching, 
     await actions.send(question, { attachments });
   };
 
-  // Area: drag over part of the screen, and it's added like a pasted picture.
   const pickArea = async () => {
     setError(null);
     const picked = await window.mates.screen.area();
@@ -355,7 +332,6 @@ function Conversation({ chatId, mate, draft, setDraft, look, setLook, watching, 
           value={draft}
           placeholder={`Ask ${mate.name}…  @ for another mate, hold Space to talk`}
           aria-label={`Ask ${mate.name}`}
-          // Kept focused while you talk, so letting go of Space and Enter reach it.
           className={cn("min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-ink-soft", dictation.active && "sr-only")}
           onChange={(event) => setDraft(event.target.value)}
           onPaste={(event) => {
@@ -372,7 +348,6 @@ function Conversation({ chatId, mate, draft, setDraft, look, setLook, watching, 
           }}
           onKeyDown={(event) => {
             if (dictation.active) {
-              // Talking: Escape drops it, Enter sends what you said (hands-free); everything else waits.
               event.preventDefault();
               if (event.key === "Escape") {
                 holding.current = false;
@@ -381,7 +356,6 @@ function Conversation({ chatId, mate, draft, setDraft, look, setLook, watching, 
               return;
             }
             if (event.key === " " && !draft && !working && !event.repeat) {
-              // Space in an empty field holds to talk; there's nothing to type a space after.
               event.preventDefault();
               holding.current = true;
               dictation.start();

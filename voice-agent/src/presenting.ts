@@ -3,23 +3,15 @@ import { z } from 'zod';
 import type { DeckSummary, PresentResult } from './api.ts';
 import type { CallState } from './mates.ts';
 
-/**
- * Presenting a deck in a meeting: the bot shares its screen with the current slide (or shows it on
- * its tile when the meeting won't allow sharing), and the mate talks through it from the speaker
- * notes, moving on by itself or when someone says "next", "back" or "stop".
- */
 
 export type Presenting = { deckId: string; title: string; slide: number; total: number };
 
-/** How often a deck that's still building is checked, and for how long. */
 const WAIT_EVERY_MS = 5_000;
 const WAIT_FOR_MS = 3 * 60_000;
 
-/** While presenting, these are for the mate even without its name. */
 const CUE = /\b(next( slide)?|go back|back|previous( slide)?|skip|slide (\d+|one|two|three|four|five|six|seven|eight|nine|ten)|stop( presenting| sharing)?|pause|that'?s enough|end the presentation)\b/i;
 export const isSlideCue = (text: string) => CUE.test(text);
 
-/** What the model gets back after a slide change: what's on screen and how to talk about it. */
 export function narration(result: Extract<PresentResult, { status: 'presenting' }>, opening = false) {
   const { slide, deck } = result;
   const lines = [
@@ -47,7 +39,6 @@ export function stopWaiting(state: CallState) {
   state.waitingFor = undefined;
 }
 
-/** A deck still being built: present it the moment it's ready, for a few minutes at most. */
 function waitForDeck(session: voice.AgentSession<CallState>, deck: { id: string; title: string }) {
   const state = session.userData;
   stopWaiting(state);
@@ -99,7 +90,6 @@ export const goToSlide = llm.tool({
     const state = ctx.userData;
     const current = state.presenting;
     if (!current) return 'Nothing is being presented right now.';
-    // Finish talking about this slide before the next one appears.
     await ctx.waitForPlayout();
     const target = to === 'next' ? current.slide + 1 : to === 'previous' ? current.slide - 1 : to;
     if (target > current.total) return 'That was the last slide. Ask if there are any questions.';

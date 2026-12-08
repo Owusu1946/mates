@@ -8,20 +8,17 @@ import { resolvePlan } from "../usage/plans.js";
 
 export const habitsEnabled = () => process.env.HABITS_ENABLED === "true";
 
-/** The user's timezone: their phone's, else what their last request said, else Accra (the app's fallback). */
 export async function userTimezone(userId: string, hint?: string | null) {
   if (hint && IANAZone.isValidZone(hint)) return hint;
   const [device] = await getDb().select({ timezone: deviceTokens.timezone }).from(deviceTokens).where(eq(deviceTokens.clerkUserId, userId)).orderBy(desc(deviceTokens.updatedAt)).limit(1);
   return device?.timezone && IANAZone.isValidZone(device.timezone) ? device.timezone : "Africa/Accra";
 }
 
-/** Local weekday (1 = Monday), hour and minute of a moment, in a timezone. */
 export function localParts(at: Date, timezone: string) {
   const local = DateTime.fromJSDate(at).setZone(timezone);
   return { localDow: local.weekday, localHour: local.hour, localMinute: local.minute };
 }
 
-/** Whether habit learning is on for this user: their own switch, under memory's main switch. */
 export async function learningFor(userId: string) {
   const [profile] = await getDb()
     .select({ memoryEnabled: profiles.memoryEnabled, habitLearning: profiles.habitLearning, learnFromApps: profiles.learnFromApps, meetingPrep: profiles.meetingPrep, plan: profiles.plan })
@@ -38,7 +35,6 @@ export async function learningFor(userId: string) {
 
 type Message = { role: "system" | "user"; content: string };
 
-/** One small structured call on the fast model, metered to the person it was for. */
 export async function structured<T>(name: string, schema: object, messages: Message[], meter: MeterContext, maxTokens = 600): Promise<T> {
   const modelStartedAt = performance.now();
   const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
@@ -53,5 +49,4 @@ export async function structured<T>(name: string, schema: object, messages: Mess
   return JSON.parse(body.choices?.[0]?.message?.content ?? "null") as T;
 }
 
-/** Categories never turned into habits or topics, whatever the data shows. */
 export const SENSITIVE = "health or medical, religion, sexuality, politics, detailed money or debt, legal trouble, or other people's private matters";

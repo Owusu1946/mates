@@ -47,8 +47,6 @@ const palettes = {
   },
 };
 
-export type CallColors = typeof palettes.light;
-
 export function useCallColors() {
   const { isDark } = useTheme();
   return isDark ? palettes.dark : palettes.light;
@@ -61,7 +59,6 @@ export const font = {
   bold: "DMSans_700Bold",
 };
 
-/** Small avatars draw at 30fps; `still` holds a single frame for lists and chips. */
 export function MateAvatar({ size, state = "idle", gradient, shape, still = false }: { size: number; state?: PolygonState; gradient?: [string, string, string]; shape?: string; still?: boolean }) {
   return (
     <View style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
@@ -70,7 +67,6 @@ export function MateAvatar({ size, state = "idle", gradient, shape, still = fals
   );
 }
 
-/** Soft ring that breathes while a participant talks; static under reduced motion. */
 export function SpeakingRing({ active, color, radius }: { active: boolean; color: string; radius: number }) {
   const reduced = useReducedMotion();
   const pulse = useSharedValue(0);
@@ -179,7 +175,6 @@ export function CallControl({
   );
 }
 
-/** Round glass icon button for headers and sheets. */
 export function GlassIconButton({ icon, label, onPress, size = 40 }: { icon: Parameters<typeof ChatIcon>[0]["name"]; label: string; onPress: () => void; size?: number }) {
   const colors = useCallColors();
   return (
@@ -189,7 +184,6 @@ export function GlassIconButton({ icon, label, onPress, size = 40 }: { icon: Par
   );
 }
 
-/** Full-width or fixed-width glass pill for primary call actions. */
 export function GlassPillButton({
   label, onPress, icon, prominent = false, height = 56, width = "100%", disabled = false, fontSize = 17,
 }: {

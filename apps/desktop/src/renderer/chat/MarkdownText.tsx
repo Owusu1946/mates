@@ -8,10 +8,6 @@ import { citationFor, linkCitations } from "./citations.logic.ts";
 import { CitationChip, ExternalLink } from "./CitationChip.tsx";
 import { splitBlocks } from "./markdownBlocks.logic.ts";
 
-/**
- * Elements in the app's own styles, from its tokens. Links open in your browser (the app never
- * navigates away from its own pages; DesktopWebLinks.ts sends https links out).
- */
 const COMPONENTS: Components = {
   p: ({ node: _, ...props }) => <p className="leading-relaxed" {...props} />,
   ul: ({ node: _, ...props }) => <ul className="list-disc space-y-1 ps-5" {...props} />,
@@ -33,7 +29,6 @@ const COMPONENTS: Components = {
   td: ({ node: _, ...props }) => <td className="border-b border-line/60 px-2 py-1.5 align-top" {...props} />,
 };
 
-/** The elements for a reply's sources: a link to one of its pages draws as a citation, other web links with their icon. */
 const componentsBySources = new Map<string, Components>();
 function componentsFor(sources: readonly Source[]): Components {
   const key = sources.map((source) => `${source.id}=${source.url}`).join("|");
@@ -52,7 +47,6 @@ function componentsFor(sources: readonly Source[]): Components {
   return components;
 }
 
-/** One block, memoised on its text and its reply's sources: while a reply streams, only the block being written renders again. */
 const Block = memo(function Block({ text, components, plugins }: { text: string; components: Components; plugins: NonNullable<Options["remarkPlugins"]> }) {
   return (
     <Markdown remarkPlugins={plugins} components={components}>
@@ -62,16 +56,9 @@ const Block = memo(function Block({ text, components, plugins }: { text: string;
 });
 
 const NO_SOURCES: Source[] = [];
-/** A reply writes paragraphs; a message you sent keeps the line breaks you typed. */
 const REPLY_PLUGINS: NonNullable<Options["remarkPlugins"]> = [remarkGfm];
 const SENT_PLUGINS: NonNullable<Options["remarkPlugins"]> = [remarkGfm, remarkBreaks];
 
-/**
- * Markdown as the app reads it: lists, emphasis, code, links and tables, with @-mentions shown as
- * names and its web citations as chips (citations.logic.ts): saved [s1] ids and live links alike.
- * `breaks` keeps the single newlines of a message you sent, the way chat writes them (T3 Code's
- * user messages).
- */
 export function MarkdownText({ text, sources = NO_SOURCES, breaks = false }: { text: string; sources?: readonly Source[]; breaks?: boolean }) {
   const components = componentsFor(sources);
   const plugins = breaks ? SENT_PLUGINS : REPLY_PLUGINS;

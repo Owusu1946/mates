@@ -1,6 +1,5 @@
 @import "tailwindcss";
 
-/* loading-ui.com/typing: a small, staggered lift while a mate prepares its reply. */
 @keyframes typing-dot {
   0%, 100% { transform: translateY(0); opacity: 0.5; }
   50% { transform: translateY(-50%); opacity: 1; }
@@ -19,24 +18,9 @@
   font-display: block;
 }
 
-/*
- * The design system, after T3 Code's (apps/web/src/index.css): the same values, our own names.
- *
- *   canvas      the window          (T3: background)      ink         text            (foreground)
- *   raised      cards, popovers     (card, popover)       ink-soft    secondary text  (muted-foreground)
- *   soft        quiet fills         (secondary, muted)    hover-fill  hovered rows    (accent)
- *   line        hairlines           (border)              field-line  inputs          (input)
- *   brand       the one accent      (primary)             bubble      your messages   (message-surface)
- *   rail        the sidebar         (sidebar) and its rail-hover, rail-active, rail-selected rows
- *
- * Themes set these variables; components only ever use the Tailwind names (bg-canvas, text-ink…).
- * Nightly is the default; Harmattan is the Mates look. Each comes in light and dark, and the
- * colour scheme (System, Light, Dark) picks which: `.dark` on <html> (theme/appearance.ts).
- */
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Nightly, light: T3 Code's zinc canvas, white surfaces and blue accent. */
 :root,
 :root[data-theme="nightly"] {
   color-scheme: light;
@@ -64,7 +48,6 @@
   --caution-surface: color-mix(in srgb, var(--color-amber-500) 8%, transparent);
 }
 
-/* Nightly, dark: a true-black canvas; raised surfaces and borders give the separation. */
 :root.dark,
 :root[data-theme="nightly"].dark {
   color-scheme: dark;
@@ -89,7 +72,6 @@
   --caution-surface: color-mix(in srgb, var(--color-amber-500) 16%, transparent);
 }
 
-/* Harmattan: the Mates look (apps/mobile/src/theme/auth.ts), with the mascot's amber as the accent. */
 :root[data-theme="harmattan"] {
   --canvas: #f8f7f4;
   --ink: #222522;
@@ -123,7 +105,6 @@
   --rail-selected: rgb(243 242 236 / 7%);
 }
 
-/* Kakum: Kakum's rainforest greens, from T3 Code's Grove. */
 :root[data-theme="kakum"] {
   color-scheme: light;
   --canvas: oklch(0.972369 0.005497 157.15);
@@ -175,7 +156,6 @@
   --ok-ink: oklch(0.86276 0.089288 159.704);
 }
 
-/* Labadi: the sea at Labadi, blues from T3 Code's Ocean. */
 :root[data-theme="labadi"] {
   color-scheme: light;
   --canvas: oklch(0.974199 0.002856 241.597);
@@ -227,7 +207,6 @@
   --ok-ink: oklch(0.840844 0.069217 240.151);
 }
 
-/* Volta: violet dusk over the lake, from T3 Code's Iris. */
 :root[data-theme="volta"] {
   color-scheme: light;
   --canvas: oklch(0.976531 0.003855 303.226);
@@ -279,7 +258,6 @@
   --ok-ink: oklch(0.785032 0.108439 296.344);
 }
 
-/* Kente: kente gold on cream, and on charcoal at night. Ours. */
 :root[data-theme="kente"] {
   color-scheme: light;
   --canvas: oklch(0.975 0.008 85);
@@ -317,7 +295,6 @@
   --rail-selected: oklch(0.29 0.026 78);
 }
 
-/* Cocoa: warm browns with a caramel accent, after Ghana's cocoa. Ours. */
 :root[data-theme="cocoa"] {
   color-scheme: light;
   --canvas: oklch(0.968 0.008 55);
@@ -381,7 +358,6 @@
 }
 
 @theme {
-  /* T3 Code's geometry: compact controls, kept semantic so they can't drift apart. */
   --radius-control: 0.5rem;
   --text-2xs: 0.6875rem;
   --text-2xs--line-height: calc(1 / 0.6875);
@@ -542,7 +518,6 @@
   }
   body {
     @apply bg-canvas font-sans text-sm text-ink antialiased;
-    /* A desktop app doesn't select its own chrome like a web page; fields and messages opt back in. */
     user-select: none;
     cursor: default;
     overflow: hidden;
@@ -555,14 +530,12 @@
     outline: 2px solid var(--brand);
     outline-offset: 2px;
   }
-  /* Thin scrollbars that only show what's needed, as T3 Code does. */
   * {
     scrollbar-width: thin;
     scrollbar-color: var(--line) transparent;
   }
 }
 
-/* Let clipped sidebar rows fade into the footer. The fade disappears at the end of the list. */
 @supports (animation-timeline: scroll()) {
   @property --sidebar-bottom-fade {
     syntax: "<length>";
@@ -583,13 +556,11 @@
   }
 }
 
-/* The summon bar's window is see-through; only its pill is painted. */
 html[data-surface="summon"],
 html[data-surface="summon"] body {
   background: transparent;
 }
 
-/* Windows and macOS give us the title bar; this is the draggable strip their buttons sit on. */
 .app-drag {
   -webkit-app-region: drag;
 }
@@ -597,7 +568,6 @@ html[data-surface="summon"] body {
   -webkit-app-region: no-drag;
 }
 
-/* Each part of an onboarding screen settles a beat after the one above it. */
 .stagger > * {
   animation: var(--animate-rise);
 }
@@ -614,10 +584,6 @@ html[data-surface="summon"] body {
   animation-delay: 160ms;
 }
 
-/*
- * "Memory updated": the sparkle eases in with the faintest turn and a light sweeps once across the
- * words, then it rests. Reduce motion skips both.
- */
 @keyframes memory-sparkle {
   from {
     opacity: 0;
@@ -644,7 +610,6 @@ html[data-surface="summon"] body {
   animation: memory-sweep 950ms ease-out 1 both;
 }
 
-/* The "thinking" line: a soft light passing over the text. */
 .shimmer {
   background: linear-gradient(90deg, var(--ink-soft) 0%, var(--ink) 50%, var(--ink-soft) 100%) 0 0 / 200% 100%;
   -webkit-background-clip: text;
@@ -658,10 +623,6 @@ html[data-surface="summon"] body {
   }
 }
 
-/*
- * A live step's label: a light passing over the text, after T3 Code's live-tool-shine. It runs only
- * while observeVisibleAnimation says the row is on screen, and in 30 steps rather than every frame.
- */
 @keyframes live-shine {
   from {
     background-position:
@@ -690,7 +651,6 @@ html[data-surface="summon"] body {
   }
 }
 
-/* A working run's dot: six steps of fading, not a frame-by-frame pulse (T3 Code's status-pulse). */
 @keyframes status-pulse {
   0%,
   40% {
@@ -707,14 +667,6 @@ html[data-surface="summon"] body {
   animation: status-pulse 1.6s infinite;
 }
 
-/*
- * The hold-to-talk level meter: each bar grows and shrinks on its own beat, transform only, in
- * steps. It runs only while observeVisibleAnimation says it's on screen.
- */
-/*
- * Room for the macOS traffic lights (at x 16, three 14pt buttons): the title bar's content starts
- * after them, and back at the edge in full screen, where they're hidden.
- */
 @utility traffic-lights-inset {
   padding-left: 90px;
   :root[data-full-screen] & {
@@ -722,7 +674,6 @@ html[data-surface="summon"] body {
   }
 }
 
-/* A mate just pinned hops up onto the shelf: a lift, a small overshoot, then it settles. */
 @keyframes pin-hop {
   0% {
     translate: 0 10px;
@@ -739,7 +690,6 @@ html[data-surface="summon"] body {
   animation: pin-hop 420ms var(--ease-open, ease-out) both;
 }
 
-/* Where a quote or a pin jumps to, flashed so the eye lands on it. */
 @keyframes message-flash {
   from {
     background-color: color-mix(in oklab, var(--color-brand) 14%, transparent);
@@ -751,7 +701,6 @@ html[data-surface="summon"] body {
   }
 }
 
-/* The logo's three mates step out from the middle once, as the website's mark does. */
 @keyframes logo-gather {
   from {
     translate: var(--from-x) var(--from-y);
@@ -787,12 +736,6 @@ html[data-surface="summon"] body {
   animation-play-state: var(--visible-animation-state, paused);
 }
 
-/*
- * The MacBook notch. One black shape hangs from the top of the screen and changes size; the
- * window around it is see-through and never resizes. Opening is a soft spring (Apple's sheet
- * curve), closing is quicker and settles without overshoot. The panel inside fades and sharpens
- * in a beat after the shape starts to grow, and goes first when it closes.
- */
 html[data-surface="notch"],
 html[data-surface="notch"] body {
   background: transparent;
@@ -832,7 +775,6 @@ html[data-surface="notch"] body {
     box-shadow 460ms var(--ease-open);
 }
 
-/* The concave corners where the shape meets the top of the screen, as the camera housing has. */
 .notch-shape::before,
 .notch-shape::after {
   content: "";
@@ -853,7 +795,6 @@ html[data-surface="notch"] body {
   background: radial-gradient(circle at 100% 100%, transparent calc(var(--shoulder) - 0.5px), #000 var(--shoulder));
 }
 
-/* The ears beside the camera: the lead mate and the status. Words only show on hover. */
 .notch-ears {
   position: absolute;
   inset: 0 0 auto;
@@ -881,7 +822,6 @@ html[data-surface="notch"] body {
   transition-duration: 220ms;
 }
 
-/* The summon panel, laid out at its full width so nothing reflows while the shape grows. */
 .notch-content {
   position: absolute;
   top: 0;
@@ -919,7 +859,6 @@ html[data-surface="notch"] body {
   }
 }
 
-/* The page panel's loading bar: a short stripe crossing the top while a page loads (chat/PagePanel.tsx). */
 @keyframes page-load {
   from {
     left: -33%;
@@ -929,7 +868,6 @@ html[data-surface="notch"] body {
   }
 }
 
-/* Keep the sidebar's border and page header flush with the window's top edge. */
 .workspace-shell {
   --workspace-panel-duration: 200ms;
   --workspace-header-inset: 0px;
@@ -978,7 +916,6 @@ html[data-surface="notch"] body {
   }
 }
 
-/* The timeline runs behind a transparent header; each layer fades its blur sooner. */
 .chat-column {
   --chat-header-height: 52px;
 }
@@ -1001,7 +938,6 @@ html[data-surface="notch"] body {
   }
 }
 
-/* Memory uses its available panel width, including when the settings dialog is resized. */
 .memory-workspace { container-type: inline-size; }
 .memory-columns { display: grid; gap: 1.25rem; }
 .memory-index { max-height: 15rem; }
@@ -1012,7 +948,6 @@ html[data-surface="notch"] body {
   .memory-detail { border-top: 0; padding-top: 0.5rem; }
 }
 
-/* The composer's placeholder is a decoration, so it leaves with the first character, not a frame later. */
 .ProseMirror p.composer-empty:first-child::before {
   content: attr(data-placeholder);
   position: absolute;

@@ -3,13 +3,8 @@ import type { ReactNode } from "react";
 
 const publishableKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
 
-/** No router here: our own screens move on when the session changes, so Clerk never navigates. */
 const stay = () => undefined;
 
-/**
- * The same Mates account as the phone, through Clerk (desktop-app.md, Signing in). The session
- * token lives in the main process, encrypted, so a relaunch stays signed in.
- */
 export function AuthProvider({ children }: { children: ReactNode }) {
   if (!publishableKey)
     return (

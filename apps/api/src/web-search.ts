@@ -4,12 +4,6 @@ import type { MeterContext } from "./usage/openrouter.js";
 import { price } from "./usage/prices.js";
 import { recordUsage } from "./usage/record.js";
 
-/**
- * Web search on Parallel (docs.parallel.ai): `web_search` finds pages and returns relevant
- * excerpts, `web_read` pulls more from specific pages. Every page gets a short id (s1, s2, …) the
- * model cites as [s1], and the app turns into a Sources pill. Browserbase stays for interactive
- * browsing; it no longer does search.
- */
 
 const API = "https://api.parallel.ai/v1";
 export const SEARCH_LIMIT = 6;
@@ -51,14 +45,12 @@ export const webSearchInstructions = `Use web_search on your own whenever the an
 export type WebSource = { id: string; url: string; title: string; domain: string; publishedAt: string | null; excerpts: string[] };
 type ParallelResult = { url?: unknown; title?: unknown; publish_date?: unknown; excerpts?: unknown; full_content?: unknown };
 
-/** "@Web" anywhere in the message forces a search; it's removed from what the model reads. */
 export function forcedSearch(text: string): { forced: boolean; text: string } {
   const pattern = /(^|\s)@web\b/gi;
   if (!pattern.test(text)) return { forced: false, text };
   return { forced: true, text: text.replace(pattern, " ").replace(/\s{2,}/g, " ").trim() };
 }
 
-/** The Parallel search request for the tool's arguments. */
 export function searchRequest(input: z.infer<typeof searchArgs>, options: { sessionId: string; now?: Date }) {
   const after = new Date((options.now ?? new Date()).getTime() - 30 * 86_400_000).toISOString().slice(0, 10);
   return {
@@ -75,7 +67,6 @@ export function searchRequest(input: z.infer<typeof searchArgs>, options: { sess
   };
 }
 
-/** A URL without tracking parameters or a fragment, so the same page is one source. */
 export function cleanUrl(raw: string): string | null {
   try {
     const url = new URL(raw);
@@ -90,7 +81,6 @@ export function cleanUrl(raw: string): string | null {
 
 export const faviconFor = (domain: string) => `https://icons.duckduckgo.com/ip3/${domain}.ico`;
 
-/** Every page seen in one run, each with a stable id. The same page keeps its id across searches. */
 export class SourceLedger {
   private byUrl = new Map<string, WebSource>();
 
@@ -135,7 +125,6 @@ export class SourceLedger {
     return [...this.byUrl.values()];
   }
 
-  /** The sources to show under an answer: the cited ones in citation order, else everything read. */
   forAnswer(text: string): WebSource[] {
     const byId = new Map(this.all().map((source) => [source.id, source]));
     const cited = [...new Set([...text.matchAll(/\[(s\d+)\]/g)].map((match) => match[1]!))].map((id) => byId.get(id)).filter((s): s is WebSource => !!s);
@@ -143,7 +132,6 @@ export class SourceLedger {
   }
 }
 
-/** What the model reads back: ids, titles, dates and excerpts, nothing else. */
 export const forModel = (sources: WebSource[]) => ({
   results: sources.map((source) => ({ id: source.id, title: source.title, url: source.url, published: source.publishedAt, excerpts: source.excerpts.map((e) => e.slice(0, 2_000)) })),
 });
@@ -158,7 +146,6 @@ export function sourcesCard(sources: WebSource[]): WorkflowCard {
 }
 
 async function call(path: string, body: unknown, signal: AbortSignal) {
-  // One retry for a timeout or a server error; anything else is final.
   for (let attempt = 0; ; attempt++) {
     try {
       const response = await fetch(`${API}${path}`, {
@@ -176,7 +163,6 @@ async function call(path: string, body: unknown, signal: AbortSignal) {
   }
 }
 
-/** A plain search for background work (watches): recent pages with their excerpts, metered. */
 export async function searchExcerpts(input: { objective: string; queries: string[] }, options: { sessionId: string; signal: AbortSignal; meter?: MeterContext }) {
   const request = searchRequest({ objective: input.objective.slice(0, 500), queries: input.queries.slice(0, 3), depth: "quick", freshness: "recent" }, { sessionId: options.sessionId });
   const data = await call("/search", request, options.signal);
@@ -191,7 +177,6 @@ export async function searchExcerpts(input: { objective: string; queries: string
 
 export type WebStep = (label: string) => void;
 
-/** Runs web_search or web_read. Never throws: failures come back as a note the model can act on. */
 export async function executeWebTool(
   name: "web_search" | "web_read",
   input: Record<string, unknown>,
@@ -225,10 +210,6 @@ export async function executeWebTool(
   }
 }
 
-/**
- * "[s1]" becomes a link the app renders as a small source chip: " [lonelyplanet.com](https://…)".
- * Repeats of the same source side by side collapse to one; ids the run never saw are dropped.
- */
 export function citeLinks(text: string, ledger: SourceLedger): string {
   const byId = new Map(ledger.all().map((source) => [source.id, source]));
   return text
@@ -239,7 +220,6 @@ export function citeLinks(text: string, ledger: SourceLedger): string {
         .filter((source): source is WebSource => !!source)
         .map((source) => `[${source.domain}](${source.url})`)
         .join(" ");
-      // A space before the first link, unless the text already has one there.
       return links && !/\s/.test(whole[offset - 1] ?? " ") ? ` ${links}` : links;
     })
     .replace(/ +([.,;:!?])/g, "$1");

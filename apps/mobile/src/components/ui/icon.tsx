@@ -1,4 +1,3 @@
-import React from "react";
 import type { ColorValue } from "react-native";
 import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
 import CompassIcon from "@hugeicons/core-free-icons/CompassIcon";

@@ -9,7 +9,6 @@ export type ComposerEditorHandle = {
   focus: () => void;
   focusEnd: () => void;
   removeMention: (length: number) => void;
-  /** Whether Enter edits here (continues a list item, starts a line in code) rather than sending. */
   ownsEnter: () => boolean;
 };
 
@@ -26,9 +25,7 @@ type Props = {
   menuOpen: boolean;
 };
 
-/** Rich editing stays local; persisted drafts and outgoing messages remain Markdown. */
 export function ComposerEditor({ ref, draft, placeholder, onDraft, onBeforeCaret, onKeyDown, onPasteFiles, canAttach, menuOpen, disabled }: Props) {
-  // Read when the editor draws its placeholder, so a new mate's name doesn't rebuild the editor.
   const placeholderText = useRef(placeholder);
   const editor = useEditor({
     extensions: [StarterKit.configure({ underline: false, link: { openOnClick: false } }), Markdown, ComposerMarkdownSource, ComposerPlaceholder(() => placeholderText.current)],
@@ -56,7 +53,6 @@ export function ComposerEditor({ ref, draft, placeholder, onDraft, onBeforeCaret
         const files = items.length ? items : [...event.clipboardData.files];
         if (!files.length) return false;
         onPasteFiles(files);
-        // Mixed clipboard payloads retain their text as well as the attachment.
         if (event.clipboardData.getData("text/plain")) return false;
         event.preventDefault();
         return true;
@@ -83,14 +79,12 @@ export function ComposerEditor({ ref, draft, placeholder, onDraft, onBeforeCaret
     editor?.setOptions({ editorProps: { ...editor.options.editorProps, attributes: { ...editor.options.editorProps.attributes, "aria-expanded": String(menuOpen), "aria-label": placeholder } } });
   }, [editor, menuOpen, placeholder]);
 
-  // The placeholder is a decoration, so an update with no steps redraws it with the new text.
   useEffect(() => {
     if (placeholderText.current === placeholder) return;
     placeholderText.current = placeholder;
     editor?.view.dispatch(editor.state.tr);
   }, [editor, placeholder]);
 
-  // The idle-surface typing handler can hand the first character to either editor implementation.
   useEffect(() => {
     if (!editor) return;
     const element = editor.view.dom;

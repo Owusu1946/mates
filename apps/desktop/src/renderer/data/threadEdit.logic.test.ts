@@ -22,7 +22,6 @@ test("a reply is added under its question while live, then written in place unti
   assert.deepEqual(thread.items[1]!.message.content, [text("Looking at Thursday")]);
   thread = withReply(thread, { id: "a1", parentId: "u1", content: [], live: false });
   assert.deepEqual(thread.live, []);
-  // A settling event without content keeps what was said.
   assert.deepEqual(thread.items[1]!.message.content, [text("Looking at Thursday")]);
   assert.deepEqual(thread.items[1]!.message.status, { type: "complete", reason: "stop" });
 });

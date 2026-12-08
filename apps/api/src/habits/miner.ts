@@ -5,11 +5,6 @@ import { activityEvents, habits, interests, routines, watches, type ActivityKind
 import { nextOccurrence } from "../scheduling.js";
 import { learningFor, SENSITIVE, structured } from "./shared.js";
 
-/**
- * The nightly habit miner. Patterns are found by plain counting first (no model), then one small
- * call per person describes the ones that hold up in plain words. The model never decides what
- * counts as a habit; it only names them and drops sensitive ones.
- */
 
 const WINDOW_DAYS = 56;
 const DAY = 86_400_000;
@@ -45,12 +40,7 @@ const mode = <T>(values: T[]) => {
 };
 const local = (event: Event) => DateTime.fromJSDate(event.at).setZone(event.timezone ?? "Africa/Accra");
 
-/**
- * A task done at about the same time on the same weekdays: at least 3 days across 2 weeks, within
- * 90 minutes of its usual time, on weekdays seen in at least half the weeks since it first came up.
- */
 export function timeHabit(taskKey: string, events: Event[], now = new Date()): Candidate | null {
-  // One occurrence per local day: the first time it was done that day.
   const byDay = new Map<string, Event>();
   for (const event of [...events].sort((a, b) => a.at.getTime() - b.at.getTime())) {
     const day = local(event).toISODate()!;
@@ -73,7 +63,6 @@ export function timeHabit(taskKey: string, events: Event[], now = new Date()): C
 
   const onDows = inliers.filter((e) => dows.includes(local(e).weekday));
   const times = onDows.map((e) => local(e).hour * 60 + local(e).minute).sort((a, b) => a - b);
-  // Offer it a little before they usually get to it: the earlier quarter of their times, to 5 minutes.
   const at = Math.round(times[Math.floor((times.length - 1) / 4)]! / 5) * 5;
   const spread = times.reduce((sum, t) => sum + Math.abs(t - median(times)), 0) / times.length;
   const regularity = Math.min(1, dows.reduce((sum, dow) => sum + perDow.get(dow)! / weeksSince, 0) / dows.length);
@@ -92,10 +81,6 @@ export function timeHabit(taskKey: string, events: Event[], now = new Date()): C
 
 const AFTER_KINDS: ActivityKind[] = ["meeting", "call", "app_event"];
 
-/**
- * A task that follows an event: in at least 60% of those events, at least 3 times, within 2 hours.
- * Events are grouped by kind and, for app events, by what happened ("GMAIL_NEW_EMAIL").
- */
 export function afterEventHabits(events: Event[]): Candidate[] {
   const triggers = new Map<string, Event[]>();
   for (const event of events)
@@ -103,7 +88,6 @@ export function afterEventHabits(events: Event[]): Candidate[] {
       const key = `${event.kind}|${event.kind === "app_event" ? (event.slug ?? "") : ""}`;
       triggers.set(key, [...(triggers.get(key) ?? []), event]);
     }
-  // What follows: something they asked for, or (from their apps) mail they sent.
   const asks = events.filter((e) => (e.kind === "ask" || e.kind === "app_event") && e.taskKey);
   const found: Candidate[] = [];
   for (const [key, happened] of triggers) {
@@ -139,10 +123,6 @@ export function afterEventHabits(events: Event[]): Candidate[] {
   return found;
 }
 
-/**
- * Topics someone keeps coming back to (asks and reads), weighted so the last four weeks count and
- * older ones fade: at least 3 times on 2 different days.
- */
 export function topicWeights(events: Event[], now = new Date()) {
   const byTopic = new Map<string, Event[]>();
   for (const event of events) if (event.topic) byTopic.set(event.topic, [...(byTopic.get(event.topic) ?? []), event]);
@@ -156,12 +136,10 @@ export function topicWeights(events: Event[], now = new Date()) {
   return weights;
 }
 
-/** Every pattern in someone's activity, best first: tasks, topics read at regular times, and follow-ups. */
 export function findCandidates(events: Event[], now = new Date()) {
   const byTask = new Map<string, Event[]>();
   for (const event of events) {
     if ((event.kind === "ask" || event.kind === "app_action" || event.kind === "app_event") && event.taskKey) byTask.set(event.taskKey, [...(byTask.get(event.taskKey) ?? []), event]);
-    // A topic read or asked about at the same time each day is a digest they might want.
     if (event.topic && (event.kind === "read" || event.kind === "ask")) {
       const key = `follow_${event.topic.replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 40)}`;
       byTask.set(key, [...(byTask.get(key) ?? []), event]);
@@ -172,7 +150,6 @@ export function findCandidates(events: Event[], now = new Date()) {
     const habit = timeHabit(taskKey, taskEvents, now);
     if (habit) found.push(habit);
   }
-  // A task can be a time habit or a follow-up, not both: the stronger reading wins.
   for (const after of afterEventHabits(events)) {
     const existing = found.findIndex((c) => c.taskKey === after.taskKey);
     if (existing === -1) found.push(after);
@@ -181,7 +158,6 @@ export function findCandidates(events: Event[], now = new Date()) {
   return found.sort((a, b) => b.score - a.score).slice(0, 12);
 }
 
-/** The next time a time habit comes round, in its own timezone; null for follow-ups. */
 export function nextDue(trigger: HabitTrigger, after = new Date()) {
   if (trigger.type !== "time") return null;
   const time = `${String(trigger.hour).padStart(2, "0")}:${String(trigger.minute).padStart(2, "0")}`;
@@ -227,7 +203,6 @@ export function whenText(trigger: HabitTrigger) {
   return `${days} around ${String(trigger.hour).padStart(2, "0")}:${String(trigger.minute).padStart(2, "0")}`;
 }
 
-/** Mines one person's last 8 weeks: upserts habits and topics, and lets unseen candidates go. */
 export async function mineHabits(userId: string, now = new Date()) {
   const learning = await learningFor(userId);
   if (!learning.habits) return { habits: 0 };
@@ -239,7 +214,6 @@ export async function mineHabits(userId: string, now = new Date()) {
   await saveTopics(userId, topicWeights(events, now), now);
 
   const existing = await getDb().select().from(habits).where(eq(habits.clerkUserId, userId));
-  // Settled ones aren't re-described: dismissed stays dismissed, automatic ones are routines now.
   const settled = new Set(existing.filter((h) => h.status === "dismissed" || h.automatic).map((h) => h.taskKey));
   const candidates = findCandidates(events, now).filter((c) => !settled.has(c.taskKey));
   if (candidates.length) {
@@ -277,7 +251,6 @@ Use the same task_key you were given. Patterns with keep=false still need the ot
       const text = described.habits.find((h) => h.task_key === candidate.taskKey);
       if (!text?.keep || !text.title.trim() || !text.action_prompt.trim()) continue;
       const before = existing.find((h) => h.taskKey === candidate.taskKey);
-      // Feedback moves it: each "Handle it" adds, a run of skips takes away.
       const confidence = Math.max(0, Math.min(1, round(candidate.score + 0.05 * Math.min(4, before?.accepted ?? 0) - 0.1 * (before?.skipped ?? 0))));
       const values = {
         title: text.title.slice(0, 120),
@@ -297,7 +270,6 @@ Use the same task_key you were given. Patterns with keep=false still need the ot
         .onConflictDoUpdate({ target: [habits.clerkUserId, habits.taskKey], set: { ...values, version: sql`${habits.version} + 1` }, where: sql`${habits.status} <> 'dismissed' AND NOT ${habits.automatic}` });
     }
   }
-  // Candidates not seen for 4 weeks are let go; ones the user confirmed stay until they remove them.
   await getDb().delete(habits).where(and(eq(habits.clerkUserId, userId), eq(habits.status, "candidate"), lt(habits.lastSeenAt, new Date(now.getTime() - 28 * DAY))));
   return { habits: candidates.length };
 }
@@ -308,14 +280,9 @@ async function saveTopics(userId: string, weights: Map<string, { weight: number;
       .insert(interests)
       .values({ clerkUserId: userId, topic, weight, lastSeenAt })
       .onConflictDoUpdate({ target: [interests.clerkUserId, interests.topic], set: { weight, lastSeenAt }, where: sql`${interests.weight} >= 0` });
-  // Faded: not seen in 4 weeks. Removed topics (weight -1) stay, so they aren't learned again.
   await getDb().delete(interests).where(and(eq(interests.clerkUserId, userId), gte(interests.weight, 0), lt(interests.lastSeenAt, new Date(now.getTime() - 28 * DAY))));
 }
 
-/**
- * The dispatcher's share: people whose local time is 3am and who haven't been mined in the last
- * 20 hours are claimed (stamped first, so each runs once) and handed to the worker.
- */
 export async function claimMining(limit = 100) {
   const result = (await getDb().execute(sql`
     UPDATE profiles SET habits_mined_at = now()

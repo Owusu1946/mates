@@ -19,7 +19,6 @@ const ev = (iso: string, extra: { kind?: Kind; taskKey?: string | null; topic?: 
   mateId: extra.mateId ?? "mate_1",
 });
 
-// Accra is UTC+0 all year, so these times are local times too. 2026-10-12 is a Monday.
 const mondays = ["2026-10-12T09:05:00Z", "2026-10-19T08:40:00Z", "2026-10-26T09:20:00Z", "2026-11-02T09:00:00Z", "2026-11-09T08:55:00Z"];
 const now = new Date("2026-11-13T12:00:00Z");
 
@@ -27,7 +26,6 @@ describe("time habits", () => {
   it("finds a task done on 5 Mondays around 9", () => {
     const habit = timeHabit("plan_week", mondays.map((at) => ev(at)), now)!;
     expect(habit.trigger).toMatchObject({ type: "time", dows: [1], tz: "Africa/Accra" });
-    // Offered a little before they usually get to it.
     expect(habit.trigger.type === "time" && habit.trigger.hour * 60 + habit.trigger.minute).toBeLessThanOrEqual(9 * 60);
     expect(habit.score).toBeGreaterThanOrEqual(0.8);
     expect(habit.evidence).toMatchObject({ count: 5, weeks: 5 });

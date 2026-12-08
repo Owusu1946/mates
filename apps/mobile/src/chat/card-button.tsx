@@ -2,13 +2,6 @@ import { Pressable, Text } from "react-native";
 import { haptic } from "../haptics";
 import { useTheme } from "../theme/provider";
 
-/**
- * A button for cards inside the chat. Plain React Native on purpose: a native SwiftUI button in a
- * <Host matchContents> measures itself after the list has laid out, so inside a scrolling thread
- * its label could land outside the card. This one is sized by layout like everything around it.
- *
- * `text` keeps an 8px inset so rows that pull left by -8 (to align text buttons with copy) still line up.
- */
 export function CardButton({
   label,
   onPress,

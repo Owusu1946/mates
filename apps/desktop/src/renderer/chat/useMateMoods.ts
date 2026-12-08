@@ -3,10 +3,6 @@ import { BEAT_MS } from "../theme/mascotMotion.logic.ts";
 import type { Reply } from "./chatFlow.logic.ts";
 import { finishedReplying, moodOf, TYPING_SETTLE_MS } from "./mateMood.logic.ts";
 
-/**
- * Mates' moods in the moment (rules: mateMood.logic): `noteTyping` when you type to a mate makes it
- * listen until you pause, and a finished reply makes it happy for a beat.
- */
 export function useMateMoods(replies: Record<string, Reply>) {
   const [typingTo, setTypingTo] = useState<string | null>(null);
   const [happy, setHappy] = useState<ReadonlySet<string>>(new Set());
@@ -19,7 +15,6 @@ export function useMateMoods(replies: Record<string, Reply>) {
     previous.current = replies;
     if (!done.length) return;
     setHappy((current) => new Set([...current, ...done]));
-    // Each beat ends on its own: a later reply mustn't cancel an earlier mate's beat.
     const timer = setTimeout(() => {
       happyTimers.current.delete(timer);
       setHappy((current) => new Set([...current].filter((id) => !done.includes(id))));

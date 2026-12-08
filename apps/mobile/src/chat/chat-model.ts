@@ -99,7 +99,6 @@ export function createChatModel(
         ]
           .join("\n")
           .slice(0, 8000);
-        // Only server ids are sent; the API re-checks that each one belongs to this user.
         const attachments =
           message.role === "user"
             ? (message.attachments ?? []).filter((a) => UPLOADED_ID.test(a.id)).map((a) => ({ id: a.id }))
