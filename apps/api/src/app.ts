@@ -52,6 +52,7 @@ import { missionForChat, setMissionStatus } from "./missions.js";
 import { createGroup, createMate, deleteGroup, deleteMate, groupInputSchema, groupUpdateSchema, leaderSetupSchema, listMatesAndGroups, MateError, mateInputSchema, mateUpdateSchema, setupLeader, updateGroup, updateMate } from "./mates.js";
 import { deleteAccount } from "./account.js";
 import { cancelCodeRun, codeCard, ownedCodeRun } from "./code-runs.js";
+import { codeRunItemsSince, codeRunStream, liveEngine, sendCodeMessage } from "./code-session.js";
 import { renderPptx } from "./deck-pptx.js";
 import { cancelDeck, deckFilename, deckView, ownedDeck, startDeckEdit, undoDeck } from "./decks.js";
 import { cancelPage, ownedPage, pageHtmlForOwner, pageView, publicPage, sharePage, undoPage, unsharePage } from "./pages.js";
@@ -96,6 +97,7 @@ import { callDevice, notifyGrants, notifyPaused, pcRegistry, revokePcSecret } fr
 import { internalAuthorized, pcCallSchema, type PcCallReply } from "./pc/pc-call.js";
 import { noticeLinked, pcNotifySchema } from "./pc/pc-notify.js";
 import { listActivity, listDevices, pcUpdateSchema, updateDevice } from "./pc/pc-devices.js";
+import { deviceStore, listSignedInDevices, signOutPhone, type DeviceStore } from "./devices.js";
 import { PcError } from "./pc/pc-link.logic.js";
 import { changeHabit, clearHabits, habitChangeSchema, habitSettingsSchema, HabitSettingsError, listHabits, removeHabit, removeTopic, saveHabitSettings } from "./habits/manage.js";
 
@@ -115,6 +117,7 @@ type Dependencies = {
   executeLiveRun(id: string, signal: AbortSignal, shouldHandoff: () => "disconnect" | "deadline" | null): Promise<void>;
   runSnapshot(userId: string, id: string, after?: number): ReturnType<typeof runSnapshot>;
   chats: ChatStore;
+  devices: DeviceStore;
 };
 
 const defaults: Dependencies = {
@@ -141,6 +144,7 @@ const defaults: Dependencies = {
   },
   runSnapshot,
   chats: createChatStore(),
+  devices: deviceStore,
 };
 
 const failure = (code: string, message: string, requestId: string) => ({
@@ -737,6 +741,14 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       await getDb().insert(deviceTokens).values({ ...settings, clerkUserId: c.get("userId"), updatedAt: new Date() }).onConflictDoUpdate({ target: deviceTokens.token, set: { ...settings, updatedAt: new Date() }, setWhere: eq(deviceTokens.clerkUserId, c.get("userId")) });
       return c.json({ ok: true });
     })
+    // Where you're signed in (Settings → Account): phones by a hash of their push token, never the token itself.
+    .get("/v1/devices", auth, async (c) => {
+      const userId = c.get("userId");
+      return c.json(await listSignedInDevices(userId, (deviceId) => pcRegistry.online(deviceId, userId), dependencies.devices));
+    })
+    // Signs a phone out of notifications (turns them off, as the phone's own switch does).
+    .delete("/v1/devices/phone/:id", auth, async (c) =>
+      (await signOutPhone(c.get("userId"), c.req.param("id"), dependencies.devices)) ? c.json({ ok: true }) : c.json(failure("NOT_FOUND", "Phone not found", c.get("requestId")), 404))
     .post("/v1/attachments", bodyLimit({ maxSize: MAX_ATTACHMENT_BYTES + 64_000, onError: (c) => c.json(failure("TOO_LARGE", "Files must be 4 MB or smaller", c.get("requestId")), 413) }), auth, async (c) => {
       const body = await c.req.parseBody().catch(() => null);
       const file = body?.file;
@@ -958,6 +970,47 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid run", c.get("requestId")), 400);
       const run = await cancelCodeRun(c.get("userId"), c.req.param("id"));
       return run ? c.json({ card: codeCard(run) }) : c.json(failure("CONFLICT", "This run has already finished.", c.get("requestId")), 409);
+    })
+    // The run's timeline: every command, edit, reply and approval (`CodeItem`s).
+    .get("/v1/code-runs/:id/items", auth, async (c) => {
+      if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid run", c.get("requestId")), 400);
+      const run = await ownedCodeRun(c.get("userId"), c.req.param("id"));
+      if (!run) return c.json(failure("NOT_FOUND", "Run not found", c.get("requestId")), 404);
+      const { items } = await codeRunItemsSince(run.id);
+      return c.json({ items, status: run.status });
+    })
+    .get("/v1/code-runs/:id/stream", auth, async (c) => {
+      if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid run", c.get("requestId")), 400);
+      const userId = c.get("userId");
+      const run = await ownedCodeRun(userId, c.req.param("id"));
+      if (!run) return c.json(failure("NOT_FOUND", "Run not found", c.get("requestId")), 404);
+      return c.body(codeRunStream(run, () => ownedCodeRun(userId, run.id), c.req.raw.signal), 200, {
+        "content-type": "text/event-stream; charset=utf-8",
+        "cache-control": "no-cache, no-transform",
+        "x-accel-buffering": "no",
+      });
+    })
+    // A message while the run works: the coder takes it at its next safe point.
+    .post("/v1/code-runs/:id/messages", auth, async (c) => {
+      if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid run", c.get("requestId")), 400);
+      const body = z.object({ text: z.string().trim().min(1).max(4_000) }).safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json(failure("INVALID_REQUEST", "Write a message.", c.get("requestId")), 400);
+      const run = await ownedCodeRun(c.get("userId"), c.req.param("id"));
+      if (!run) return c.json(failure("NOT_FOUND", "Run not found", c.get("requestId")), 404);
+      if (!run.engineUrl) return c.json(failure("CONFLICT", "The coder isn’t working on this run any more. Ask your mate for a follow-up instead.", c.get("requestId")), 409);
+      return c.json({ item: await sendCodeMessage(run, body.data.text) });
+    })
+    .post("/v1/code-runs/:id/approvals/:requestId", auth, async (c) => {
+      if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid run", c.get("requestId")), 400);
+      const body = z.object({ decision: z.enum(["accept", "acceptAlways", "decline"]) }).safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json(failure("INVALID_REQUEST", "Say accept or decline.", c.get("requestId")), 400);
+      if (!/^[A-Za-z0-9_-]{1,100}$/.test(c.req.param("requestId"))) return c.json(failure("INVALID_ID", "Invalid request", c.get("requestId")), 400);
+      const run = await ownedCodeRun(c.get("userId"), c.req.param("id"));
+      if (!run) return c.json(failure("NOT_FOUND", "Run not found", c.get("requestId")), 404);
+      const engine = liveEngine(run);
+      if (!engine) return c.json(failure("CONFLICT", "This run has already finished.", c.get("requestId")), 409);
+      await engine.respond(c.req.param("requestId"), body.data.decision);
+      return c.json({ ok: true });
     })
     .get("/v1/decks/:id", auth, async (c) => {
       const row = await ownedDeck(c.get("userId"), c.req.param("id"));

@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import { forgetAccount, OfflineAccountContext, saveAccount, savedAccount, useAuth, useOnline } from "./auth/account.ts";
 import { AuthProvider } from "./auth/AuthProvider.tsx";
 import { useLeaderSetup } from "./auth/useLeaderSetup.ts";
-import type { SampleProfile } from "./data/sampleCrew.ts";
 import { useCrew } from "./remote/crew.ts";
 import { DataProvider, useForgetData } from "./remote/DataProvider.tsx";
 import { forgetMessagePins } from "./remote/messagePins.ts";
@@ -63,8 +62,6 @@ function Session() {
   );
 }
 
-type Joined = { profile: SampleProfile };
-
 function SignedIn({ userId }: { userId: string }) {
   const { signOut } = useAuth();
   const { user } = useUser();
@@ -72,7 +69,8 @@ function SignedIn({ userId }: { userId: string }) {
   const signOutPc = useSignOutPc();
   const client = useQueryClient();
   const setup = useLeaderSetup();
-  const [joined, setJoined] = useState<Joined | null>(null);
+  // Set up just now: the new crew has no projects yet.
+  const [joined, setJoined] = useState(false);
   const saved = savedAccount();
   const email = user?.primaryEmailAddress?.emailAddress ?? (saved?.id === userId ? saved.email : undefined);
   const you = user?.firstName || user?.primaryEmailAddress?.emailAddress.split("@")[0] || (saved?.id === userId ? saved.name : "") || "there";
@@ -98,7 +96,7 @@ function SignedIn({ userId }: { userId: string }) {
           onFinish={(result) => {
             startCoding(preferenceFromOnboarding(result.codes));
             void client.invalidateQueries({ queryKey: ["mates"] });
-            setJoined({ profile: result.profile });
+            setJoined(true);
           }}
         />
       )}
@@ -106,7 +104,8 @@ function SignedIn({ userId }: { userId: string }) {
   );
 }
 
-function Workspace({ you, email, joined, onSignOut }: { you: string; email: string | undefined; joined: Joined | null; onSignOut: () => void }) {
+
+function Workspace({ you, email, joined, onSignOut }: { you: string; email: string | undefined; joined: boolean; onSignOut: () => void }) {
   const live = useCrew();
   const online = useOnline();
   const { isLoaded } = useClerkAuth();
@@ -127,7 +126,7 @@ function Workspace({ you, email, joined, onSignOut }: { you: string; email: stri
           Offline · showing what’s saved. Sending waits until you’re back.
         </p>
       )}
-      <AppLayout you={you} email={email} crew={live.crew} unread={live.unread} onSeen={live.markSeen} profile={joined?.profile} hasProjects={joined ? false : undefined} onSignOut={onSignOut} />
+      <AppLayout you={you} email={email} crew={live.crew} unread={live.unread} onSeen={live.markSeen} hasProjects={joined ? false : undefined} onSignOut={onSignOut} />
     </>
   );
 }

@@ -2,7 +2,8 @@ import { summarise } from "./code-summary.js";
 import { randomUUID } from "node:crypto";
 import { tasks } from "@trigger.dev/sdk";
 import { and, desc, eq, inArray, lt } from "drizzle-orm";
-import { assertPushable, branchName, checkDiff, coderPrompt, compareWithBaseline, detectChecks, installFallback, pullRequestBody, pullRequestUpdate, readCoderEvent, resolveRepo, type RepoChecks } from "./code-plan.js";
+import { assertPushable, branchName, checkDiff, coderPrompt, compareWithBaseline, detectChecks, installFallback, pullRequestBody, pullRequestUpdate, resolveRepo, type RepoChecks } from "./code-plan.js";
+import { CoderFailure, startCoder, type Coder, type CoderInput } from "./code-session.js";
 import { attachComputer, bootComputer, computerConfigured, gitAuthEnv, WORKDIR, type Computer } from "./computer.js";
 import { getDb } from "./db/client.js";
 import { chatMessages, chats, codeCheckBaselines, codeRuns, type CodeActivity, type CodeCheck, type CodeNote, type CodeRunStatus } from "./db/schema.js";
@@ -21,8 +22,7 @@ export type CodeRun = typeof codeRuns.$inferSelect;
 const ACTIVE: CodeRunStatus[] = ["queued", "cloning", "coding", "checking", "pushing"];
 const FIX_ROUNDS = 3;
 const ACTIVITY_LINES = 40;
-const MODEL_RETRIES = 3;
-const QUIET_MS = 15 * 60_000;
+
 export const RUN_BUDGET_MS = 50 * 60_000;
 const ROUND_MIN_MS = 8 * 60_000;
 const TURN_MAX_MS = 30 * 60_000;
@@ -146,6 +146,7 @@ export type RunStore = {
 export type RunDeps = {
   store: RunStore;
   boot(runId: string): Promise<Computer>;
+  startCoder(computer: Computer, input: CoderInput): Promise<Coder>;
   github: { repoToken: typeof repoToken; botIdentity: typeof botIdentity; openPullRequest: typeof openPullRequest };
   keys: { create(runId: string, limitUsd: number): Promise<RunKey>; usage(key: RunKey | null): Promise<number | null>; remove(key: RunKey | null): Promise<void> };
   cap(userId: string): Promise<number>;
@@ -167,6 +168,7 @@ const dbStore: RunStore = {
 const realDeps = (): RunDeps => ({
   store: dbStore,
   boot: (runId) => bootComputer(runId),
+  startCoder,
   github: { repoToken, botIdentity, openPullRequest },
   keys: { create: createRunKey, usage: runKeyUsage, remove: deleteRunKey },
   cap: codeRunCap,
@@ -313,6 +315,7 @@ export async function executeCodeRun(id: string, signal: AbortSignal, deps: RunD
   const left = () => RUN_BUDGET_MS - (deps.now() - startedAt);
   const update = (values: Partial<CodeRun>) => deps.store.update(id, values);
   let computer: Computer | null = null;
+  let coder: Coder | null = null;
   let runKey: RunKey | null = null;
   let bootedAt: number | null = null;
   const cancel = watchCancel(id, () => computer, signal, deps.store);
@@ -323,7 +326,6 @@ export async function executeCodeRun(id: string, signal: AbortSignal, deps: RunD
     const git = { env: gitAuthEnv(token), secrets: [token] };
     runKey = await deps.keys.create(id, await deps.cap(run.clerkUserId));
     if (runKey.hash) await update({ runKeyHash: runKey.hash });
-    const secrets = [token, runKey.key];
 
     await update({ status: "cloning" });
     log.add("Starting the computer");
@@ -338,7 +340,9 @@ export async function executeCodeRun(id: string, signal: AbortSignal, deps: RunD
     if (setup.installFailed) await update({ installFailed: true });
     cancel.check();
 
-    await computer.writeFile("/root/.config/opencode/opencode.json", JSON.stringify({ $schema: "https://opencode.ai/config.json", autoupdate: false, share: "disabled", permission: { edit: "allow", bash: "allow", webfetch: "allow" } }));
+    log.add("Starting the coder");
+    coder = await deps.startCoder(computer, { run, key: runKey.key, log, onLive: (engineUrl, engineSession) => update({ engineUrl, engineSession }) });
+    cancel.check();
     let failures: CodeCheck[] = [];
     let alreadyFailing: CodeCheck[] = [];
     let results: CodeCheck[] = [];
@@ -350,10 +354,11 @@ export async function executeCodeRun(id: string, signal: AbortSignal, deps: RunD
         break;
       }
       await update({ status: "coding" });
-      log.add(round ? `Fixing ${failures.map((check) => check.name).join(", ")} (try ${round} of ${FIX_ROUNDS})` : "Starting the coder");
+      if (round) log.add(`Fixing ${failures.map((check) => check.name).join(", ")} (try ${round} of ${FIX_ROUNDS})`);
       const brief = { task: run.task, rules: setup.rules, checks: setup.checks, failures, installFailed: setup.installFailed };
       const turnMs = Math.max(60_000, Math.min(TURN_MAX_MS, left() - WRAP_UP_MS));
-      coderNotes = await writeCode(computer, { prompt: coderPrompt(brief), resume: round ? coderPrompt({ ...brief, continued: true }) : undefined, key: runKey.key, secrets, log, timeoutMs: turnMs });
+      // A fix round is a later turn in the same session, which still holds what the coder read.
+      coderNotes = await coder.turn(coderPrompt(round ? { ...brief, continued: true } : brief), turnMs);
       cancel.check();
       if (!setup.checks.length) break;
       await update({ status: "checking" });
@@ -408,13 +413,16 @@ export async function executeCodeRun(id: string, signal: AbortSignal, deps: RunD
     await update({
       status: stopped ? "cancelled" : "failed",
       notes,
-      error: stopped ? null : error instanceof RunFailure ? error.message : "Something went wrong on the computer. Nothing was pushed.",
+      error: stopped ? null : error instanceof RunFailure || error instanceof CoderFailure ? error.message : "Something went wrong on the computer. Nothing was pushed.",
     });
-    if (!stopped && !(error instanceof RunFailure)) console.error("code_run_failed", { id, error: error instanceof Error ? error.message : String(error) });
+    if (!stopped && !(error instanceof RunFailure) && !(error instanceof CoderFailure)) console.error("code_run_failed", { id, error: error instanceof Error ? error.message : String(error) });
   } finally {
+    await coder?.close().catch(() => undefined);
     await log.flush();
     cancel.dispose();
     await computer?.shutdown();
+    // The coder is gone with its sandbox: nothing can reach it any more.
+    await update({ engineUrl: null, engineSession: null }).catch(() => undefined);
     await settleRun(deps, run, runKey, bootedAt === null ? null : Math.round((deps.now() - bootedAt) / 1000));
     await deps.announce(id).catch(() => undefined);
   }
@@ -427,61 +435,6 @@ async function settleRun(deps: Pick<RunDeps, "keys" | "store" | "record">, run: 
   if (sandboxSeconds !== null)
     await deps.record({ userId: run.clerkUserId, source: "code", provider: "modal", ref: run.id, seconds: sandboxSeconds, costMicros: perMinute("SANDBOX_MINUTE", sandboxSeconds), estimated, key: `code:${run.id}:sandbox` });
   await deps.keys.remove(runKey);
-}
-
-async function writeCode(computer: Computer, { prompt, resume, key, secrets, log, timeoutMs }: { prompt: string; resume?: string; key: string; secrets: string[]; log: ActivityLog; timeoutMs: number }) {
-  // stdin is closed: some opencode builds wait to read piped input from an open one.
-  const command = (flags: string) => `opencode run ${flags}-m openrouter/${CODE_MODEL} "$(cat /work/prompt.md)" < /dev/null`;
-  const options = { env: { OPENROUTER_API_KEY: key }, secrets, timeoutMs };
-  const attempts = [...(resume ? [{ flags: "--format json --continue ", prompt: resume }] : []), { flags: "--format json ", prompt }];
-  for (const attempt of attempts) {
-    await computer.writeFile("/work/prompt.md", attempt.prompt);
-    const said: string[] = [];
-    let events = 0;
-    let stopped: string | null = null;
-    let heard = Date.now();
-    const stop = (reason: string) => {
-      if (stopped) return;
-      stopped = reason;
-      void computer.run("pkill -f 'opencode run' || true", { cwd: "/work" }).catch(() => undefined);
-    };
-    const watchdog = setInterval(() => {
-      if (Date.now() - heard > QUIET_MS) stop("The coder stopped responding for 15 minutes.");
-    }, 30_000);
-    try {
-      const result = await computer.run(command(attempt.flags), {
-        ...options,
-        onLine: (line) => {
-          heard = Date.now();
-          if (line.trimStart().startsWith("{")) events++;
-          const event = readCoderEvent(line, WORKDIR);
-          if (event.activity) log.add(event.activity);
-          if (event.text) said.push(event.text);
-          if (event.retry && event.retry.attempt >= MODEL_RETRIES) stop(`The coding model (${CODE_MODEL}) keeps failing${event.retry.message ? `: ${event.retry.message}` : ""}.`);
-          if (event.failure) stop(`The coder stopped: ${event.failure}`);
-        },
-      });
-      if (stopped) throw new RunFailure(`${stopped} Nothing was pushed.`);
-      if (result.code === 0 || events) return said.join("\n") || result.output;
-      const why = coderError(result.output);
-      if (why) log.add(`The coder couldn't start: ${why}`);
-    } finally {
-      clearInterval(watchdog);
-    }
-  }
-  log.add("Writing the code");
-  const plain = await computer.run(command(""), options);
-  if (plain.code !== 0) {
-    const why = coderError(plain.output);
-    throw new RunFailure(`The coder couldn't run (${CODE_MODEL})${why ? `: ${why}` : "."} Nothing was pushed.`);
-  }
-  return plain.output;
-}
-
-function coderError(output: string) {
-  const lines = output.replace(/\x1b\[[0-9;]*m/g, "").split("\n").map((line) => line.trim()).filter(Boolean);
-  const line = [...lines].reverse().find((candidate) => /error|fail|not found|denied|unauthori[sz]ed|forbidden|invalid|refused/i.test(candidate)) ?? lines.at(-1) ?? "";
-  return line.slice(0, 200);
 }
 
 async function requesterName(userId: string) {

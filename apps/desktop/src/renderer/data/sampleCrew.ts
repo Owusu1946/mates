@@ -102,5 +102,3 @@ export const REPOS: Repo[] = [
 ];
 
 export const LEAD_ID = "lead";
-
-export type SampleProfile = { bio: string; memories: string[] };
