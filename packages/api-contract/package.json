@@ -8,7 +8,8 @@
     "./chat-mentions": "./src/chat-mentions.ts"
   },
   "dependencies": {
-    "@expojet/api": "workspace:*"
+    "@expojet/api": "workspace:*",
+    "@muse-clone/code-core": "workspace:*"
   },
   "scripts": {
     "typecheck": "tsrs --noEmit",

@@ -17,6 +17,7 @@ import {
   real,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
+import type { CodeItem } from "@muse-clone/code-core";
 import type { DeckMeta, Slide, Source, ThemeInput } from "@muse-clone/decks";
 import type { AppAppUse, AppUse, PageDoc, PageKind } from "@muse-clone/pages";
 import type { PlanId } from "../usage/plans.js";
@@ -723,6 +724,12 @@ export const codeRuns = pgTable("code_runs", {
   prUrl: text("pr_url"),
   summary: text("summary"),
   sandboxId: text("sandbox_id"),
+  /**
+   * Where the coder listens while the run is live, and its session, so a message or an approval
+   * from the app reaches it. Its password is derived from the run id, never stored (`code-session.ts`).
+   */
+  engineUrl: text("engine_url"),
+  engineSession: text("engine_session"),
   /** The run's OpenRouter key, by hash, so a run the worker lost can still be cleaned up. */
   runKeyHash: text("run_key_hash"),
   /** Opened as a draft: checks still failing, or the run ran out of time. */
@@ -736,6 +743,26 @@ export const codeRuns = pgTable("code_runs", {
   index("code_runs_user_idx").on(t.clerkUserId, t.createdAt),
   // Two runs pushing to one branch would race; a follow-up waits for the active run to end.
   uniqueIndex("code_runs_active_branch_idx").on(t.repo, t.branch).where(sql`status IN ('queued','cloning','coding','checking','pushing')`),
+]);
+
+/**
+ * What a coding run did, one row per command, edit, search, reply or approval (`CodeItem` in
+ * @muse-clone/code-core). A row is replaced as the thing it describes moves on.
+ */
+export const codeRunItems = pgTable("code_run_items", {
+  runId: uuid("run_id").notNull().references(() => codeRuns.id, { onDelete: "cascade" }),
+  itemId: text("item_id").notNull(),
+  /** Order of first appearance, so the timeline reads in the order things started. */
+  seq: integer("seq").notNull(),
+  turn: integer("turn").notNull(),
+  type: text("type").notNull(),
+  status: text("status").notNull(),
+  item: jsonb("item").$type<CodeItem>().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [
+  primaryKey({ columns: [t.runId, t.itemId] }),
+  // The live view asks for what changed since it last looked.
+  index("code_run_items_updated_idx").on(t.runId, t.updatedAt),
 ]);
 
 /** A repo's check results on one commit, so later runs on the same base skip re-running them. */

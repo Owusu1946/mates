@@ -1,0 +1,105 @@
+import assert from "node:assert/strict";
+import { test } from "vitest";
+import { OpencodeItemMapper } from "./events.js";
+
+const SESSION = "ses_1";
+const ev = (type, properties) => ({ id: `evt_${type}_${Math.random()}`, type, properties });
+const tool = (id, name, state) => ev("message.part.updated", { sessionID: SESSION, time: 0, part: { id, sessionID: SESSION, messageID: "msg_a", type: "tool", callID: "c1", tool: name, state } });
+
+function mapper() {
+  const m = new OpencodeItemMapper(SESSION);
+  m.beginTurn();
+  return m;
+}
+
+test("the user's own words are not a reply; the coder's are, and they grow with deltas", () => {
+  const m = mapper();
+  m.map(ev("message.updated", { sessionID: SESSION, info: { id: "msg_u", sessionID: SESSION, role: "user", time: { created: 1 } } }));
+  const user = m.map(ev("message.part.updated", { sessionID: SESSION, time: 0, part: { id: "p0", sessionID: SESSION, messageID: "msg_u", type: "text", text: "add dark mode" } }));
+  assert.deepEqual(user.items, []);
+
+  m.map(ev("message.updated", { sessionID: SESSION, info: { id: "msg_a", sessionID: SESSION, role: "assistant", time: { created: 2 } } }));
+  const first = m.map(ev("message.part.updated", { sessionID: SESSION, time: 0, part: { id: "p1", sessionID: SESSION, messageID: "msg_a", type: "text", text: "On it", time: { start: 1000 } } }));
+  assert.equal(first.items[0].type, "assistant_message");
+  assert.equal(first.items[0].status, "running");
+  const more = m.map(ev("message.part.delta", { sessionID: SESSION, messageID: "msg_a", partID: "p1", field: "text", delta: ", adding a toggle." }));
+  assert.equal(more.items[0].text, "On it, adding a toggle.");
+  assert.equal(more.items[0].turn, 1);
+});
+
+test("a command that exits non-zero failed, even though opencode calls it completed", () => {
+  const m = mapper();
+  const { items } = m.map(tool("t1", "bash", { status: "completed", input: { command: "pnpm test" }, output: "1 failing", title: "Run tests", metadata: { exit: 1 }, time: { start: 1, end: 2 } }));
+  assert.equal(items[0].type, "command_execution");
+  assert.equal(items[0].status, "failed");
+  assert.equal(items[0].input, "pnpm test");
+  assert.equal(items[0].exitCode, 1);
+});
+
+test("an edit carries its diff and line counts", () => {
+  const m = mapper();
+  const diff = "--- a/x.ts\n+++ b/x.ts\n-old\n+new\n+more";
+  const { items } = m.map(tool("t2", "edit", { status: "completed", input: { filePath: "src/x.ts" }, output: "", title: "src/x.ts", metadata: { diff }, time: { start: 1, end: 2 } }));
+  assert.equal(items[0].type, "file_change");
+  assert.equal(items[0].fileName, "src/x.ts");
+  assert.equal(items[0].additions, 2);
+  assert.equal(items[0].deletions, 1);
+});
+
+test("a new file counts every line as added; a pending command shows no input yet", () => {
+  const m = mapper();
+  const written = m.map(tool("t5", "write", { status: "completed", input: { filePath: "hello.txt", content: "hi\nthere\n" }, output: "", title: "hello.txt", metadata: {}, time: { start: 1, end: 2 } }));
+  assert.equal(written.items[0].additions, 2);
+  assert.equal(written.items[0].deletions, 0);
+  const pending = m.map(tool("t6", "bash", { status: "pending", input: {}, raw: "" }));
+  assert.equal(pending.items[0].input, "");
+});
+
+test("a stopped tool reads as interrupted, not failed", () => {
+  const m = mapper();
+  const { items } = m.map(tool("t3", "bash", { status: "error", input: { command: "sleep 99" }, error: "Tool execution aborted", time: { start: 1, end: 2 } }));
+  assert.equal(items[0].status, "interrupted");
+});
+
+test("an approval waits, and says what it's about", () => {
+  const m = mapper();
+  const { items } = m.map(ev("permission.asked", { id: "per_1", sessionID: SESSION, permission: "bash", patterns: ["rm -rf dist"], metadata: {}, always: [] }));
+  assert.equal(items[0].type, "approval");
+  assert.equal(items[0].status, "waiting");
+  assert.equal(items[0].kind, "command");
+  assert.deepEqual(items[0].patterns, ["rm -rf dist"]);
+  const answered = m.map(ev("permission.replied", { sessionID: SESSION, requestID: "per_1", reply: "reject" }));
+  assert.equal(answered.items[0].status, "completed");
+  assert.equal(answered.items[0].decision, "decline");
+});
+
+test("idle ends the turn, Stop reads as interrupted, and a real error says why", () => {
+  assert.deepEqual(mapper().map(ev("session.idle", { sessionID: SESSION })).settled, { status: "completed" });
+  assert.deepEqual(mapper().map(ev("session.error", { sessionID: SESSION, error: { name: "MessageAbortedError", data: { message: "aborted" } } })).settled, { status: "interrupted" });
+  const failed = mapper().map(ev("session.error", { sessionID: SESSION, error: { name: "APIError", data: { message: "Insufficient credits", isRetryable: false } } }));
+  assert.equal(failed.settled.status, "failed");
+  assert.equal(failed.settled.error, "Insufficient credits");
+  assert.equal(failed.items[0].type, "error");
+});
+
+test("a Stop settles whatever the turn left running", () => {
+  const m = mapper();
+  m.map(tool("t7", "bash", { status: "running", input: { command: "sleep 30" }, title: "sleep", time: { start: 1 } }));
+  const stopped = m.map(ev("session.error", { sessionID: SESSION, error: { name: "MessageAbortedError", data: { message: "aborted" } } }));
+  assert.equal(stopped.settled.status, "interrupted");
+  assert.deepEqual(stopped.items.map((item) => [item.id, item.status]), [["t7", "interrupted"]]);
+  // Nothing is settled twice.
+  assert.deepEqual(m.map(ev("session.idle", { sessionID: SESSION })).items, []);
+});
+
+test("other sessions' events are left out", () => {
+  const m = mapper();
+  assert.deepEqual(m.map(ev("session.idle", { sessionID: "ses_child" })), { items: [] });
+  const child = ev("message.part.updated", { sessionID: "ses_child", time: 0, part: { id: "x", sessionID: "ses_child", messageID: "m", type: "tool", callID: "c", tool: "bash", state: { status: "pending", input: {}, raw: "" } } });
+  assert.deepEqual(m.map(child).items, []);
+});
+
+test("retries are reported so the run can decide when to give up", () => {
+  const { retry } = mapper().map(ev("session.status", { sessionID: SESSION, status: { type: "retry", attempt: 3, message: "Rate limited", next: 0 } }));
+  assert.deepEqual(retry, { attempt: 3, message: "Rate limited" });
+});
