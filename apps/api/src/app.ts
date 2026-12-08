@@ -52,6 +52,7 @@ import { missionForChat, setMissionStatus } from "./missions.js";
 import { createGroup, createMate, deleteGroup, deleteMate, groupInputSchema, groupUpdateSchema, leaderSetupSchema, listMatesAndGroups, MateError, mateInputSchema, mateUpdateSchema, setupLeader, updateGroup, updateMate } from "./mates.js";
 import { deleteAccount } from "./account.js";
 import { cancelCodeRun, codeCard, ownedCodeRun } from "./code-runs.js";
+import { codeRunItemsSince, codeRunStream, liveEngine, sendCodeMessage } from "./code-session.js";
 import { renderPptx } from "./deck-pptx.js";
 import { cancelDeck, deckFilename, deckView, ownedDeck, startDeckEdit, undoDeck } from "./decks.js";
 import { cancelPage, ownedPage, pageHtmlForOwner, pageView, publicPage, sharePage, undoPage, unsharePage } from "./pages.js";
@@ -1007,6 +1008,47 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid run", c.get("requestId")), 400);
       const run = await cancelCodeRun(c.get("userId"), c.req.param("id"));
       return run ? c.json({ card: codeCard(run) }) : c.json(failure("CONFLICT", "This run has already finished.", c.get("requestId")), 409);
+    })
+    // The run's timeline: every command, edit, reply and approval (`CodeItem`s).
+    .get("/v1/code-runs/:id/items", auth, async (c) => {
+      if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid run", c.get("requestId")), 400);
+      const run = await ownedCodeRun(c.get("userId"), c.req.param("id"));
+      if (!run) return c.json(failure("NOT_FOUND", "Run not found", c.get("requestId")), 404);
+      const { items } = await codeRunItemsSince(run.id);
+      return c.json({ items, status: run.status });
+    })
+    .get("/v1/code-runs/:id/stream", auth, async (c) => {
+      if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid run", c.get("requestId")), 400);
+      const userId = c.get("userId");
+      const run = await ownedCodeRun(userId, c.req.param("id"));
+      if (!run) return c.json(failure("NOT_FOUND", "Run not found", c.get("requestId")), 404);
+      return c.body(codeRunStream(run, () => ownedCodeRun(userId, run.id), c.req.raw.signal), 200, {
+        "content-type": "text/event-stream; charset=utf-8",
+        "cache-control": "no-cache, no-transform",
+        "x-accel-buffering": "no",
+      });
+    })
+    // A message while the run works: the coder takes it at its next safe point.
+    .post("/v1/code-runs/:id/messages", auth, async (c) => {
+      if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid run", c.get("requestId")), 400);
+      const body = z.object({ text: z.string().trim().min(1).max(4_000) }).safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json(failure("INVALID_REQUEST", "Write a message.", c.get("requestId")), 400);
+      const run = await ownedCodeRun(c.get("userId"), c.req.param("id"));
+      if (!run) return c.json(failure("NOT_FOUND", "Run not found", c.get("requestId")), 404);
+      if (!run.engineUrl) return c.json(failure("CONFLICT", "The coder isn’t working on this run any more. Ask your mate for a follow-up instead.", c.get("requestId")), 409);
+      return c.json({ item: await sendCodeMessage(run, body.data.text) });
+    })
+    .post("/v1/code-runs/:id/approvals/:requestId", auth, async (c) => {
+      if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid run", c.get("requestId")), 400);
+      const body = z.object({ decision: z.enum(["accept", "acceptAlways", "decline"]) }).safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json(failure("INVALID_REQUEST", "Say accept or decline.", c.get("requestId")), 400);
+      if (!/^[A-Za-z0-9_-]{1,100}$/.test(c.req.param("requestId"))) return c.json(failure("INVALID_ID", "Invalid request", c.get("requestId")), 400);
+      const run = await ownedCodeRun(c.get("userId"), c.req.param("id"));
+      if (!run) return c.json(failure("NOT_FOUND", "Run not found", c.get("requestId")), 404);
+      const engine = liveEngine(run);
+      if (!engine) return c.json(failure("CONFLICT", "This run has already finished.", c.get("requestId")), 409);
+      await engine.respond(c.req.param("requestId"), body.data.decision);
+      return c.json({ ok: true });
     })
     .get("/v1/decks/:id", auth, async (c) => {
       const row = await ownedDeck(c.get("userId"), c.req.param("id"));
