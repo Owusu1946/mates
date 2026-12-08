@@ -341,14 +341,11 @@ export const REPLIES: Record<string, string[]> = {
   akua: ["Let me check your spending first.", "You've spent GH¢1,840 on packaging this month, under your limit."],
 };
 
-export type SampleProfile = { bio: string; memories: string[] };
-
 export type Crew = {
   you: string;
   mates: Mate[];
   chats: Chat[];
   messages: Record<string, Message[]>;
-  profile?: SampleProfile;
   /** Whether this workspace has projects connected (the sample does; someone new doesn't yet). */
   hasProjects?: boolean;
 };
