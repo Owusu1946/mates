@@ -32,8 +32,13 @@ export type Computer = {
   run(command: string, options?: { env?: Record<string, string>; timeoutMs?: number; cwd?: string; secrets?: string[]; onLine?: (line: string) => void }): Promise<CommandResult>;
   writeFile(path: string, content: string): Promise<void>;
   readFile(path: string): Promise<string | null>;
+  /** The public HTTPS address of a port opened at boot (`ports`). */
+  tunnel(port: number): Promise<string>;
   shutdown(): Promise<void>;
 };
+
+/** Where the coder (`opencode serve`) listens inside the sandbox. */
+export const CODER_PORT = 4096;
 
 export const computerConfigured = () => !!process.env.MODAL_TOKEN_ID && !!process.env.MODAL_TOKEN_SECRET;
 
@@ -41,7 +46,7 @@ export const computerConfigured = () => !!process.env.MODAL_TOKEN_ID && !!proces
  * Boots a fresh sandbox for one run. Nothing secret is set at the sandbox level: tokens are
  * passed to the individual commands that need them, so the coding agent never sees them.
  */
-export async function bootComputer(runId: string, timeoutMs = 60 * 60_000): Promise<Computer> {
+export async function bootComputer(runId: string, timeoutMs = 60 * 60_000, ports: number[] = [CODER_PORT]): Promise<Computer> {
   const app = await modal().apps.fromName(APP_NAME, { createIfMissing: true });
   const image = modal().images.fromRegistry("node:22-bookworm").dockerfileCommands(IMAGE_COMMANDS);
   const sandbox: Sandbox = await modal().sandboxes.create(app, image, {
@@ -51,6 +56,8 @@ export async function bootComputer(runId: string, timeoutMs = 60 * 60_000): Prom
     idleTimeoutMs: 15 * 60_000,
     workdir: "/work",
     tags: { run: runId },
+    // TLS tunnels; whatever listens on them is reachable from outside, so it must check a password.
+    encryptedPorts: ports,
   });
   return wrap(sandbox);
 }
@@ -83,6 +90,11 @@ function wrap(sandbox: Sandbox): Computer {
       const process = await sandbox.exec(["bash", "-lc", `cat '${path}' 2>/dev/null`]);
       const [text, code] = await Promise.all([process.stdout.readText(), process.wait()]);
       return code === 0 ? text : null;
+    },
+    async tunnel(port) {
+      const tunnel = (await sandbox.tunnels(60_000))[port];
+      if (!tunnel) throw new Error(`Port ${port} wasn’t opened when the computer started.`);
+      return tunnel.url;
     },
     async shutdown() {
       await sandbox.terminate().catch(() => undefined);

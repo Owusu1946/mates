@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { executeCodeRun, type CodeRun, type RunDeps } from "./code-runs.js";
+import { CoderFailure } from "./code-session.js";
 import type { CommandResult, Computer } from "./computer.js";
 import type { CodeCheck } from "./db/schema.js";
 
@@ -21,6 +22,8 @@ function harness(options: {
   patch?: string;
   files?: string;
   coderTurnMs?: number;
+  /** The coder fails with this, instead of finishing its turn. */
+  coderFails?: string;
   onBoot?: () => void;
 } = {}) {
   const run = {
@@ -55,10 +58,6 @@ function harness(options: {
     if (command.startsWith("git ls-remote")) return ok("");
     if (command === "git rev-parse HEAD") return ok("abc123\n");
     if (command === "ls -A") return ok("package.json\npnpm-lock.yaml\nsrc");
-    if (command.startsWith("opencode run")) {
-      clock += options.coderTurnMs ?? 60_000;
-      return ok(JSON.stringify({ type: "text", part: { type: "text", text: "Done." } }));
-    }
     if (command in queues) return { code: queues[command]!.shift() === false ? 1 : 0, output: `${command} output` };
     if (command === "git status --porcelain") return ok(" M src/a.ts");
     if (command.includes("> /work/change.patch")) files["/work/change.patch"] = options.patch ?? "+++ b/src/a.ts\n+export const a = 1;";
@@ -79,6 +78,9 @@ function harness(options: {
     async readFile(path) {
       return files[path] ?? null;
     },
+    async tunnel(port) {
+      return `https://sb-1-${port}.modal.host`;
+    },
     async shutdown() {},
   };
   const deps: RunDeps = {
@@ -92,6 +94,18 @@ function harness(options: {
     boot: async () => {
       options.onBoot?.();
       return computer;
+    },
+    startCoder: async (_computer, input) => {
+      await input.onLive("https://sb-1-4096.modal.host", "ses_1");
+      return {
+        async turn() {
+          commands.push(CODER_TURN);
+          if (options.coderFails) throw new CoderFailure(options.coderFails);
+          clock += options.coderTurnMs ?? 60_000;
+          return "Done.";
+        },
+        async close() {},
+      };
     },
     github: {
       repoToken: async () => "ghs_token",
@@ -112,7 +126,8 @@ function harness(options: {
   return { deps, run: () => rows.get(run.id)!, commands, prs, saved, id: run.id };
 }
 
-const coderRuns = (commands: string[]) => commands.filter((c) => c.startsWith("opencode run")).length;
+const CODER_TURN = "(coder turn)";
+const coderRuns = (commands: string[]) => commands.filter((c) => c === CODER_TURN).length;
 const signal = () => new AbortController().signal;
 
 describe("a coding run", () => {
@@ -208,10 +223,16 @@ describe("a coding run", () => {
 
 describe("when the coder itself fails", () => {
   it("says why, instead of blaming the request", async () => {
-    const h = harness({ rules: [[/^opencode run/, { code: 1, output: "Starting…\nError: Model not found: openrouter/openai/gpt-5.6-sol\n" }]] });
+    const h = harness({ coderFails: "The coding model (openai/gpt-5.6-sol) keeps failing: Model not found: openrouter/openai/gpt-5.6-sol. Nothing was pushed." });
     await executeCodeRun(h.id, signal(), h.deps);
     expect(h.run().status).toBe("failed");
     expect(String(h.run().error)).toContain("Model not found: openrouter/openai/gpt-5.6-sol");
     expect(h.commands.some((c) => c.startsWith("git push"))).toBe(false);
+  });
+
+  it("forgets where the coder was once the run ends", async () => {
+    const h = harness();
+    await executeCodeRun(h.id, signal(), h.deps);
+    expect(h.run()).toMatchObject({ engineUrl: null, engineSession: null });
   });
 });
