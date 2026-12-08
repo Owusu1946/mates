@@ -109,6 +109,8 @@ This is master plan D9, rebuilt on what OpenMausBot learned. Four kinds of lendi
 
 ### D. The coding environment
 
+**The build plan:** [coding.md](coding.md) (8 December 2026) adds templates, previews, running apps and Expo, ported from T3 Code.
+
 **Decided (Ken, 23 November 2026): in the plan.** Mates gets a real coding environment on the desktop, as good as T3 Code: you can watch every tool call, command and diff as it happens, steer it, and ship a PR in one click. Code runs can happen **on your own machine**, in a worktree of the checkout you already have, with your own dev setup. The cloud (Modal) still runs code when your computer is off, and **both places show the same view**.
 
 **Also decided (23 November): the mate is the coder, on the user's Mates plan.** No bring-your-own Claude Code or Codex. Mates isn't a harness tool; coding is one thing your crew does, like decks and pages. One coder means:
