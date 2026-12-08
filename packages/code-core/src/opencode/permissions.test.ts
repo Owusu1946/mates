@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
-import { messageId } from "./engine.ts";
-import { approvalKind, permissionReply, permissionRules } from "./permissions.ts";
+import { test } from "vitest";
+import { messageId } from "./engine.js";
+import { approvalKind, permissionReply, permissionRules } from "./permissions.js";
 
 // The last matching rule wins in opencode.
 const decide = (rules, permission, pattern = "x") => rules.filter((rule) => (rule.permission === "*" || rule.permission === permission) && (rule.pattern === "*" || pattern.endsWith(rule.pattern.replace("*", "")))).at(-1)?.action;

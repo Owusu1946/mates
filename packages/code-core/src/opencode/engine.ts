@@ -1,7 +1,7 @@
 import { createOpencodeClient, type OpencodeClient } from "@opencode-ai/sdk/v2/client";
-import type { Engine } from "../engine.ts";
-import { OpencodeItemMapper } from "./events.ts";
-import { permissionReply, permissionRules } from "./permissions.ts";
+import type { Engine } from "../engine.js";
+import { OpencodeItemMapper } from "./events.js";
+import { permissionReply, permissionRules } from "./permissions.js";
 
 export type OpencodeServer = {
   /** Where `opencode serve` listens. */
@@ -57,21 +57,32 @@ export function opencodeEngine(server: OpencodeServer, model: { providerID: stri
 
   return {
     capabilities: { steer: true, interrupt: true, permissionModes: ["supervised", "auto-accept-edits", "full-access"] },
+    async ready(timeoutMs) {
+      const deadline = Date.now() + timeoutMs;
+      for (;;) {
+        const healthy = await client.global.health({ signal: AbortSignal.timeout(5_000) }).then((response) => response.data?.healthy === true, () => false);
+        if (healthy) return;
+        if (Date.now() > deadline) throw new Error("The coder didn’t start in time.");
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      }
+    },
     async openSession({ title, permissionMode }) {
       const created = await client.session.create({ title, permission: permissionRules(permissionMode) });
       attach(created.data!.id);
       return sessionId!;
     },
     attachSession: attach,
-    async *events(signal) {
+    async subscribe(signal) {
       const subscription = await client.event.subscribe(undefined, { signal });
-      for await (const event of subscription.stream) {
-        if (signal.aborted || !mapper) return;
-        if (event.type === "message.updated" && unseenSteers.delete(event.properties.info.id)) continue;
-        const mapped = mapper.map(event);
-        if (mapped.settled?.status === "completed" && unseenSteers.size) delete mapped.settled;
-        if (mapped.items.length || mapped.settled || mapped.retry) yield mapped;
-      }
+      return (async function* () {
+        for await (const event of subscription.stream) {
+          if (signal.aborted || !mapper) return;
+          if (event.type === "message.updated" && unseenSteers.delete(event.properties.info.id)) continue;
+          const mapped = mapper.map(event);
+          if (mapped.settled?.status === "completed" && unseenSteers.size) delete mapped.settled;
+          if (mapped.items.length || mapped.settled || mapped.retry) yield mapped;
+        }
+      })();
     },
     async startTurn(text) {
       const turn = mapper!.beginTurn();

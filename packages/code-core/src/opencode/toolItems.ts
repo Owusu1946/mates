@@ -1,4 +1,4 @@
-import { type CodeItem, type FileChange, outputTail } from "../items.ts";
+import { type CodeItem, type FileChange, outputTail } from "../items.js";
 
 /**
  * One opencode tool call as a timeline row, ported from T3 Code's
@@ -86,7 +86,8 @@ export function toolItem(base: Base, tool: { name: string; input: Record<string,
       return {
         ...base,
         type: "command_execution",
-        input: text(input, "command", "cmd") ?? JSON.stringify(input),
+        // A pending call has no input yet: show nothing rather than "{}".
+        input: text(input, "command", "cmd") ?? (Object.keys(input).length ? JSON.stringify(input) : ""),
         ...(output === undefined ? {} : { output: outputTail(output) }),
         ...(exitCode === undefined ? {} : { exitCode }),
       };
@@ -94,11 +95,14 @@ export function toolItem(base: Base, tool: { name: string; input: Record<string,
     case "file_change": {
       const diff = text(metadata, "diff", "patch") ?? (base.status === "failed" && output?.trim() ? output : undefined);
       const changes = name === "apply_patch" ? patchChanges(metadata) : [];
+      // `write` creates a whole file and reports no diff: every line of it is new.
+      const written = diff === undefined && base.status === "completed" ? text(input, "content") : undefined;
       return {
         ...base,
         type: "file_change",
         fileName: text(input, "filePath", "path", "file") ?? changes[0]?.path ?? name,
         ...(diff === undefined ? {} : { diff: outputTail(diff), ...diffStat(diff) }),
+        ...(written === undefined ? {} : { additions: written.replace(/\n$/, "").split("\n").length, deletions: 0 }),
         ...(changes.length > 1 ? { changes } : {}),
       };
     }

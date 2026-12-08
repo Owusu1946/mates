@@ -22,6 +22,8 @@ export type SearchResult = { fileName: string; line?: number; preview?: string }
 
 export type CodeItem = Base &
   (
+    /** Your words: the task, or a message sent while it works (pending until the coder takes it). */
+    | { type: "user_message"; text: string }
     | { type: "assistant_message"; text: string }
     | { type: "reasoning"; text: string }
     | { type: "command_execution"; input: string; output?: string; exitCode?: number }

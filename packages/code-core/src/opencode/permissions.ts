@@ -1,4 +1,4 @@
-import type { ApprovalDecision, ApprovalKind, PermissionMode } from "../items.ts";
+import type { ApprovalDecision, ApprovalKind, PermissionMode } from "../items.js";
 
 /**
  * opencode's permission rules for each mode, ported from T3 Code's `openCodePermissionRules`

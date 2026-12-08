@@ -1,7 +1,7 @@
 import type { Event, ToolPart } from "@opencode-ai/sdk/v2/client";
-import type { CodeItem, CodeItemStatus } from "../items.ts";
-import { approvalKind } from "./permissions.ts";
-import { commandFailed, toolItem } from "./toolItems.ts";
+import type { CodeItem, CodeItemStatus } from "../items.js";
+import { approvalKind } from "./permissions.js";
+import { commandFailed, toolItem } from "./toolItems.js";
 
 /** How a turn ended. */
 export type Settled = { status: "completed" | "failed" | "interrupted"; error?: string };
@@ -39,6 +39,9 @@ export class OpencodeItemMapper {
   private turn = 0;
   private readonly roles = new Map<string, "user" | "assistant">();
   private readonly texts = new Map<string, CodeItem & { type: "assistant_message" | "reasoning" }>();
+  private readonly approvals = new Map<string, CodeItem & { type: "approval" }>();
+  /** Rows still in progress, settled when the turn ends. */
+  private readonly open = new Map<string, CodeItem>();
 
   private readonly sessionId: string;
 
@@ -51,7 +54,29 @@ export class OpencodeItemMapper {
     return ++this.turn;
   }
 
+  /**
+   * Every way a turn ends settles what it left open, so nothing spins forever after a Stop or an
+   * error (T3 Code's "terminal settlement" rule, docs/internals/03_providers.md).
+   */
   map(event: Event): Mapped {
+    const mapped = this.read(event);
+    for (const item of mapped.items) {
+      if (item.status === "pending" || item.status === "running" || item.status === "waiting") this.open.set(item.id, item);
+      else this.open.delete(item.id);
+    }
+    if (!mapped.settled || !this.open.size) return mapped;
+    const at = new Date().toISOString();
+    const { status } = mapped.settled;
+    const closed = [...this.open.values()].map((item): CodeItem => ({
+      ...item,
+      status: status === "completed" && (item.type === "assistant_message" || item.type === "reasoning") ? "completed" : status === "failed" ? "failed" : "interrupted",
+      completedAt: item.completedAt ?? at,
+    }));
+    this.open.clear();
+    return { ...mapped, items: [...mapped.items, ...closed] };
+  }
+
+  private read(event: Event): Mapped {
     switch (event.type) {
       case "message.updated": {
         if (event.properties.sessionID !== this.sessionId) return { items: [] };
@@ -103,19 +128,27 @@ export class OpencodeItemMapper {
       case "permission.asked": {
         const request = event.properties;
         if (request.sessionID !== this.sessionId) return { items: [] };
-        return {
-          items: [{
-            id: request.id,
-            turn: this.turn,
-            type: "approval",
-            kind: approvalKind(request.permission, typeof request.metadata["tool"] === "string" ? request.metadata["tool"] : undefined),
-            patterns: request.patterns,
-            status: "waiting",
-            title: request.permission,
-            startedAt: new Date().toISOString(),
-            completedAt: null,
-          }],
+        const item: CodeItem & { type: "approval" } = {
+          id: request.id,
+          turn: this.turn,
+          type: "approval",
+          kind: approvalKind(request.permission, typeof request.metadata["tool"] === "string" ? request.metadata["tool"] : undefined),
+          patterns: request.patterns,
+          status: "waiting",
+          title: request.permission,
+          startedAt: new Date().toISOString(),
+          completedAt: null,
         };
+        this.approvals.set(item.id, item);
+        return { items: [item] };
+      }
+      case "permission.replied": {
+        const { sessionID, requestID, reply } = event.properties;
+        const asked = this.approvals.get(requestID);
+        if (sessionID !== this.sessionId || !asked) return { items: [] };
+        this.approvals.delete(requestID);
+        const decision = reply === "once" ? "accept" : reply === "always" ? "acceptAlways" : "decline";
+        return { items: [{ ...asked, status: "completed", decision, completedAt: new Date().toISOString() }] };
       }
       case "session.status": {
         const status = event.properties.status;

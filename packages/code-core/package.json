@@ -9,13 +9,14 @@
   },
   "scripts": {
     "typecheck": "tsrs --noEmit",
-    "test": "node --test \"src/**/*.test.ts\""
+    "test": "vitest run"
   },
   "dependencies": {
     "@opencode-ai/sdk": "1.19.5"
   },
   "devDependencies": {
     "@types/node": "^24.19.1",
-    "tsrs": "7.1.0-beta.tsrs5"
+    "tsrs": "7.1.0-beta.tsrs5",
+    "vitest": "^3.2.4"
   }
 }

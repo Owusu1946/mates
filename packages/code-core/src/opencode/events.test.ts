@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
-import { OpencodeItemMapper } from "./events.ts";
+import { test } from "vitest";
+import { OpencodeItemMapper } from "./events.js";
 
 const SESSION = "ses_1";
 const ev = (type, properties) => ({ id: `evt_${type}_${Math.random()}`, type, properties });
@@ -46,6 +46,15 @@ test("an edit carries its diff and line counts", () => {
   assert.equal(items[0].deletions, 1);
 });
 
+test("a new file counts every line as added; a pending command shows no input yet", () => {
+  const m = mapper();
+  const written = m.map(tool("t5", "write", { status: "completed", input: { filePath: "hello.txt", content: "hi\nthere\n" }, output: "", title: "hello.txt", metadata: {}, time: { start: 1, end: 2 } }));
+  assert.equal(written.items[0].additions, 2);
+  assert.equal(written.items[0].deletions, 0);
+  const pending = m.map(tool("t6", "bash", { status: "pending", input: {}, raw: "" }));
+  assert.equal(pending.items[0].input, "");
+});
+
 test("a stopped tool reads as interrupted, not failed", () => {
   const m = mapper();
   const { items } = m.map(tool("t3", "bash", { status: "error", input: { command: "sleep 99" }, error: "Tool execution aborted", time: { start: 1, end: 2 } }));
@@ -59,6 +68,9 @@ test("an approval waits, and says what it's about", () => {
   assert.equal(items[0].status, "waiting");
   assert.equal(items[0].kind, "command");
   assert.deepEqual(items[0].patterns, ["rm -rf dist"]);
+  const answered = m.map(ev("permission.replied", { sessionID: SESSION, requestID: "per_1", reply: "reject" }));
+  assert.equal(answered.items[0].status, "completed");
+  assert.equal(answered.items[0].decision, "decline");
 });
 
 test("idle ends the turn, Stop reads as interrupted, and a real error says why", () => {
@@ -68,6 +80,16 @@ test("idle ends the turn, Stop reads as interrupted, and a real error says why",
   assert.equal(failed.settled.status, "failed");
   assert.equal(failed.settled.error, "Insufficient credits");
   assert.equal(failed.items[0].type, "error");
+});
+
+test("a Stop settles whatever the turn left running", () => {
+  const m = mapper();
+  m.map(tool("t7", "bash", { status: "running", input: { command: "sleep 30" }, title: "sleep", time: { start: 1 } }));
+  const stopped = m.map(ev("session.error", { sessionID: SESSION, error: { name: "MessageAbortedError", data: { message: "aborted" } } }));
+  assert.equal(stopped.settled.status, "interrupted");
+  assert.deepEqual(stopped.items.map((item) => [item.id, item.status]), [["t7", "interrupted"]]);
+  // Nothing is settled twice.
+  assert.deepEqual(m.map(ev("session.idle", { sessionID: SESSION })).items, []);
 });
 
 test("other sessions' events are left out", () => {
