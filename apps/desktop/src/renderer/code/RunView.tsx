@@ -3,7 +3,8 @@ import { useMemo, useState, type Ref } from "react";
 import { ChatComposer } from "../chat/ChatComposer.tsx";
 import type { Mate } from "../data/sampleCrew.ts";
 import { useCodeRun } from "../remote/code.ts";
-import { BranchToolbar } from "./BranchToolbar.tsx";
+import { ContextStrip } from "./ContextStrip.tsx";
+import { shouldShowContextStrip, type PermissionMode } from "./contextStrip.logic.ts";
 import { DiffPanel, type DiffStyle } from "./DiffPanel.tsx";
 import { isActive, liveRun, runStatusOf } from "./liveRun.logic.ts";
 import { RightPanel } from "./RightPanel.tsx";
@@ -11,6 +12,7 @@ import { RunHeader } from "./RunHeader.tsx";
 import type { RunRow } from "./runItems.ts";
 import { RunTimeline } from "./RunTimeline.tsx";
 import { TerminalDrawer } from "./TerminalDrawer.tsx";
+import { useFolderInfo } from "./useFolderInfo.ts";
 
 export type CodePanels = { diff: boolean; terminal: boolean; diffStyle: DiffStyle; wrap: boolean; focusPath: string | null };
 
@@ -25,7 +27,7 @@ type RunViewProps = {
   draft: string;
   onDraft: (text: string) => void;
   /** After a run in a project ends, a message starts the next one there (T3 Code's follow-up turn). */
-  onFollowUp: ((text: string) => Promise<void>) | null;
+  onFollowUp: ((text: string, mode: PermissionMode) => Promise<void>) | null;
   composerRef: Ref<ComposerEditorHandle>;
   workbench: boolean;
 };
@@ -44,6 +46,8 @@ export function RunView({ runId, row, placeName, mate, panels, onPanels, draft, 
     [run.items],
   );
   const hasTerminal = workbench && commands.length > 0;
+  const folder = useFolderInfo(row && row.where === "this PC" && !row.placeId.startsWith("repo:") ? row.placeId : null);
+  const showStrip = workbench && row !== undefined && shouldShowContextStrip({ isNewRun: false, isGitRepo: Boolean(folder?.branch), place: row.where });
 
   const attempt = async (work: () => Promise<unknown>) => {
     setProblem(null);
@@ -59,7 +63,8 @@ export function RunView({ runId, row, placeName, mate, panels, onPanels, draft, 
     onDraft("");
     void attempt(async () => {
       if (active) await run.steer(text);
-      else if (onFollowUp) await onFollowUp(text);
+      // A follow-up keeps the run's mode, as a T3 Code thread does.
+      else if (onFollowUp && row) await onFollowUp(text, row.permissionMode);
     });
   };
   const canSend = active || onFollowUp !== null;
@@ -98,10 +103,10 @@ export function RunView({ runId, row, placeName, mate, panels, onPanels, draft, 
                 onSend={send}
                 onStop={() => void attempt(run.stop)}
                 footer={
-                  workbench || problem ? (
+                  showStrip || problem ? (
                     <div className="flex flex-col gap-1">
                       {problem && <p className="px-1 text-2xs text-danger-ink">{problem}</p>}
-                      {workbench && row && <BranchToolbar where={row.where} branch={row.branch} />}
+                      {showStrip && row && <ContextStrip place={row.where} workspace={folder?.branch ? "Current checkout" : null} branch={folder ? folder.branch : row.branch || null} folder={folder?.path ?? null} mode={row.permissionMode} />}
                     </div>
                   ) : undefined
                 }
