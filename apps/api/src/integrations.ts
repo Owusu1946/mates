@@ -63,6 +63,8 @@ export type WorkflowCard = {
   code?: {
     runId: string;
     repo: string;
+    /** The project it ran in; none for a GitHub repo's run. */
+    projectId?: string;
     branch: string;
     status: "queued" | "cloning" | "coding" | "checking" | "pushing" | "done" | "failed" | "cancelled";
     checks: { name: string; command: string; passed: boolean; output: string }[];

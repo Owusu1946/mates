@@ -360,7 +360,7 @@ export const ChatComposer = memo(function ChatComposer({ ref, draft, placeholder
           </div>
         )}
       </div>
-      {tray && <div className="pointer-events-auto mx-4 -mt-px flex h-9 min-w-0 items-center gap-1 rounded-b-xl border border-t-0 border-line bg-canvas/80 px-2 backdrop-blur-md">{tray}</div>}
+      {tray && <div className="pointer-events-auto mx-4 -mt-px flex h-9 min-w-0 items-center gap-1 rounded-b-xl border border-t-0 border-line bg-canvas px-2">{tray}</div>}
       {footer && <div className="pointer-events-auto mt-1.5 w-fit max-w-full px-1">{footer}</div>}
     </div>
   );

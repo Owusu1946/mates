@@ -1,7 +1,9 @@
 import type { ComposerEditorHandle } from "../chat/ComposerEditor.tsx";
 import { useState, type Ref } from "react";
 import { ChatComposer } from "../chat/ChatComposer.tsx";
+import { Button } from "../components/ui/Button.tsx";
 import { Icon } from "../components/ui/Icon.tsx";
+import { useOpenApp } from "../remote/code.ts";
 import { ContextTray, PermissionControl } from "./ContextStrip.tsx";
 import { DEFAULT_PERMISSION_MODE, type PermissionMode } from "./contextStrip.logic.ts";
 import type { CodePlace, RunRow } from "./runItems.ts";
@@ -24,6 +26,21 @@ const STATUS_TEXT = { working: "Working", waiting: "Needs you", done: "Done", re
 
 export function RepoPage({ place, runs, mateName, draft, onDraft, onStart, onOpenRun, composerRef }: RepoPageProps) {
   const [busy, setBusy] = useState(false);
+  // The project's app, any time: on this computer it opens beside your chats, a cloud app in your browser.
+  const openApp = useOpenApp((link) => void window.open(link, "_blank"));
+  const [opening, setOpening] = useState(false);
+  const [appProblem, setAppProblem] = useState<string | null>(null);
+  const showApp = async () => {
+    setOpening(true);
+    setAppProblem(null);
+    try {
+      await openApp(place.id);
+    } catch (error) {
+      setAppProblem(error instanceof Error ? error.message : "The app couldn’t start.");
+    } finally {
+      setOpening(false);
+    }
+  };
   // T3 Code's default for new work; you pick per run.
   const [mode, setMode] = useState<PermissionMode>(DEFAULT_PERMISSION_MODE);
   const folder = useFolderInfo(place.kind === "project" && place.where === "this PC" ? place.id : null);
@@ -55,6 +72,14 @@ export function RepoPage({ place, runs, mateName, draft, onDraft, onStart, onOpe
             {place.kind === "repo" ? "GitHub repo" : "Project"}
           </p>
         </div>
+        {place.kind === "project" && (
+          <div className="flex min-w-0 items-center gap-2">
+            {appProblem && <span className="truncate text-2xs text-danger-ink">{appProblem}</span>}
+            <Button variant="outline" size="sm" icon="play" disabled={opening} onClick={() => void showApp()}>
+              {opening ? "Opening…" : "Open app"}
+            </Button>
+          </div>
+        )}
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto">
         {/* T3 Code's new thread: the question and the composer in the middle of the page, the runs below. */}
