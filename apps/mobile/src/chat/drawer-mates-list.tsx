@@ -184,7 +184,8 @@ function ChatRow({ chat, isLeadMate, colors, rowWidth, onPress, onLongPress, act
         })}
         onPress={onPress}
         disabled={selecting && chat.kind === "group"}
-        onLongPress={Platform.OS === "ios" || selecting ? undefined : onLongPress}
+        // A marked long press is not also a tap. On iOS the preview is the native menu.
+        onLongPress={selecting ? undefined : Platform.OS === "ios" ? () => {} : onLongPress}
         delayLongPress={350}
         style={({ pressed }) => ({ width: rowWidth || "100%", minHeight: ROW_HEIGHT, alignSelf: "stretch", flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 8, paddingHorizontal: 6, borderRadius: 16, backgroundColor: selected || pressed ? colors.muted : "transparent", opacity: selecting && chat.kind === "group" ? 0.58 : 1 })}
       >

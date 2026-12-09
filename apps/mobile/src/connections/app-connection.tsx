@@ -3,9 +3,9 @@ import { CardButton } from "../chat/card-button";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Image, Text, View } from "react-native";
-import { SVG } from "@mhaadi/svg/react-native";
+import { SvgUri } from "react-native-svg";
 import Calendar01Icon from "@hugeicons/core-free-icons/Calendar01Icon";
 import GithubIcon from "@hugeicons/core-free-icons/GithubIcon";
 import GoogleDocIcon from "@hugeicons/core-free-icons/GoogleDocIcon";
@@ -44,6 +44,7 @@ export function AppLogo({
   size?: number }) {
   const [failed, setFailed] = useState(false);
   const [svgFailed, setSvgFailed] = useState(false);
+  const handleSvgError = useCallback(() => setSvgFailed(true), []);
   useEffect(() => {
     setFailed(false);
     setSvgFailed(false);
@@ -65,11 +66,11 @@ export function AppLogo({
       !svgFailed &&
       !failed &&
       /logos\.composio\.dev|\.svg(?:\?|$)/i.test(logo) ? (
-        <SVG
-          src={logo}
+        <SvgUri
+          uri={logo}
           width={size * 0.68}
           height={size * 0.68}
-          onSvgError={() => setSvgFailed(true)}
+          onError={handleSvgError}
         />
       ) : logo && !failed ? (
         <Image
