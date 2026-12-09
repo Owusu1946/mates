@@ -81,6 +81,7 @@ describe("PC link frames", () => {
     const runId = "00000000-0000-4000-8000-000000000001";
     expect(parseAppFrame(JSON.stringify({ type: "code", runId, activity: "Running npm test", status: "checking" }))).toEqual({ type: "code", runId, activity: "Running npm test", status: "checking" });
     expect(parseAppFrame(JSON.stringify({ type: "code", runId, outcome: { kind: "failed", error: "Insufficient credits. Nothing was pushed.", notes: [] } }))).toMatchObject({ outcome: { kind: "failed" } });
+    expect(parseAppFrame(JSON.stringify({ type: "code", runId, outcome: { kind: "saved", stat: "hello-world.txt | 1 +", coderNotes: "Added it.", checks: [], notes: [] } }))).toMatchObject({ outcome: { kind: "saved" } });
     expect(parseAppFrame(JSON.stringify({ type: "code", runId, outcome: { kind: "merged" } }))).toBeNull();
     expect(parseAppFrame(JSON.stringify({ type: "code", runId: "not-a-run" }))).toBeNull();
   });

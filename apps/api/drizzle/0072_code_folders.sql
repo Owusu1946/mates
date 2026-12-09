@@ -1,0 +1,1 @@
+ALTER TABLE "code_projects" ADD COLUMN "device_id" uuid;

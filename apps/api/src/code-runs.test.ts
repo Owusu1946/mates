@@ -45,7 +45,7 @@ function harness(options: {
     ...(options.project ? { projectId: "p1", installationId: null, repo: "Bakery site", branch: "main" } : {}),
     ...options.run,
   } as unknown as CodeRun;
-  const project = options.project ? { id: "p1", clerkUserId: "user_1", name: "Bakery site", slug: "bakery-site", template: options.project.template, scaffolded: options.project.exists, createdAt: new Date(), updatedAt: new Date() } : null;
+  const project = options.project ? { id: "p1", clerkUserId: "user_1", name: "Bakery site", slug: "bakery-site", template: options.project.template, scaffolded: options.project.exists, deviceId: null, createdAt: new Date(), updatedAt: new Date() } : null;
   const workdir = project ? "/work/projects/bakery-site" : WORKDIR;
   const scaffolded: string[] = [];
   const rows = new Map([[run.id, run]]);

@@ -1,5 +1,5 @@
 import type { ApprovalDecision, Engine } from "@muse-clone/code-core";
-import { runHere, type CodeFrame, type HostPaths, type RunStart } from "./run.ts";
+import { runHere, runInFolder, type CodeFrame, type FolderStart, type HostPaths, type RunStart } from "./run.ts";
 
 /**
  * The code host: a utility process the app starts for coding runs, so the coder, git and the
@@ -9,6 +9,7 @@ import { runHere, type CodeFrame, type HostPaths, type RunStart } from "./run.ts
  */
 export type HostMessage =
   | { type: "start"; start: RunStart; paths: HostPaths }
+  | { type: "startFolder"; start: FolderStart; folder: string; opencode: string }
   | { type: "cancel"; runId: string }
   | { type: "respond"; runId: string; requestId: string; decision: ApprovalDecision }
   | { type: "steer"; runId: string; text: string };
@@ -22,12 +23,18 @@ const reply = (message: HostReply) => port.postMessage(message);
 
 port.on("message", (event) => {
   const message = event.data as HostMessage;
-  if (message.type === "start") {
-    if (runs.has(message.start.runId)) return;
+  if (message.type === "start" || message.type === "startFolder") {
+    const { runId } = message.start;
+    if (runs.has(runId)) return;
     const entry: Live = { stop: new AbortController(), live: {} };
-    runs.set(message.start.runId, entry);
-    void runHere(message.start, message.paths, (frame) => reply({ type: "frame", frame }), entry.stop.signal, entry.live).finally(() => {
-      runs.delete(message.start.runId);
+    runs.set(runId, entry);
+    const send = (frame: CodeFrame) => reply({ type: "frame", frame });
+    const running =
+      message.type === "start"
+        ? runHere(message.start, message.paths, send, entry.stop.signal, entry.live)
+        : runInFolder(message.start, message.folder, message.opencode, send, entry.stop.signal, entry.live);
+    void running.finally(() => {
+      runs.delete(runId);
       if (!runs.size) reply({ type: "idle" });
     });
     return;

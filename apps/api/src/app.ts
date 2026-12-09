@@ -54,7 +54,7 @@ import { deleteAccount } from "./account.js";
 import { cancelCodeRun, codeCard, ownedCodeRun } from "./code-runs.js";
 import { codeRunItemsSince, codeRunStream, liveEngine, sendCodeMessage } from "./code-session.js";
 import { respondOnDevice, steerOnDevice } from "./code-device.js";
-import { createProject, deleteProject, listProjects, ownedProject, projectWorkdir, renameProject, startProjectRun } from "./code-projects.js";
+import { createFolderProject, createProject, deleteProject, listProjects, ownedProject, projectWorkdir, renameProject, startProjectRun } from "./code-projects.js";
 import { previewFor, startPreview, stopPreview } from "./code-previews.js";
 import { WORKDIR } from "./computer.js";
 import { renderPptx } from "./deck-pptx.js";
@@ -1027,9 +1027,10 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
     // Projects: what a mate codes in besides your GitHub repos (code-projects.ts).
     .get("/v1/code-projects", auth, async (c) => c.json({ projects: await listProjects(c.get("userId")) }))
     .post("/v1/code-projects", auth, async (c) => {
-      const body = z.object({ name: z.string().trim().min(1).max(80), template: z.string().max(40).optional() }).safeParse(await c.req.json().catch(() => null));
+      const body = z.object({ name: z.string().trim().min(1).max(80), template: z.string().max(40).optional(), deviceId: z.string().uuid().optional() }).safeParse(await c.req.json().catch(() => null));
       if (!body.success) return c.json(failure("INVALID_REQUEST", "Give the project a name.", c.get("requestId")), 400);
-      const result = await createProject(c.get("userId"), body.data);
+      // With a computer: a folder there, added from the desktop app's settings.
+      const result = body.data.deviceId ? await createFolderProject(c.get("userId"), body.data) : await createProject(c.get("userId"), body.data);
       return "project" in result ? c.json(result, 201) : c.json(failure(result.upgrade ? "UPGRADE_REQUIRED" : "INVALID_REQUEST", result.error, c.get("requestId")), result.upgrade ? 402 : 400);
     })
     .patch("/v1/code-projects/:id", auth, async (c) => {

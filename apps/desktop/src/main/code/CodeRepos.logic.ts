@@ -34,6 +34,29 @@ export function parseLinkedRepos(raw: unknown): LinkedRepo[] {
   return repos;
 }
 
+/** A folder you added as a project (any folder, GitHub or not): the API knows it by `projectId`. */
+export type LinkedFolder = { projectId: string; name: string; path: string };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The added folders file, keeping only entries that look right, each project once. */
+export function parseLinkedFolders(raw: unknown): LinkedFolder[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const folders: LinkedFolder[] = [];
+  for (const entry of raw) {
+    if (typeof entry !== "object" || entry === null) continue;
+    const { projectId, name, path } = entry as Record<string, unknown>;
+    if (typeof projectId !== "string" || !UUID.test(projectId) || typeof name !== "string" || !name.trim() || typeof path !== "string" || !path.trim() || seen.has(projectId)) continue;
+    seen.add(projectId);
+    folders.push({ projectId, name, path });
+  }
+  return folders;
+}
+
+/** A folder's name as a project: its own name. */
+export const folderName = (path: string) => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "Folder";
+
 /** The linked folder for a repo, matched the way GitHub does: without case. */
 export const folderFor = (repos: LinkedRepo[], repo: string) => repos.find((entry) => entry.repo.toLowerCase() === repo.toLowerCase())?.path ?? null;
 

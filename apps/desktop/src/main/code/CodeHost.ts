@@ -4,8 +4,8 @@ import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 import * as Electron from "electron";
 import type { HostMessage, HostReply } from "./host/index.ts";
-import type { CodeFrame, RunStart } from "./host/run.ts";
-import { folderFor, opencodePackage, parseLinkedRepos, repoFromRemote, safeBranch, type LinkedRepo } from "./CodeRepos.logic.ts";
+import type { CodeFrame, FolderStart, RunStart } from "./host/run.ts";
+import { folderFor, folderName, opencodePackage, parseLinkedFolders, parseLinkedRepos, repoFromRemote, safeBranch, type LinkedFolder, type LinkedRepo } from "./CodeRepos.logic.ts";
 import { exec } from "./host/proc.ts";
 
 /**
@@ -16,6 +16,20 @@ import { exec } from "./host/proc.ts";
 
 const reposFile = () => NodePath.join(Electron.app.getPath("userData"), "code-repos.json");
 const worktreesRoot = () => NodePath.join(Electron.app.getPath("userData"), "worktrees");
+const foldersFile = () => NodePath.join(Electron.app.getPath("userData"), "code-folders.json");
+
+function readFolders(): LinkedFolder[] {
+  try {
+    return parseLinkedFolders(JSON.parse(NodeFS.readFileSync(foldersFile(), "utf8")));
+  } catch {
+    return [];
+  }
+}
+
+function writeFolders(folders: LinkedFolder[]) {
+  NodeFS.mkdirSync(NodePath.dirname(foldersFile()), { recursive: true });
+  NodeFS.writeFileSync(foldersFile(), JSON.stringify(folders, null, 2));
+}
 
 function readRepos(): LinkedRepo[] {
   try {
@@ -51,6 +65,7 @@ export type CodeHost = ReturnType<typeof installCodeHost>;
 /** `send` writes a frame on the device link; `isApp` checks an IPC call comes from the app's own page. */
 export function installCodeHost({ send, isApp }: { send: (frame: unknown) => void; isApp: (event: Electron.IpcMainInvokeEvent) => boolean }) {
   let repos = readRepos();
+  let folders = readFolders();
   let host: Electron.UtilityProcess | null = null;
   const reposListeners = new Set<(repos: string[]) => void>();
   const opencode = opencodeBinary();
@@ -80,11 +95,20 @@ export function installCodeHost({ send, isApp }: { send: (frame: unknown) => voi
     [
       "code.start",
       (params) => {
+        if (!opencode) throw new Error("CODER_MISSING");
+        // A folder you added: the run happens in it, found by its project.
+        if ((params as { kind?: unknown })?.kind === "folder") {
+          const start = params as FolderStart;
+          const folder = folders.find((entry) => entry.projectId === start.projectId);
+          if (!folder || typeof start.runId !== "string" || typeof start.task !== "string") throw new Error("FOLDER_NOT_ADDED");
+          if (!NodeFS.existsSync(folder.path)) throw new Error("FOLDER_GONE");
+          post({ type: "startFolder", start, folder: folder.path, opencode });
+          return { accepted: true };
+        }
         const start = params as RunStart;
         if (!start || typeof start.runId !== "string" || typeof start.repo !== "string" || !safeBranch(String(start.branch)) || !safeBranch(String(start.baseBranch))) throw new Error("BAD_RUN");
         const repoPath = folderFor(repos, start.repo);
         if (!repoPath) throw new Error("REPO_NOT_LINKED");
-        if (!opencode) throw new Error("CODER_MISSING");
         post({ type: "start", start, paths: { repoPath, worktreesRoot: worktreesRoot(), opencode } });
         return { accepted: true };
       },
@@ -123,6 +147,30 @@ export function installCodeHost({ send, isApp }: { send: (frame: unknown) => voi
     writeRepos(repos);
     tellRepos();
     return { linked: { repo, path: folder } };
+  });
+  // Folders: the page picks one, makes its project with the API, then hands back the project's id.
+  Electron.ipcMain.handle("mates:code-folders", (event) => (isApp(event) ? folders : []));
+  Electron.ipcMain.handle("mates:code-folder-pick", async (event) => {
+    if (!isApp(event)) return { cancelled: true };
+    const window = Electron.BrowserWindow.fromWebContents(event.sender);
+    const options: Electron.OpenDialogOptions = { properties: ["openDirectory"], title: "Pick a folder for your mates" };
+    const picked = await (window ? Electron.dialog.showOpenDialog(window, options) : Electron.dialog.showOpenDialog(options));
+    const path = picked.filePaths[0];
+    return picked.canceled || !path ? { cancelled: true } : { path, name: folderName(path) };
+  });
+  Electron.ipcMain.handle("mates:code-folder-add", (event, value: unknown) => {
+    const { projectId, name, path } = (value ?? {}) as Record<string, unknown>;
+    const [entry] = parseLinkedFolders([{ projectId, name, path }]);
+    if (!isApp(event) || !entry || !NodeFS.existsSync(entry.path)) return folders;
+    folders = [...folders.filter((item) => item.projectId !== entry.projectId), entry];
+    writeFolders(folders);
+    return folders;
+  });
+  Electron.ipcMain.handle("mates:code-folder-remove", (event, projectId: unknown) => {
+    if (!isApp(event) || typeof projectId !== "string") return folders;
+    folders = folders.filter((item) => item.projectId !== projectId);
+    writeFolders(folders);
+    return folders;
   });
   Electron.ipcMain.handle("mates:code-repos-unlink", (event, repo: unknown) => {
     if (!isApp(event) || typeof repo !== "string") return repos;

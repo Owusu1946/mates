@@ -45,6 +45,14 @@ const codeOutcome = z.discriminatedUnion("kind", [
     outOfTime: z.boolean(),
     failing: z.boolean(),
   }),
+  // A folder's change stays in the folder: nothing to push or open.
+  z.object({
+    kind: z.literal("saved"),
+    stat: z.string().max(20_000),
+    coderNotes: z.string().max(20_000),
+    checks: z.array(z.object({ name: z.string().max(60), command: z.string().max(500), passed: z.boolean(), output: z.string().max(4_000) })).max(20),
+    notes: z.array(z.object({ kind: z.enum(["already_failing", "still_failing", "warning", "install_failed", "out_of_time"]), text: z.string().max(500) })).max(20),
+  }),
   z.object({ kind: z.literal("failed"), error: z.string().max(1_000), notes: z.array(z.object({ kind: z.enum(["already_failing", "still_failing", "warning", "install_failed", "out_of_time"]), text: z.string().max(500) })).max(20) }),
   z.object({ kind: z.literal("cancelled") }),
 ]);

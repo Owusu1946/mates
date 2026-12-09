@@ -5,7 +5,9 @@ import { randomUUID } from "node:crypto";
 import { codeCard, type CodeProject } from "./code-runs.js";
 import { computerConfigured, deleteProjectVolume, PROJECTS_ROOT } from "./computer.js";
 import { getDb } from "./db/client.js";
-import { codeProjects, codeRuns } from "./db/schema.js";
+import { codeProjects, codeRuns, pcDevices } from "./db/schema.js";
+import { startFolderOnDevice } from "./code-device.js";
+import { codeRunCap } from "./code-runs.js";
 import { assertUsage, userPlan } from "./usage/gate.js";
 import { canCode } from "./usage/plans.js";
 
@@ -44,7 +46,7 @@ export const projectListTool = {
   type: "function" as const,
   function: {
     name: "cooper_project_list",
-    description: "List the user's coding projects in the mates' cloud, newest first, with their ids.",
+    description: "List the user's coding projects, newest first, with their ids: projects in the mates' cloud, and folders on the user's own computer (place: computer).",
     parameters: { type: "object", additionalProperties: false, properties: {} },
   },
 };
@@ -54,7 +56,7 @@ export const projectCodeTool = {
   function: {
     name: "cooper_project_code",
     description:
-      "Build or change something in one of the user's coding projects: the mates' computer writes the code, runs the project's checks, and saves the change to the project. Returns at once; the work continues in the background. A new project's first run lays down its template.",
+      "Build or change something in one of the user's coding projects: the code is written, the project's checks run, and the change is saved to the project. A folder on the user's computer is changed right there, on that computer, while Mates is open on it. Returns at once; the work continues in the background. A new cloud project's first run lays down its template.",
     parameters: {
       type: "object",
       additionalProperties: false,
@@ -67,14 +69,15 @@ export const projectCodeTool = {
   },
 };
 
-export type ProjectView = { id: string; name: string; template: string; templateName: string; started: boolean; updatedAt: string };
+export type ProjectView = { id: string; name: string; template: string; templateName: string; started: boolean; place: "cloud" | "computer"; updatedAt: string };
 
 const view = (project: CodeProject): ProjectView => ({
   id: project.id,
   name: project.name,
   template: project.template,
-  templateName: templateById(project.template)?.name ?? "Blank",
+  templateName: project.deviceId ? "Folder" : (templateById(project.template)?.name ?? "Blank"),
   started: project.scaffolded,
+  place: project.deviceId ? "computer" : "cloud",
   updatedAt: project.updatedAt.toISOString(),
 });
 
@@ -93,6 +96,21 @@ export async function createProject(userId: string, raw: { name?: unknown; templ
   const template = templateById(typeof raw.template === "string" ? raw.template : "blank");
   if (!template) return { error: `Pick a template: ${TEMPLATES.map((item) => item.id).join(", ")}.` };
   const [project] = await getDb().insert(codeProjects).values({ clerkUserId: userId, name, slug: npmName(name), template: template.id }).returning();
+  return { project: view(project!) };
+}
+
+/**
+ * A folder on one of your computers, as a project (T3 Code's `t3_project_create` with a
+ * `workspaceRoot`). The computer keeps the path; this server keeps only the name.
+ */
+export async function createFolderProject(userId: string, raw: { name?: unknown; deviceId?: unknown }) {
+  const blocked = await gate(userId);
+  if (blocked) return { error: blocked, upgrade: blocked.includes("Pro") };
+  const name = typeof raw.name === "string" ? raw.name.trim().slice(0, 80) : "";
+  if (!name || typeof raw.deviceId !== "string") return { error: "Say which folder, on which computer." };
+  const [device] = await getDb().select({ id: pcDevices.id }).from(pcDevices).where(and(eq(pcDevices.id, raw.deviceId), eq(pcDevices.clerkUserId, userId)));
+  if (!device) return { error: "That computer isn’t linked to your account." };
+  const [project] = await getDb().insert(codeProjects).values({ clerkUserId: userId, name, slug: npmName(name), template: "folder", scaffolded: true, deviceId: device.id }).returning();
   return { project: view(project!) };
 }
 
@@ -134,6 +152,13 @@ export async function startProjectRun(userId: string, chatId: string | null, raw
     .returning();
   if (!run) return { error: `The mates are still working on ${project.name}. Wait for that to finish, then ask again.` };
   await getDb().update(codeProjects).set({ updatedAt: new Date() }).where(eq(codeProjects.id, project.id));
+  // A folder lives on one computer: the run happens there or not at all.
+  if (project.deviceId) {
+    if (await startFolderOnDevice(run, project, await codeRunCap(userId))) return { started: true, runId: run.id, project: view(project), card: codeCard({ ...run, deviceId: project.deviceId, status: "cloning" }) };
+    const error = `${project.name} is on your computer, and it isn’t answering. Open Mates there, then ask again.`;
+    await getDb().update(codeRuns).set({ status: "failed", error, updatedAt: new Date() }).where(eq(codeRuns.id, run.id));
+    return { error };
+  }
   await tasks.trigger("cooper-code", { runId: run.id }, { concurrencyKey: userId, idempotencyKey: `code_${run.id}` });
   return { started: true, runId: run.id, project: view(project), card: codeCard(run) };
 }
