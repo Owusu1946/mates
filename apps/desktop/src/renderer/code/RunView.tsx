@@ -1,6 +1,7 @@
 import type { ComposerEditorHandle } from "../chat/ComposerEditor.tsx";
 import { useMemo, useState, type Ref } from "react";
 import { ChatComposer } from "../chat/ChatComposer.tsx";
+import { PanelBoundary } from "../components/PanelBoundary.tsx";
 import type { Mate } from "../data/sampleCrew.ts";
 import { useCodeRun } from "../remote/code.ts";
 import { ContextTray, PermissionControl } from "./ContextStrip.tsx";
@@ -86,6 +87,7 @@ export function RunView({ runId, row, placeName, mate, panels, onPanels, draft, 
         {run.error && !run.items.length ? (
           <p className="m-auto max-w-72 text-center text-sm text-ink-soft">{run.error}</p>
         ) : (
+          <PanelBoundary key={runId}>
           <RunTimeline
             runId={runId}
             state={view}
@@ -108,10 +110,12 @@ export function RunView({ runId, row, placeName, mate, panels, onPanels, draft, 
               />
             }
           />
+          </PanelBoundary>
         )}
         {hasTerminal && <TerminalDrawer key={runId} open={panels.terminal} terminals={COMMANDS} output={{ commands }} onClose={() => onPanels({ terminal: false })} />}
       </div>
       <RightPanel open={workbench && panels.diff} tabs={[{ id: "diff", label: "Diff", icon: "columns" }]} active="diff" onClose={() => onPanels({ diff: false })}>
+        <PanelBoundary key={runId}>
         <DiffPanel
           patches={view.patches}
           focusPath={panels.focusPath}
@@ -120,6 +124,7 @@ export function RunView({ runId, row, placeName, mate, panels, onPanels, draft, 
           onDiffStyle={(diffStyle) => onPanels({ diffStyle })}
           onWrap={(wrap) => onPanels({ wrap })}
         />
+        </PanelBoundary>
       </RightPanel>
     </div>
   );
