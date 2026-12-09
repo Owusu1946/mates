@@ -78,7 +78,28 @@ const preview = (output: string) => output.slice(0, 8_000);
 
 type Base = Pick<CodeItem, "id" | "turn" | "status" | "title" | "startedAt" | "completedAt">;
 
-export function toolItem(base: Base, tool: { name: string; input: Record<string, unknown>; output?: string; metadata?: unknown }): CodeItem {
+/**
+ * A file's path as the run's folder sees it (T3 Code's `formatWorkspaceRelativePath`): the coder
+ * reports absolute paths, which say where the folder is rather than what changed. Paths outside
+ * the folder, or with no folder known, stay as they are.
+ */
+export function workspacePath(path: string, root: string | undefined) {
+  if (!root) return path;
+  const slashes = (value: string) => value.replace(/\\/g, "/");
+  const file = slashes(path);
+  const base = slashes(root).replace(/\/+$/, "");
+  // Windows paths compare without case, as Windows does.
+  const same = /^[a-z]:\//i.test(base) ? file.toLowerCase().startsWith(`${base.toLowerCase()}/`) : file.startsWith(`${base}/`);
+  return same ? file.slice(base.length + 1) : path;
+}
+
+/** A created file as a diff, every line added: Git's own form for a new file. */
+export function newFileDiff(path: string, content: string) {
+  const lines = content.replace(/\n$/, "").split("\n");
+  return `--- /dev/null\n+++ b/${path}\n@@ -0,0 +1,${lines.length} @@\n${lines.map((line) => `+${line}`).join("\n")}\n`;
+}
+
+export function toolItem(base: Base, tool: { name: string; input: Record<string, unknown>; output?: string; metadata?: unknown }, root?: string): CodeItem {
   const { name, input, output, metadata } = tool;
   switch (kindOf(name)) {
     case "command_execution": {
@@ -95,15 +116,16 @@ export function toolItem(base: Base, tool: { name: string; input: Record<string,
     case "file_change": {
       const diff = text(metadata, "diff", "patch") ?? (base.status === "failed" && output?.trim() ? output : undefined);
       const changes = name === "apply_patch" ? patchChanges(metadata) : [];
-      // `write` creates a whole file and reports no diff: every line of it is new.
+      const fileName = workspacePath(text(input, "filePath", "path", "file") ?? changes[0]?.path ?? name, root);
+      // `write` creates a whole file and reports no diff: every line of it is new, so the diff is the file.
       const written = diff === undefined && base.status === "completed" ? text(input, "content") : undefined;
+      const shown = diff ?? (written === undefined ? undefined : newFileDiff(fileName, written));
       return {
         ...base,
         type: "file_change",
-        fileName: text(input, "filePath", "path", "file") ?? changes[0]?.path ?? name,
-        ...(diff === undefined ? {} : { diff: outputTail(diff), ...diffStat(diff) }),
-        ...(written === undefined ? {} : { additions: written.replace(/\n$/, "").split("\n").length, deletions: 0 }),
-        ...(changes.length > 1 ? { changes } : {}),
+        fileName,
+        ...(shown === undefined ? {} : { diff: outputTail(shown), ...diffStat(shown) }),
+        ...(changes.length > 1 ? { changes: changes.map((change) => ({ ...change, path: workspacePath(change.path, root) })) } : {}),
       };
     }
     case "file_search": {

@@ -4,7 +4,8 @@ import { Button } from "../components/ui/Button.tsx";
 import { useAppearance } from "../theme/appearance.ts";
 import { DiffStat } from "./DiffStat.tsx";
 import type { Patch } from "./runItems.ts";
-import { patchFileStat, totalStat } from "./diffStat.logic.ts";
+import { PanelBoundary } from "../components/PanelBoundary.tsx";
+import { displayPatch, patchFileStat, totalStat, type FileStat } from "./diffStat.logic.ts";
 import { DiffWorkerPool } from "./DiffWorkerPool.tsx";
 
 export type DiffStyle = "split" | "unified";
@@ -43,7 +44,8 @@ type DiffPanelProps = {
 export function DiffPanel({ patches, focusPath, diffStyle, wrap, onDiffStyle, onWrap }: DiffPanelProps) {
   const { dark } = useAppearance();
   const scroller = useRef<HTMLDivElement>(null);
-  const files = patches.map((patch) => ({ ...patch, stat: patchFileStat(patch) }));
+  // Only whole diffs are drawn; the rest show their counts (a folder without Git, or a diff cut short).
+  const files = patches.map((patch) => ({ ...patch, stat: patchFileStat(patch), drawable: displayPatch(patch.path, patch.patch) }));
   const total = totalStat(files.map((file) => file.stat));
 
   useLayoutEffect(() => {
@@ -73,7 +75,13 @@ export function DiffPanel({ patches, focusPath, diffStyle, wrap, onDiffStyle, on
           <DiffWorkerPool>
             {files.map((file) => (
               <section key={file.id} data-path={file.path} className="border-b border-line">
-                <PatchDiff patch={file.patch} options={{ diffStyle, overflow: wrap ? "wrap" : "scroll", themeType: dark ? "dark" : "light", unsafeCSS: SURFACE_CSS }} />
+                {file.drawable ? (
+                  <PanelBoundary fallback={<NoDiff stat={file.stat} reason="This diff couldn’t be shown." />}>
+                    <PatchDiff patch={file.drawable} options={{ diffStyle, overflow: wrap ? "wrap" : "scroll", themeType: dark ? "dark" : "light", unsafeCSS: SURFACE_CSS }} />
+                  </PanelBoundary>
+                ) : (
+                  <NoDiff stat={file.stat} reason={file.patch.startsWith("…") ? "This diff is too long to show here." : "The coder didn’t give a diff for this file."} />
+                )}
               </section>
             ))}
           </DiffWorkerPool>
@@ -82,3 +90,17 @@ export function DiffPanel({ patches, focusPath, diffStyle, wrap, onDiffStyle, on
     </div>
   );
 }
+
+/** A changed file the diff view can't draw: its name, its counts, and why. */
+function NoDiff({ stat, reason }: { stat: FileStat; reason: string }) {
+  return (
+    <div className="flex flex-col gap-1 px-3 py-2.5">
+      <div className="flex items-center gap-2">
+        <span className="min-w-0 flex-1 truncate font-mono text-xs">{stat.path}</span>
+        <DiffStat additions={stat.additions} deletions={stat.deletions} />
+      </div>
+      <p className="text-2xs text-ink-soft">{reason}</p>
+    </div>
+  );
+}
+

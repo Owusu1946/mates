@@ -15,9 +15,12 @@ export function patchStat(path: string, patch: string): FileStat {
   return { path, additions, deletions };
 }
 
-/** A change's counts: from its diff, or the coder's own counts when it gave no diff. */
+/** Long output is kept as its tail, marked with this (code-core's `outputTail`): such a diff is cut. */
+const CUT = "…";
+
+/** A change's counts: from its diff, or the coder's own counts when it gave none or it was cut. */
 export function patchFileStat(change: { path: string; patch: string; additions?: number; deletions?: number }): FileStat {
-  return change.patch ? patchStat(change.path, change.patch) : { path: change.path, additions: change.additions ?? 0, deletions: change.deletions ?? 0 };
+  return change.patch && !change.patch.startsWith(CUT) ? patchStat(change.path, change.patch) : { path: change.path, additions: change.additions ?? 0, deletions: change.deletions ?? 0 };
 }
 
 export function totalStat(files: FileStat[]): { additions: number; deletions: number } {
@@ -68,3 +71,13 @@ export function fileTree(files: FileStat[]): TreeNode[] {
 
   return build(root, "");
 }
+
+/**
+ * A diff the diff view can draw, or null: none when it's empty, cut short, or has no hunk. A diff
+ * of hunks alone gets its file's headers, which the view needs.
+ */
+export function displayPatch(path: string, patch: string): string | null {
+  if (!patch.trim() || patch.startsWith(CUT) || !/^@@ /m.test(patch)) return null;
+  return /^\+\+\+ /m.test(patch) ? patch : `--- a/${path}\n+++ b/${path}\n${patch}`;
+}
+
