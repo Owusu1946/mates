@@ -2,9 +2,11 @@ import type { ComposerEditorHandle } from "../chat/ComposerEditor.tsx";
 import { useState, type Ref } from "react";
 import { ChatComposer } from "../chat/ChatComposer.tsx";
 import { Icon } from "../components/ui/Icon.tsx";
-import { BranchToolbar } from "./BranchToolbar.tsx";
+import { ContextTray, PermissionControl } from "./ContextStrip.tsx";
+import { DEFAULT_PERMISSION_MODE, type PermissionMode } from "./contextStrip.logic.ts";
 import type { CodePlace, RunRow } from "./runItems.ts";
 import { RunStatusDot } from "./RunStatusDot.tsx";
+import { useFolderInfo } from "./useFolderInfo.ts";
 
 type RepoPageProps = {
   place: CodePlace;
@@ -13,7 +15,7 @@ type RepoPageProps = {
   draft: string;
   onDraft: (text: string) => void;
   /** Starts work here; only projects take it, a GitHub repo's runs start from chat. */
-  onStart: ((task: string) => Promise<void>) | null;
+  onStart: ((task: string, mode: PermissionMode) => Promise<void>) | null;
   onOpenRun: (runId: string) => void;
   composerRef: Ref<ComposerEditorHandle>;
 };
@@ -22,6 +24,9 @@ const STATUS_TEXT = { working: "Working", waiting: "Needs you", done: "Done", re
 
 export function RepoPage({ place, runs, mateName, draft, onDraft, onStart, onOpenRun, composerRef }: RepoPageProps) {
   const [busy, setBusy] = useState(false);
+  // T3 Code's default for new work; you pick per run.
+  const [mode, setMode] = useState<PermissionMode>(DEFAULT_PERMISSION_MODE);
+  const folder = useFolderInfo(place.kind === "project" && place.where === "this PC" ? place.id : null);
   const [problem, setProblem] = useState<string | null>(null);
   const start = async () => {
     const task = draft.trim();
@@ -29,7 +34,7 @@ export function RepoPage({ place, runs, mateName, draft, onDraft, onStart, onOpe
     setBusy(true);
     setProblem(null);
     try {
-      await onStart(task);
+      await onStart(task, mode);
       onDraft("");
     } catch (error) {
       setProblem(error instanceof Error ? error.message : "That didn’t start. Try again.");
@@ -52,31 +57,35 @@ export function RepoPage({ place, runs, mateName, draft, onDraft, onStart, onOpe
         </div>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex max-w-(--chat-max-width) flex-col gap-4 py-10">
+        {/* T3 Code's new thread: the question and the composer in the middle of the page, the runs below. */}
+        <div className="flex min-h-full flex-col">
           {onStart ? (
-            <div className="flex flex-col gap-4">
-              <h1 className="px-6 text-xl font-semibold">What should {mateName} do in {place.name}?</h1>
+            <div className="flex flex-1 flex-col justify-center gap-7 py-12">
+              <h1 className="px-6 text-center text-3xl font-medium tracking-tight text-balance">
+                What should we build in{" "}
+                <span className="underline decoration-ink-soft decoration-dotted decoration-1 underline-offset-[6px]" title={folder?.path ?? place.name}>
+                  {place.name}
+                </span>
+                ?
+              </h1>
               <ChatComposer
                 ref={composerRef}
                 draft={draft}
-                placeholder="Fix a bug, add a feature, ask about the code…"
+                placeholder={`Ask ${mateName} for changes, or describe what to build`}
                 busy={busy}
                 onDraft={onDraft}
                 onSend={() => void start()}
                 onStop={() => {}}
-                footer={
-                  <div className="flex flex-col gap-1">
-                    {problem && <p className="px-1 text-2xs text-danger-ink">{problem}</p>}
-                    <BranchToolbar where={place.where} branch={place.where === "cloud" ? "the project" : "this folder"} />
-                  </div>
-                }
+                controls={<PermissionControl mode={mode} onChange={setMode} />}
+                tray={<ContextTray place={place.where} workspace={folder?.branch ? "Current checkout" : null} branch={folder?.branch ?? null} folder={folder?.path ?? null} />}
+                footer={problem ? <p className="px-1 text-2xs text-danger-ink">{problem}</p> : undefined}
               />
             </div>
           ) : (
-            <p className="px-6 text-sm text-ink-soft">Ask {mateName} in chat to work in {place.name}; its runs show here.</p>
+            <p className="flex flex-1 items-center justify-center px-6 text-center text-sm text-ink-soft">Ask {mateName} in chat to work in {place.name}; its runs show here.</p>
           )}
           {runs.length > 0 && (
-            <section className="flex flex-col gap-1 px-6">
+            <section className="mx-auto flex w-full max-w-(--chat-max-width) flex-col gap-1 px-6 pb-10">
               <h2 className="px-2 pb-1 text-2xs font-medium text-ink-soft">Runs</h2>
               {runs.map((run) => (
                 <button

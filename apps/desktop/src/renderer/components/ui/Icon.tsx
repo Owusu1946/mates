@@ -58,6 +58,7 @@ import ShuffleIcon from "@hugeicons/core-free-icons/ShuffleIcon";
 import SidebarLeftIcon from "@hugeicons/core-free-icons/SidebarLeftIcon";
 import SparklesIcon from "@hugeicons/core-free-icons/SparklesIcon";
 import SquareLock01Icon from "@hugeicons/core-free-icons/SquareLock01Icon";
+import SquareUnlock01Icon from "@hugeicons/core-free-icons/SquareUnlock01Icon";
 import StopIcon from "@hugeicons/core-free-icons/StopIcon";
 import Sun03Icon from "@hugeicons/core-free-icons/Sun03Icon";
 import TextWrapIcon from "@hugeicons/core-free-icons/TextWrapIcon";
@@ -128,6 +129,7 @@ const ICONS = {
   play: PlayIcon,
   hand: HandIcon,
   lock: SquareLock01Icon,
+  unlock: SquareUnlock01Icon,
   globe: Globe02Icon,
   logout: Logout01Icon,
   sun: Sun03Icon,

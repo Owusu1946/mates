@@ -54,6 +54,8 @@ export type DeviceRunStart = {
   key: string;
   token: string;
   author: { name: string; email: string };
+  /** How much the coder may do without asking; a computer from before this field gives full access. */
+  permissionMode: CodeRun["permissionMode"];
 };
 
 /**
@@ -74,6 +76,7 @@ export async function startOnDevice(run: CodeRun, deviceId: string, cap: number)
       key: key.key,
       token: await repoToken(run.installationId, run.repo),
       author: await botIdentity(),
+      permissionMode: run.permissionMode,
     };
     await callPc(run.clerkUserId, deviceId, "code.start", start, 30_000);
   } catch {
@@ -92,7 +95,7 @@ export async function startFolderOnDevice(run: CodeRun, project: { id: string; n
   if (!project.deviceId) return { ok: false, error: folderRefusal("NOT_A_FOLDER", project.name) };
   const key = await createRunKey(run.id, cap);
   try {
-    await callPc(run.clerkUserId, project.deviceId, "code.start", { kind: "folder", runId: run.id, projectId: project.id, name: project.name, task: run.task, model: CODE_MODEL, key: key.key }, 30_000);
+    await callPc(run.clerkUserId, project.deviceId, "code.start", { kind: "folder", runId: run.id, projectId: project.id, name: project.name, task: run.task, model: CODE_MODEL, key: key.key, permissionMode: run.permissionMode }, 30_000);
   } catch (error) {
     await deleteRunKey(key);
     return { ok: false, error: folderRefusal((error as { code?: unknown })?.code ?? (error as Error)?.message, project.name) };

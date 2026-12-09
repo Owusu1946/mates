@@ -212,6 +212,14 @@ export function installCodeHost({ send, isApp }: { send: (frame: unknown) => voi
     const path = picked.filePaths[0];
     return picked.canceled || !path ? { cancelled: true } : { path, name: folderName(path) };
   });
+  // For the composer's context strip: where a folder project is, and its branch when it's a Git repo.
+  Electron.ipcMain.handle("mates:code-folder-info", async (event, projectId: unknown) => {
+    const folder = isApp(event) ? folders.find((entry) => entry.projectId === projectId) : undefined;
+    if (!folder || !NodeFS.existsSync(folder.path)) return null;
+    const head = await exec("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd: folder.path, timeoutMs: 5_000 });
+    const branch = head.code === 0 ? head.stdout.trim() : "";
+    return { path: folder.path, branch: branch && branch !== "HEAD" ? branch : null };
+  });
   Electron.ipcMain.handle("mates:code-folder-add", (event, value: unknown) => {
     const { projectId, name, path } = (value ?? {}) as Record<string, unknown>;
     const [entry] = parseLinkedFolders([{ projectId, name, path }]);

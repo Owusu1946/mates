@@ -3,6 +3,7 @@ import type { CodeItem } from "@muse-clone/code-core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "../auth/account.ts";
+import { DEFAULT_PERMISSION_MODE, type PermissionMode } from "../code/contextStrip.logic.ts";
 import { isActive } from "../code/liveRun.logic.ts";
 import { apiFetch, read } from "../lib/api.ts";
 import { codeKey, codePlaces, type ApiProject, type ApiRun } from "./code.logic.ts";
@@ -35,8 +36,8 @@ export function useStartRun() {
   const { userId, getToken } = useAuth();
   const client = useQueryClient();
   return useCallback(
-    async (projectId: string, task: string) => {
-      const body = await read<{ runId: string }>(await apiFetch(() => getToken(), `/v1/code-projects/${encodeURIComponent(projectId)}/runs`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ task }) }), "Couldn’t start that.");
+    async (projectId: string, task: string, permissionMode: PermissionMode = DEFAULT_PERMISSION_MODE) => {
+      const body = await read<{ runId: string }>(await apiFetch(() => getToken(), `/v1/code-projects/${encodeURIComponent(projectId)}/runs`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ task, permissionMode }) }), "Couldn’t start that.");
       void client.invalidateQueries({ queryKey: codeKey(userId) });
       return body.runId;
     },

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { folderFor, folderName, gitAuthEnv, opencodePackage, parseLinkedFolders, parseLinkedRepos, repoFromRemote, safeBranch, worktreeFolder } from "./CodeRepos.logic.ts";
+import { coderMode, folderFor, folderName, gitAuthEnv, opencodePackage, parseLinkedFolders, parseLinkedRepos, repoFromRemote, safeBranch, worktreeFolder } from "./CodeRepos.logic.ts";
 
 test("a GitHub remote names its repo however it's written; anything else names none", () => {
   assert.equal(repoFromRemote("https://github.com/Owusu1946/mates.git"), "Owusu1946/mates");
@@ -45,3 +45,11 @@ test("the opencode that ships for this computer", () => {
   assert.deepEqual(opencodePackage("darwin", "arm64"), { name: "opencode-darwin-arm64", binary: "bin/opencode" });
   assert.equal(opencodePackage("freebsd", "x64"), null);
 });
+
+test("the coder's mode is the one the API sent, or full access from an older API", () => {
+  assert.equal(coderMode("supervised"), "supervised");
+  assert.equal(coderMode("auto-accept-edits"), "auto-accept-edits");
+  assert.equal(coderMode(undefined), "full-access");
+  assert.equal(coderMode("root"), "full-access");
+});
+

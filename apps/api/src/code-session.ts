@@ -1,5 +1,5 @@
 import { createHmac, randomUUID } from "node:crypto";
-import { activityFor, opencodeEngine, opencodeServeArgs, type CodeItem, type Engine, type Settled } from "@muse-clone/code-core";
+import { activityFor, opencodeEngine, opencodeServeArgs, type CodeItem, type Engine, type PermissionMode, type Settled } from "@muse-clone/code-core";
 import { and, asc, eq, gt, sql } from "drizzle-orm";
 import { CODER_PORT, type Computer } from "./computer.js";
 import { getDb } from "./db/client.js";
@@ -97,7 +97,7 @@ export type Inbox = {
 };
 
 export type CoderInput = {
-  run: { id: string; createdAt: Date; task: string };
+  run: { id: string; createdAt: Date; task: string; permissionMode: PermissionMode };
   /** The run's capped OpenRouter key; it lives only in the coder's process environment. */
   key: string;
   log: { add(text: string): void };
@@ -130,8 +130,9 @@ export async function startCoder(computer: Computer, input: CoderInput): Promise
     const log = (await computer.readFile("/work/opencode.log"))?.trim().split("\n").at(-1)?.slice(0, 200);
     throw new CoderFailure(`The coder couldn’t start${log ? `: ${log}` : ""}`);
   });
-  // Headless runs in the cloud: the sandbox is the boundary, so the coder doesn't ask (as before).
-  const sessionId = await engine.openSession({ title: run.task.slice(0, 80), permissionMode: "full-access" });
+  // The run's own mode: full access unless you chose to be asked (runs a mate starts keep full
+  // access, since the sandbox is the boundary and nobody may be there to answer).
+  const sessionId = await engine.openSession({ title: run.task.slice(0, 80), permissionMode: run.permissionMode });
   await input.onLive(url, sessionId);
   return driveCoder(engine, { log: input.log, inbox: dbInbox(run.id) }, items);
 }

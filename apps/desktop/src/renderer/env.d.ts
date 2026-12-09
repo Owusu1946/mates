@@ -76,6 +76,8 @@ interface Window {
       pickFolder(): Promise<{ path: string; name: string } | { cancelled: true }>;
       addFolder(folder: { projectId: string; name: string; path: string }): Promise<{ projectId: string; name: string; path: string }[]>;
       removeFolder(projectId: string): Promise<{ projectId: string; name: string; path: string }[]>;
+      /** A folder project on this computer: where it is, and its branch when it's a Git repo. */
+      folderInfo(projectId: string): Promise<{ path: string; branch: string | null } | null>;
     };
     setDesktopPrefs(prefs: { openAtLogin: boolean; startHidden: boolean; keepRunning: boolean; summonShortcut: string; notch: boolean }): void;
 

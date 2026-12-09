@@ -1,9 +1,10 @@
+import { permissionModeOf } from "../code/contextStrip.logic.ts";
 import { runStatusOf } from "../code/liveRun.logic.ts";
 import type { CodePlace, RunRow } from "../code/runItems.ts";
 
 /** What the API lists (GET /v1/code-projects and /v1/code-runs). */
 export type ApiProject = { id: string; name: string; place: "computer" | "cloud" };
-export type ApiRun = { id: string; title: string; repo: string; projectId: string | null; branch: string; status: string; place: "computer" | "cloud"; pr: number | null; createdAt: string };
+export type ApiRun = { id: string; title: string; repo: string; projectId: string | null; branch: string; status: string; place: "computer" | "cloud"; permissionMode?: string; pr: number | null; createdAt: string };
 
 const where = (place: "computer" | "cloud") => (place === "computer" ? "this PC" : "cloud");
 export const codeKey = (userId: string | null | undefined) => ["code", userId] as const;
@@ -21,7 +22,7 @@ export function codePlaces(projects: ApiProject[], runs: ApiRun[]): { places: Co
       places.push({ id: placeId, name: run.repo, where: where(run.place), kind: "repo" });
       known.add(placeId);
     }
-    rows.push({ id: run.id, title: run.title, placeId, branch: run.branch, where: where(run.place), pr: run.pr, status: runStatusOf(run.status), createdAt: run.createdAt });
+    rows.push({ id: run.id, title: run.title, placeId, branch: run.branch, where: where(run.place), pr: run.pr, status: runStatusOf(run.status), permissionMode: permissionModeOf(run.permissionMode), createdAt: run.createdAt });
   }
   return { places, runs: rows };
 }

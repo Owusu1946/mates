@@ -20,7 +20,7 @@ import {
   type Settled,
 } from "@muse-clone/code-core";
 import { PROJECT_FILE, projectChecks, readProjectConfig } from "@muse-clone/code-templates";
-import { gitAuthEnv, safeBranch, worktreeFolder } from "../CodeRepos.logic.ts";
+import { coderMode, gitAuthEnv, safeBranch, worktreeFolder } from "../CodeRepos.logic.ts";
 import { addWorktree, checkpoint, git, removeWorktree, stagedChange } from "./git.ts";
 import { run, stopTree } from "./proc.ts";
 
@@ -35,6 +35,7 @@ export type RunStart = {
   key: string;
   token: string;
   author: { name: string; email: string };
+  permissionMode?: string;
 };
 
 export type HostPaths = { repoPath: string; worktreesRoot: string; opencode: string };
@@ -97,7 +98,7 @@ const freePort = () =>
   });
 
 /** opencode in server mode in the worktree, behind a password only this run knows. */
-async function startCoder(opencode: string, folder: string, start: { task: string; model: string; key: string }) {
+async function startCoder(opencode: string, folder: string, start: { task: string; model: string; key: string; permissionMode?: string }) {
   const port = await freePort();
   const password = randomBytes(24).toString("base64url");
   const child: ChildProcess = spawn(opencode, opencodeServeArgs(port), {
@@ -116,7 +117,7 @@ async function startCoder(opencode: string, folder: string, start: { task: strin
     throw new RunFailure("The coder couldn’t start on this computer.");
   }
   // Headless and in its own worktree, as in the cloud; asking modes come with the approval UI.
-  await engine.openSession({ title: start.task.slice(0, 80), permissionMode: "full-access" });
+  await engine.openSession({ title: start.task.slice(0, 80), permissionMode: coderMode(start.permissionMode) });
   return { child, engine };
 }
 
@@ -370,7 +371,7 @@ export async function runHere(start: RunStart, paths: HostPaths, send: (frame: C
 }
 
 /** What the API sends to start a run in a folder project (apps/api/src/code-device.ts). */
-export type FolderStart = { kind: "folder"; runId: string; projectId: string; name: string; task: string; model: string; key: string };
+export type FolderStart = { kind: "folder"; runId: string; projectId: string; name: string; task: string; model: string; key: string; permissionMode?: string };
 
 /**
  * A run in a folder you added, in the folder itself (T3 Code's "current checkout"): the change is
