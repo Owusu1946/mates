@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { appEnv, ownedPorts, parseLsof, parseNetstat, parseProcessTable, processTree } from "./app.logic.ts";
+import { appEnv, ownedPorts, parseLsof, parseNetstat, parseProcessTable, processTree, whyStopped } from "./app.logic.ts";
+
+test("why the app stopped is its own last words, not the package manager's sign-off", () => {
+  const pnpm = "\n> asaselink@ dev C:\\Users\\HP\\Desktop\\asaselink\n> turbo run dev --filter=web --filter=server\n\n'turbo' is not recognized as an internal or external command,\r\noperable program or batch file.\n\u001b[41m ELIFECYCLE \u001b[49m Command failed with exit code 1.\n";
+  assert.equal(whyStopped(pnpm), "'turbo' is not recognized as an internal or external command, operable program or batch file.");
+  assert.equal(whyStopped("npm error code ELIFECYCLE\nnpm error A complete log of this run can be found in: x.log\nError: Cannot find module 'vite'\n"), "Error: Cannot find module 'vite'");
+  assert.equal(whyStopped(""), null);
+});
 
 test("Windows listeners are read by their empty foreign address, so any language's netstat works", () => {
   const netstat = [

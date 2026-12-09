@@ -88,3 +88,15 @@ export function appEnv(base: Record<string, string | undefined>, port: number | 
   if (port !== null) env.PORT = String(port);
   return env;
 }
+
+/** Lines a package manager adds when the script under it fails, which say nothing about why. */
+const NOISE = /^(?:ELIFECYCLE\b|npm (?:ERR!|error) (?:A complete log|code|path|command|errno|Lifecycle|Failed at)|error Command failed|info Visit|> \S)/;
+
+/** Why the app (or its install) stopped: its last lines that say something, without the package manager's sign-off. */
+export function whyStopped(log: string | undefined): string | null {
+  const lines = (log ?? "")
+    .split(/\r?\n/)
+    .map((line) => line.replace(/\x1b\[[0-9;]*m/g, "").trim())
+    .filter((line) => line && !NOISE.test(line));
+  return lines.slice(-2).join(" ").slice(0, 300) || null;
+}
