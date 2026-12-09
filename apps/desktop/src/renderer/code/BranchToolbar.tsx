@@ -1,8 +1,7 @@
 import { Icon } from "../components/ui/Icon.tsx";
 import { Menu, MenuRadioGroup, MenuRadioItem } from "../components/ui/Menu.tsx";
-import type { Run } from "../data/sampleRuns.ts";
 
-type Where = Run["where"];
+type Where = "this PC" | "cloud";
 
 type BranchToolbarProps = {
   where: Where;

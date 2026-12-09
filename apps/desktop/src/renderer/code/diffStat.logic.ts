@@ -15,6 +15,11 @@ export function patchStat(path: string, patch: string): FileStat {
   return { path, additions, deletions };
 }
 
+/** A change's counts: from its diff, or the coder's own counts when it gave no diff. */
+export function patchFileStat(change: { path: string; patch: string; additions?: number; deletions?: number }): FileStat {
+  return change.patch ? patchStat(change.path, change.patch) : { path: change.path, additions: change.additions ?? 0, deletions: change.deletions ?? 0 };
+}
+
 export function totalStat(files: FileStat[]): { additions: number; deletions: number } {
   return files.reduce((sum, file) => ({ additions: sum.additions + file.additions, deletions: sum.deletions + file.deletions }), { additions: 0, deletions: 0 });
 }

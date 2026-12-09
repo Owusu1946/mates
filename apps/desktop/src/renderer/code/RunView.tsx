@@ -1,80 +1,119 @@
 import type { ComposerEditorHandle } from "../chat/ComposerEditor.tsx";
-import type { Dispatch, Ref } from "react";
+import { useMemo, useState, type Ref } from "react";
 import { ChatComposer } from "../chat/ChatComposer.tsx";
 import type { Mate } from "../data/sampleCrew.ts";
-import { followUpScript, type Run } from "../data/sampleRuns.ts";
+import { useCodeRun } from "../remote/code.ts";
 import { BranchToolbar } from "./BranchToolbar.tsx";
 import { DiffPanel, type DiffStyle } from "./DiffPanel.tsx";
+import { isActive, liveRun, runStatusOf } from "./liveRun.logic.ts";
 import { RightPanel } from "./RightPanel.tsx";
 import { RunHeader } from "./RunHeader.tsx";
-import { isPlaying, runStatus, type RunAction, type RunState } from "./runPlayer.logic.ts";
+import type { RunRow } from "./runItems.ts";
 import { RunTimeline } from "./RunTimeline.tsx";
 import { TerminalDrawer } from "./TerminalDrawer.tsx";
 
 export type CodePanels = { diff: boolean; terminal: boolean; diffStyle: DiffStyle; wrap: boolean; focusPath: string | null };
 
 type RunViewProps = {
-  run: Run;
-  repoName: string;
-  state: RunState;
+  runId: string;
+  /** The run as the list has it: title, branch, where, pull request. */
+  row: RunRow | undefined;
+  placeName: string;
   mate: Mate;
-  dispatch: Dispatch<RunAction>;
   panels: CodePanels;
   onPanels: (change: Partial<CodePanels>) => void;
   draft: string;
   onDraft: (text: string) => void;
+  /** After a run in a project ends, a message starts the next one there (T3 Code's follow-up turn). */
+  onFollowUp: ((text: string) => Promise<void>) | null;
   composerRef: Ref<ComposerEditorHandle>;
   workbench: boolean;
 };
 
-export function RunView({ run, repoName, state, mate, dispatch, panels, onPanels, draft, onDraft, composerRef, workbench }: RunViewProps) {
-  const status = runStatus(state);
-  const playing = isPlaying(state);
-  const hasTerminal = workbench && run.terminals.length > 0;
+const COMMANDS = [{ id: "commands", label: "Commands" }];
 
-  const send = () => {
-    dispatch({ type: "followUp", runId: run.id, text: draft, script: followUpScript(draft, state.turns), at: Date.now() });
-    onDraft("");
+export function RunView({ runId, row, placeName, mate, panels, onPanels, draft, onDraft, onFollowUp, composerRef, workbench }: RunViewProps) {
+  const run = useCodeRun(runId);
+  const view = useMemo(() => liveRun(run.items, run.status), [run.items, run.status]);
+  const [problem, setProblem] = useState<string | null>(null);
+  const active = isActive(run.status);
+  const status = runStatusOf(run.status, view.waitingOn !== null);
+  // Each finished command and what it printed, in the order it ran (T3 Code's command output panel).
+  const commands = useMemo(
+    () => run.items.flatMap((item) => (item.type === "command_execution" && item.status !== "running" && item.status !== "pending" ? [`\x1b[2m$ ${item.input}\x1b[0m\r\n${(item.output ?? "").replace(/\r?\n/g, "\r\n")}\r\n`] : [])),
+    [run.items],
+  );
+  const hasTerminal = workbench && commands.length > 0;
+
+  const attempt = async (work: () => Promise<unknown>) => {
+    setProblem(null);
+    try {
+      await work();
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : "That didn’t go through. Try again.");
+    }
   };
+  const send = () => {
+    const text = draft.trim();
+    if (!text) return;
+    onDraft("");
+    void attempt(async () => {
+      if (active) await run.steer(text);
+      else if (onFollowUp) await onFollowUp(text);
+    });
+  };
+  const canSend = active || onFollowUp !== null;
 
   return (
     <div data-run-row className="flex h-full min-w-0 animate-fade">
       <div data-run-column className="flex min-w-0 flex-1 flex-col">
         <RunHeader
-          run={run}
-          repoName={repoName}
+          run={row ?? { title: "Run", branch: "", where: "cloud", pr: null }}
+          repoName={placeName}
           status={status}
           diffOpen={panels.diff}
           terminalOpen={panels.terminal && hasTerminal}
+          hasTerminal={hasTerminal}
           onToggleDiff={() => onPanels({ diff: !panels.diff })}
           onToggleTerminal={() => onPanels({ terminal: !panels.terminal })}
           workbench={workbench}
         />
-        <RunTimeline
-          runId={run.id}
-          state={state}
-          mate={mate}
-          onAnswer={(approvalId, allow) => dispatch({ type: "answer", runId: run.id, approvalId, allow, at: Date.now() })}
-          onOpenFile={workbench ? (path) => onPanels({ diff: true, focusPath: path }) : undefined}
-          composer={(
-            <ChatComposer
-              ref={composerRef}
-              draft={draft}
-              placeholder={state.waitingOn ? `${mate.name} is waiting on your answer above` : `Ask ${mate.name} for changes`}
-              busy={playing}
-              disabled={Boolean(state.waitingOn)}
-              onDraft={onDraft}
-              onSend={send}
-              onStop={() => dispatch({ type: "stop", runId: run.id, at: Date.now() })}
-              footer={workbench ? <BranchToolbar where={run.where} branch={run.branch} /> : undefined}
-            />
-          )}
-        />
-        {hasTerminal && <TerminalDrawer key={run.id} open={panels.terminal} terminals={run.terminals} output={state.terminalOutput} onClose={() => onPanels({ terminal: false })} />}
+        {run.error && !run.items.length ? (
+          <p className="m-auto max-w-72 text-center text-sm text-ink-soft">{run.error}</p>
+        ) : (
+          <RunTimeline
+            runId={runId}
+            state={view}
+            mate={mate}
+            onAnswer={(approvalId, allow) => void attempt(() => run.answer(approvalId, allow))}
+            onOpenFile={workbench ? (path) => onPanels({ diff: true, focusPath: path }) : undefined}
+            composer={
+              <ChatComposer
+                ref={composerRef}
+                draft={draft}
+                placeholder={view.waitingOn ? `${mate.name} is waiting on your answer above` : active ? `Tell ${mate.name} something while it works` : canSend ? `Ask ${mate.name} for changes` : `Ask ${mate.name} in chat for a follow-up`}
+                busy={active}
+                disabled={Boolean(view.waitingOn) || !canSend}
+                onDraft={onDraft}
+                onSend={send}
+                onStop={() => void attempt(run.stop)}
+                footer={
+                  workbench || problem ? (
+                    <div className="flex flex-col gap-1">
+                      {problem && <p className="px-1 text-2xs text-danger-ink">{problem}</p>}
+                      {workbench && row && <BranchToolbar where={row.where} branch={row.branch} />}
+                    </div>
+                  ) : undefined
+                }
+              />
+            }
+          />
+        )}
+        {hasTerminal && <TerminalDrawer key={runId} open={panels.terminal} terminals={COMMANDS} output={{ commands }} onClose={() => onPanels({ terminal: false })} />}
       </div>
       <RightPanel open={workbench && panels.diff} tabs={[{ id: "diff", label: "Diff", icon: "columns" }]} active="diff" onClose={() => onPanels({ diff: false })}>
         <DiffPanel
-          patchIds={state.patchIds}
+          patches={view.patches}
           focusPath={panels.focusPath}
           diffStyle={panels.diffStyle}
           wrap={panels.wrap}

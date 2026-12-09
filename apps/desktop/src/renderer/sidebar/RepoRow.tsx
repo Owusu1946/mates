@@ -1,13 +1,11 @@
 import { RunStatusDot } from "../code/RunStatusDot.tsx";
-import type { RunStatus } from "../code/runPlayer.logic.ts";
+import type { CodePlace, RunRow } from "../code/runItems.ts";
 import { Icon } from "../components/ui/Icon.tsx";
-import type { Repo } from "../data/sampleCrew.ts";
-import type { Run } from "../data/sampleRuns.ts";
 import { SidebarRow } from "./SidebarRow.tsx";
 
 type RepoRowProps = {
-  repo: Repo;
-  runs: { run: Run; status: RunStatus }[];
+  repo: CodePlace;
+  runs: RunRow[];
   isSelected: (kind: "repo" | "run", id: string) => boolean;
   onSelectRepo: () => void;
   onSelectRun: (runId: string) => void;
@@ -16,14 +14,14 @@ type RepoRowProps = {
 export function RepoRow({ repo, runs, isSelected, onSelectRepo, onSelectRun }: RepoRowProps) {
   return (
     <div className="flex flex-col gap-px">
-      <SidebarRow leading={<Icon name="branch" />} label={repo.name} meta={repo.where} selected={isSelected("repo", repo.id)} onClick={onSelectRepo} />
-      {runs.map(({ run, status }) => (
+      <SidebarRow leading={<Icon name={repo.kind === "repo" ? "branch" : "folder"} />} label={repo.name} meta={repo.where} selected={isSelected("repo", repo.id)} onClick={onSelectRepo} />
+      {runs.map((run) => (
         <SidebarRow
           key={run.id}
           nested
-          leading={<RunStatusDot status={status} />}
+          leading={<RunStatusDot status={run.status} />}
           label={run.title}
-          meta={run.pr ? `#${run.pr}` : status === "waiting" ? "needs you" : undefined}
+          meta={run.pr ? `#${run.pr}` : run.status === "waiting" ? "needs you" : undefined}
           selected={isSelected("run", run.id)}
           onClick={() => onSelectRun(run.id)}
         />

@@ -1,9 +1,9 @@
-import type { Step, StepKind } from "../data/sampleRuns.ts";
+import type { Step, StepKind } from "./runItems.ts";
 
 
 export type StepIcon = "brain" | "eye" | "search" | "pen" | "terminal" | "wrench";
 
-const ICON_FOR: Record<StepKind, StepIcon> = { think: "brain", read: "eye", search: "search", edit: "pen", command: "terminal" };
+const ICON_FOR: Record<StepKind, StepIcon> = { think: "brain", read: "eye", search: "search", edit: "pen", command: "terminal", tool: "wrench" };
 
 export const stepIcon = (kind: StepKind): StepIcon => ICON_FOR[kind];
 

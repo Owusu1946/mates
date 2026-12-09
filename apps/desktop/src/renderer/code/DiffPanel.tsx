@@ -1,10 +1,10 @@
 import { PatchDiff } from "@pierre/diffs/react";
 import { useLayoutEffect, useRef } from "react";
 import { Button } from "../components/ui/Button.tsx";
-import { PATCHES } from "../data/sampleRuns.ts";
 import { useAppearance } from "../theme/appearance.ts";
 import { DiffStat } from "./DiffStat.tsx";
-import { patchStat, totalStat } from "./diffStat.logic.ts";
+import type { Patch } from "./runItems.ts";
+import { patchFileStat, totalStat } from "./diffStat.logic.ts";
 import { DiffWorkerPool } from "./DiffWorkerPool.tsx";
 
 export type DiffStyle = "split" | "unified";
@@ -32,7 +32,7 @@ const SURFACE_CSS = `
 `;
 
 type DiffPanelProps = {
-  patchIds: string[];
+  patches: Patch[];
   focusPath: string | null;
   diffStyle: DiffStyle;
   wrap: boolean;
@@ -40,10 +40,10 @@ type DiffPanelProps = {
   onWrap: (wrap: boolean) => void;
 };
 
-export function DiffPanel({ patchIds, focusPath, diffStyle, wrap, onDiffStyle, onWrap }: DiffPanelProps) {
+export function DiffPanel({ patches, focusPath, diffStyle, wrap, onDiffStyle, onWrap }: DiffPanelProps) {
   const { dark } = useAppearance();
   const scroller = useRef<HTMLDivElement>(null);
-  const files = patchIds.flatMap((id) => (PATCHES[id] ? [{ id, ...PATCHES[id], stat: patchStat(PATCHES[id].path, PATCHES[id].patch) }] : []));
+  const files = patches.map((patch) => ({ ...patch, stat: patchFileStat(patch) }));
   const total = totalStat(files.map((file) => file.stat));
 
   useLayoutEffect(() => {
