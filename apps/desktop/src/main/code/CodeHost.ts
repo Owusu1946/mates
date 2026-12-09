@@ -91,6 +91,14 @@ export function installCodeHost({ send, isApp }: { send: (frame: unknown) => voi
     ],
     ["code.cancel", (params) => void (host && post({ type: "cancel", runId: String((params as { runId?: unknown })?.runId ?? "") }))],
     [
+      "code.steer",
+      (params) => {
+        const { runId, text } = (params ?? {}) as Record<string, unknown>;
+        if (host && typeof runId === "string" && typeof text === "string" && text.trim()) post({ type: "steer", runId, text: text.slice(0, 4_000) });
+        return { ok: true };
+      },
+    ],
+    [
       "code.respond",
       (params) => {
         const { runId, requestId, decision } = (params ?? {}) as Record<string, unknown>;

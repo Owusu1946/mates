@@ -90,6 +90,18 @@ export async function cancelOnDevice(run: Pick<CodeRun, "id" | "clerkUserId" | "
   await callPc(run.clerkUserId, run.deviceId, "code.cancel", { runId: run.id }, 10_000).catch(() => undefined);
 }
 
+/** A message you send a run on your computer: its coder takes it at its next safe point. */
+export async function steerOnDevice(run: Pick<CodeRun, "id" | "clerkUserId" | "deviceId">, text: string) {
+  if (!run.deviceId) return false;
+  return callPc(run.clerkUserId, run.deviceId, "code.steer", { runId: run.id, text }, 10_000).then(() => true, () => false);
+}
+
+/** Your answer to a question the coder on your computer asked. */
+export async function respondOnDevice(run: Pick<CodeRun, "id" | "clerkUserId" | "deviceId">, requestId: string, decision: "accept" | "acceptAlways" | "decline") {
+  if (!run.deviceId) return false;
+  return callPc(run.clerkUserId, run.deviceId, "code.respond", { runId: run.id, requestId, decision }, 10_000).then(() => true, () => false);
+}
+
 type CodeFrame = Extract<AppFrame, { type: "code" }>;
 
 const ITEM_TYPES = new Set(["user_message", "assistant_message", "reasoning", "command_execution", "file_change", "file_search", "web_search", "dynamic_tool", "approval", "error"]);
