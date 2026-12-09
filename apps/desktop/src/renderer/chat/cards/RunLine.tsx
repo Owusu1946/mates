@@ -1,11 +1,12 @@
-import { use, useMemo, useState } from "react";
+import { use, useCallback, useEffect, useMemo, useState } from "react";
 import { DiffStat } from "../../code/DiffStat.tsx";
 import { runLine, shortDuration, type RunLineTone } from "../../code/runLine.logic.ts";
 import { FlipText } from "../../components/ui/FlipText.tsx";
 import { Icon, type IconName } from "../../components/ui/Icon.tsx";
 import type { Card } from "../../data/sampleCrew.ts";
 import { cn } from "../../lib/utils.ts";
-import { useCodeRun } from "../../remote/code.ts";
+import { useCodeRun, useOpenApp } from "../../remote/code.ts";
+import { OpenPageContext } from "../openPage.ts";
 import { OpenRunContext } from "../openRun.ts";
 import { QuietAction } from "./CardParts.tsx";
 
@@ -24,6 +25,11 @@ const GLYPH: Record<RunLineTone, { icon: IconName; className: string }> = {
 };
 
 const FILES_SHOWN = 4;
+/**
+ * Runs seen working in this session. A run's line moves to its newest message, so the line that saw
+ * the work isn't the one that sees it finish; this is how the second knows to open the app.
+ */
+const seenWorking = new Set<string>();
 const fileName = (path: string) => path.split(/[\\/]/).pop() || path;
 
 export function RunLine({ card, mateName }: { card: Extract<Card, { type: "run" }>; mateName: string }) {
@@ -35,6 +41,35 @@ export function RunLine({ card, mateName }: { card: Extract<Card, { type: "run" 
   // Until the run's items arrive, it's getting going.
   const text = !run.loaded ? `Working in ${card.project}` : line.tone === "waiting" ? `${mateName} ${line.text}` : line.text;
   const working = !run.loaded || line.tone === "working";
+
+  // A project's app opens beside the chat; outside one, a cloud app opens in your browser.
+  const openPage = use(OpenPageContext);
+  const show = useCallback((link: string) => (openPage ? openPage(link) : void window.open(link, "_blank")), [openPage]);
+  const openApp = useOpenApp(show);
+  const [opening, setOpening] = useState(false);
+  const [appProblem, setAppProblem] = useState<string | null>(null);
+  const open = useCallback(
+    async (quiet: boolean) => {
+      if (!card.projectId) return;
+      setOpening(true);
+      setAppProblem(null);
+      try {
+        await openApp(card.projectId);
+      } catch (error) {
+        // An automatic open says nothing when it can't (a project with no app); one you asked for does.
+        if (!quiet) setAppProblem(error instanceof Error ? error.message : "The app couldn’t start.");
+      } finally {
+        setOpening(false);
+      }
+    },
+    [card.projectId, openApp],
+  );
+  // When you saw it finish, the app opens by itself, once: an old run never pops open.
+  useEffect(() => {
+    if (!run.loaded) return;
+    if (line.tone === "working" || line.tone === "waiting") seenWorking.add(card.runId);
+    else if (seenWorking.delete(card.runId) && line.tone === "done") void open(true);
+  }, [line.tone, run.loaded, open, card.runId]);
 
   const answer = async (allow: boolean) => {
     if (!line.approval || answering) return;
@@ -64,6 +99,16 @@ export function RunLine({ card, mateName }: { card: Extract<Card, { type: "run" 
           <QuietAction tone="danger" onClick={() => void answer(false)}>
             Don’t
           </QuietAction>
+        </div>
+      )}
+      {line.tone === "done" && card.projectId && (
+        <div className="-ms-1.5 flex min-w-0 items-center gap-1 ps-5">
+          {opening ? (
+            <span className="shimmer px-1.5 py-0.5 text-xs font-medium">Opening the app…</span>
+          ) : (
+            <QuietAction onClick={() => void open(false)}>Open app</QuietAction>
+          )}
+          {appProblem && <span className="truncate text-2xs text-danger-ink">{appProblem}</span>}
         </div>
       )}
       {!working && line.files.length > 0 && (
