@@ -15,6 +15,7 @@ import { runAskFriendTool, runFindTimeTool } from "./mate-requests.js";
 import { runJoinMeeting } from "./meetings.js";
 import { startCodeRun } from "./code-runs.js";
 import { createProject, listProjects, startProjectRun } from "./code-projects.js";
+import { startPreview } from "./code-previews.js";
 import { startComputerGoal } from "./computer-goals.js";
 import { startDeck, startDeckEditFromChat } from "./decks.js";
 import { startPage, startPageUpdateFromChat } from "./pages.js";
@@ -79,6 +80,7 @@ const nativeTools = new Map<string, (context: NativeToolContext) => Promise<void
   ["cooper_project_create", handleProjectCreate],
   ["cooper_project_list", handleProjectList],
   ["cooper_project_code", handleProjectCode],
+  ["cooper_project_preview", handleProjectPreview],
   ["computer_use", handleComputerUse],
   ["cooper_make_deck", handleMakeDeck],
   ["cooper_edit_deck", handleMakeDeck],
@@ -295,6 +297,18 @@ async function handleProjectCode({ run, events, call, args }: NativeToolContext)
   } else {
     run.messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
   }
+}
+
+async function handleProjectPreview({ run, events, call, args }: NativeToolContext) {
+  events.activity(activityLabel("cooper_project_preview"));
+  const result = await startPreview(run.userId, args, { wait: true }).catch(() => ({ error: "The app couldn’t start. Try again in a moment." }));
+  const content =
+    "preview" in result && result.preview.status === "live"
+      ? { live: true, project: result.project, link: result.preview.link, until: result.preview.endsAt, next: "Give the user the link as a markdown link. It's private to them and works for 30 minutes." }
+      : "preview" in result
+        ? { live: false, project: result.project, status: result.preview.status, error: result.preview.error }
+        : result;
+  run.messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(content) });
 }
 
 async function handleComputerUse({ run, events, call, args }: NativeToolContext) {

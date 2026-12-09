@@ -8,6 +8,7 @@ import {
   browserSessions,
   calls,
   chats,
+  codePreviews,
   codeProjects,
   codeRuns,
   computerGoals,
@@ -72,6 +73,7 @@ import { stopObserving } from "./habits/observers.js";
 // Delete children before their parents; unlisted child tables use ON DELETE CASCADE.
 export const ACCOUNT_TABLES = [
   codeRuns,
+  codePreviews,
   codeProjects,
   computerGoals,
   computers,

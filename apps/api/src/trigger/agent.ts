@@ -9,6 +9,7 @@ import { deliverSlack } from "../slack-delivery.js";
 import { deliverTexts } from "../texting/texting.js";
 import { deliverReminders } from "../reminders.js";
 import { executeCodeRun, recoverStalledCodeRuns } from "../code-runs.js";
+import { sweepPreviews } from "../code-previews.js";
 import { sweepComputers } from "../computers.js";
 import { executeComputerGoal } from "../computer-agent.js";
 import { recoverStalledGoals } from "../computer-goals.js";
@@ -180,6 +181,7 @@ export const routineDispatcher = schedules.task({
   run: async () => {
     await recoverStalledRuns();
     await recoverStalledCodeRuns().catch(() => console.warn("code_run_recovery_failed"));
+    await sweepPreviews().catch(() => console.warn("code_preview_sweep_failed"));
     await recoverStalledDecks().catch(() => console.warn("deck_recovery_failed"));
     await recoverStalledPages().catch(() => console.warn("page_recovery_failed"));
     await recoverStalledGoals().catch(() => console.warn("computer_goal_recovery_failed"));
