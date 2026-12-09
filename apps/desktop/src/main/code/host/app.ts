@@ -1,8 +1,8 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { appScript, packageApp, PROJECT_FILE, readProjectConfig } from "@muse-clone/code-templates";
-import { appEnv, ownedPorts, parseLsof, parseNetstat, parseProcessTable, processTree, type Listener } from "./app.logic.ts";
+import { appEnv, ownedPorts, parseLsof, parseNetstat, parseProcessTable, processTree, whyStopped, type Listener } from "./app.logic.ts";
 import { exec, run, stopTree } from "./proc.ts";
 
 /**
@@ -57,11 +57,14 @@ async function answers(url: string) {
   }
 }
 
-const lastLine = (projectId: string) => log.get(projectId)?.trim().split(/\r?\n/).at(-1)?.slice(0, 200);
-
 /** Waits for the app to listen: on its configured port, or the first port its own processes hold that answers. */
 async function ready(projectId: string, child: ChildProcess, port: number | null): Promise<string> {
-  const exited = new Promise<never>((_, reject) => child.once("exit", () => reject(new Error(`The app stopped${lastLine(projectId) ? `: ${lastLine(projectId)}` : "."}`))));
+  const exited = new Promise<never>((_, reject) =>
+    child.once("exit", () => {
+      const why = whyStopped(log.get(projectId));
+      reject(new Error(`The app stopped${why ? `: ${why}` : "."}`));
+    }),
+  );
   exited.catch(() => undefined);
   const deadline = Date.now() + START_MS;
   while (Date.now() < deadline) {
@@ -85,9 +88,10 @@ function appIn(folder: string) {
   const files = readdirSync(folder);
   const found = packageApp(read(folder, "package.json"), files);
   if (!found) return null;
-  // A folder never set up gets its dependencies first, through the same package manager.
+  // Its dependencies first, through the same package manager: quick when nothing changed, and it
+  // mends a half-finished install, which a node_modules folder alone can't tell apart.
   const manager = found.script.command.split(" ")[0]!;
-  return { ...found, setup: existsSync(join(folder, "node_modules")) ? [] : [`${manager} install`] };
+  return { ...found, setup: [`${manager} install`] };
 }
 
 /**
@@ -105,7 +109,10 @@ export async function startApp(projectId: string, folder: string): Promise<strin
   entry.url = (async () => {
     if (app.setup.length) {
       const setup = await run(app.setup.join(" && "), { cwd: folder, timeoutMs: 10 * 60_000, signal: entry.setup.signal });
-      if (setup.code !== 0) throw new Error("The project’s dependencies didn’t install.");
+      if (setup.code !== 0) {
+        const why = whyStopped(setup.output);
+        throw new Error(`The project’s dependencies didn’t install${why ? `: ${why}` : "."}`);
+      }
     }
     // Stopped while it installed: nothing more to start.
     if (apps.get(projectId) !== entry) throw new Error("The app was stopped.");
