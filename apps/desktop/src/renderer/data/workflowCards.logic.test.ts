@@ -79,6 +79,8 @@ test("memories, routines, watches, comparisons and code map to their cards", () 
   assert.equal(comparison?.type === "comparison" && comparison.perMate[0]!.mateId, "esi");
   const code = toCard(card("code", { code: { runId: "run1", repo: "mates", status: "done", pr: { number: 42, title: "Fix login", files: 3 } } }), live);
   assert.deepEqual(code, { type: "run", runId: "run1", title: "Fix login", project: "mates", pr: 42 });
+  const inProject = toCard(card("code", { code: { runId: "run2", repo: "portfolio", projectId: "p1", status: "done" } }), live);
+  assert.deepEqual(inProject, { type: "run", runId: "run2", title: "code", project: "portfolio", projectId: "p1" });
 });
 
 test("kinds the desktop can't act on yet say what they are, and send you to the phone when they need you", () => {
