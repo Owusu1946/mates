@@ -104,3 +104,32 @@ export function useCodeRun(runId: string) {
     answer: (requestId: string, allow: boolean) => post(`/approvals/${encodeURIComponent(requestId)}`, { decision: allow ? "accept" : "decline" }, "Your answer didn’t reach the coder."),
   };
 }
+
+type ApiPreview = { status: string; link: string | null; place?: "cloud" | "device"; error: string | null };
+
+/** How long a cloud app may take to start before we stop waiting for it here. */
+const APP_START_MS = 4 * 60_000;
+
+/**
+ * Runs a project's app and shows it. A folder on this computer opens its own panel there
+ * (main/code/AppPreview.ts); a cloud app comes up in its sandbox, then `show` gets its private link.
+ */
+export function useOpenApp(show: (link: string) => void) {
+  const { getToken } = useAuth();
+  return useCallback(
+    async (projectId: string, options: { restart?: boolean } = {}) => {
+      const path = `/v1/code-projects/${encodeURIComponent(projectId)}/preview`;
+      const started = await read<{ preview: ApiPreview }>(await apiFetch(() => getToken(), path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ restart: options.restart === true }) }), "The app couldn’t start.");
+      if (started.preview.place === "device") return;
+      let preview = started.preview;
+      const deadline = Date.now() + APP_START_MS;
+      while (preview.status === "starting" && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 2_000));
+        preview = (await read<{ preview: ApiPreview | null }>(await apiFetch(() => getToken(), path), "The app couldn’t start.")).preview ?? preview;
+      }
+      if (preview.status === "live" && preview.link) return show(preview.link);
+      throw new Error(preview.error ?? "The app is taking a while to start. Try again in a minute.");
+    },
+    [getToken, show],
+  );
+}
