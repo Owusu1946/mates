@@ -420,9 +420,7 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
     ...(runId && codingOn
       ? [
           { id: "toggle-diff", group: "Actions", label: panels.diff ? "Hide the Diff panel" : "Show the Diff panel", hint: `${MOD} D`, keywords: ["changes"], leading: <Icon name="columns" />, run: () => changePanels({ diff: !panels.diff }) } satisfies PaletteItem,
-          ...(run.terminals.length
-            ? [{ id: "toggle-terminal", group: "Actions", label: panels.terminal ? "Hide the terminal" : "Show the terminal", hint: `${MOD} J`, keywords: ["shell", "output"], leading: <Icon name="terminal" />, run: () => changePanels({ terminal: !panels.terminal }) } satisfies PaletteItem]
-            : []),
+          { id: "toggle-terminal", group: "Actions", label: panels.terminal ? "Hide the commands" : "Show the commands", hint: `${MOD} J`, keywords: ["shell", "output", "terminal"], leading: <Icon name="terminal" />, run: () => changePanels({ terminal: !panels.terminal }) } satisfies PaletteItem,
         ]
       : []),
     { id: "scheme:system", group: "Actions", label: "Match the system", keywords: ["appearance", "theme", "auto"], leading: <Icon name="monitor" />, run: () => setAppearance({ scheme: "system" }) },
