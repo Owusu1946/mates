@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { npmName, PROJECT_FILE, projectChecks, projectIcon, readProjectConfig, scaffold, templateById, TEMPLATES } from "./index.js";
+import { npmName, packageApp, PROJECT_FILE, projectChecks, projectIcon, readProjectConfig, scaffold, templateById, TEMPLATES } from "./index.js";
 
 const author = { name: "mates[bot]", email: "1+mates[bot]@users.noreply.github.com" };
 
@@ -41,5 +41,17 @@ describe("templates", () => {
     expect(readProjectConfig('{"scripts":[{"name":"Dev","command":"npm run dev"},{"name":"bad"}]}')).toEqual({ scripts: [{ name: "Dev", command: "npm run dev" }] });
     expect(readProjectConfig("not json")).toBeNull();
     expect(readProjectConfig(null)).toBeNull();
+  });
+});
+
+describe("a folder's app without a project file", () => {
+  it("runs its dev script, else start, with the package manager its lockfile names", () => {
+    expect(packageApp(JSON.stringify({ scripts: { dev: "vite", start: "node ." } }), ["pnpm-lock.yaml"])).toEqual({ script: { name: "Dev", command: "pnpm run dev", icon: "play" }, port: null });
+    expect(packageApp(JSON.stringify({ scripts: { start: "node server.js" } }), [])?.script.command).toBe("npm run start");
+  });
+
+  it("is none without a script to run, or without a package.json", () => {
+    expect(packageApp(JSON.stringify({ scripts: { test: "vitest" } }), [])).toBeNull();
+    expect(packageApp(null, [])).toBeNull();
   });
 });

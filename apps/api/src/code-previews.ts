@@ -1,9 +1,11 @@
 import { createHmac } from "node:crypto";
-import { PROJECT_FILE, readProjectConfig, type ProjectScript } from "@muse-clone/code-templates";
+import { appScript, PROJECT_FILE, readProjectConfig } from "@muse-clone/code-templates";
 import { and, desc, eq, inArray, lt } from "drizzle-orm";
 import { findProject, projectsAvailable } from "./code-projects.js";
 import { attachComputer, bootComputer, type Computer } from "./computer.js";
 import { getDb } from "./db/client.js";
+import { callPc } from "./pc/pc-call.js";
+import { PcError } from "./pc/pc-link.logic.js";
 import { codePreviews, type CodePreviewStatus } from "./db/schema.js";
 import { PREVIEW_GATE_SCRIPT } from "./preview-gate.js";
 import { BROWSER_PORT, PREVIEW_BROWSER_SCRIPT, type BrowserAnswer, type BrowserCommand } from "./preview-browser.js";
@@ -17,6 +19,10 @@ import { recordUsage } from "./usage/record.js";
  * play script with a `previewUrl` in `.mates/project.json`, as T3 Code runs `t3.json` scripts) in a
  * sandbox of its own, behind the ticket gate in preview-gate.ts. One per project; it ends when you
  * stop it or at its time limit, like a script T3 Code stops when its thread settles.
+ *
+ * A folder on your computer runs there instead (docs/desktop/coding.md, PR 4b): the desktop's code
+ * host starts it and opens it in a Mates window, and the mate's browser drives that same window.
+ * Its state lives on the computer, so nothing is stored or billed here.
  */
 
 /** Where the gate listens; the only port the sandbox opens. */
@@ -39,7 +45,8 @@ export function previewTicket(previewId: string) {
 /** The address to open: the sandbox's, with the ticket the gate trades for a cookie. */
 export const previewLink = (preview: Pick<Preview, "id" | "url">) => (preview.url ? `${preview.url}/?mates_preview=${previewTicket(preview.id)}` : null);
 
-export type PreviewView = { id: string; projectId: string; status: CodePreviewStatus; link: string | null; endsAt: string; error: string | null };
+/** `place` says where it runs: a device preview's link opens only on that computer, and has no time limit. */
+export type PreviewView = { id: string; projectId: string; status: CodePreviewStatus; link: string | null; endsAt: string | null; error: string | null; place: "cloud" | "device" };
 
 const view = (preview: Preview): PreviewView => ({
   id: preview.id,
@@ -48,15 +55,8 @@ const view = (preview: Preview): PreviewView => ({
   link: preview.status === "live" ? previewLink(preview) : null,
   endsAt: preview.endsAt.toISOString(),
   error: preview.error,
+  place: "cloud",
 });
-
-/** The script that runs the app: the play script that says where to look (`previewUrl`). */
-export function appScript(config: { scripts: ProjectScript[] } | null) {
-  const script = config?.scripts.find((item) => item.previewUrl && (item.icon ?? "play") === "play");
-  if (!script?.previewUrl) return null;
-  const url = new URL(script.previewUrl);
-  return { script, port: Number(url.port) || (url.protocol === "https:" ? 443 : 80) };
-}
 
 const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
 
@@ -65,7 +65,7 @@ export const previewTool = {
   function: {
     name: "cooper_project_preview",
     description:
-      "Run one of the user's coding projects so they can open it: starts the project's app in the mates' cloud and returns a private link that works for 30 minutes. Use when they want to see or try what was built. restart: true picks up changes saved since it started.",
+      "Run one of the user's coding projects so they can open it: starts the project's app in the mates' cloud and returns a private link that works for 30 minutes. A folder on their computer runs there instead and opens in a Mates window on that computer. Use when they want to see or try what was built. restart: true picks up changes saved since it started.",
     parameters: {
       type: "object",
       additionalProperties: false,
@@ -83,6 +83,7 @@ export type PreviewDeps = {
   attach(sandboxId: string): Promise<Computer>;
   record: typeof recordUsage;
   now(): number;
+  call: typeof callPc;
 };
 
 const realDeps: PreviewDeps = {
@@ -90,6 +91,7 @@ const realDeps: PreviewDeps = {
   attach: attachComputer,
   record: recordUsage,
   now: () => Date.now(),
+  call: callPc,
 };
 
 const update = (id: string, values: Partial<Preview>) => getDb().update(codePreviews).set(values).where(eq(codePreviews.id, id)).returning();
@@ -153,10 +155,10 @@ export type PreviewStart = { preview: PreviewView; project: string } | { error: 
 
 export async function startPreview(userId: string, raw: { project?: unknown; restart?: unknown }, options: { wait?: boolean } = {}, deps = realDeps): Promise<PreviewStart> {
   if (!canCode(await userPlan(userId))) return { error: "Running apps comes with the Pro and Max plans.", upgrade: true };
-  if (!projectsAvailable()) return { error: "The mates’ computer isn’t set up on this server yet." };
   const project = await findProject(userId, String(raw.project ?? ""));
   if (!project) return { error: "Which project? Use cooper_project_list to find it." };
-  if (project.deviceId) return { error: `${project.name} is a folder on your computer, so it runs there, not in the cloud.` };
+  if (project.deviceId) return startOnDevice(userId, { ...project, deviceId: project.deviceId }, raw.restart === true, deps);
+  if (!projectsAvailable()) return { error: "The mates’ computer isn’t set up on this server yet." };
   if (!project.scaffolded) return { error: `${project.name} has nothing to run yet. Ask your mate to build something in it first.` };
   if (raw.restart === true) await stopPreview(userId, project.id, deps);
 
@@ -177,6 +179,42 @@ export async function startPreview(userId: string, raw: { project?: unknown; res
   return { preview: view(await launching), project: project.name };
 }
 
+/** What to tell the user when their computer didn't run the app, for each reason it gives. */
+export function deviceRefusal(error: unknown, name: string) {
+  const code = error instanceof PcError ? error.code : "";
+  switch (code) {
+    case "PC_OFFLINE":
+    case "PC_TIMEOUT":
+      return `${name} is on your computer, and Mates there isn’t answering. Open Mates on that computer, then ask again.`;
+    case "PC_PAUSED":
+      return `Mates is paused on the computer with ${name}. Resume it there, then ask again.`;
+    case "UNKNOWN_METHOD":
+      return "Mates on your computer is out of date. Quit it fully, open it again, then ask again.";
+    case "FOLDER_NOT_ADDED":
+      return `Your computer doesn’t have ${name} on its list. Add the folder again in Settings → This computer → Code.`;
+    case "FOLDER_GONE":
+      return `${name} was moved or deleted on your computer. Add it again from where it is now.`;
+    case "STILL_STARTING":
+      return `${name} is still starting on your computer (installing or building). Ask again in a minute.`;
+    case "PC_FAILED":
+      // The computer's own sentence, such as why the app stopped.
+      return (error as PcError).message;
+    default:
+      return `${name} couldn’t start on your computer${code ? ` (${code})` : ""}.`;
+  }
+}
+
+/** Runs a folder project's app on the computer it's on, which opens it in a Mates window there. */
+async function startOnDevice(userId: string, project: { id: string; name: string; deviceId: string }, restart: boolean, deps: PreviewDeps): Promise<PreviewStart> {
+  if (restart) await deps.call(userId, project.deviceId, "code.app.stop", { projectId: project.id }, 15_000).catch(() => undefined);
+  try {
+    const { url } = (await deps.call(userId, project.deviceId, "code.app.start", { projectId: project.id }, 115_000)) as { url: string };
+    return { preview: { id: project.id, projectId: project.id, status: "live", link: url, endsAt: null, error: null, place: "device" }, project: project.name };
+  } catch (error) {
+    return { error: deviceRefusal(error, project.name) };
+  }
+}
+
 /** A project's latest app, running or not. */
 export async function previewFor(userId: string, projectId: string) {
   const [preview] = await getDb()
@@ -188,8 +226,10 @@ export async function previewFor(userId: string, projectId: string) {
   return preview ? view(preview) : null;
 }
 
-/** Stops a project's running app and bills its minutes. */
+/** Stops a project's running app and bills its minutes; on your computer, asks it to stop there. */
 export async function stopPreview(userId: string, projectId: string, deps = realDeps) {
+  const project = await findProject(userId, projectId);
+  if (project?.deviceId) return deps.call(userId, project.deviceId, "code.app.stop", { projectId: project.id }, 15_000).then(() => true, () => false);
   const rows = await getDb()
     .update(codePreviews)
     .set({ status: "stopped", stoppedAt: new Date(deps.now()) })
@@ -283,6 +323,7 @@ export function browserCommand(args: Record<string, unknown>): BrowserCommand {
 export async function browse(userId: string, raw: Record<string, unknown>, deps = realDeps): Promise<{ answer: BrowserAnswer; screenshot: Buffer | null } | { error: string }> {
   const project = await findProject(userId, String(raw.project ?? ""));
   if (!project) return { error: "Which project? Use cooper_project_list to find it." };
+  if (project.deviceId) return browseOnDevice(userId, { ...project, deviceId: project.deviceId }, browserCommand(raw), deps);
   const [preview] = await getDb().select().from(codePreviews).where(and(eq(codePreviews.projectId, project.id), eq(codePreviews.status, "live")));
   if (!preview?.sandboxId) return { error: `${project.name} isn’t running. Start it with cooper_project_preview first.` };
   const command = browserCommand(raw);
@@ -296,4 +337,22 @@ export async function browse(userId: string, raw: Record<string, unknown>, deps 
   await computer.run("base64 -w0 /work/shot.png > /work/shot.b64", { cwd: "/work" });
   const encoded = await computer.readFile("/work/shot.b64");
   return { answer, screenshot: encoded ? Buffer.from(encoded.trim(), "base64") : null };
+}
+
+/** What the computer's preview window answers: the cloud browser's answer, with the screenshot's bytes. */
+type DeviceAnswer = { url: string; title: string; snapshot: string; errors: string[]; screenshot: string | null } | { error: string };
+
+export function fromDevice(answer: DeviceAnswer): { answer: BrowserAnswer; screenshot: Buffer | null } {
+  if ("error" in answer) return { answer: { error: answer.error }, screenshot: null };
+  const screenshot = answer.screenshot ? Buffer.from(answer.screenshot, "base64") : null;
+  return { answer: { url: answer.url, title: answer.title, snapshot: answer.snapshot, errors: answer.errors, screenshot: screenshot !== null }, screenshot };
+}
+
+/** The mate's browser on a folder project's app: the Mates window on that computer, which you watch. */
+async function browseOnDevice(userId: string, project: { id: string; name: string; deviceId: string }, command: BrowserCommand, deps: PreviewDeps) {
+  try {
+    return fromDevice((await deps.call(userId, project.deviceId, "code.app.browse", { projectId: project.id, command }, 95_000)) as DeviceAnswer);
+  } catch (error) {
+    return { error: deviceRefusal(error, project.name) };
+  }
 }
