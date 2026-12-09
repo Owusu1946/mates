@@ -8,7 +8,7 @@ import { LiveMemoryLine, LiveScheduleCard, LiveWatchCard } from "./LiveCards.tsx
 import { SummaryCard } from "./SummaryCard.tsx";
 import { CardMatesContext } from "./CardParts.tsx";
 import { MemoryLine, SourcesPill } from "./QuietCards.tsx";
-import { RunCard } from "./RunCard.tsx";
+import { RunLine } from "./RunLine.tsx";
 import { ConnectCard, ScheduleCard, WatchCard } from "./StandingCards.tsx";
 import { ComparisonCard, PlanCard, ResultsCard } from "./WorkCards.tsx";
 import { WorkActivity } from "../WorkActivity.tsx";
@@ -54,7 +54,7 @@ export function MessageCard({ card, authorId, onAnswer, onChange, onAction, stat
     case "approval":
       return <ApprovalCard card={card} onAnswer={onAnswer} onAction={onAction} status={status} />;
     case "run":
-      return <RunCard card={card} />;
+      return <RunLine card={card} mateName={mates[authorId]?.name ?? "Your mate"} />;
     case "sources":
       return <SourcesPill card={card} />;
     case "memory":

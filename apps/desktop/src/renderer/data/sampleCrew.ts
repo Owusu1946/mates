@@ -40,7 +40,7 @@ export type Card =
   | ({ type: "approval"; title: string; detail: string; meta: string; allow: string; state: "open" | "allowed" | "skipped"; canAlways?: boolean; fields?: BriefRow[]; targets?: string[] } & Resumable)
   | ({ type: "choice"; title: string; detail?: string; options: { id: string; label: string; detail?: string; app?: string }[]; state: "open" | "done" } & Resumable)
   | { type: "summary"; icon: "monitor" | "globe" | "phone" | "file" | "users" | "brain" | "clock" | "info"; title: string; detail?: string; state: "running" | "done" | "waiting" | "error"; onPhone?: boolean }
-  | { type: "run"; runId: string; title: string; project: string; files: number; pr?: number }
+  | { type: "run"; runId: string; title: string; project: string; pr?: number }
   | { type: "sources"; sources: Source[] }
   | { type: "memory"; id?: string; text: string; action: "saved" | "updated" | "forgotten"; undone?: boolean }
   | { type: "results"; app: CardApp; title: string; items: ResultItem[]; followUps?: { label: string; prompt: string }[] }
