@@ -14,6 +14,7 @@ import { runReminderTool } from "./reminders.js";
 import { runAskFriendTool, runFindTimeTool } from "./mate-requests.js";
 import { runJoinMeeting } from "./meetings.js";
 import { startCodeRun } from "./code-runs.js";
+import { createProject, listProjects, startProjectRun } from "./code-projects.js";
 import { startComputerGoal } from "./computer-goals.js";
 import { startDeck, startDeckEditFromChat } from "./decks.js";
 import { startPage, startPageUpdateFromChat } from "./pages.js";
@@ -75,6 +76,9 @@ const nativeTools = new Map<string, (context: NativeToolContext) => Promise<void
   ["cooper_create_mate", handleCreateMate],
   ["cooper_create_group", handleCreateGroup],
   ["cooper_ship_code", handleShipCode],
+  ["cooper_project_create", handleProjectCreate],
+  ["cooper_project_list", handleProjectList],
+  ["cooper_project_code", handleProjectCode],
   ["computer_use", handleComputerUse],
   ["cooper_make_deck", handleMakeDeck],
   ["cooper_edit_deck", handleMakeDeck],
@@ -257,6 +261,38 @@ async function handleShipCode({ run, events, call, args }: NativeToolContext) {
         label: "Connect GitHub",
         github: { mate: run.execution?.speaker?.name ?? "your mate" },
       });
+    run.messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
+  }
+}
+
+async function handleProjectCreate({ run, call, args }: NativeToolContext) {
+  const result = await createProject(run.userId, args).catch(() => ({ error: "The project couldn’t be created. Try again in a moment." }));
+  run.messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
+}
+
+async function handleProjectList({ run, call }: NativeToolContext) {
+  const projects = await listProjects(run.userId).catch(() => null);
+  run.messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(projects ? { projects } : { error: "The projects couldn’t be read right now." }) });
+}
+
+async function handleProjectCode({ run, events, call, args }: NativeToolContext) {
+  events.activity(activityLabel("cooper_project_code"));
+  const result = await startProjectRun(run.userId, run.execution?.chatId ?? null, args).catch(() => ({
+    error: "The computer couldn’t start. Try again in a moment.",
+  }));
+  if ("card" in result && result.card) {
+    events.card(`code_${result.runId}`, result.card);
+    run.messages.push({
+      role: "tool",
+      tool_call_id: call.id,
+      content: JSON.stringify({
+        started: true,
+        project: result.project.name,
+        runId: result.runId,
+        next: "The work continues in the background and is saved to the project when it's done. Tell the user in one short sentence; don't describe steps.",
+      }),
+    });
+  } else {
     run.messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
   }
 }

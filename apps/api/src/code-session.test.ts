@@ -73,7 +73,7 @@ describe("a coder turn", () => {
     const done = coder.turn("Add a thing.", 60_000);
     await tick();
     push({ items: [], settled: { status: "failed", error: "Insufficient credits" } });
-    await expect(done).rejects.toThrow(new CoderFailure("Insufficient credits Nothing was pushed."));
+    await expect(done).rejects.toThrow(new CoderFailure("Insufficient credits."));
     await coder.close();
   });
 

@@ -607,13 +607,36 @@ export type CodeCheck = { name: string; command: string; passed: boolean; output
 export type CodeActivity = { at: string; text: string };
 export type CodeNote = { kind: "already_failing" | "still_failing" | "warning" | "install_failed" | "out_of_time"; text: string };
 
+export type CodeProjectSource = "template" | "blank";
+
+/**
+ * Something a mate codes in that isn't one of your GitHub repos: a project started from a template
+ * (T3 Code's projects, `t3_project_create`). In the cloud its files live on a Modal volume of its own.
+ */
+export const codeProjects = pgTable("code_projects", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  clerkUserId: text("clerk_user_id").notNull(),
+  name: text("name").notNull(),
+  /** Folder and package name, from the name (T3 Code's `folderWords`). */
+  slug: text("slug").notNull(),
+  /** A template id from @muse-clone/code-templates; "blank" is T3 Code's README-and-icon start. */
+  template: text("template").notNull(),
+  /** Laid down by the first run, which needs a computer anyway. */
+  scaffolded: boolean("scaffolded").notNull().default(false),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [index("code_projects_user_idx").on(t.clerkUserId, t.updatedAt)]);
+
 export const codeRuns = pgTable("code_runs", {
   id: uuid("id").defaultRandom().primaryKey(),
   clerkUserId: text("clerk_user_id").notNull(),
   chatId: text("chat_id").references(() => chats.id, { onDelete: "set null" }),
   messageId: text("message_id"),
-  installationId: bigint("installation_id", { mode: "number" }).notNull(),
+  /** The GitHub App installation; null for a project run. */
+  installationId: bigint("installation_id", { mode: "number" }),
+  /** What the run works in, as people read it: "owner/name" for a repo, the name for a project. */
   repo: text("repo").notNull(),
+  projectId: uuid("project_id").references(() => codeProjects.id, { onDelete: "cascade" }),
   baseBranch: text("base_branch").notNull(),
   branch: text("branch").notNull(),
   task: text("task").notNull(),
@@ -642,7 +665,9 @@ export const codeRuns = pgTable("code_runs", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [
   index("code_runs_user_idx").on(t.clerkUserId, t.createdAt),
-  uniqueIndex("code_runs_active_branch_idx").on(t.repo, t.branch).where(sql`status IN ('queued','cloning','coding','checking','pushing')`),
+  uniqueIndex("code_runs_active_branch_idx").on(t.repo, t.branch).where(sql`project_id IS NULL AND status IN ('queued','cloning','coding','checking','pushing')`),
+  // A project's files are one checkout: one run at a time.
+  uniqueIndex("code_runs_active_project_idx").on(t.projectId).where(sql`project_id IS NOT NULL AND status IN ('queued','cloning','coding','checking','pushing')`),
 ]);
 
 /**
