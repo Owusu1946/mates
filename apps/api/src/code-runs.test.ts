@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { executeCodeRun, type CodeRun, type RunDeps } from "./code-runs.js";
+import { executeCodeRun, runRow, type CodeRun, type RunDeps } from "./code-runs.js";
 import { CoderFailure } from "./code-session.js";
 import type { CommandResult, Computer } from "./computer.js";
 import type { CodeCheck } from "./db/schema.js";
@@ -274,5 +274,14 @@ describe("when the coder itself fails", () => {
     const h = harness();
     await executeCodeRun(h.id, signal(), h.deps);
     expect(h.run()).toMatchObject({ engineUrl: null, engineSession: null });
+  });
+});
+
+describe("a run in a list", () => {
+  it("is titled from its task and says where it runs", () => {
+    const at = new Date("2026-12-09T10:00:00Z");
+    const row = runRow({ id: "r1", task: "add a hello-world.txt file. Then stop", repo: "asaselink", projectId: "p1", branch: "main", status: "coding", deviceId: "d1", prNumber: null, createdAt: at, updatedAt: at } as CodeRun);
+    expect(row).toEqual({ id: "r1", title: "Add a hello-world.txt file", repo: "asaselink", projectId: "p1", branch: "main", status: "coding", place: "computer", pr: null, createdAt: at.toISOString(), updatedAt: at.toISOString() });
+    expect(runRow({ ...({} as CodeRun), id: "r2", task: "Fix login", repo: "a/b", projectId: null, branch: "mates/fix", status: "done", deviceId: null, prNumber: 7, createdAt: at, updatedAt: at }).place).toBe("cloud");
   });
 });

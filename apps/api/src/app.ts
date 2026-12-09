@@ -51,7 +51,7 @@ import { runUndo } from "./undo.js";
 import { missionForChat, setMissionStatus } from "./missions.js";
 import { createGroup, createMate, deleteGroup, deleteMate, groupInputSchema, groupUpdateSchema, leaderSetupSchema, listMatesAndGroups, MateError, mateInputSchema, mateUpdateSchema, setupLeader, updateGroup, updateMate } from "./mates.js";
 import { deleteAccount } from "./account.js";
-import { cancelCodeRun, codeCard, ownedCodeRun } from "./code-runs.js";
+import { cancelCodeRun, codeCard, listCodeRuns, ownedCodeRun } from "./code-runs.js";
 import { codeRunItemsSince, codeRunStream, liveEngine, sendCodeMessage } from "./code-session.js";
 import { respondOnDevice, steerOnDevice } from "./code-device.js";
 import { createFolderProject, createProject, deleteProject, listProjects, ownedProject, projectWorkdir, renameProject, startProjectRun } from "./code-projects.js";
@@ -965,6 +965,8 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       const target = slackLinkUrl(team, user);
       return c.html(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="0;url=${target}"><title>Connect Mates</title><body style="font-family:system-ui;padding:32px;line-height:1.5"><h1 style="font-size:22px">Opening Mates…</h1><p>If nothing happens, open this page on your phone with Mates installed, or <a href="${target}">tap here</a>.</p></body>`);
     })
+    // Your recent runs, for the desktop's sidebar.
+    .get("/v1/code-runs", auth, async (c) => c.json({ runs: await listCodeRuns(c.get("userId")) }))
     .get("/v1/code-runs/:id", auth, async (c) => {
       if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid run", c.get("requestId")), 400);
       const run = await ownedCodeRun(c.get("userId"), c.req.param("id"));
