@@ -669,6 +669,8 @@ export const codeRuns = pgTable("code_runs", {
   projectId: uuid("project_id").references(() => codeProjects.id, { onDelete: "cascade" }),
   /** The computer the run happens on, when it's yours rather than the cloud (docs/desktop/coding.md, PR 4). */
   deviceId: uuid("device_id"),
+  /** How much the coder may do without asking (T3 Code's runtime modes); full access by default, as there. */
+  permissionMode: text("permission_mode").$type<"supervised" | "auto-accept-edits" | "full-access">().notNull().default("full-access"),
   baseBranch: text("base_branch").notNull(),
   branch: text("branch").notNull(),
   task: text("task").notNull(),
