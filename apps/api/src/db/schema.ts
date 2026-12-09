@@ -622,6 +622,11 @@ export const codeProjects = pgTable("code_projects", {
   template: text("template").notNull(),
   /** Laid down by the first run, which needs a computer anyway. */
   scaffolded: boolean("scaffolded").notNull().default(false),
+  /**
+   * A folder on one of your computers (T3 Code's project with a `workspaceRoot`): its runs happen
+   * there, in the folder itself. Null for a project in the cloud. Only that computer knows the path.
+   */
+  deviceId: uuid("device_id"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [index("code_projects_user_idx").on(t.clerkUserId, t.updatedAt)]);

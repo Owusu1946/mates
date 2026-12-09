@@ -84,6 +84,23 @@ export async function startOnDevice(run: CodeRun, deviceId: string, cap: number)
   return true;
 }
 
+/**
+ * Hands a run in a folder project to the computer it's on. The computer finds the folder by the
+ * project; nothing is pushed, so no token goes with it.
+ */
+export async function startFolderOnDevice(run: CodeRun, project: { id: string; name: string; deviceId: string | null }, cap: number) {
+  if (!project.deviceId) return false;
+  const key = await createRunKey(run.id, cap);
+  try {
+    await callPc(run.clerkUserId, project.deviceId, "code.start", { kind: "folder", runId: run.id, projectId: project.id, name: project.name, task: run.task, model: CODE_MODEL, key: key.key }, 30_000);
+  } catch {
+    await deleteRunKey(key);
+    return false;
+  }
+  await getDb().update(codeRuns).set({ deviceId: project.deviceId, runKeyHash: key.hash, status: "cloning", updatedAt: new Date() }).where(eq(codeRuns.id, run.id));
+  return true;
+}
+
 /** Asks the computer running `run` to stop it; the run ends when the computer says so. */
 export async function cancelOnDevice(run: Pick<CodeRun, "id" | "clerkUserId" | "deviceId">) {
   if (!run.deviceId) return;
@@ -138,6 +155,10 @@ export async function reportFromDevice(userId: string, deviceId: string, frame: 
       const token = await deps.github.repoToken(run.installationId!, run.repo);
       const { pr, summary } = await publishPullRequest(run, { token, stat: outcome.stat, coderNotes: outcome.coderNotes, checks: outcome.checks, notes: outcome.notes, onBranch: outcome.onBranch, draft: outcome.failing || outcome.outOfTime }, deps);
       await deps.store.update(run.id, { status: "done", prNumber: pr.number, prUrl: pr.url, draft: pr.draft, checks: outcome.checks, notes: outcome.notes, summary: `${titleOf(run.task)}\n${summary}` });
+    } else if (outcome.kind === "saved") {
+      // A folder's change is already where it belongs: in the folder. Say what changed.
+      const summary = await deps.summarise(run.task, outcome.stat, outcome.coderNotes, { userId: run.clerkUserId, source: "code", ref: run.id });
+      await deps.store.update(run.id, { status: "done", checks: outcome.checks, notes: outcome.notes, summary: `${titleOf(run.task)}\n${summary}` });
     } else if (outcome.kind === "failed") {
       await deps.store.update(run.id, { status: "failed", error: outcome.error, notes: outcome.notes });
     } else {

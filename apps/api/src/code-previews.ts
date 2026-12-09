@@ -156,6 +156,7 @@ export async function startPreview(userId: string, raw: { project?: unknown; res
   if (!projectsAvailable()) return { error: "The mates’ computer isn’t set up on this server yet." };
   const project = await findProject(userId, String(raw.project ?? ""));
   if (!project) return { error: "Which project? Use cooper_project_list to find it." };
+  if (project.deviceId) return { error: `${project.name} is a folder on your computer, so it runs there, not in the cloud.` };
   if (!project.scaffolded) return { error: `${project.name} has nothing to run yet. Ask your mate to build something in it first.` };
   if (raw.restart === true) await stopPreview(userId, project.id, deps);
 
