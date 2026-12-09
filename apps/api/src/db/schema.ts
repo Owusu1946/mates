@@ -662,6 +662,8 @@ export const codeRuns = pgTable("code_runs", {
   /** What the run works in, as people read it: "owner/name" for a repo, the name for a project. */
   repo: text("repo").notNull(),
   projectId: uuid("project_id").references(() => codeProjects.id, { onDelete: "cascade" }),
+  /** The computer the run happens on, when it's yours rather than the cloud (docs/desktop/coding.md, PR 4). */
+  deviceId: uuid("device_id"),
   baseBranch: text("base_branch").notNull(),
   branch: text("branch").notNull(),
   task: text("task").notNull(),
@@ -1282,6 +1284,8 @@ export const pcDevices = pgTable("pc_devices", {
   notify: boolean("notify").notNull().default(true),
   activeAt: timestamp("active_at", { withTimezone: true }),
   secretHash: text("secret_hash"),
+  /** GitHub repos ("owner/name") you've linked to a folder on this computer, so mates code there. */
+  codeRepos: jsonb("code_repos").$type<string[]>().notNull().default([]),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [index("pc_devices_user_idx").on(t.clerkUserId)]);
 

@@ -94,7 +94,7 @@ export function itemWriter(runId: string, createdAt: Date, write = writeItems) {
   };
 }
 
-async function writeItems(runId: string, rows: { item: CodeItem; seq: number }[]) {
+export async function writeItems(runId: string, rows: { item: CodeItem; seq: number }[]) {
   await getDb()
     .insert(codeRunItems)
     .values(rows.map(({ item, seq }) => ({ runId, itemId: item.id, seq, turn: item.turn, type: item.type, status: item.status, item })))
