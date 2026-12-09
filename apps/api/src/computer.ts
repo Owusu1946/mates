@@ -39,9 +39,10 @@ export const computerConfigured = () => !!process.env.MODAL_TOKEN_ID && !!proces
 /** Each project's files live on a v2 volume of their own, named for the project. */
 export const projectVolumeName = (projectId: string) => `mates-project-${projectId}`;
 
-export type BootOptions = { timeoutMs?: number; ports?: number[]; project?: { id: string; slug: string } };
+/** `idleTimeoutMs: null` keeps a sandbox whose work runs in the background (a running app) up to its time limit. */
+export type BootOptions = { timeoutMs?: number; idleTimeoutMs?: number | null; ports?: number[]; project?: { id: string; slug: string } };
 
-export async function bootComputer(runId: string, { timeoutMs = 60 * 60_000, ports = [CODER_PORT], project }: BootOptions = {}): Promise<Computer> {
+export async function bootComputer(runId: string, { timeoutMs = 60 * 60_000, idleTimeoutMs = 15 * 60_000, ports = [CODER_PORT], project }: BootOptions = {}): Promise<Computer> {
   const app = await modal().apps.fromName(APP_NAME, { createIfMissing: true });
   const image = modal().images.fromRegistry("node:22-bookworm").dockerfileCommands(IMAGE_COMMANDS);
   const volume = project ? await modal().volumes.fromName(projectVolumeName(project.id), { createIfMissing: true, version: 2 }) : null;
@@ -49,7 +50,7 @@ export async function bootComputer(runId: string, { timeoutMs = 60 * 60_000, por
     cpu: 2,
     memoryMiB: 4096,
     timeoutMs,
-    idleTimeoutMs: 15 * 60_000,
+    ...(idleTimeoutMs === null ? {} : { idleTimeoutMs }),
     workdir: "/work",
     tags: { run: runId },
     // TLS tunnels; whatever listens on them is reachable from outside, so it must check a password.

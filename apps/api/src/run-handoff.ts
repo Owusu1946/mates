@@ -1,6 +1,7 @@
 export const workerOnlyTools = new Set([
   "cooper_ship_code",
   "cooper_project_code",
+  "cooper_project_preview",
   "computer_use",
   "cooper_make_deck",
   "cooper_edit_deck",

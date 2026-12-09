@@ -54,6 +54,7 @@ import { deleteAccount } from "./account.js";
 import { cancelCodeRun, codeCard, ownedCodeRun } from "./code-runs.js";
 import { codeRunItemsSince, codeRunStream, liveEngine, sendCodeMessage } from "./code-session.js";
 import { createProject, deleteProject, listProjects, ownedProject, projectWorkdir, renameProject, startProjectRun } from "./code-projects.js";
+import { previewFor, startPreview, stopPreview } from "./code-previews.js";
 import { WORKDIR } from "./computer.js";
 import { renderPptx } from "./deck-pptx.js";
 import { cancelDeck, deckFilename, deckView, ownedDeck, startDeckEdit, undoDeck } from "./decks.js";
@@ -1032,9 +1033,26 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
     })
     .delete("/v1/code-projects/:id", auth, async (c) => {
       if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid project", c.get("requestId")), 400);
+      // Its running app goes first, so no sandbox outlives the project unbilled.
+      await stopPreview(c.get("userId"), c.req.param("id"));
       const outcome = await deleteProject(c.get("userId"), c.req.param("id"));
       if (outcome === "busy") return c.json(failure("CONFLICT", "The mates are working in this project. Stop that run first.", c.get("requestId")), 409);
       return outcome === "deleted" ? c.json({ ok: true }) : c.json(failure("NOT_FOUND", "Project not found", c.get("requestId")), 404);
+    })
+    // A project's running app: start it (or get the one running), see how it's doing, stop it.
+    .get("/v1/code-projects/:id/preview", auth, async (c) => {
+      if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid project", c.get("requestId")), 400);
+      return c.json({ preview: await previewFor(c.get("userId"), c.req.param("id")) });
+    })
+    .post("/v1/code-projects/:id/preview", auth, async (c) => {
+      if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid project", c.get("requestId")), 400);
+      const body = z.object({ restart: z.boolean().optional() }).safeParse(await c.req.json().catch(() => ({})));
+      const result = await startPreview(c.get("userId"), { project: c.req.param("id"), restart: body.success ? body.data.restart : false });
+      return "preview" in result ? c.json({ preview: result.preview }, 202) : c.json(failure(result.upgrade ? "UPGRADE_REQUIRED" : "CONFLICT", result.error, c.get("requestId")), result.upgrade ? 402 : 409);
+    })
+    .delete("/v1/code-projects/:id/preview", auth, async (c) => {
+      if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid project", c.get("requestId")), 400);
+      return c.json({ stopped: await stopPreview(c.get("userId"), c.req.param("id")) });
     })
     .post("/v1/code-projects/:id/runs", auth, async (c) => {
       if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid project", c.get("requestId")), 400);

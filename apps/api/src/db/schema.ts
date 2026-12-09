@@ -627,6 +627,32 @@ export const codeProjects = pgTable("code_projects", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [index("code_projects_user_idx").on(t.clerkUserId, t.updatedAt)]);
 
+export type CodePreviewStatus = "starting" | "live" | "stopped" | "failed";
+
+/**
+ * A project's app, running in a sandbox of its own so you can open it (T3 Code runs a project
+ * script beside the thread). Ends when you stop it or at its time limit; its minutes are billed then.
+ */
+export const codePreviews = pgTable("code_previews", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  clerkUserId: text("clerk_user_id").notNull(),
+  projectId: uuid("project_id").notNull().references(() => codeProjects.id, { onDelete: "cascade" }),
+  status: text("status").$type<CodePreviewStatus>().notNull().default("starting"),
+  sandboxId: text("sandbox_id"),
+  /** The sandbox's public address; opened only with the preview's ticket. */
+  url: text("url"),
+  /** The project script that runs the app (`.mates/project.json`). */
+  script: text("script"),
+  error: text("error"),
+  startedAt: timestamp("started_at", { withTimezone: true }).defaultNow().notNull(),
+  endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+  stoppedAt: timestamp("stopped_at", { withTimezone: true }),
+}, (t) => [
+  index("code_previews_user_idx").on(t.clerkUserId, t.startedAt),
+  // One running app per project: opening it again reuses it.
+  uniqueIndex("code_previews_active_project_idx").on(t.projectId).where(sql`status IN ('starting','live')`),
+]);
+
 export const codeRuns = pgTable("code_runs", {
   id: uuid("id").defaultRandom().primaryKey(),
   clerkUserId: text("clerk_user_id").notNull(),

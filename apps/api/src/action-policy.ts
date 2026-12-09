@@ -106,6 +106,7 @@ export function activityLabel(slug: string) {
     cooper_project_create: "Creating the project",
     cooper_project_list: "Looking at your projects",
     cooper_project_code: "Setting up the computer",
+    cooper_project_preview: "Starting the app",
     computer_use: "Using the computer",
     cooper_make_deck: "Planning the deck",
     cooper_edit_deck: "Updating the slides",
