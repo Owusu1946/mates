@@ -41,6 +41,7 @@ import { useCrewActions } from "../remote/crew.ts";
 import { useActivity } from "../remote/activity.ts";
 import { mateForChat } from "../remote/activity.logic.ts";
 import { useFriendsBadge } from "../remote/friends.ts";
+import type { PermissionMode } from "../code/contextStrip.logic.ts";
 import { useCodeList, useStartRun } from "../remote/code.ts";
 import { ActivityPage } from "../places/ActivityPage.tsx";
 import { FriendsPage } from "../places/FriendsPage.tsx";
@@ -214,8 +215,8 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
   };
 
   /** Starts work in a project and opens the run. */
-  const startRun = async (projectId: string, task: string) => {
-    const created = await startRunIn(projectId, task);
+  const startRun = async (projectId: string, task: string, mode: PermissionMode) => {
+    const created = await startRunIn(projectId, task, mode);
     markCodingEngaged();
     select({ kind: "run", id: created });
   };
@@ -543,7 +544,7 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
               mateName={coder.name}
               draft={codeDrafts[`repo:${repo.id}`] ?? ""}
               onDraft={(text) => setCodeDrafts({ ...codeDrafts, [`repo:${repo.id}`]: text })}
-              onStart={repo.kind === "project" ? (task) => startRun(repo.id, task) : null}
+              onStart={repo.kind === "project" ? (task, mode) => startRun(repo.id, task, mode) : null}
               onOpenRun={openRun}
               composerRef={composerRef}
             />
@@ -560,7 +561,7 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
               workbench={codingOn}
               draft={codeDrafts[runId] ?? ""}
               onDraft={(text) => setCodeDrafts({ ...codeDrafts, [runId]: text })}
-              onFollowUp={placeOf(runRow?.placeId)?.kind === "project" ? (text) => startRun(runRow!.placeId, text) : null}
+              onFollowUp={placeOf(runRow?.placeId)?.kind === "project" ? (text, mode) => startRun(runRow!.placeId, text, mode) : null}
               composerRef={composerRef}
             />
           )}
