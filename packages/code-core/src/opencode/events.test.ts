@@ -114,14 +114,23 @@ test("the card's line reads paths from the run's folder, in the cloud or on a Wi
 });
 
 test("changed files are named within the run's folder, however Windows spells it", () => {
-  const m = new OpencodeItemMapper(SESSION, "C:\\Users\\HP\\Desktop\\portfolio");
+  const m = new OpencodeItemMapper(SESSION, ["C:\\Users\\HP\\Desktop\\portfolio"]);
   m.beginTurn();
   const inside = m.map(tool("t7", "write", { status: "completed", input: { filePath: "c:\\users\\hp\\desktop\\portfolio\\src\\hi.txt", content: "hi" }, output: "", title: "hi.txt", metadata: {}, time: { start: 1, end: 2 } }));
   assert.equal(inside.items[0].fileName, "src/hi.txt");
   const outside = m.map(tool("t8", "write", { status: "completed", input: { filePath: "D:\\elsewhere\\x.txt", content: "x" }, output: "", title: "x.txt", metadata: {}, time: { start: 1, end: 2 } }));
   assert.equal(outside.items[0].fileName, "D:\\elsewhere\\x.txt");
-  const unix = new OpencodeItemMapper(SESSION, "/work/project/");
+  const unix = new OpencodeItemMapper(SESSION, ["/work/project/"]);
   unix.beginTurn();
   assert.equal(unix.map(tool("t9", "edit", { status: "completed", input: { filePath: "/work/project/a/b.ts" }, output: "", title: "b.ts", metadata: {}, time: { start: 1, end: 2 } })).items[0].fileName, "a/b.ts");
+});
+
+test("a folder behind a mount is known by its real path too, as a cloud volume reports it", () => {
+  const m = new OpencodeItemMapper(SESSION, ["/work/projects/hello-world", "/__modal/volumes/vo-2hnB/hello-world"]);
+  m.beginTurn();
+  const real = m.map(tool("t10", "edit", { status: "completed", input: { filePath: "/__modal/volumes/vo-2hnB/hello-world/src/App.tsx" }, output: "", title: "App.tsx", metadata: {}, time: { start: 1, end: 2 } }));
+  assert.equal(real.items[0].fileName, "src/App.tsx");
+  const mounted = m.map(tool("t11", "edit", { status: "completed", input: { filePath: "/work/projects/hello-world/index.html" }, output: "", title: "index.html", metadata: {}, time: { start: 1, end: 2 } }));
+  assert.equal(mounted.items[0].fileName, "index.html");
 });
 
