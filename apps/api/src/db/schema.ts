@@ -17,7 +17,7 @@ import {
   real,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
-import type { CodeItem } from "@muse-clone/code-core";
+import type { CodeCheck, CodeItem, CodeNote } from "@muse-clone/code-core";
 import type { DeckMeta, Slide, Source, ThemeInput } from "@muse-clone/decks";
 import type { AppAppUse, AppUse, PageDoc, PageKind } from "@muse-clone/pages";
 import type { PlanId } from "../usage/plans.js";
@@ -603,9 +603,8 @@ export const githubInstallations = pgTable("github_installations", {
 }, (t) => [index("github_installations_user_idx").on(t.clerkUserId)]);
 
 export type CodeRunStatus = "queued" | "cloning" | "coding" | "checking" | "pushing" | "done" | "failed" | "cancelled";
-export type CodeCheck = { name: string; command: string; passed: boolean; output: string };
+export type { CodeCheck, CodeNote };
 export type CodeActivity = { at: string; text: string };
-export type CodeNote = { kind: "already_failing" | "still_failing" | "warning" | "install_failed" | "out_of_time"; text: string };
 
 export type CodeProjectSource = "template" | "blank";
 
@@ -663,6 +662,8 @@ export const codeRuns = pgTable("code_runs", {
   /** What the run works in, as people read it: "owner/name" for a repo, the name for a project. */
   repo: text("repo").notNull(),
   projectId: uuid("project_id").references(() => codeProjects.id, { onDelete: "cascade" }),
+  /** The computer the run happens on, when it's yours rather than the cloud (docs/desktop/coding.md, PR 4). */
+  deviceId: uuid("device_id"),
   baseBranch: text("base_branch").notNull(),
   branch: text("branch").notNull(),
   task: text("task").notNull(),
@@ -1283,6 +1284,8 @@ export const pcDevices = pgTable("pc_devices", {
   notify: boolean("notify").notNull().default(true),
   activeAt: timestamp("active_at", { withTimezone: true }),
   secretHash: text("secret_hash"),
+  /** GitHub repos ("owner/name") you've linked to a folder on this computer, so mates code there. */
+  codeRepos: jsonb("code_repos").$type<string[]>().notNull().default([]),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [index("pc_devices_user_idx").on(t.clerkUserId)]);
 

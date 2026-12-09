@@ -30,6 +30,7 @@ import {
 } from "./DeviceLink.logic.ts";
 import { createPcDesktop, screenSupported } from "./PcDesktop.ts";
 import { refuseScreen } from "./PcDesktop.logic.ts";
+import { installCodeHost } from "../code/CodeHost.ts";
 
 
 
@@ -109,8 +110,10 @@ export function installDeviceLink(appOrigins: string[], { notifyOn }: { notifyOn
   let grants: Record<string, boolean> = {};
   const screen = screenSupported();
   const pcDesktop = createPcDesktop();
+  // What this computer can do for mates: see the screen, and code (when the coder shipped with the app).
+  const capabilities = () => [...(screen ? ["screen"] : []), ...(codeHost.available ? ["code"] : [])];
   const handlers = new Map<string, Handler>([
-    ["info", () => ({ name: NodeOS.hostname(), platform: process.platform, appVersion: Electron.app.getVersion(), paused: device.paused, capabilities: screen ? ["screen"] : [] })],
+    ["info", () => ({ name: NodeOS.hostname(), platform: process.platform, appVersion: Electron.app.getVersion(), paused: device.paused, capabilities: capabilities() })],
     ["ping", () => ({ pong: true, at: new Date().toISOString() })],
     ...pcDesktop.handlers,
   ]);
@@ -134,6 +137,11 @@ export function installDeviceLink(appOrigins: string[], { notifyOn }: { notifyOn
     } catch {
     }
   };
+  const isApp = (event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent) => event.senderFrame?.parent === null && fromAppPage(event.senderFrame?.url, appOrigins);
+  const codeHost = installCodeHost({ send, isApp });
+  for (const [method, handler] of codeHost.handlers) handlers.set(method, handler);
+  codeHost.onReposChange((codeRepos) => send({ type: "repos", codeRepos }));
+
   const setPaused = (paused: boolean, tellApi: boolean) => {
     if (device.paused !== paused) {
       device = { ...device, paused };
@@ -218,11 +226,12 @@ export function installDeviceLink(appOrigins: string[], { notifyOn }: { notifyOn
       ws.send(JSON.stringify({
         type: "hello",
         ...auth,
-        device: { id: device.id, name: NodeOS.hostname(), platform: process.platform, appVersion: Electron.app.getVersion(), capabilities: screen ? ["screen"] : [] },
+        device: { id: device.id, name: NodeOS.hostname(), platform: process.platform, appVersion: Electron.app.getVersion(), capabilities: capabilities() },
         paused: device.paused,
         timezone: localTimezone(),
 
         notifications: notifyOn(),
+        codeRepos: codeHost.repos(),
       }));
       readyTimer = setTimeout(() => ws.close(4408), READY_MS);
     };
@@ -290,8 +299,6 @@ export function installDeviceLink(appOrigins: string[], { notifyOn }: { notifyOn
     clearTimeout(retryTimer);
     void reconnect();
   };
-
-  const isApp = (event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent) => event.senderFrame?.parent === null && fromAppPage(event.senderFrame?.url, appOrigins);
 
   Electron.ipcMain.on("mates:pc-connect", (event, value: unknown) => {
     if (!isApp(event) || !value || typeof value !== "object") return;

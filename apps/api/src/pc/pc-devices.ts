@@ -13,13 +13,14 @@ export const pcUpdateSchema = z.object({
 }).strict();
 export type PcUpdate = z.infer<typeof pcUpdateSchema>;
 
-export async function upsertDevice(userId: string, device: HelloDevice, paused: boolean, extra: { timezone?: string; notify?: boolean; secretHash?: string; requireSecretHash?: string } = {}) {
+export async function upsertDevice(userId: string, device: HelloDevice, paused: boolean, extra: { timezone?: string; notify?: boolean; secretHash?: string; requireSecretHash?: string; codeRepos?: string[] } = {}) {
   const now = new Date();
   const fields = {
     name: device.name || null, platform: device.platform || null, appVersion: device.appVersion || null, capabilities: device.capabilities, lastSeenAt: now,
     notify: extra.notify ?? true,
     ...(extra.timezone ? { timezone: extra.timezone } : {}),
     ...(extra.secretHash ? { secretHash: extra.secretHash } : {}),
+    ...(extra.codeRepos ? { codeRepos: extra.codeRepos } : {}),
   };
   const owner = eq(pcDevices.clerkUserId, userId);
   const [row] = await getDb()
@@ -101,4 +102,9 @@ export async function listActivity(userId: string) {
 
 export async function logActivity(entry: CallLog) {
   await getDb().insert(pcActivity).values({ clerkUserId: entry.userId, deviceId: entry.deviceId, method: entry.method.slice(0, 60), detail: entry.detail, ok: entry.ok });
+}
+
+/** The repos you've linked to folders on this computer, so mates can code there. */
+export async function setDeviceCodeRepos(userId: string, deviceId: string, codeRepos: string[]) {
+  await getDb().update(pcDevices).set({ codeRepos }).where(and(eq(pcDevices.id, deviceId), eq(pcDevices.clerkUserId, userId)));
 }

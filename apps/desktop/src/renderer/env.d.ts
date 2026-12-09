@@ -54,6 +54,11 @@ interface Window {
       onStatus(listener: (status: PcLinkStatus) => void): () => void;
       onTokenNeeded(listener: () => void): () => void;
     };
+    code: {
+      repos(): Promise<{ repo: string; path: string }[]>;
+      link(): Promise<{ linked: { repo: string; path: string } } | { cancelled: true } | { error: string }>;
+      unlink(repo: string): Promise<{ repo: string; path: string }[]>;
+    };
     setDesktopPrefs(prefs: { openAtLogin: boolean; startHidden: boolean; keepRunning: boolean; summonShortcut: string; notch: boolean }): void;
 
     notifications: {

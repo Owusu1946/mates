@@ -64,8 +64,25 @@ const codeOf = (promise: Promise<unknown>) => promise.then(() => "resolved", (er
 describe("PC link frames", () => {
   it("reads a hello with the device, filling what's optional", () => {
     const frame = parseAppFrame(JSON.stringify({ type: "hello", token: "t", device: { id: DEVICE, name: "Desk", platform: "win32", appVersion: "0.1.0", capabilities: [] }, paused: true }));
-    expect(frame).toEqual({ type: "hello", token: "t", device: { id: DEVICE, name: "Desk", platform: "win32", appVersion: "0.1.0", capabilities: [] }, paused: true, notifications: true });
+    expect(frame).toEqual({ type: "hello", token: "t", device: { id: DEVICE, name: "Desk", platform: "win32", appVersion: "0.1.0", capabilities: [] }, paused: true, notifications: true, codeRepos: [] });
     expect(parseAppFrame(JSON.stringify({ type: "hello", token: "t", device: { id: DEVICE } }))).toMatchObject({ paused: false, device: { name: "", capabilities: [] } });
+  });
+
+  it("reads the repos linked on the computer, refusing anything that isn't owner/name", () => {
+    const hello = (codeRepos: unknown) => parseAppFrame(JSON.stringify({ type: "hello", token: "t", device: { id: DEVICE }, codeRepos }));
+    expect(hello(["Owusu1946/mates"])).toMatchObject({ codeRepos: ["Owusu1946/mates"] });
+    expect(hello(["../../etc"])).toBeNull();
+    expect(hello(["../etc"])).toBeNull();
+    expect(hello(["a/.."])).toBeNull();
+    expect(parseAppFrame(JSON.stringify({ type: "repos", codeRepos: ["a/b", "c/d"] }))).toEqual({ type: "repos", codeRepos: ["a/b", "c/d"] });
+  });
+
+  it("reads what a run on the computer reports, and refuses a run that isn't a run", () => {
+    const runId = "00000000-0000-4000-8000-000000000001";
+    expect(parseAppFrame(JSON.stringify({ type: "code", runId, activity: "Running npm test", status: "checking" }))).toEqual({ type: "code", runId, activity: "Running npm test", status: "checking" });
+    expect(parseAppFrame(JSON.stringify({ type: "code", runId, outcome: { kind: "failed", error: "Insufficient credits. Nothing was pushed.", notes: [] } }))).toMatchObject({ outcome: { kind: "failed" } });
+    expect(parseAppFrame(JSON.stringify({ type: "code", runId, outcome: { kind: "merged" } }))).toBeNull();
+    expect(parseAppFrame(JSON.stringify({ type: "code", runId: "not-a-run" }))).toBeNull();
   });
 
   it("reads the hello's timezone and notifications switch, dropping a strange timezone", () => {

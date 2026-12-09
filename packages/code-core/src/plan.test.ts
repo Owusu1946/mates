@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assertPushable, branchName, coderPrompt, detectChecks, pullRequestBody, resolveRepo, scrub } from "./code-plan.js";
+import { assertPushable, branchName, coderPrompt, detectChecks, pullRequestBody, resolveRepo, scrub } from "./plan.js";
 
 describe("code runs", () => {
   it("names branches by kind of change and a few key words", () => {

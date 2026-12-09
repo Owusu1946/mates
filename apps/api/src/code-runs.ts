@@ -2,8 +2,9 @@ import { summarise } from "./code-summary.js";
 import { randomUUID } from "node:crypto";
 import { tasks } from "@trigger.dev/sdk";
 import { and, desc, eq, inArray, lt } from "drizzle-orm";
-import { assertPushable, branchName, checkDiff, coderPrompt, compareWithBaseline, detectChecks, installFallback, pullRequestBody, pullRequestUpdate, resolveRepo, type RepoChecks } from "./code-plan.js";
+import { assertPushable, branchName, checkDiff, coderPrompt, compareWithBaseline, detectChecks, installFallback, pullRequestBody, pullRequestUpdate, resolveRepo, type RepoChecks } from "@muse-clone/code-core";
 import { CoderFailure, startCoder, type Coder, type CoderInput } from "./code-session.js";
+import { cancelOnDevice, codeDeviceFor, startOnDevice } from "./code-device.js";
 import { PROJECT_FILE, projectChecks, readProjectConfig, scaffold, templateById } from "@muse-clone/code-templates";
 import { attachComputer, bootComputer, computerConfigured, gitAuthEnv, PROJECTS_ROOT, type Computer } from "./computer.js";
 import { getDb } from "./db/client.js";
@@ -117,6 +118,11 @@ export async function startCodeRun(userId: string, chatId: string | null, raw: {
   };
   const [run] = await getDb().insert(codeRuns).values(values).onConflictDoNothing().returning();
   if (!run) return { error: "The mates are still working on that branch. Wait for the current run to finish, then ask again." };
+  // Your own computer first, when the repo is linked there and it's on; the cloud otherwise.
+  const deviceId = await codeDeviceFor(userId, run.repo).catch(() => null);
+  if (deviceId && (await startOnDevice(run, deviceId, await codeRunCap(userId)))) {
+    return { started: true, runId: run.id, repo: run.repo, branch: run.branch, place: "device" as const, card: codeCard({ ...run, deviceId, status: "cloning" }) };
+  }
   await tasks.trigger("cooper-code", { runId: run.id }, { concurrencyKey: userId, idempotencyKey: `code_${run.id}` });
   return { started: true, runId: run.id, repo: run.repo, branch: run.branch, card: codeCard(run) };
 }
@@ -127,6 +133,9 @@ export async function ownedCodeRun(userId: string, id: string) {
 }
 
 export async function cancelCodeRun(userId: string, id: string) {
+  const [owned] = await getDb().select({ id: codeRuns.id, clerkUserId: codeRuns.clerkUserId, deviceId: codeRuns.deviceId }).from(codeRuns).where(and(eq(codeRuns.id, id), eq(codeRuns.clerkUserId, userId)));
+  // A run on your computer stops there; it reports back once it has.
+  if (owned?.deviceId) await cancelOnDevice(owned);
   const [run] = await getDb()
     .update(codeRuns)
     .set({ cancelRequested: true, updatedAt: new Date() })
@@ -172,7 +181,7 @@ const dbStore: RunStore = {
   markScaffolded: (id) => getDb().update(codeProjects).set({ scaffolded: true, updatedAt: new Date() }).where(eq(codeProjects.id, id)),
 };
 
-const realDeps = (): RunDeps => ({
+export const realDeps = (): RunDeps => ({
   store: dbStore,
   boot: (runId, project) => bootComputer(runId, { project }),
   startCoder,
@@ -233,7 +242,7 @@ function watchCancel(id: string, computer: () => Computer | null, signal: AbortS
   };
 }
 
-function titleOf(task: string) {
+export function titleOf(task: string) {
   const first = task.split(/\n|(?<=[.!?])\s/)[0]!.trim().replace(/[.!?]+$/, "");
   const title = first.length > 72 ? `${first.slice(0, 71).trimEnd()}…` : first;
   return title.charAt(0).toUpperCase() + title.slice(1);
@@ -253,7 +262,7 @@ async function runChecks(computer: Computer, checks: RepoChecks["checks"], log: 
   return checks.map((check) => byName.get(check.name)!);
 }
 
-async function codeRunCap(userId: string) {
+export async function codeRunCap(userId: string) {
   const usual = Number(process.env.CODE_RUN_LIMIT_USD ?? 3);
   const left = await remainingBudget(userId);
   return left === null ? usual : Math.max(0.05, Math.min(usual, left / 1_000_000));
@@ -458,20 +467,10 @@ export async function executeCodeRun(id: string, signal: AbortSignal, deps: RunD
 
     const stat = (await computer.run(`git diff --stat ${start}..HEAD`)).output;
     log.add(onBranch ? "Updating the pull request" : "Opening the pull request");
-    const summary = await deps.summarise(run.task, stat, coderNotes, { userId: run.clerkUserId, source: "code", ref: run.id });
-    const draft = failures.length > 0 || outOfTime;
-    const pr = await deps.github.openPullRequest(token!, {
-      repo: run.repo,
-      head: run.branch,
-      base: run.baseBranch,
-      title,
-      body: pullRequestBody({ task: run.task, summary, checks: results, requester: await deps.requesterName(run.clerkUserId), notes }),
-      draft,
-      ...(onBranch ? { update: pullRequestUpdate({ task: run.task, summary, checks: results, notes, at: new Date(deps.now()) }), comment: `Pushed an update: ${title}${draft ? " (some checks still fail)" : ""}.` } : {}),
-    });
+    const { pr, summary } = await publishPullRequest(run, { token: token!, stat, coderNotes, checks: results, notes, onBranch, draft: failures.length > 0 || outOfTime }, deps);
     log.add(`${pr.created ? "Opened" : "Updated"} ${pr.draft ? "draft " : ""}PR #${pr.number}`);
     await log.flush();
-    await update({ status: "done", prNumber: pr.number, prUrl: pr.url, draft: pr.draft, notes, summary: `${title}\n${summary}` });
+    await update({ status: "done", prNumber: pr.number, prUrl: pr.url, draft: pr.draft, notes, summary: `${titleOf(run.task)}\n${summary}` });
   } catch (error) {
     const stopped = cancel.cancelled || error instanceof Cancelled;
     // A project keeps only finished work: back to its last commit, flushed to its volume.
@@ -494,7 +493,30 @@ export async function executeCodeRun(id: string, signal: AbortSignal, deps: RunD
   }
 }
 
-async function settleRun(deps: Pick<RunDeps, "keys" | "store" | "record">, run: Pick<CodeRun, "id" | "clerkUserId">, runKey: RunKey | null, sandboxSeconds: number | null, estimated = true) {
+/**
+ * Opens or updates a run's pull request as the mates' bot, with a summary of the change: the last
+ * step wherever the run happened (the cloud, or your computer, which pushes and reports back).
+ */
+export async function publishPullRequest(
+  run: CodeRun,
+  input: { token: string; stat: string; coderNotes: string; checks: CodeCheck[]; notes: CodeNote[]; onBranch: boolean; draft: boolean },
+  deps: Pick<RunDeps, "summarise" | "github" | "requesterName" | "now">,
+) {
+  const title = titleOf(run.task);
+  const summary = await deps.summarise(run.task, input.stat, input.coderNotes, { userId: run.clerkUserId, source: "code", ref: run.id });
+  const pr = await deps.github.openPullRequest(input.token, {
+    repo: run.repo,
+    head: run.branch,
+    base: run.baseBranch,
+    title,
+    body: pullRequestBody({ task: run.task, summary, checks: input.checks, requester: await deps.requesterName(run.clerkUserId), notes: input.notes }),
+    draft: input.draft,
+    ...(input.onBranch ? { update: pullRequestUpdate({ task: run.task, summary, checks: input.checks, notes: input.notes, at: new Date(deps.now()) }), comment: `Pushed an update: ${title}${input.draft ? " (some checks still fail)" : ""}.` } : {}),
+  });
+  return { pr, summary };
+}
+
+export async function settleRun(deps: Pick<RunDeps, "keys" | "store" | "record">, run: Pick<CodeRun, "id" | "clerkUserId">, runKey: RunKey | null, sandboxSeconds: number | null, estimated = true) {
   const cost = await deps.keys.usage(runKey);
   if (cost !== null) await deps.store.update(run.id, { costUsd: cost }).catch(() => undefined);
   if (cost !== null) await deps.record({ userId: run.clerkUserId, source: "code", provider: "openrouter", model: CODE_MODEL, ref: run.id, costMicros: usdToMicros(cost), key: `code:${run.id}:model` });
@@ -513,7 +535,7 @@ async function requesterName(userId: string) {
   }
 }
 
-async function announce(id: string) {
+export async function announce(id: string) {
   const [run] = await getDb().select().from(codeRuns).where(eq(codeRuns.id, id));
   if (!run || run.status === "cancelled") return;
   const repoName = run.projectId ? run.repo : run.repo.split("/")[1];

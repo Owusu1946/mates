@@ -103,3 +103,10 @@ test("retries are reported so the run can decide when to give up", () => {
   const { retry } = mapper().map(ev("session.status", { sessionID: SESSION, status: { type: "retry", attempt: 3, message: "Rate limited", next: 0 } }));
   assert.deepEqual(retry, { attempt: 3, message: "Rate limited" });
 });
+
+test("the card's line reads paths from the run's folder, in the cloud or on a Windows computer", async () => {
+  const { activityFor } = await import("../activity.js");
+  const base = { id: "t", turn: 1, title: null, startedAt: null, completedAt: null, status: "running" };
+  assert.equal(activityFor({ ...base, type: "file_change", fileName: "/work/repo/src/a.ts" }), "Editing src/a.ts");
+  assert.equal(activityFor({ ...base, type: "file_change", fileName: String.raw`C:\Users\Ama\worktrees\run1\src\a.ts` }, String.raw`C:\Users\Ama\worktrees\run1`), "Editing src/a.ts");
+});

@@ -1,6 +1,7 @@
 import type { CodeItem, Engine, Mapped } from "@muse-clone/code-core";
 import { describe, expect, it } from "vitest";
-import { activityFor, CoderFailure, driveCoder, itemWriter, type Inbox } from "./code-session.js";
+import { activityFor } from "@muse-clone/code-core";
+import { CoderFailure, driveCoder, itemWriter, type Inbox } from "./code-session.js";
 
 /** An engine whose events the test pushes, recording what the run asked of it. */
 function fakeEngine() {

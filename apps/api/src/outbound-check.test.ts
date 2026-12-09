@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { looksLikeSecret } from "./code-plan.js";
+import { looksLikeSecret } from "@muse-clone/code-core";
 import { reviewAction, reviewInput } from "./outbound-check.js";
 
 const action = { title: "Send an email", app: "Gmail", fields: [{ label: "To", value: "ama@x.com" }, { label: "Message", value: "Running late" }], recipients: ["ama@x.com"] };

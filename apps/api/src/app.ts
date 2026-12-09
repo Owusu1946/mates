@@ -53,6 +53,7 @@ import { createGroup, createMate, deleteGroup, deleteMate, groupInputSchema, gro
 import { deleteAccount } from "./account.js";
 import { cancelCodeRun, codeCard, ownedCodeRun } from "./code-runs.js";
 import { codeRunItemsSince, codeRunStream, liveEngine, sendCodeMessage } from "./code-session.js";
+import { respondOnDevice, steerOnDevice } from "./code-device.js";
 import { createProject, deleteProject, listProjects, ownedProject, projectWorkdir, renameProject, startProjectRun } from "./code-projects.js";
 import { previewFor, startPreview, stopPreview } from "./code-previews.js";
 import { WORKDIR } from "./computer.js";
@@ -1000,6 +1001,10 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       if (!body.success) return c.json(failure("INVALID_REQUEST", "Write a message.", c.get("requestId")), 400);
       const run = await ownedCodeRun(c.get("userId"), c.req.param("id"));
       if (!run) return c.json(failure("NOT_FOUND", "Run not found", c.get("requestId")), 404);
+      // A run on your computer: the message goes over the link, to the coder there.
+      if (run.deviceId && ["cloning", "coding", "checking", "pushing"].includes(run.status)) {
+        return (await steerOnDevice(run, body.data.text)) ? c.json({ ok: true }) : c.json(failure("CONFLICT", "Your computer didn’t answer. Is Mates open there?", c.get("requestId")), 409);
+      }
       if (!run.engineUrl) return c.json(failure("CONFLICT", "The coder isn’t working on this run any more. Ask your mate for a follow-up instead.", c.get("requestId")), 409);
       return c.json({ item: await sendCodeMessage(run, body.data.text) });
     })
@@ -1010,6 +1015,9 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       if (!/^[A-Za-z0-9_-]{1,100}$/.test(c.req.param("requestId"))) return c.json(failure("INVALID_ID", "Invalid request", c.get("requestId")), 400);
       const run = await ownedCodeRun(c.get("userId"), c.req.param("id"));
       if (!run) return c.json(failure("NOT_FOUND", "Run not found", c.get("requestId")), 404);
+      if (run.deviceId) {
+        return (await respondOnDevice(run, c.req.param("requestId"), body.data.decision)) ? c.json({ ok: true }) : c.json(failure("CONFLICT", "Your computer didn’t answer. Is Mates open there?", c.get("requestId")), 409);
+      }
       const project = run.projectId ? await ownedProject(c.get("userId"), run.projectId) : null;
       const engine = liveEngine(run, project ? projectWorkdir(project) : WORKDIR);
       if (!engine) return c.json(failure("CONFLICT", "This run has already finished.", c.get("requestId")), 409);

@@ -1,4 +1,7 @@
-import type { CodeCheck, CodeNote } from "./db/schema.js";
+/** A check the run makes (typecheck, lint, test), and how it went. */
+export type CodeCheck = { name: string; command: string; passed: boolean; output: string };
+/** Things a run wants the person to know: checks already failing on the base, or diff warnings. */
+export type CodeNote = { kind: "already_failing" | "still_failing" | "warning" | "install_failed" | "out_of_time"; text: string };
 
 export const BRANCH_TYPES = ["feat", "fix", "docs", "refactor", "test", "chore", "perf"] as const;
 export type BranchType = (typeof BRANCH_TYPES)[number];

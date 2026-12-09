@@ -5,6 +5,7 @@ import { defineConfig } from "electron-vite";
 import { loadEnv, type Plugin } from "vite";
 
 const page = (name: string) => NodeURL.fileURLToPath(new URL(`src/renderer/${name}.html`, import.meta.url));
+const main = (name: string) => NodeURL.fileURLToPath(new URL(`src/main/${name}.ts`, import.meta.url));
 
 const originOf = (value: string | undefined) => {
   try {
@@ -55,6 +56,8 @@ export default defineConfig({
       // Native packages are never bundled: `dependencies` stay external (electron-vite's default, named
       // here so it isn't lost) and ship from node_modules (electron-builder.yml asarUnpack).
       externalizeDeps: { include: ["@trycua/cua-driver"] },
+      // The code host (src/main/code/host) runs in a utility process of its own.
+      rolldownOptions: { input: { index: main("index"), codeHost: main("code/host/index") } },
     },
   },
   preload: {
