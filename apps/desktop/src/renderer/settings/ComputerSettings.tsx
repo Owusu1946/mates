@@ -62,24 +62,31 @@ export function ComputerSettings() {
 function CodeRepos() {
   const [repos, setRepos] = useState<{ repo: string; path: string }[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
+  // An app updated without a restart has the new page but not the new bridge to the computer.
+  const code = window.mates.code as typeof window.mates.code | undefined;
   useEffect(() => {
     let live = true;
-    window.mates.code.repos().then((list) => live && setRepos(list));
+    code?.repos().then((list) => live && setRepos(list), () => undefined);
     return () => {
       live = false;
     };
-  }, []);
+  }, [code]);
   const link = async () => {
     setProblem(null);
-    const result = await window.mates.code.link();
-    if ("error" in result) setProblem(result.error);
-    else if ("linked" in result) setRepos((list) => [...list.filter((entry) => entry.repo.toLowerCase() !== result.linked.repo.toLowerCase()), result.linked]);
+    if (!code) return setProblem("Quit Mates fully and open it again to link repos.");
+    try {
+      const result = await code.link();
+      if ("error" in result) setProblem(result.error);
+      else if ("linked" in result) setRepos((list) => [...list.filter((entry) => entry.repo.toLowerCase() !== result.linked.repo.toLowerCase()), result.linked]);
+    } catch {
+      setProblem("The folder couldn’t be linked. Try again.");
+    }
   };
   return (
     <Group title="Code" description="Repos your mates may code in on this computer. Their work happens in a copy of their own, never in your checkout.">
       {repos.map((entry) => (
         <Row key={entry.repo} label={entry.repo} hint={entry.path}>
-          <Button size="sm" variant="ghost" onClick={() => void window.mates.code.unlink(entry.repo).then(setRepos)}>
+          <Button size="sm" variant="ghost" onClick={() => void code?.unlink(entry.repo).then(setRepos, () => setProblem("That repo couldn’t be unlinked. Try again."))}>
             Unlink
           </Button>
         </Row>
