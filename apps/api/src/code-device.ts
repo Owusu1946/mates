@@ -88,17 +88,38 @@ export async function startOnDevice(run: CodeRun, deviceId: string, cap: number)
  * Hands a run in a folder project to the computer it's on. The computer finds the folder by the
  * project; nothing is pushed, so no token goes with it.
  */
-export async function startFolderOnDevice(run: CodeRun, project: { id: string; name: string; deviceId: string | null }, cap: number) {
-  if (!project.deviceId) return false;
+export async function startFolderOnDevice(run: CodeRun, project: { id: string; name: string; deviceId: string | null }, cap: number): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!project.deviceId) return { ok: false, error: folderRefusal("NOT_A_FOLDER", project.name) };
   const key = await createRunKey(run.id, cap);
   try {
     await callPc(run.clerkUserId, project.deviceId, "code.start", { kind: "folder", runId: run.id, projectId: project.id, name: project.name, task: run.task, model: CODE_MODEL, key: key.key }, 30_000);
-  } catch {
+  } catch (error) {
     await deleteRunKey(key);
-    return false;
+    return { ok: false, error: folderRefusal((error as { code?: unknown })?.code ?? (error as Error)?.message, project.name) };
   }
   await getDb().update(codeRuns).set({ deviceId: project.deviceId, runKeyHash: key.hash, status: "cloning", updatedAt: new Date() }).where(eq(codeRuns.id, run.id));
-  return true;
+  return { ok: true };
+}
+
+/** Why a computer didn't take a folder run, as something you can act on. */
+export function folderRefusal(code: unknown, name: string) {
+  switch (code) {
+    case "PC_OFFLINE":
+    case "PC_TIMEOUT":
+      return `${name} is on your computer, and Mates there isn’t answering. Open Mates on that computer, then ask again.`;
+    case "PC_PAUSED":
+      return `Mates is paused on the computer with ${name}. Resume it there, then ask again.`;
+    case "UNKNOWN_METHOD":
+      return `Mates on the computer with ${name} is out of date. Quit it fully, open it again, then ask again.`;
+    case "FOLDER_NOT_ADDED":
+      return `That computer doesn’t have ${name} on its list any more. Add it again in Settings, This computer, Code, then ask again.`;
+    case "FOLDER_GONE":
+      return `${name} isn’t where it was on your computer: it may have been moved or deleted. Add it again in Settings, This computer, Code.`;
+    case "CODER_MISSING":
+      return `Mates on that computer can’t find its coder. Reinstall Mates there, then ask again.`;
+    default:
+      return `The computer with ${name} couldn’t start the work${typeof code === "string" && code ? ` (${code.slice(0, 60)})` : ""}. Try again.`;
+  }
 }
 
 /** Asks the computer running `run` to stop it; the run ends when the computer says so. */

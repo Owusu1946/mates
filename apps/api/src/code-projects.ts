@@ -154,8 +154,9 @@ export async function startProjectRun(userId: string, chatId: string | null, raw
   await getDb().update(codeProjects).set({ updatedAt: new Date() }).where(eq(codeProjects.id, project.id));
   // A folder lives on one computer: the run happens there or not at all.
   if (project.deviceId) {
-    if (await startFolderOnDevice(run, project, await codeRunCap(userId))) return { started: true, runId: run.id, project: view(project), card: codeCard({ ...run, deviceId: project.deviceId, status: "cloning" }) };
-    const error = `${project.name} is on your computer, and it isn’t answering. Open Mates there, then ask again.`;
+    const started = await startFolderOnDevice(run, project, await codeRunCap(userId));
+    if (started.ok) return { started: true, runId: run.id, project: view(project), card: codeCard({ ...run, deviceId: project.deviceId, status: "cloning" }) };
+    const error = started.error;
     await getDb().update(codeRuns).set({ status: "failed", error, updatedAt: new Date() }).where(eq(codeRuns.id, run.id));
     return { error };
   }
