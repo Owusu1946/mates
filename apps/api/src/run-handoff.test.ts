@@ -6,7 +6,7 @@ describe("worker-only live chat tools", () => {
     expect(shouldHandoffBeforeTool(name)).toBe(true);
   });
 
-  it.each(["web_search", "gmail_search", "cooper_recall"])("keeps short %s work on the live executor", (name) => {
+  it.each(["web_search", "gmail_search", "cooper_recall", "cooper_project_code"])("keeps short %s work on the live executor", (name) => {
     expect(shouldHandoffBeforeTool(name)).toBe(false);
   });
 });
