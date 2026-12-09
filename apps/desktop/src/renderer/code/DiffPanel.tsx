@@ -80,7 +80,7 @@ export function DiffPanel({ patches, focusPath, diffStyle, wrap, onDiffStyle, on
                     <PatchDiff patch={file.drawable} options={{ diffStyle, overflow: wrap ? "wrap" : "scroll", themeType: dark ? "dark" : "light", unsafeCSS: SURFACE_CSS }} />
                   </PanelBoundary>
                 ) : (
-                  <NoDiff stat={file.stat} reason={file.patch.startsWith("…") ? "This diff is too long to show here." : "No diff for this file: the change happened outside Git."} />
+                  <NoDiff stat={file.stat} reason={file.patch.startsWith("…") ? "This diff is too long to show here." : "The coder didn’t give a diff for this file."} />
                 )}
               </section>
             ))}
