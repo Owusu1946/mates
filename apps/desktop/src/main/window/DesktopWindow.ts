@@ -14,6 +14,9 @@ export type WindowSources = {
 
 const mainWindows = new Set<Electron.BrowserWindow>();
 
+/** The app's window, for what lives inside it, such as a project's app preview (code/AppPreview.ts). */
+export const mainWindow = () => [...mainWindows].find((window) => !window.isDestroyed()) ?? null;
+
 const stateFile = () => NodePath.join(Electron.app.getPath("userData"), "window-state.json");
 const appearance = (): Appearance => (Electron.nativeTheme.shouldUseDarkColors ? "dark" : "light");
 

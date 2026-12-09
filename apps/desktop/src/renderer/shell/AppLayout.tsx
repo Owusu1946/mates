@@ -13,6 +13,7 @@ import { OpenRunContext } from "../chat/openRun.ts";
 import { OpenPageContext } from "../chat/openPage.ts";
 import { OpenComputerContext } from "../chat/openComputer.ts";
 import { OpenChatContext } from "../chat/openChat.ts";
+import { AppPreviewPanel } from "../chat/AppPreviewPanel.tsx";
 import { PagePanel } from "../chat/PagePanel.tsx";
 import { OpenAppContext } from "../chat/appPages.ts";
 import { AppFrame } from "../chat/cards/AppFrame.tsx";
@@ -93,6 +94,9 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
   usePcLink();
   const queryClient = useQueryClient();
   const [side, setSide] = useState<SidePanel>(null);
+  const [sideMaximized, setSideMaximized] = useState(false);
+  // A project's app running on this computer, shown in the side panel (main/code/AppPreview.ts).
+  const [preview, setPreview] = useState<AppPreviewOpen | null>(null);
   const computerGoal = computer.view?.state === "on" && (computer.view.goal?.status === "running" || computer.view.goal?.status === "waiting") ? computer.view.goal : null;
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -225,6 +229,7 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
   const openSide = (next: SidePanel, from: Chat) => {
     if (next === "call" && !inCall) callDispatch({ type: "start", chatId: from.id, memberIds: from.mateIds, at: Date.now() });
     if (side === "page" && next !== "page") closePage();
+    if (next !== side) setSideMaximized(false);
     setSide(next);
   };
   const [page, setPage] = useState<string | null>(null);
@@ -255,7 +260,29 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
     if (call?.phase === "ended") callDispatch({ type: "close" });
     if (side === "page") closePage();
     setSide(null);
+    setSideMaximized(false);
   };
+  // The computer started an app: it opens beside the chat, or floats when no chat is on screen.
+  const chatShown = useRef(false);
+  chatShown.current = chat !== undefined;
+  useEffect(() => {
+    const stopOpen = window.mates.appPreview.onOpen((next) => {
+      setPreview(next);
+      if (!chatShown.current) return window.mates.appPreview.float(next.projectId);
+      window.mates.pages.close();
+      setPage(null);
+      setSide("preview");
+    });
+    const stopClosed = window.mates.appPreview.onClosed((projectId) => {
+      setPreview((current) => (current?.projectId === projectId ? null : current));
+      setSide((current) => (current === "preview" ? null : current));
+      setSideMaximized(false);
+    });
+    return () => {
+      stopOpen();
+      stopClosed();
+    };
+  }, []);
 
   const openChat = (chatId: string) => {
     select({ kind: "chat", id: chatId });
@@ -486,6 +513,8 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
                 inCall={inCall}
                 computerBusy={isBusy(computer.view)}
                 onSide={(next) => (next ? openSide(next, chat) : closeSide())}
+                sideMaximized={sideMaximized}
+                onSideMaximize={side === "preview" || side === "page" || side === "app" ? () => setSideMaximized(!sideMaximized) : undefined}
                 onEdit={() => setEditing(chat.id)}
                 sidePanel={
                   side === "call" && call ? (
@@ -496,6 +525,8 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
                     <PagePanel url={page} />
                   ) : side === "app" && appPage ? (
                     <AppFrame key={appPage.pageId} pageId={appPage.pageId} title={appPage.title} fill />
+                  ) : side === "preview" && preview ? (
+                    <AppPreviewPanel key={preview.projectId} projectId={preview.projectId} name={preview.name} url={preview.url} />
                   ) : null
                 }
               />

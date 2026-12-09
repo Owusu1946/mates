@@ -38,6 +38,30 @@ contextBridge.exposeInMainWorld("mates", {
     openSettings: () => ipcRenderer.send("mates:screen-settings"),
     glow: (request: unknown) => ipcRenderer.send("mates:screen-glow", request),
   },
+  // A project's running app in the side panel (main/code/AppPreview.ts).
+  appPreview: {
+    place: (projectId: string, bounds: unknown, visible: boolean) => ipcRenderer.send("mates:app-preview-place", projectId, bounds, visible),
+    dock: (projectId: string) => ipcRenderer.send("mates:app-preview-dock", projectId),
+    float: (projectId: string) => ipcRenderer.send("mates:app-preview-float", projectId),
+    leave: (projectId: string) => ipcRenderer.send("mates:app-preview-leave", projectId),
+    act: (projectId: string, action: string) => ipcRenderer.send("mates:app-preview-action", projectId, action),
+    stop: (projectId: string) => ipcRenderer.send("mates:app-preview-stop", projectId),
+    onOpen: (listener: (preview: unknown) => void) => {
+      const handler = (_event: unknown, preview: unknown) => listener(preview);
+      ipcRenderer.on("mates:app-preview-open", handler);
+      return () => ipcRenderer.off("mates:app-preview-open", handler);
+    },
+    onState: (listener: (state: unknown) => void) => {
+      const handler = (_event: unknown, state: unknown) => listener(state);
+      ipcRenderer.on("mates:app-preview-state", handler);
+      return () => ipcRenderer.off("mates:app-preview-state", handler);
+    },
+    onClosed: (listener: (projectId: unknown) => void) => {
+      const handler = (_event: unknown, projectId: unknown) => listener(projectId);
+      ipcRenderer.on("mates:app-preview-closed", handler);
+      return () => ipcRenderer.off("mates:app-preview-closed", handler);
+    },
+  },
   pages: {
     open: (url: string) => ipcRenderer.send("mates:page-open", url),
     place: (bounds: unknown, visible: boolean) => ipcRenderer.send("mates:page-bounds", bounds, visible),
