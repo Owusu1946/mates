@@ -6,6 +6,7 @@ import { attachComputer, bootComputer, type Computer } from "./computer.js";
 import { getDb } from "./db/client.js";
 import { codePreviews, type CodePreviewStatus } from "./db/schema.js";
 import { PREVIEW_GATE_SCRIPT } from "./preview-gate.js";
+import { BROWSER_PORT, PREVIEW_BROWSER_SCRIPT, type BrowserAnswer, type BrowserCommand } from "./preview-browser.js";
 import { userPlan } from "./usage/gate.js";
 import { canCode } from "./usage/plans.js";
 import { perMinute } from "./usage/prices.js";
@@ -116,6 +117,9 @@ export async function launchApp(computer: Computer, previewId: string) {
     const log = (await computer.readFile("/work/app.log"))?.trim().split("\n").at(-1)?.slice(0, 200);
     throw new Error(`The app didn’t start${log ? `: ${log}` : "."}`);
   }
+  // The mate's browser, beside the app; it opens the app's first page when first asked.
+  await computer.writeFile("/work/preview-browser.mjs", PREVIEW_BROWSER_SCRIPT);
+  await computer.run("nohup node /work/preview-browser.mjs > /work/browser.log 2>&1 &", { cwd: "/work", env: { MATES_APP_PORT: String(app.port), MATES_BROWSER_PORT: String(BROWSER_PORT) } });
   return { url: await computer.tunnel(PREVIEW_PORT), script: app.script.name };
 }
 
@@ -205,4 +209,90 @@ export async function sweepPreviews(deps = realDeps) {
     .where(and(inArray(codePreviews.status, ACTIVE), lt(codePreviews.endsAt, new Date(deps.now()))))
     .returning();
   for (const row of rows) await settle(row, row.endsAt.getTime(), deps);
+}
+
+// ── The mate's browser on a running app (T3 Code's `preview_snapshot` and `preview_act`) ─────────
+
+/** T3 Code's rule, in every browser tool: only when the request asks for browser work. */
+const BROWSER_RULE = "Use only when the user's request asks you to look at, try or test the app in a browser; never unasked to check your own change.";
+
+const projectParam = { type: "string", description: "The project's id or name. Its app must be running (cooper_project_preview)." };
+
+export const previewSnapshotTool = {
+  type: "function" as const,
+  function: {
+    name: "preview_snapshot",
+    description: `Look at a project's running app in a browser: the page's text and elements, each with a ref like e12 to act on, and any console errors. ${BROWSER_RULE} Pass path to open another page first. screenshot: true also shows you how it looks.`,
+    parameters: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        project: projectParam,
+        path: { type: "string", description: "A path on the app to open first, such as / or /menu." },
+        screenshot: { type: "boolean" },
+      },
+      required: ["project"],
+    },
+  },
+};
+
+export const previewActTool = {
+  type: "function" as const,
+  function: {
+    name: "preview_act",
+    description: `Act on a project's running app in the browser, on an element from the last preview_snapshot by its ref, then see the page again. ${BROWSER_RULE} click; type: replaces the field's text with text; press: a key such as Enter; select: values in a native select; hover; scroll: deltaY pixels.`,
+    parameters: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        project: projectParam,
+        action: { type: "string", enum: ["click", "type", "press", "select", "hover", "scroll"] },
+        ref: { type: "string", description: "The element's ref from the last snapshot, like e12." },
+        text: { type: "string" },
+        key: { type: "string" },
+        values: { type: "array", items: { type: "string" } },
+        deltaY: { type: "number" },
+        screenshot: { type: "boolean" },
+      },
+      required: ["project", "action", "ref"],
+    },
+  },
+};
+
+const ACTIONS = new Set(["click", "type", "press", "select", "hover", "scroll"]);
+
+/** A browser command from a tool's arguments, keeping only what the browser knows. */
+export function browserCommand(args: Record<string, unknown>): BrowserCommand {
+  const command: BrowserCommand = {};
+  if (typeof args.path === "string") command.path = args.path.startsWith("/") ? args.path : `/${args.path}`;
+  if (typeof args.action === "string" && ACTIONS.has(args.action)) command.action = args.action as BrowserCommand["action"];
+  if (typeof args.ref === "string" && /^[a-z0-9]{1,16}$/i.test(args.ref)) command.ref = args.ref;
+  if (typeof args.text === "string") command.text = args.text.slice(0, 2_000);
+  if (typeof args.key === "string") command.key = args.key.slice(0, 40);
+  if (Array.isArray(args.values)) command.values = args.values.filter((value): value is string => typeof value === "string").slice(0, 20);
+  if (typeof args.deltaY === "number" && Number.isFinite(args.deltaY)) command.deltaY = Math.max(-5_000, Math.min(5_000, args.deltaY));
+  if (args.screenshot === true) command.screenshot = true;
+  return command;
+}
+
+/**
+ * Sends the browser beside a project's running app one command. Answers are read back through
+ * files: command output is clipped and scrubbed, and a screenshot is bytes.
+ */
+export async function browse(userId: string, raw: Record<string, unknown>, deps = realDeps): Promise<{ answer: BrowserAnswer; screenshot: Buffer | null } | { error: string }> {
+  const project = await findProject(userId, String(raw.project ?? ""));
+  if (!project) return { error: "Which project? Use cooper_project_list to find it." };
+  const [preview] = await getDb().select().from(codePreviews).where(and(eq(codePreviews.projectId, project.id), eq(codePreviews.status, "live")));
+  if (!preview?.sandboxId) return { error: `${project.name} isn’t running. Start it with cooper_project_preview first.` };
+  const command = browserCommand(raw);
+  const computer = await deps.attach(preview.sandboxId);
+  await computer.writeFile("/work/browser-command.json", JSON.stringify(command));
+  const sent = await computer.run(`curl -s --max-time 90 -X POST -H 'content-type: application/json' --data-binary @/work/browser-command.json http://127.0.0.1:${BROWSER_PORT}/ > /work/browser-answer.json`, { cwd: "/work", timeoutMs: 120_000 });
+  const text = await computer.readFile("/work/browser-answer.json");
+  if (sent.code !== 0 || !text) return { error: "The browser beside the app didn’t answer. Restart the app with cooper_project_preview (restart: true)." };
+  const answer = JSON.parse(text) as BrowserAnswer;
+  if (!("snapshot" in answer) || !answer.screenshot) return { answer, screenshot: null };
+  await computer.run("base64 -w0 /work/shot.png > /work/shot.b64", { cwd: "/work" });
+  const encoded = await computer.readFile("/work/shot.b64");
+  return { answer, screenshot: encoded ? Buffer.from(encoded.trim(), "base64") : null };
 }

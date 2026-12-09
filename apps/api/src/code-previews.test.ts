@@ -5,7 +5,8 @@ import net from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { appScript, launchApp, PREVIEW_PORT, previewLink, previewTicket } from "./code-previews.js";
+import { appScript, browserCommand, launchApp, PREVIEW_PORT, previewLink, previewTicket } from "./code-previews.js";
+import { PREVIEW_BROWSER_SCRIPT } from "./preview-browser.js";
 import type { CommandResult, Computer } from "./computer.js";
 import { PREVIEW_GATE_SCRIPT } from "./preview-gate.js";
 
@@ -70,6 +71,9 @@ describe("starting the app", () => {
     expect(commands[2]).toContain("node /work/preview-gate.mjs");
     expect(commands[3]).toContain("http://127.0.0.1:5173/");
     expect(files["/work/preview-gate.mjs"]).toBe(PREVIEW_GATE_SCRIPT);
+    // The mate's browser starts beside the app, once it answers.
+    expect(commands[4]).toContain("node /work/preview-browser.mjs");
+    expect(files["/work/preview-browser.mjs"]).toBe(PREVIEW_BROWSER_SCRIPT);
   });
 
   it("says when a project has no app to run", async () => {
@@ -80,6 +84,13 @@ describe("starting the app", () => {
   it("says why when the app never answers", async () => {
     const { computer } = fakeComputer({ projectJson: viteProject, answers: false });
     await expect(launchApp(computer, "p1")).rejects.toThrow("The app didn’t start: Error: Cannot find module 'vite'");
+  });
+});
+
+describe("what the mate's browser is told", () => {
+  it("keeps only what the browser knows, within bounds", () => {
+    expect(browserCommand({ project: "Bakery site", path: "menu", action: "type", ref: "e5", text: "ama@example.com", screenshot: true })).toEqual({ path: "/menu", action: "type", ref: "e5", text: "ama@example.com", screenshot: true });
+    expect(browserCommand({ action: "delete", ref: "e5; rm -rf /", deltaY: 1e9 })).toEqual({ deltaY: 5_000 });
   });
 });
 
