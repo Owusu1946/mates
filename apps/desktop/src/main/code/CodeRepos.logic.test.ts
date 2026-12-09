@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { folderFor, gitAuthEnv, opencodePackage, parseLinkedRepos, repoFromRemote, safeBranch, worktreeFolder } from "./CodeRepos.logic.ts";
+import { folderFor, folderName, gitAuthEnv, opencodePackage, parseLinkedFolders, parseLinkedRepos, repoFromRemote, safeBranch, worktreeFolder } from "./CodeRepos.logic.ts";
 
 test("a GitHub remote names its repo however it's written; anything else names none", () => {
   assert.equal(repoFromRemote("https://github.com/Owusu1946/mates.git"), "Owusu1946/mates");
@@ -17,6 +17,13 @@ test("the linked repos file keeps only entries that look right, once each", () =
   assert.deepEqual(parseLinkedRepos("nope"), []);
   assert.equal(folderFor([{ repo: "Owusu1946/mates", path: "C:/code/mates" }], "owusu1946/MATES"), "C:/code/mates");
   assert.equal(folderFor([], "a/b"), null);
+});
+
+test("added folders keep only entries that look right, each project once, named for the folder", () => {
+  const id = "09172400-0e1d-4c75-a0ed-65aa2725f5e8";
+  assert.deepEqual(parseLinkedFolders([{ projectId: id, name: "asaselink", path: "C:/code/asaselink" }, { projectId: id, name: "again", path: "D:/x" }, { projectId: "nope", name: "x", path: "/x" }, { projectId: id }]), [{ projectId: id, name: "asaselink", path: "C:/code/asaselink" }]);
+  assert.equal(folderName("C:\\Users\\Ama\\code\\asaselink\\"), "asaselink");
+  assert.equal(folderName("/home/ama/sites/bakery"), "bakery");
 });
 
 test("a run's worktree lives under the app's folder, named for the repo and the run", () => {

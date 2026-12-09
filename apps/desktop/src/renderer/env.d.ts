@@ -58,6 +58,10 @@ interface Window {
       repos(): Promise<{ repo: string; path: string }[]>;
       link(): Promise<{ linked: { repo: string; path: string } } | { cancelled: true } | { error: string }>;
       unlink(repo: string): Promise<{ repo: string; path: string }[]>;
+      folders(): Promise<{ projectId: string; name: string; path: string }[]>;
+      pickFolder(): Promise<{ path: string; name: string } | { cancelled: true }>;
+      addFolder(folder: { projectId: string; name: string; path: string }): Promise<{ projectId: string; name: string; path: string }[]>;
+      removeFolder(projectId: string): Promise<{ projectId: string; name: string; path: string }[]>;
     };
     setDesktopPrefs(prefs: { openAtLogin: boolean; startHidden: boolean; keepRunning: boolean; summonShortcut: string; notch: boolean }): void;
 
