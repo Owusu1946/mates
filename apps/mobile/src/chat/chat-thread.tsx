@@ -1207,12 +1207,44 @@ function ChatDrawer({
     { label: "Feed", icon: "feed", href: "/feed" },
     { label: "Routines", icon: "tasks", href: "/tasks" },
     { label: "Apps", icon: "connections", href: "/connections" },
+  ] as const;
+  const shortcutItems = [
     { label: "Text your mates", icon: "texting", href: "/texting" },
     { label: "Friends", icon: "friends", href: "/friends" },
     { label: "Morning brief", icon: "morningBrief", href: "/morning-brief" },
   ] as const;
 
   const close = () => onClose();
+  const menuRow = (item: { label: string; icon: ChatIconName; href: string }) => (
+    <Pressable
+      key={item.label}
+      accessibilityRole="button"
+      onPress={() => {
+        close();
+        router.push(item.href as never);
+      }}
+      style={({ pressed }) => ({
+        minHeight: 58,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 16,
+        borderRadius: 15,
+        backgroundColor: pressed ? colors.muted : "transparent",
+      })}
+    >
+      <ChatIcon name={item.icon} color={colors.foreground} size={24} />
+      <Text
+        style={{
+          color: colors.foreground,
+          fontFamily: "DMSans_600SemiBold",
+          fontSize: 18,
+        }}
+      >
+        {item.label}
+      </Text>
+    </Pressable>
+  );
+
   return (
     <View
       style={{
@@ -1245,39 +1277,22 @@ function ChatDrawer({
       </View>
 
       <View style={{ gap: 2, paddingTop: 4, paddingBottom: 22 }}>
-        {menuItems.map((item) => (
-          <Pressable
-            key={item.label}
-            accessibilityRole="button"
-            onPress={() => {
-              close();
-              router.push(item.href);
-            }}
-            style={({ pressed }) => ({
-              minHeight: 58,
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 16,
-              borderRadius: 15,
-              backgroundColor: pressed ? colors.muted : "transparent",
-            })}
-          >
-            <ChatIcon
-              name={item.icon}
-              color={colors.foreground}
-              size={24}
-            />
-            <Text
-              style={{
-                color: colors.foreground,
-                fontFamily: "DMSans_600SemiBold",
-                fontSize: 18,
-              }}
-            >
-              {item.label}
-            </Text>
-          </Pressable>
-        ))}
+        {menuItems.map((item) => menuRow(item))}
+        <Text
+          accessibilityRole="header"
+          style={{
+            marginTop: 18,
+            marginBottom: 6,
+            paddingHorizontal: 2,
+            color: colors.mutedForeground,
+            fontFamily: "DMSans_600SemiBold",
+            fontSize: 13,
+            letterSpacing: 0.2,
+          }}
+        >
+          Shortcuts
+        </Text>
+        {shortcutItems.map((item) => menuRow(item))}
       </View>
 
       <View style={{ flex: 1 }} />
