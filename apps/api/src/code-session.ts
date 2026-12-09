@@ -37,7 +37,7 @@ export function enginePassword(runId: string) {
   return createHmac("sha256", secret).update(`code-engine:${runId}`).digest("base64url");
 }
 
-const engineFor = (url: string, runId: string, directory: string) => opencodeEngine({ baseUrl: url, password: enginePassword(runId), directory }, { providerID: "openrouter", modelID: CODE_MODEL });
+const engineFor = (url: string, runId: string, directory: string, aliases: string[] = []) => opencodeEngine({ baseUrl: url, password: enginePassword(runId), directory, aliases }, { providerID: "openrouter", modelID: CODE_MODEL });
 
 /**
  * A row's place in the timeline: milliseconds since the run was created, when it first appeared.
@@ -125,7 +125,9 @@ export async function startCoder(computer: Computer, input: CoderInput): Promise
   });
   if (started.code !== 0) throw new CoderFailure("The coder couldn’t start.");
   const url = await computer.tunnel(CODER_PORT);
-  const engine = engineFor(url, run.id, computer.workdir);
+  // A project's folder is a mounted volume: the coder may report files by the real path behind it.
+  const real = (await computer.run(`realpath ${JSON.stringify(computer.workdir)}`).catch(() => null))?.output.trim();
+  const engine = engineFor(url, run.id, computer.workdir, real && real !== computer.workdir && real.startsWith("/") ? [real] : []);
   await engine.ready(60_000).catch(async () => {
     const log = (await computer.readFile("/work/opencode.log"))?.trim().split("\n").at(-1)?.slice(0, 200);
     throw new CoderFailure(`The coder couldn’t start${log ? `: ${log}` : ""}`);
