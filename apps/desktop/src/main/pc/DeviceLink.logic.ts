@@ -3,6 +3,9 @@ export const SILENT_MS = 70_000;
 export const READY_MS = 15_000;
 export const TOKEN_WAIT_MS = 20_000;
 export const CALL_DEADLINE_MS = 20_000;
+/** Calls that take longer by nature, each inside the API's own 120 s limit: starting an app installs and waits for it. */
+const SLOW_CALLS: Record<string, number> = { "code.app.start": 110_000, "code.app.browse": 90_000 };
+export const callDeadline = (method: string) => SLOW_CALLS[method] ?? CALL_DEADLINE_MS;
 export const BACKOFF_FIRST_MS = 1_000;
 export const BACKOFF_CAP_MS = 30_000;
 export const ACTIVE_EVERY_MS = 60_000;
@@ -150,7 +153,7 @@ export async function answerCall(
   frame: { id: string; method: string; params: unknown },
   handlers: ReadonlyMap<string, Handler>,
   paused: boolean,
-  deadlineMs = CALL_DEADLINE_MS,
+  deadlineMs = callDeadline(frame.method),
   guard: (method: string) => string | null = () => null,
 ): Promise<CallResult> {
   const refuse = (error: string): CallResult => ({ type: "result", id: frame.id, ok: false, error });

@@ -1,4 +1,5 @@
 import type { ApprovalDecision, Engine } from "@muse-clone/code-core";
+import { appsRunning, startApp, stopApp } from "./app.ts";
 import { runHere, runInFolder, type CodeFrame, type FolderStart, type HostPaths, type RunStart } from "./run.ts";
 
 /**
@@ -12,14 +13,21 @@ export type HostMessage =
   | { type: "startFolder"; start: FolderStart; folder: string; opencode: string }
   | { type: "cancel"; runId: string }
   | { type: "respond"; runId: string; requestId: string; decision: ApprovalDecision }
-  | { type: "steer"; runId: string; text: string };
+  | { type: "steer"; runId: string; text: string }
+  // A project's app, for its preview (app.ts): `id` pairs the answer with the ask.
+  | { type: "appStart"; id: string; projectId: string; folder: string }
+  | { type: "appStop"; projectId: string };
 
-export type HostReply = { type: "frame"; frame: CodeFrame } | { type: "idle" };
+export type HostReply = { type: "frame"; frame: CodeFrame } | { type: "idle" } | { type: "app"; id: string; url?: string; error?: string };
 
 type Live = { stop: AbortController; live: { engine?: Engine } };
 const runs = new Map<string, Live>();
 const port = process.parentPort;
 const reply = (message: HostReply) => port.postMessage(message);
+/** Nothing running and no app open: the process can go. */
+const settle = () => {
+  if (!runs.size && !appsRunning()) reply({ type: "idle" });
+};
 
 port.on("message", (event) => {
   const message = event.data as HostMessage;
@@ -35,8 +43,22 @@ port.on("message", (event) => {
         : runInFolder(message.start, message.folder, message.opencode, send, entry.stop.signal, entry.live);
     void running.finally(() => {
       runs.delete(runId);
-      if (!runs.size) reply({ type: "idle" });
+      settle();
     });
+    return;
+  }
+  if (message.type === "appStart") {
+    void startApp(message.projectId, message.folder).then(
+      (url) => reply({ type: "app", id: message.id, url }),
+      (error: unknown) => {
+        reply({ type: "app", id: message.id, error: error instanceof Error ? error.message : "The app couldn’t start." });
+        settle();
+      },
+    );
+    return;
+  }
+  if (message.type === "appStop") {
+    void stopApp(message.projectId).then(settle);
     return;
   }
   const entry = runs.get(message.runId);

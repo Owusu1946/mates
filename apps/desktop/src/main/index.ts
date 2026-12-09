@@ -9,6 +9,7 @@ import { APP_HOST, APP_ORIGIN, APP_SCHEME } from "./app/DesktopScheme.logic.ts";
 import { registerDevProtocolClient, serveRenderer } from "./app/DesktopScheme.ts";
 import { installTray } from "./app/DesktopTray.ts";
 import { installWebLinkGuards } from "./app/DesktopWebLinks.ts";
+import { appPreviews, isPreviewContents } from "./code/AppPreview.ts";
 import { shortcutLabel } from "./summon/SummonWindow.logic.ts";
 import { installNotch } from "./notch/NotchWindow.ts";
 import { installHandoffs, installSummon } from "./summon/SummonWindow.ts";
@@ -37,7 +38,7 @@ let notifications: ReturnType<typeof installNotifications> | null = null;
 const primary = startLifecycle({
   onReady: ({ showMain }) => {
     serveRenderer(rendererRoot);
-    installWebLinkGuards(url, (contents) => isPageContents(contents) || isComputerContents(contents));
+    installWebLinkGuards(url, (contents) => isPageContents(contents) || isComputerContents(contents) || isPreviewContents(contents), appPreviews.openLink);
     installPageView();
     installComputerView();
     installApplicationMenu();

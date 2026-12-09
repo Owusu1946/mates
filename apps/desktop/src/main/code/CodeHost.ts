@@ -1,8 +1,10 @@
 import * as NodeFS from "node:fs";
+import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 import * as Electron from "electron";
+import { appPreviews, type PreviewCommand } from "./AppPreview.ts";
 import type { HostMessage, HostReply } from "./host/index.ts";
 import type { CodeFrame, FolderStart, RunStart } from "./host/run.ts";
 import { folderFor, folderName, opencodePackage, parseLinkedFolders, parseLinkedRepos, repoFromRemote, safeBranch, type LinkedFolder, type LinkedRepo } from "./CodeRepos.logic.ts";
@@ -68,6 +70,8 @@ export function installCodeHost({ send, isApp }: { send: (frame: unknown) => voi
   let folders = readFolders();
   let host: Electron.UtilityProcess | null = null;
   const reposListeners = new Set<(repos: string[]) => void>();
+  // Apps being started, by ask: the host answers each with its address or why not.
+  const appAsks = new Map<string, { resolve(url: string): void; reject(error: Error): void }>();
   const opencode = opencodeBinary();
 
   const tellRepos = () => {
@@ -80,16 +84,30 @@ export function installCodeHost({ send, isApp }: { send: (frame: unknown) => voi
     const child = Electron.utilityProcess.fork(entry, [], { serviceName: "Mates code host", stdio: "ignore" });
     child.on("message", (message: HostReply) => {
       if (message.type === "frame") send(message.frame satisfies CodeFrame);
+      else if (message.type === "app") {
+        const ask = appAsks.get(message.id);
+        appAsks.delete(message.id);
+        if (message.url) ask?.resolve(message.url);
+        else ask?.reject(new Error(message.error ?? "The app couldn’t start."));
+      }
       // Nothing running: the process goes, and starts again with the next run.
       else if (message.type === "idle") child.kill();
     });
     child.on("exit", () => {
       if (host === child) host = null;
+      for (const ask of appAsks.values()) ask.reject(new Error("The app stopped with Mates’ coder."));
+      appAsks.clear();
     });
     host = child;
     return child;
   };
   const post = (message: HostMessage) => hostProcess().postMessage(message);
+  const folderOf = (params: unknown) => {
+    const folder = folders.find((entry) => entry.projectId === (params as { projectId?: unknown })?.projectId);
+    if (!folder) throw new Error("FOLDER_NOT_ADDED");
+    if (!NodeFS.existsSync(folder.path)) throw new Error("FOLDER_GONE");
+    return folder;
+  };
 
   const handlers: [string, (params: unknown) => unknown][] = [
     [
@@ -111,6 +129,37 @@ export function installCodeHost({ send, isApp }: { send: (frame: unknown) => voi
         if (!repoPath) throw new Error("REPO_NOT_LINKED");
         post({ type: "start", start, paths: { repoPath, worktreesRoot: worktreesRoot(), opencode } });
         return { accepted: true };
+      },
+    ],
+    [
+      // A folder project's app, started for its preview and opened in a Mates window.
+      "code.app.start",
+      async (params) => {
+        const folder = folderOf(params);
+        const id = randomUUID();
+        const url = await new Promise<string>((resolve, reject) => {
+          appAsks.set(id, { resolve, reject });
+          post({ type: "appStart", id, projectId: folder.projectId, folder: folder.path });
+        });
+        appPreviews.open(folder.projectId, folder.name, url);
+        return { url };
+      },
+    ],
+    [
+      "code.app.stop",
+      (params) => {
+        const projectId = String((params as { projectId?: unknown })?.projectId ?? "");
+        appPreviews.close(projectId);
+        if (host) post({ type: "appStop", projectId });
+        return { stopped: true };
+      },
+    ],
+    [
+      "code.app.browse",
+      (params) => {
+        const { projectId, command } = (params ?? {}) as { projectId?: unknown; command?: unknown };
+        if (typeof projectId !== "string" || !command || typeof command !== "object") throw new Error("BAD_COMMAND");
+        return appPreviews.browse(projectId, command as PreviewCommand);
       },
     ],
     ["code.cancel", (params) => void (host && post({ type: "cancel", runId: String((params as { runId?: unknown })?.runId ?? "") }))],

@@ -27,6 +27,33 @@ export const PROJECT_FILE = ".mates/project.json";
 /** The checks a run makes before it hands work back: the project's test and lint scripts, in order. */
 export const projectChecks = (config: ProjectConfig) => config.scripts.filter((script) => script.icon === "test" || script.icon === "lint");
 
+/** The script that runs the app: the play script that says where to look (`previewUrl`), on its port. */
+export function appScript(config: { scripts: ProjectScript[] } | null) {
+  const script = config?.scripts.find((item) => item.previewUrl && (item.icon ?? "play") === "play");
+  if (!script?.previewUrl) return null;
+  const url = new URL(script.previewUrl);
+  return { script, port: Number(url.port) || (url.protocol === "https:" ? 443 : 80) };
+}
+
+/**
+ * What runs a folder's app when it has no project file: its package.json `dev` script, else
+ * `start`, through the package manager its lockfile names. The port isn't known; whoever runs it
+ * finds the one it listens on (T3 Code discovers a server it didn't configure the same way).
+ */
+export function packageApp(packageJson: string | null, files: string[]): { script: ProjectScript; port: number | null } | null {
+  let scripts: Record<string, unknown> = {};
+  try {
+    scripts = (JSON.parse(packageJson ?? "") as { scripts?: Record<string, unknown> }).scripts ?? {};
+  } catch {
+    return null;
+  }
+  const name = ["dev", "start"].find((key) => typeof scripts[key] === "string" && (scripts[key] as string).trim());
+  if (!name) return null;
+  const has = (file: string) => files.includes(file);
+  const manager = has("pnpm-lock.yaml") ? "pnpm" : has("yarn.lock") ? "yarn" : has("bun.lock") || has("bun.lockb") ? "bun" : "npm";
+  return { script: { name: name === "dev" ? "Dev" : "Start", command: `${manager} run ${name}`, icon: "play" }, port: null };
+}
+
 /** Reads `.mates/project.json`, or null when it's missing or isn't one. */
 export function readProjectConfig(text: string | null): ProjectConfig | null {
   if (!text) return null;
