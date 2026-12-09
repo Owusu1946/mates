@@ -1,7 +1,8 @@
 import type { ComposerEditorHandle } from "./ComposerEditor.tsx";
-import type { Dispatch, ReactNode, Ref } from "react";
+import { useMemo, type Dispatch, type ReactNode, type Ref } from "react";
 import { RightPanel } from "../code/RightPanel.tsx";
 import { PanelBoundary } from "../components/PanelBoundary.tsx";
+import { latestRunMessages, RunLinesContext } from "./runLines.logic.ts";
 import type { Chat, Mate, Message } from "../data/sampleCrew.ts";
 import type { ChatAction, ChatFlow } from "./chatFlow.logic.ts";
 import { ChatComposer } from "./ChatComposer.tsx";
@@ -69,6 +70,7 @@ export function ChatView({ chat, mates, timelineMates, flow, dispatch, composerR
   });
   const messages = stableRows(chat.id, [...fromApi, ...(flow.messages[chat.id] ?? [])]);
   const busy = messages.some((message) => message.live);
+  const runLines = useMemo(() => latestRunMessages(messages), [messages]);
   const replying = flow.replying[chat.id];
   const nameOf = (author: string) => (author === "me" ? "You" : (mates[author]?.name ?? ""));
   const apps = useAppList("", true).apps;
@@ -150,6 +152,7 @@ export function ChatView({ chat, mates, timelineMates, flow, dispatch, composerR
           dispatch({ type: "draft", chatId: chat.id, text: `${quote}${draft}` });
           focusComposer();
         }}>
+        <RunLinesContext value={runLines}>
         <MessagesTimeline
           chatId={chat.id}
           messages={messages}
@@ -183,6 +186,7 @@ export function ChatView({ chat, mates, timelineMates, flow, dispatch, composerR
             />
           )}
         />
+        </RunLinesContext>
         </AppQuoteContext>
         </AppSendContext>
         </ComposeContext>
