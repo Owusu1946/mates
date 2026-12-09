@@ -1207,6 +1207,9 @@ function ChatDrawer({
     { label: "Feed", icon: "feed", href: "/feed" },
     { label: "Routines", icon: "tasks", href: "/tasks" },
     { label: "Apps", icon: "connections", href: "/connections" },
+    { label: "Text your mates", icon: "texting", href: "/texting" },
+    { label: "Friends", icon: "friends", href: "/friends" },
+    { label: "Morning brief", icon: "morningBrief", href: "/morning-brief" },
   ] as const;
 
   const close = () => onClose();
