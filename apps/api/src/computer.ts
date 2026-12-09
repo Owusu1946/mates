@@ -5,13 +5,15 @@ export const WORKDIR = "/work/repo";
 /** Where a project's own volume is mounted; the project is a folder inside it. */
 export const PROJECTS_ROOT = "/work/projects";
 const APP_NAME = "mates-computer";
-export const TOOLCHAIN = { opencode: "1.19.5", pnpm: "12.21.0", yarn: "4.18.1", bun: "1.4.4" } as const;
+export const TOOLCHAIN = { opencode: "1.19.5", pnpm: "12.21.0", yarn: "4.18.1", bun: "1.4.4", playwright: "1.65.2" } as const;
 
 const IMAGE_COMMANDS = [
   "RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates python3 python3-pip ripgrep && rm -rf /var/lib/apt/lists/*",
   `RUN corepack enable && corepack prepare pnpm@${TOOLCHAIN.pnpm} --activate && corepack prepare yarn@${TOOLCHAIN.yarn} --activate`,
   `RUN npm install -g bun@${TOOLCHAIN.bun} opencode-ai@${TOOLCHAIN.opencode}`,
   "RUN git config --system init.defaultBranch main && git config --system advice.detachedHead false",
+  // The mate's browser beside a running app (preview-browser.ts): Playwright and its Chromium.
+  `RUN npm install -g playwright@${TOOLCHAIN.playwright} && npx -y playwright@${TOOLCHAIN.playwright} install --with-deps chromium`,
 ];
 
 let client: ModalClient | undefined;

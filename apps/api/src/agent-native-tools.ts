@@ -15,7 +15,7 @@ import { runAskFriendTool, runFindTimeTool } from "./mate-requests.js";
 import { runJoinMeeting } from "./meetings.js";
 import { startCodeRun } from "./code-runs.js";
 import { createProject, listProjects, startProjectRun } from "./code-projects.js";
-import { startPreview } from "./code-previews.js";
+import { browse, startPreview } from "./code-previews.js";
 import { startComputerGoal } from "./computer-goals.js";
 import { startDeck, startDeckEditFromChat } from "./decks.js";
 import { startPage, startPageUpdateFromChat } from "./pages.js";
@@ -27,7 +27,7 @@ import { assembleTeam, type AssembledTeam, runMissionNote, teamCard } from "./mi
 import { gradientOf } from "./mates.js";
 import { checkWithMate, memoryCard, runMemoryTool } from "./memory.js";
 import { runRecall } from "./recall.js";
-import { attachmentMeta } from "./attachments.js";
+import { attachmentMeta, attachmentToChat } from "./attachments.js";
 import { resultSchema, collectSources, groundedItems } from "./workflow-results.js";
 import { runWatchTool, watchTriggers } from "./watches.js";
 import { runHabitReply } from "./habits/nudges.js";
@@ -81,6 +81,8 @@ const nativeTools = new Map<string, (context: NativeToolContext) => Promise<void
   ["cooper_project_list", handleProjectList],
   ["cooper_project_code", handleProjectCode],
   ["cooper_project_preview", handleProjectPreview],
+  ["preview_snapshot", handlePreviewBrowser],
+  ["preview_act", handlePreviewBrowser],
   ["computer_use", handleComputerUse],
   ["cooper_make_deck", handleMakeDeck],
   ["cooper_edit_deck", handleMakeDeck],
@@ -309,6 +311,25 @@ async function handleProjectPreview({ run, events, call, args }: NativeToolConte
         ? { live: false, project: result.project, status: result.preview.status, error: result.preview.error }
         : result;
   run.messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(content) });
+}
+
+async function handlePreviewBrowser({ run, events, turnState, call, args }: NativeToolContext) {
+  events.activity(activityLabel(call.function.name));
+  const result = await browse(run.userId, args).catch(() => ({ error: "The browser couldn’t reach the app. Try again in a moment." }));
+  if ("error" in result) {
+    run.messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
+    return;
+  }
+  // A screenshot reaches the mate the way an opened attachment does: in the next message.
+  let shown = false;
+  if (result.screenshot) {
+    const id = await attachmentToChat(run.userId, run.execution?.chatId ?? null, { name: "app-screenshot.png", contentType: "image/png", bytes: result.screenshot }).catch(() => null);
+    if (id) {
+      turnState.viewed.push(id);
+      shown = true;
+    }
+  }
+  run.messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(shown ? { ...result.answer, screenshot: "The screenshot follows in the next message." } : result.answer) });
 }
 
 async function handleComputerUse({ run, events, call, args }: NativeToolContext) {
