@@ -8,6 +8,9 @@ type ScreenShot = { name: string; data: Uint8Array<ArrayBuffer>; width: number; 
 
 type PcLinkStatus = { state: "off" | "connecting" | "online" | "offline"; paused: boolean; deviceId: string };
 
+type AppPreviewOpen = { projectId: string; name: string; url: string };
+type AppPreviewState = { projectId: string; url: string; title: string; loading: boolean; canGoBack: boolean; canGoForward: boolean; pip: boolean; error?: string };
+
 interface Window {
   mates: {
     platform: "win32" | "darwin" | "linux" | string;
@@ -37,6 +40,17 @@ interface Window {
     computer: {
       show(url: string, bounds: { x: number; y: number; width: number; height: number }, visible: boolean): void;
       close(): void;
+    };
+    appPreview: {
+      place(projectId: string, bounds: { x: number; y: number; width: number; height: number }, visible: boolean): void;
+      dock(projectId: string): void;
+      float(projectId: string): void;
+      leave(projectId: string): void;
+      act(projectId: string, action: "back" | "forward" | "reload" | "stop" | "external"): void;
+      stop(projectId: string): void;
+      onOpen(listener: (preview: AppPreviewOpen) => void): () => void;
+      onState(listener: (state: AppPreviewState) => void): () => void;
+      onClosed(listener: (projectId: string) => void): () => void;
     };
     pages: {
       open(url: string): void;

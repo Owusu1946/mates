@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 import * as Electron from "electron";
-import { appPreviews, type PreviewCommand } from "./AppPreview.ts";
+import { appPreviews, installAppPreviewPanel, type PreviewCommand } from "./AppPreview.ts";
 import type { HostMessage, HostReply } from "./host/index.ts";
 import type { CodeFrame, FolderStart, RunStart } from "./host/run.ts";
 import { folderFor, folderName, opencodePackage, parseLinkedFolders, parseLinkedRepos, repoFromRemote, safeBranch, type LinkedFolder, type LinkedRepo } from "./CodeRepos.logic.ts";
@@ -65,7 +65,7 @@ function opencodeBinary() {
 export type CodeHost = ReturnType<typeof installCodeHost>;
 
 /** `send` writes a frame on the device link; `isApp` checks an IPC call comes from the app's own page. */
-export function installCodeHost({ send, isApp }: { send: (frame: unknown) => void; isApp: (event: Electron.IpcMainInvokeEvent) => boolean }) {
+export function installCodeHost({ send, isApp }: { send: (frame: unknown) => void; isApp: (event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent) => boolean }) {
   let repos = readRepos();
   let folders = readFolders();
   let host: Electron.UtilityProcess | null = null;
@@ -102,6 +102,11 @@ export function installCodeHost({ send, isApp }: { send: (frame: unknown) => voi
     return child;
   };
   const post = (message: HostMessage) => hostProcess().postMessage(message);
+  // The preview panel's Stop button stops the app the way the API's stop does.
+  installAppPreviewPanel(isApp);
+  appPreviews.onStop((projectId) => {
+    if (host) post({ type: "appStop", projectId });
+  });
   const folderOf = (params: unknown) => {
     const folder = folders.find((entry) => entry.projectId === (params as { projectId?: unknown })?.projectId);
     if (!folder) throw new Error("FOLDER_NOT_ADDED");
