@@ -199,7 +199,9 @@ def test_sum():
     }),
     project: {
       scripts: [
-        { name: "Install", command: "python3 -m pip install --quiet pytest", icon: "configure", runOnWorktreeCreate: true },
+        // Debian (the cloud computer) refuses system-wide pip installs (PEP 668) unless told; a
+        // throwaway sandbox is the place to allow it. Ignored where it isn't needed.
+        { name: "Install", command: "PIP_BREAK_SYSTEM_PACKAGES=1 python3 -m pip install --quiet pytest", icon: "configure", runOnWorktreeCreate: true },
         { name: "Run", command: "python3 main.py", icon: "play" },
         { name: "Test", command: "python3 -m pytest -q", icon: "test" },
       ],
