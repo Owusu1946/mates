@@ -17,7 +17,7 @@ import {
   real,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
-import type { CodeItem } from "@muse-clone/code-core";
+import type { CodeCheck, CodeItem, CodeNote } from "@muse-clone/code-core";
 import type { DeckMeta, Slide, Source, ThemeInput } from "@muse-clone/decks";
 import type { AppAppUse, AppUse, PageDoc, PageKind } from "@muse-clone/pages";
 import type { PlanId } from "../usage/plans.js";
@@ -603,9 +603,8 @@ export const githubInstallations = pgTable("github_installations", {
 }, (t) => [index("github_installations_user_idx").on(t.clerkUserId)]);
 
 export type CodeRunStatus = "queued" | "cloning" | "coding" | "checking" | "pushing" | "done" | "failed" | "cancelled";
-export type CodeCheck = { name: string; command: string; passed: boolean; output: string };
+export type { CodeCheck, CodeNote };
 export type CodeActivity = { at: string; text: string };
-export type CodeNote = { kind: "already_failing" | "still_failing" | "warning" | "install_failed" | "out_of_time"; text: string };
 
 export type CodeProjectSource = "template" | "blank";
 

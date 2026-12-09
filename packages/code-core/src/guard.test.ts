@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkDiff, compareWithBaseline, coderPrompt, installFallback, pullRequestBody, pullRequestUpdate } from "./code-plan.js";
+import { checkDiff, compareWithBaseline, coderPrompt, installFallback, pullRequestBody, pullRequestUpdate } from "./plan.js";
 
 const check = (command: string, passed: boolean) => ({ name: command.split(" ").pop()!, command, passed, output: "" });
 const token = `ghp_${"a".repeat(36)}`;

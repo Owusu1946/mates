@@ -2,7 +2,7 @@ import { summarise } from "./code-summary.js";
 import { randomUUID } from "node:crypto";
 import { tasks } from "@trigger.dev/sdk";
 import { and, desc, eq, inArray, lt } from "drizzle-orm";
-import { assertPushable, branchName, checkDiff, coderPrompt, compareWithBaseline, detectChecks, installFallback, pullRequestBody, pullRequestUpdate, resolveRepo, type RepoChecks } from "./code-plan.js";
+import { assertPushable, branchName, checkDiff, coderPrompt, compareWithBaseline, detectChecks, installFallback, pullRequestBody, pullRequestUpdate, resolveRepo, type RepoChecks } from "@muse-clone/code-core";
 import { CoderFailure, startCoder, type Coder, type CoderInput } from "./code-session.js";
 import { PROJECT_FILE, projectChecks, readProjectConfig, scaffold, templateById } from "@muse-clone/code-templates";
 import { attachComputer, bootComputer, computerConfigured, gitAuthEnv, PROJECTS_ROOT, type Computer } from "./computer.js";

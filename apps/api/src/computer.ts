@@ -1,5 +1,5 @@
 import { ModalClient, type Sandbox } from "modal";
-import { scrub } from "./code-plan.js";
+import { scrub } from "@muse-clone/code-core";
 
 export const WORKDIR = "/work/repo";
 /** Where a project's own volume is mounted; the project is a folder inside it. */
