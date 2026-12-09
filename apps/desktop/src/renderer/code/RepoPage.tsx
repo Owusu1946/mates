@@ -2,7 +2,7 @@ import type { ComposerEditorHandle } from "../chat/ComposerEditor.tsx";
 import { useState, type Ref } from "react";
 import { ChatComposer } from "../chat/ChatComposer.tsx";
 import { Icon } from "../components/ui/Icon.tsx";
-import { ContextStrip } from "./ContextStrip.tsx";
+import { ContextTray, PermissionControl } from "./ContextStrip.tsx";
 import { DEFAULT_PERMISSION_MODE, type PermissionMode } from "./contextStrip.logic.ts";
 import type { CodePlace, RunRow } from "./runItems.ts";
 import { RunStatusDot } from "./RunStatusDot.tsx";
@@ -69,12 +69,9 @@ export function RepoPage({ place, runs, mateName, draft, onDraft, onStart, onOpe
                 onDraft={onDraft}
                 onSend={() => void start()}
                 onStop={() => {}}
-                footer={
-                  <div className="flex flex-col gap-1">
-                    {problem && <p className="px-1 text-2xs text-danger-ink">{problem}</p>}
-                    <ContextStrip place={place.where} workspace={folder?.branch ? "Current checkout" : null} branch={folder?.branch ?? null} folder={folder?.path ?? null} mode={mode} onModeChange={setMode} />
-                  </div>
-                }
+                controls={<PermissionControl mode={mode} onChange={setMode} />}
+                tray={<ContextTray place={place.where} workspace={folder?.branch ? "Current checkout" : null} branch={folder?.branch ?? null} folder={folder?.path ?? null} />}
+                footer={problem ? <p className="px-1 text-2xs text-danger-ink">{problem}</p> : undefined}
               />
             </div>
           ) : (

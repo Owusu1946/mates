@@ -10,9 +10,9 @@ export type PermissionMode = "supervised" | "auto-accept-edits" | "full-access";
 
 /** T3 Code's runtime modes and their words (chat/runtimeModeConfig.ts), without Auto: OpenCode has none. */
 export const PERMISSION_MODES: { mode: PermissionMode; label: string; description: string; icon: IconName }[] = [
-  { mode: "supervised", label: "Supervised", description: "Ask before commands and file changes.", icon: "shield" },
+  { mode: "supervised", label: "Supervised", description: "Ask before commands and file changes.", icon: "lock" },
   { mode: "auto-accept-edits", label: "Auto-accept edits", description: "Auto-approve edits, ask before other actions.", icon: "pen" },
-  { mode: "full-access", label: "Full access", description: "Allow commands and edits without prompts.", icon: "check" },
+  { mode: "full-access", label: "Full access", description: "Allow commands and edits without prompts.", icon: "unlock" },
 ];
 
 /** T3 Code's default for new threads. */

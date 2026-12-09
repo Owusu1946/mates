@@ -3,7 +3,7 @@ import { useMemo, useState, type Ref } from "react";
 import { ChatComposer } from "../chat/ChatComposer.tsx";
 import type { Mate } from "../data/sampleCrew.ts";
 import { useCodeRun } from "../remote/code.ts";
-import { ContextStrip } from "./ContextStrip.tsx";
+import { ContextTray, PermissionControl } from "./ContextStrip.tsx";
 import { shouldShowContextStrip, type PermissionMode } from "./contextStrip.logic.ts";
 import { DiffPanel, type DiffStyle } from "./DiffPanel.tsx";
 import { isActive, liveRun, runStatusOf } from "./liveRun.logic.ts";
@@ -102,14 +102,9 @@ export function RunView({ runId, row, placeName, mate, panels, onPanels, draft, 
                 onDraft={onDraft}
                 onSend={send}
                 onStop={() => void attempt(run.stop)}
-                footer={
-                  showStrip || problem ? (
-                    <div className="flex flex-col gap-1">
-                      {problem && <p className="px-1 text-2xs text-danger-ink">{problem}</p>}
-                      {showStrip && row && <ContextStrip place={row.where} workspace={folder?.branch ? "Current checkout" : null} branch={folder ? folder.branch : row.branch || null} folder={folder?.path ?? null} mode={row.permissionMode} />}
-                    </div>
-                  ) : undefined
-                }
+                controls={workbench && row ? <PermissionControl mode={row.permissionMode} /> : undefined}
+                tray={showStrip && row ? <ContextTray place={row.where} workspace={folder?.branch ? "Current checkout" : null} branch={folder ? folder.branch : row.branch || null} folder={folder?.path ?? null} /> : undefined}
+                footer={problem ? <p className="px-1 text-2xs text-danger-ink">{problem}</p> : undefined}
               />
             }
           />
