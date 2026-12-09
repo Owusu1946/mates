@@ -1,3 +1,20 @@
 packages:
   - "apps/*"
   - "packages/*"
+
+# pnpm 10+ reads these here (not package.json#pnpm). One esbuild version avoids
+# parallel postinstall races on EAS (Expected 0.28.2 but got 0.25.12).
+overrides:
+  esbuild: 0.28.2
+
+onlyBuiltDependencies:
+  - esbuild
+
+packageExtensions:
+  "@sentry/react-native":
+    dependencies:
+      "@expo/config-plugins": 57.0.12
+
+patchedDependencies:
+  "expo-web-browser@57.0.3": patches/expo-web-browser@57.0.3.patch
+  "@clerk/expo@4.10.0": patches/@clerk__expo@4.10.0.patch
