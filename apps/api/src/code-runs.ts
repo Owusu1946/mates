@@ -68,6 +68,7 @@ export function codeCard(run: CodeRun): WorkflowCard {
     code: {
       runId: run.id,
       repo: run.repo,
+      ...(run.projectId ? { projectId: run.projectId } : {}),
       branch: run.branch,
       status: run.status,
       checks: run.checks,
