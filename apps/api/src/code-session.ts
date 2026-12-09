@@ -1,5 +1,5 @@
 import { createHmac, randomUUID } from "node:crypto";
-import { opencodeEngine, opencodeServeArgs, type CodeItem, type Engine, type Settled } from "@muse-clone/code-core";
+import { activityFor, opencodeEngine, opencodeServeArgs, type CodeItem, type Engine, type Settled } from "@muse-clone/code-core";
 import { and, asc, eq, gt, sql } from "drizzle-orm";
 import { CODER_PORT, type Computer } from "./computer.js";
 import { getDb } from "./db/client.js";
@@ -38,30 +38,6 @@ export function enginePassword(runId: string) {
 }
 
 const engineFor = (url: string, runId: string, directory: string) => opencodeEngine({ baseUrl: url, password: enginePassword(runId), directory }, { providerID: "openrouter", modelID: CODE_MODEL });
-
-/** A path as the repo sees it: the coder reports them from the sandbox's root. */
-const inRepo = (path: string) => path.replace(/^\/work\/(?:repo|projects\/[^/]+)\//, "");
-
-/** One line for the run's card, which still shows a short activity list (phones before the timeline). */
-export function activityFor(item: CodeItem): string | null {
-  if (item.status !== "running" && item.status !== "waiting") return null;
-  switch (item.type) {
-    case "command_execution":
-      return `Running ${item.input.split("\n")[0]!.slice(0, 120)}`;
-    case "file_change":
-      return `Editing ${inRepo(item.fileName)}`;
-    case "file_search":
-      return item.pattern ? `Searching for ${item.pattern.slice(0, 80)}` : "Searching the code";
-    case "web_search":
-      return "Looking something up";
-    case "approval":
-      return "Waiting for your OK";
-    case "dynamic_tool":
-      return item.toolName === "read" && item.title?.startsWith("Read ") ? `Reading ${inRepo(item.title.slice(5))}` : item.title;
-    default:
-      return null;
-  }
-}
 
 /**
  * A row's place in the timeline: milliseconds since the run was created, when it first appeared.

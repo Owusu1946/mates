@@ -1,4 +1,5 @@
 export * from "./items.js";
+export { activityFor } from "./activity.js";
 export * from "./plan.js";
 export * from "./engine.js";
 export { OpencodeItemMapper, type Mapped, type Settled } from "./opencode/events.js";
