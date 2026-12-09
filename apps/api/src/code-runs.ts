@@ -127,6 +127,28 @@ export async function startCodeRun(userId: string, chatId: string | null, raw: {
   return { started: true, runId: run.id, repo: run.repo, branch: run.branch, card: codeCard(run) };
 }
 
+/** A run as a list shows it (the desktop's sidebar): what it is, where it runs, and where it stands. */
+export type CodeRunRow = { id: string; title: string; repo: string; projectId: string | null; branch: string; status: CodeRunStatus; place: "computer" | "cloud"; pr: number | null; createdAt: string; updatedAt: string };
+
+export const runRow = (run: CodeRun): CodeRunRow => ({
+  id: run.id,
+  title: titleOf(run.task),
+  repo: run.repo,
+  projectId: run.projectId,
+  branch: run.branch,
+  status: run.status,
+  place: run.deviceId ? "computer" : "cloud",
+  pr: run.prNumber,
+  createdAt: run.createdAt.toISOString(),
+  updatedAt: run.updatedAt.toISOString(),
+});
+
+/** Your most recent runs, newest first. */
+export async function listCodeRuns(userId: string, limit = 50) {
+  const rows = await getDb().select().from(codeRuns).where(eq(codeRuns.clerkUserId, userId)).orderBy(desc(codeRuns.createdAt)).limit(limit);
+  return rows.map(runRow);
+}
+
 export async function ownedCodeRun(userId: string, id: string) {
   const [run] = await getDb().select().from(codeRuns).where(and(eq(codeRuns.id, id), eq(codeRuns.clerkUserId, userId)));
   return run ?? null;

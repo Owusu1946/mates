@@ -1,7 +1,7 @@
 import { memo } from "react";
 import { Button } from "../components/ui/Button.tsx";
 import { Icon } from "../components/ui/Icon.tsx";
-import type { RunItem } from "../data/sampleRuns.ts";
+import type { RunItem } from "./runItems.ts";
 
 type ToolApprovalRowProps = {
   approval: Extract<RunItem, { type: "approval" }>;
@@ -18,7 +18,7 @@ export const ToolApprovalRow = memo(function ToolApprovalRow({ approval, mateNam
           <Icon name="shield" size={16} className={open ? "text-caution-ink" : "text-ink-soft opacity-80"} />
         </span>
         <span key={approval.state} className={open ? "text-ink" : "animate-fade text-ink-soft"}>
-          {open ? `${mateName} wants to run` : approval.state === "allowed" ? "You allowed" : "You said no to"}
+          {open ? `${mateName} wants to ${approval.verb}` : approval.state === "allowed" ? "You allowed" : "You said no to"}
         </span>
         <code className="min-w-0 truncate font-mono text-xs text-ink/80">{approval.command}</code>
       </div>

@@ -2,10 +2,11 @@ import { Collapsible } from "@base-ui/react/collapsible";
 import { useState } from "react";
 import { Button } from "../components/ui/Button.tsx";
 import { Icon } from "../components/ui/Icon.tsx";
-import type { Terminal } from "../data/sampleRuns.ts";
 import { useResizable } from "../hooks/useResizable.ts";
 import { DRAWER, drawerMaxHeight } from "./panelSize.logic.ts";
 import { TerminalView } from "./TerminalView.tsx";
+
+export type Terminal = { id: string; label: string };
 
 type TerminalDrawerProps = {
   open: boolean;
@@ -50,7 +51,7 @@ export function TerminalDrawer({ open, terminals, output, onClose }: TerminalDra
         <div className="relative min-h-0 flex-1">
           {terminals.map((terminal) => (
             <div key={terminal.id} className="absolute inset-0" hidden={terminal.id !== active}>
-              <TerminalView outputIds={output[terminal.id] ?? []} visible={terminal.id === active} />
+              <TerminalView chunks={output[terminal.id] ?? []} visible={terminal.id === active} />
             </div>
           ))}
         </div>

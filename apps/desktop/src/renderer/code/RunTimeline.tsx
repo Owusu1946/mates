@@ -2,15 +2,15 @@ import type { ReactNode } from "react";
 import { MessageRow } from "../chat/MessageRow.tsx";
 import { TimelineViewport } from "../chat/TimelineViewport.tsx";
 import type { Mate } from "../data/sampleCrew.ts";
-import type { RunItem } from "../data/sampleRuns.ts";
 import { ChangedFilesCard } from "./ChangedFilesCard.tsx";
-import type { RunState } from "./runPlayer.logic.ts";
+import type { LiveRun } from "./liveRun.logic.ts";
+import type { RunItem } from "./runItems.ts";
 import { ToolApprovalRow } from "./ToolApprovalRow.tsx";
 import { LiveWorkGroup, WorkGroup } from "./WorkGroup.tsx";
 
 type RunTimelineProps = {
   runId: string;
-  state: RunState;
+  state: Pick<LiveRun, "items" | "live">;
   mate: Mate;
   composer: ReactNode;
   onAnswer: (approvalId: string, allow: boolean) => void;
@@ -27,7 +27,11 @@ export function RunTimeline({ runId, state, mate, composer, onAnswer, onOpenFile
   const renderItem = (item: RunItem) => {
     switch (item.type) {
       case "message":
-        return <MessageRow message={{ id: item.id, author: item.author === "me" ? "me" : mate.id, text: item.text }} mate={mate} showAuthor={false} onAnswer={() => {}} />;
+        return (
+          <div className={item.pending ? "opacity-60" : undefined} title={item.pending ? "The coder takes this at its next safe point." : undefined}>
+            <MessageRow message={{ id: item.id, author: item.author === "me" ? "me" : mate.id, text: item.text }} mate={mate} showAuthor={false} onAnswer={() => {}} />
+          </div>
+        );
       case "work":
         return (
           <div className={settled}>
@@ -39,7 +43,7 @@ export function RunTimeline({ runId, state, mate, composer, onAnswer, onOpenFile
       case "changes":
         return (
           <div className={settled}>
-            <ChangedFilesCard patchIds={item.patchIds} onOpenFile={onOpenFile} />
+            <ChangedFilesCard patches={item.patches} onOpenFile={onOpenFile} />
           </div>
         );
     }

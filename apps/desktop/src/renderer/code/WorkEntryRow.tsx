@@ -1,11 +1,11 @@
 import { Collapsible } from "@base-ui/react/collapsible";
 import { memo, useState } from "react";
 import { Icon } from "../components/ui/Icon.tsx";
-import { OUTPUTS, PATCHES, type Step } from "../data/sampleRuns.ts";
+import type { Step } from "./runItems.ts";
 import { cn } from "../lib/utils.ts";
 import { CommandOutput } from "./CommandOutput.tsx";
 import { DiffStat } from "./DiffStat.tsx";
-import { patchStat } from "./diffStat.logic.ts";
+import { patchFileStat } from "./diffStat.logic.ts";
 import { PatchPreview } from "./PatchPreview.tsx";
 import { splitThought, thoughtLine } from "./thought.logic.ts";
 import { ThoughtText } from "./ThoughtText.tsx";
@@ -28,9 +28,9 @@ export function StepIcon({ step, highlighted = false }: { step: Step; highlighte
 
 export const WorkEntryRow = memo(function WorkEntryRow({ step }: { step: Step }) {
   const [open, setOpen] = useState(false);
-  const patch = step.patchId ? PATCHES[step.patchId] : undefined;
-  const expandable = Boolean(step.outputId || patch || step.thought);
-  const stat = patch ? patchStat(patch.path, patch.patch) : null;
+  const patch = step.patch;
+  const expandable = Boolean(step.output || patch?.patch || step.thought);
+  const stat = patch ? patchFileStat(patch) : null;
   const toggle = () => setOpen((value) => !value);
 
   return (
@@ -69,12 +69,12 @@ export const WorkEntryRow = memo(function WorkEntryRow({ step }: { step: Step })
                 <ThoughtText body={splitThought(step.thought).body} />
               </WorkLogDetails>
             )}
-            {step.outputId && (
+            {step.output && (
               <WorkLogDetails kind="panel">
-                <CommandOutput text={OUTPUTS[step.outputId] ?? ""} />
+                <CommandOutput text={step.output} />
               </WorkLogDetails>
             )}
-            {patch && (
+            {patch?.patch && (
               <WorkLogDetails kind="panel">
                 <PatchPreview patch={patch.patch} />
               </WorkLogDetails>

@@ -1,12 +1,11 @@
 import { Collapsible } from "@base-ui/react/collapsible";
 import { memo, useState } from "react";
 import { Icon } from "../components/ui/Icon.tsx";
-import type { Step } from "../data/sampleRuns.ts";
 import { tickTextContent } from "../lib/tickTextContent.ts";
 import { observeVisibleAnimation } from "../lib/visibleAnimation.ts";
 import { cn } from "../lib/utils.ts";
 import { LiveThought } from "./LiveThought.tsx";
-import type { LiveGroup } from "./runPlayer.logic.ts";
+import type { LiveGroup, Step } from "./runItems.ts";
 import { StepIcon, StepLabel, WorkEntryRow } from "./WorkEntryRow.tsx";
 import { WorkLogButton, WorkLogList } from "./WorkLog.tsx";
 import { formatElapsed, groupIcon, groupSummary } from "./workGroup.logic.ts";

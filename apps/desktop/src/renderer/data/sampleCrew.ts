@@ -94,11 +94,5 @@ export type Chat = {
   unread?: boolean;
 };
 
-export type Repo = { id: string; name: string; where: "this PC" | "cloud" };
-
-export const REPOS: Repo[] = [
-  { id: "muse-clone", name: "muse-clone", where: "this PC" },
-  { id: "finora", name: "finora", where: "cloud" },
-];
 
 export const LEAD_ID = "lead";

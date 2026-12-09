@@ -2,24 +2,24 @@ import { Button } from "../components/ui/Button.tsx";
 import { Icon } from "../components/ui/Icon.tsx";
 import { MOD } from "../components/ui/Kbd.tsx";
 import { Tooltip } from "../components/ui/Tooltip.tsx";
-import type { Run } from "../data/sampleRuns.ts";
-import type { RunStatus } from "./runPlayer.logic.ts";
+import type { RunRow, RunStatus } from "./runItems.ts";
 import { RunStatusDot } from "./RunStatusDot.tsx";
 
 type RunHeaderProps = {
-  run: Run;
+  run: Pick<RunRow, "title" | "branch" | "where" | "pr">;
   repoName: string;
   status: RunStatus;
   diffOpen: boolean;
   terminalOpen: boolean;
+  hasTerminal: boolean;
   onToggleDiff: () => void;
   onToggleTerminal: () => void;
   workbench: boolean;
 };
 
-const STATUS_TEXT: Record<RunStatus, string> = { working: "Working", waiting: "Needs you", done: "Done", ready: "Ready" };
+const STATUS_TEXT: Record<RunStatus, string> = { working: "Working", waiting: "Needs you", done: "Done", ready: "Stopped", failed: "Couldn’t finish" };
 
-export function RunHeader({ run, repoName, status, diffOpen, terminalOpen, onToggleDiff, onToggleTerminal, workbench }: RunHeaderProps) {
+export function RunHeader({ run, repoName, status, diffOpen, terminalOpen, hasTerminal, onToggleDiff, onToggleTerminal, workbench }: RunHeaderProps) {
   return (
     <header className="workspace-page-header flex h-13 shrink-0 items-center gap-4 border-b border-line px-6">
       <div className="min-w-0 flex-1">
@@ -47,7 +47,7 @@ export function RunHeader({ run, repoName, status, diffOpen, terminalOpen, onTog
         </span>
       )}
       {workbench && <div className="flex shrink-0 items-center gap-1">
-        {run.terminals.length > 0 && (
+        {hasTerminal && (
           <Tooltip side="bottom" content={`Terminal  ${MOD} J`}>
             <Button variant={terminalOpen ? "secondary" : "ghost-muted"} size="icon-sm" icon="terminal" aria-label="Terminal" aria-pressed={terminalOpen} onClick={onToggleTerminal} />
           </Tooltip>

@@ -2,21 +2,21 @@ import { Collapsible } from "@base-ui/react/collapsible";
 import { memo, useState } from "react";
 import { Button } from "../components/ui/Button.tsx";
 import { Icon } from "../components/ui/Icon.tsx";
-import { PATCHES } from "../data/sampleRuns.ts";
 import { DiffStat } from "./DiffStat.tsx";
-import { fileTree, patchStat, totalStat, type TreeNode } from "./diffStat.logic.ts";
+import { fileTree, patchFileStat, totalStat, type TreeNode } from "./diffStat.logic.ts";
+import type { Patch } from "./runItems.ts";
 
 type ChangedFilesCardProps = {
-  patchIds: string[];
+  patches: Patch[];
   onOpenFile?: (path: string) => void;
 };
 
 const rowClass =
   "group flex h-7 w-full items-center gap-2 rounded-md pe-2 text-left outline-none transition-colors hover:bg-hover-fill focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand";
 
-export const ChangedFilesCard = memo(function ChangedFilesCard({ patchIds, onOpenFile }: ChangedFilesCardProps) {
+export const ChangedFilesCard = memo(function ChangedFilesCard({ patches, onOpenFile }: ChangedFilesCardProps) {
   const [closed, setClosed] = useState<string[]>([]);
-  const files = patchIds.flatMap((id) => (PATCHES[id] ? [patchStat(PATCHES[id].path, PATCHES[id].patch)] : []));
+  const files = patches.map(patchFileStat);
   const total = totalStat(files);
 
   const renderNode = (node: TreeNode, depth: number) => {

@@ -3,7 +3,6 @@ import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal, type ITheme } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { useEffect, useRef } from "react";
-import { OUTPUTS } from "../data/sampleRuns.ts";
 import { resolveColor } from "../lib/resolveColor.ts";
 import { useAppearance } from "../theme/appearance.ts";
 
@@ -40,7 +39,8 @@ function terminalTheme(): ITheme {
 
 const LINE_MS = 45;
 
-export function TerminalView({ outputIds, visible }: { outputIds: string[]; visible: boolean }) {
+/** `chunks` only ever grows: what is new since the last render is written. */
+export function TerminalView({ chunks, visible }: { chunks: string[]; visible: boolean }) {
   const host = useRef<HTMLDivElement>(null);
   const terminal = useRef<{ term: Terminal; fit: FitAddon } | null>(null);
   const written = useRef(0);
@@ -94,9 +94,9 @@ export function TerminalView({ outputIds, visible }: { outputIds: string[]; visi
 
   useEffect(() => {
     const pending = queue.current;
-    const fresh = outputIds.slice(written.current);
-    written.current = outputIds.length;
-    for (const id of fresh) pending.lines.push(...(OUTPUTS[id] ?? "").split(/(?<=\n)/));
+    const fresh = chunks.slice(written.current);
+    written.current = chunks.length;
+    for (const chunk of fresh) pending.lines.push(...chunk.split(/(?<=\n)/));
     const pump = () => {
       const line = pending.lines.shift();
       if (line === undefined) {
@@ -107,7 +107,7 @@ export function TerminalView({ outputIds, visible }: { outputIds: string[]; visi
       pending.timer = setTimeout(pump, LINE_MS);
     };
     if (!pending.timer && pending.lines.length) pump();
-  }, [outputIds]);
+  }, [chunks]);
 
   useEffect(() => {
     if (terminal.current) terminal.current.term.options.theme = terminalTheme();

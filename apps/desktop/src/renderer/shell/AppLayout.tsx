@@ -31,19 +31,17 @@ import { useMateMoods } from "../chat/useMateMoods.ts";
 import type { Reply } from "../chat/chatFlow.logic.ts";
 import { useLiveChats } from "../remote/liveRuns.ts";
 import { RepoPage } from "../code/RepoPage.tsx";
-import { runStatus } from "../code/runPlayer.logic.ts";
 import { RunStatusDot } from "../code/RunStatusDot.tsx";
 import { RunView, type CodePanels } from "../code/RunView.tsx";
-import { useRunPlayer } from "../code/useRunPlayer.ts";
 import { Icon } from "../components/ui/Icon.tsx";
 import { MOD } from "../components/ui/Kbd.tsx";
-import { REPOS, type Chat, type Mate } from "../data/sampleCrew.ts";
+import type { Chat, Mate } from "../data/sampleCrew.ts";
 import type { Crew, CrewChat } from "../data/toDesktop.logic.ts";
 import { useCrewActions } from "../remote/crew.ts";
 import { useActivity } from "../remote/activity.ts";
 import { mateForChat } from "../remote/activity.logic.ts";
 import { useFriendsBadge } from "../remote/friends.ts";
-import { newRun, RUNS, type Run } from "../data/sampleRuns.ts";
+import { useCodeList, useStartRun } from "../remote/code.ts";
 import { ActivityPage } from "../places/ActivityPage.tsx";
 import { FriendsPage } from "../places/FriendsPage.tsx";
 import { NewGroupDialog, type NewGroup } from "../places/NewGroupDialog.tsx";
@@ -122,8 +120,6 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
     }
   };
   const composerRef = useRef<ComposerEditorHandle>(null);
-  const [runs, setRuns] = useState<Run[]>(RUNS);
-  const [runStates, runDispatch] = useRunPlayer(RUNS);
   const [codeDrafts, setCodeDrafts] = useState<Record<string, string>>({});
   const [panels, setPanels] = useState<CodePanels>({ diff: false, terminal: false, diffStyle: "unified", wrap: false, focusPath: null });
   const changePanels = (change: Partial<CodePanels>) => setPanels({ ...panels, ...change });
@@ -189,11 +185,15 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
     window.addEventListener("focus", seeOpenChat);
     return () => window.removeEventListener("focus", seeOpenChat);
   }, [chat?.id, chat?.at, seeOpenChat]);
-  const run = selection.kind === "run" ? runs.find((candidate) => candidate.id === selection.id) : undefined;
   const coder = (crew.leadId && crewMates[crew.leadId]) || allMates[0]!;
   const coding = useCoding();
   const codingOn = showsCoding(coding.preference, { engaged: coding.engaged, hasProjects: hasProjects !== false });
-  const runRows = runs.flatMap((candidate) => (runStates[candidate.id] ? [{ run: candidate, status: runStatus(runStates[candidate.id]!) }] : []));
+  // Your projects and runs, live (remote/code.ts).
+  const code = useCodeList(codingOn);
+  const startRunIn = useStartRun();
+  const runId = selection.kind === "run" ? selection.id : null;
+  const runRow = runId ? code.runs.find((candidate) => candidate.id === runId) : undefined;
+  const placeOf = (placeId: string | undefined) => code.places.find((candidate) => candidate.id === placeId);
 
   const select = (next: Selection) => {
     setSelection(next);
@@ -201,7 +201,6 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
       dispatch({ type: "open", chatId: next.id });
       onSeen(next.id);
     }
-    if (next.kind === "run") runDispatch({ type: "start", runId: next.id, at: Date.now() });
   };
 
   const openRun = (runId: string) => {
@@ -214,15 +213,11 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
     requestAnimationFrame(() => composerRef.current?.focus());
   };
 
-  const startRun = (repoId: string, where: Run["where"]) => {
-    const repo = REPOS.find((candidate) => candidate.id === repoId)!;
-    const text = codeDrafts[`repo:${repoId}`] ?? "";
-    if (!text.trim()) return;
-    const created = newRun(repo, where, text, runs.length);
-    setRuns([created, ...runs]);
-    runDispatch({ type: "create", run: created });
-    setCodeDrafts({ ...codeDrafts, [`repo:${repoId}`]: "" });
-    select({ kind: "run", id: created.id });
+  /** Starts work in a project and opens the run. */
+  const startRun = async (projectId: string, task: string) => {
+    const created = await startRunIn(projectId, task);
+    markCodingEngaged();
+    select({ kind: "run", id: created });
   };
 
   const inCall = call !== null && call.phase !== "ended";
@@ -400,20 +395,20 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
         run: () => select({ kind: "chat", id: candidate.id }),
       };
     }),
-    ...(codingOn ? REPOS : []).map((repoItem): PaletteItem => ({ id: `repo:${repoItem.id}`, group: "Go to", label: repoItem.name, hint: repoItem.where, keywords: ["code", "repo"], leading: <Icon name="branch" />, run: () => select({ kind: "repo", id: repoItem.id }) })),
+    ...(codingOn ? code.places : []).map((repoItem): PaletteItem => ({ id: `repo:${repoItem.id}`, group: "Go to", label: repoItem.name, hint: repoItem.where, keywords: ["code", "repo", "project"], leading: <Icon name={repoItem.kind === "repo" ? "branch" : "folder"} />, run: () => select({ kind: "repo", id: repoItem.id }) })),
     { id: "place:activity", group: "Go to", label: "What mates did", keywords: ["activity", "feed", "results", "history"], leading: <Icon name="activity" />, run: () => select({ kind: "place", id: "activity" }) },
     { id: "place:routines", group: "Go to", label: "Routines", keywords: ["schedule", "every", "daily", "brief"], leading: <Icon name="clock" />, run: () => select({ kind: "place", id: "routines" }) },
     { id: "place:friends", group: "Go to", label: "Friends", keywords: ["people", "invite", "share"], leading: <Icon name="users" />, run: () => select({ kind: "place", id: "friends" }) },
     { id: "settings", group: "Go to", label: "Settings", hint: `${MOD} ,`, keywords: ["preferences", "appearance", "chat activity"], leading: <Icon name="settings" />, run: () => openSettings() },
     { id: "usage", group: "Go to", label: "Usage", keywords: ["plan", "limit", "billing", "subscription"], leading: <Icon name="clock" />, run: () => openSettings("usage") },
     { id: "memory", group: "Go to", label: "Memory", keywords: ["remember", "forget", "memories", "export"], leading: <Icon name="brain" />, run: () => openSettings("memory") },
-    ...(codingOn ? runRows : []).map(({ run: runItem, status }): PaletteItem => ({
+    ...(codingOn ? code.runs : []).map((runItem): PaletteItem => ({
       id: `run:${runItem.id}`,
       group: "Runs",
       label: runItem.title,
-      hint: REPOS.find((candidate) => candidate.id === runItem.repoId)?.name,
-      keywords: [runItem.branch, status === "waiting" ? "needs you" : status],
-      leading: <RunStatusDot status={status} />,
+      hint: placeOf(runItem.placeId)?.name,
+      keywords: [runItem.branch, runItem.status === "waiting" ? "needs you" : runItem.status],
+      leading: <RunStatusDot status={runItem.status} />,
       run: () => select({ kind: "run", id: runItem.id }),
     })),
     { id: "new-mate", group: "Actions", label: "New mate", hint: `${MOD} N`, keywords: ["create", "add", "assistant"], leading: <Icon name="plus" />, run: () => setCreating("mate") },
@@ -422,7 +417,7 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
       ? [{ id: "pin-chat", group: "Actions", label: pins.includes(chat.id) ? `Unpin ${chat.title}` : `Pin ${chat.title} to the top`, keywords: ["pin", "favourite", "shelf"], leading: <PinGlyph />, run: () => togglePinned(chat.id) } satisfies PaletteItem]
       : []),
     { id: "ask-to-build", group: "Actions", label: `Ask ${coder.name} to build something`, keywords: ["code", "website", "app", "fix", "build"], leading: <MateAvatar mate={coder} size={18} />, run: askToBuild },
-    ...(run && codingOn
+    ...(runId && codingOn
       ? [
           { id: "toggle-diff", group: "Actions", label: panels.diff ? "Hide the Diff panel" : "Show the Diff panel", hint: `${MOD} D`, keywords: ["changes"], leading: <Icon name="columns" />, run: () => changePanels({ diff: !panels.diff }) } satisfies PaletteItem,
           ...(run.terminals.length
@@ -457,14 +452,14 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
       if (next) focusArea(next);
     },
     onToggleDiff: () => {
-      if (run && codingOn) changePanels({ diff: !panels.diff });
+      if (runId && codingOn) changePanels({ diff: !panels.diff });
     },
     onToggleTerminal: () => {
-      if (run && codingOn) changePanels({ terminal: !panels.terminal });
+      if (runId && codingOn) changePanels({ terminal: !panels.terminal });
     },
   });
 
-  const repo = codingOn && selection.kind === "repo" ? REPOS.find((candidate) => candidate.id === selection.id) : undefined;
+  const repo = codingOn && selection.kind === "repo" ? placeOf(selection.id) : undefined;
 
   return (
     <>
@@ -477,7 +472,8 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
               chats={chats}
               mates={liveMates}
               unread={unread}
-              runs={runRows}
+              places={code.places}
+              runs={code.runs}
               showProjects={codingOn}
               selection={selection}
               jumpTargets={targets}
@@ -542,29 +538,29 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
           {repo && (
             <RepoPage
               key={repo.id}
-              repo={repo}
-              runs={runRows.filter((row) => row.run.repoId === repo.id)}
+              place={repo}
+              runs={code.runs.filter((row) => row.placeId === repo.id)}
               mateName={coder.name}
               draft={codeDrafts[`repo:${repo.id}`] ?? ""}
               onDraft={(text) => setCodeDrafts({ ...codeDrafts, [`repo:${repo.id}`]: text })}
-              onStart={(where) => startRun(repo.id, where)}
+              onStart={repo.kind === "project" ? (task) => startRun(repo.id, task) : null}
               onOpenRun={openRun}
               composerRef={composerRef}
             />
           )}
-          {run && runStates[run.id] && (
+          {runId && (
             <RunView
-              key={run.id}
-              run={run}
-              repoName={REPOS.find((candidate) => candidate.id === run.repoId)?.name ?? run.repoId}
-              state={runStates[run.id]!}
+              key={runId}
+              runId={runId}
+              row={runRow}
+              placeName={placeOf(runRow?.placeId)?.name ?? ""}
               mate={coder}
-              dispatch={runDispatch}
               panels={panels}
               onPanels={changePanels}
               workbench={codingOn}
-              draft={codeDrafts[run.id] ?? ""}
-              onDraft={(text) => setCodeDrafts({ ...codeDrafts, [run.id]: text })}
+              draft={codeDrafts[runId] ?? ""}
+              onDraft={(text) => setCodeDrafts({ ...codeDrafts, [runId]: text })}
+              onFollowUp={placeOf(runRow?.placeId)?.kind === "project" ? (text) => startRun(runRow!.placeId, text) : null}
               composerRef={composerRef}
             />
           )}
