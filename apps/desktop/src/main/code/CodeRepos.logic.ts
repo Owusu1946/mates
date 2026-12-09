@@ -91,3 +91,9 @@ export function opencodePackage(platform: string, arch: string) {
   if (!["windows", "darwin", "linux"].includes(os) || !["x64", "arm64"].includes(arch)) return null;
   return { name: `opencode-${os}-${arch}`, binary: os === "windows" ? "bin/opencode.exe" : "bin/opencode" };
 }
+
+const CODER_MODES = ["supervised", "auto-accept-edits", "full-access"] as const;
+
+/** The mode the API sent for the coder (T3 Code's runtime modes); an older API sends none, which is full access. */
+export const coderMode = (raw: unknown): (typeof CODER_MODES)[number] => (CODER_MODES.includes(raw as (typeof CODER_MODES)[number]) ? (raw as (typeof CODER_MODES)[number]) : "full-access");
+
