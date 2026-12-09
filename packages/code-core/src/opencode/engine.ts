@@ -48,7 +48,7 @@ export function opencodeEngine(server: OpencodeServer, model: { providerID: stri
   };
   const attach = (id: string) => {
     sessionId = id;
-    mapper = new OpencodeItemMapper(id);
+    mapper = new OpencodeItemMapper(id, server.directory);
   };
   const prompt = async (text: string, id = messageId()) => {
     await client.session.promptAsync({ sessionID: session(), messageID: id, model, parts: [{ type: "text", text }] });

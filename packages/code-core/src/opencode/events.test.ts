@@ -110,3 +110,16 @@ test("the card's line reads paths from the run's folder, in the cloud or on a Wi
   assert.equal(activityFor({ ...base, type: "file_change", fileName: "/work/repo/src/a.ts" }), "Editing src/a.ts");
   assert.equal(activityFor({ ...base, type: "file_change", fileName: String.raw`C:\Users\Ama\worktrees\run1\src\a.ts` }, String.raw`C:\Users\Ama\worktrees\run1`), "Editing src/a.ts");
 });
+
+test("changed files are named within the run's folder, however Windows spells it", () => {
+  const m = new OpencodeItemMapper(SESSION, "C:\\Users\\HP\\Desktop\\portfolio");
+  m.beginTurn();
+  const inside = m.map(tool("t7", "write", { status: "completed", input: { filePath: "c:\\users\\hp\\desktop\\portfolio\\src\\hi.txt", content: "hi" }, output: "", title: "hi.txt", metadata: {}, time: { start: 1, end: 2 } }));
+  assert.equal(inside.items[0].fileName, "src/hi.txt");
+  const outside = m.map(tool("t8", "write", { status: "completed", input: { filePath: "D:\\elsewhere\\x.txt", content: "x" }, output: "", title: "x.txt", metadata: {}, time: { start: 1, end: 2 } }));
+  assert.equal(outside.items[0].fileName, "D:\\elsewhere\\x.txt");
+  const unix = new OpencodeItemMapper(SESSION, "/work/project/");
+  unix.beginTurn();
+  assert.equal(unix.map(tool("t9", "edit", { status: "completed", input: { filePath: "/work/project/a/b.ts" }, output: "", title: "b.ts", metadata: {}, time: { start: 1, end: 2 } })).items[0].fileName, "a/b.ts");
+});
+

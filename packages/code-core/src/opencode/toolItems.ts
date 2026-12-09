@@ -78,7 +78,22 @@ const preview = (output: string) => output.slice(0, 8_000);
 
 type Base = Pick<CodeItem, "id" | "turn" | "status" | "title" | "startedAt" | "completedAt">;
 
-export function toolItem(base: Base, tool: { name: string; input: Record<string, unknown>; output?: string; metadata?: unknown }): CodeItem {
+/**
+ * A file's path as the run's folder sees it (T3 Code's `formatWorkspaceRelativePath`): the coder
+ * reports absolute paths, which say where the folder is rather than what changed. Paths outside
+ * the folder, or with no folder known, stay as they are.
+ */
+export function workspacePath(path: string, root: string | undefined) {
+  if (!root) return path;
+  const slashes = (value: string) => value.replace(/\\/g, "/");
+  const file = slashes(path);
+  const base = slashes(root).replace(/\/+$/, "");
+  // Windows paths compare without case, as Windows does.
+  const same = /^[a-z]:\//i.test(base) ? file.toLowerCase().startsWith(`${base.toLowerCase()}/`) : file.startsWith(`${base}/`);
+  return same ? file.slice(base.length + 1) : path;
+}
+
+export function toolItem(base: Base, tool: { name: string; input: Record<string, unknown>; output?: string; metadata?: unknown }, root?: string): CodeItem {
   const { name, input, output, metadata } = tool;
   switch (kindOf(name)) {
     case "command_execution": {
@@ -100,10 +115,10 @@ export function toolItem(base: Base, tool: { name: string; input: Record<string,
       return {
         ...base,
         type: "file_change",
-        fileName: text(input, "filePath", "path", "file") ?? changes[0]?.path ?? name,
+        fileName: workspacePath(text(input, "filePath", "path", "file") ?? changes[0]?.path ?? name, root),
         ...(diff === undefined ? {} : { diff: outputTail(diff), ...diffStat(diff) }),
         ...(written === undefined ? {} : { additions: written.replace(/\n$/, "").split("\n").length, deletions: 0 }),
-        ...(changes.length > 1 ? { changes } : {}),
+        ...(changes.length > 1 ? { changes: changes.map((change) => ({ ...change, path: workspacePath(change.path, root) })) } : {}),
       };
     }
     case "file_search": {
