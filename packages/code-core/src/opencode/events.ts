@@ -44,12 +44,12 @@ export class OpencodeItemMapper {
   private readonly open = new Map<string, CodeItem>();
 
   private readonly sessionId: string;
-  /** The run's folder: changed files are named relative to it. */
-  private readonly root: string | undefined;
+  /** The run's folder, by each of its names: changed files are named relative to it. */
+  private readonly roots: readonly string[];
 
-  constructor(sessionId: string, root?: string) {
+  constructor(sessionId: string, roots: readonly string[] = []) {
     this.sessionId = sessionId;
-    this.root = root;
+    this.roots = roots;
   }
 
   /** Call before each prompt you send: rows after it belong to the new turn. */
@@ -117,7 +117,7 @@ export class OpencodeItemMapper {
           };
           const output = state.status === "completed" ? state.output : state.status === "error" ? state.error : undefined;
           const metadata = state.status === "completed" ? state.metadata : undefined;
-          return { items: [toolItem(base, { name: part.tool, input: state.input, output, metadata }, this.root)] };
+          return { items: [toolItem(base, { name: part.tool, input: state.input, output, metadata }, this.roots)] };
         }
         return { items: [] };
       }
