@@ -305,11 +305,13 @@ async function handleProjectPreview({ run, events, call, args }: NativeToolConte
   events.activity(activityLabel("cooper_project_preview"));
   const result = await startPreview(run.userId, args, { wait: true }).catch(() => ({ error: "The app couldn’t start. Try again in a moment." }));
   const content =
-    "preview" in result && result.preview.status === "live"
-      ? { live: true, project: result.project, link: result.preview.link, until: result.preview.endsAt, next: "Give the user the link as a markdown link. It's private to them and works for 30 minutes." }
-      : "preview" in result
-        ? { live: false, project: result.project, status: result.preview.status, error: result.preview.error }
-        : result;
+    "preview" in result && result.preview.status === "live" && result.preview.place === "device"
+      ? { live: true, project: result.project, place: "their computer", link: result.preview.link, next: "It's open in a Mates window on their computer. Tell them in one short sentence; the link works only on that computer." }
+      : "preview" in result && result.preview.status === "live"
+        ? { live: true, project: result.project, link: result.preview.link, until: result.preview.endsAt, next: "Give the user the link as a markdown link. It's private to them and works for 30 minutes." }
+        : "preview" in result
+          ? { live: false, project: result.project, status: result.preview.status, error: result.preview.error }
+          : result;
   run.messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(content) });
 }
 
