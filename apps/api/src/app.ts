@@ -1067,9 +1067,9 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
     })
     .post("/v1/code-projects/:id/runs", auth, async (c) => {
       if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid project", c.get("requestId")), 400);
-      const body = z.object({ task: z.string().trim().min(1).max(8_000) }).safeParse(await c.req.json().catch(() => null));
+      const body = z.object({ task: z.string().trim().min(1).max(8_000), permissionMode: z.enum(["supervised", "auto-accept-edits", "full-access"]).optional() }).safeParse(await c.req.json().catch(() => null));
       if (!body.success) return c.json(failure("INVALID_REQUEST", "Say what to build or change.", c.get("requestId")), 400);
-      const result = await startProjectRun(c.get("userId"), null, { project: c.req.param("id"), task: body.data.task });
+      const result = await startProjectRun(c.get("userId"), null, { project: c.req.param("id"), task: body.data.task, permissionMode: body.data.permissionMode });
       return "card" in result ? c.json({ runId: result.runId, card: result.card }, 201) : c.json(failure(result.upgrade ? "UPGRADE_REQUIRED" : "CONFLICT", result.error, c.get("requestId")), result.upgrade ? 402 : 409);
     })
     .get("/v1/decks/:id", auth, async (c) => {

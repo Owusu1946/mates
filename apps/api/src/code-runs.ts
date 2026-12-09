@@ -128,7 +128,7 @@ export async function startCodeRun(userId: string, chatId: string | null, raw: {
 }
 
 /** A run as a list shows it (the desktop's sidebar): what it is, where it runs, and where it stands. */
-export type CodeRunRow = { id: string; title: string; repo: string; projectId: string | null; branch: string; status: CodeRunStatus; place: "computer" | "cloud"; pr: number | null; createdAt: string; updatedAt: string };
+export type CodeRunRow = { id: string; title: string; repo: string; projectId: string | null; branch: string; status: CodeRunStatus; place: "computer" | "cloud"; permissionMode: CodeRun["permissionMode"]; pr: number | null; createdAt: string; updatedAt: string };
 
 export const runRow = (run: CodeRun): CodeRunRow => ({
   id: run.id,
@@ -138,6 +138,7 @@ export const runRow = (run: CodeRun): CodeRunRow => ({
   branch: run.branch,
   status: run.status,
   place: run.deviceId ? "computer" : "cloud",
+  permissionMode: run.permissionMode,
   pr: run.prNumber,
   createdAt: run.createdAt.toISOString(),
   updatedAt: run.updatedAt.toISOString(),

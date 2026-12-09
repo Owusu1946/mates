@@ -137,7 +137,12 @@ export async function findProject(userId: string, query: string) {
 }
 
 /** Starts work in a project (T3 Code's `t3_thread_launch`). Returns at once with a card. */
-export async function startProjectRun(userId: string, chatId: string | null, raw: { project?: unknown; task?: unknown }) {
+const PERMISSION_MODES = ["supervised", "auto-accept-edits", "full-access"] as const;
+export type RunPermissionMode = (typeof PERMISSION_MODES)[number];
+/** A mode someone asked for, or full access (T3 Code's default) for anything else. */
+export const permissionModeOf = (raw: unknown): RunPermissionMode => (PERMISSION_MODES.includes(raw as RunPermissionMode) ? (raw as RunPermissionMode) : "full-access");
+
+export async function startProjectRun(userId: string, chatId: string | null, raw: { project?: unknown; task?: unknown; permissionMode?: unknown }) {
   const blocked = await gate(userId);
   if (blocked) return { error: blocked, upgrade: blocked.includes("Pro") };
   await assertUsage(userId, "code-runs");
@@ -147,7 +152,7 @@ export async function startProjectRun(userId: string, chatId: string | null, raw
   if (!project) return { error: "Which project? Use cooper_project_list to find it, or cooper_project_create to make one." };
   const [run] = await getDb()
     .insert(codeRuns)
-    .values({ id: randomUUID(), clerkUserId: userId, chatId, installationId: null, projectId: project.id, repo: project.name, baseBranch: "main", branch: "main", task })
+    .values({ id: randomUUID(), clerkUserId: userId, chatId, installationId: null, projectId: project.id, repo: project.name, baseBranch: "main", branch: "main", task, permissionMode: permissionModeOf(raw.permissionMode) })
     .onConflictDoNothing()
     .returning();
   if (!run) return { error: `The mates are still working on ${project.name}. Wait for that to finish, then ask again.` };
