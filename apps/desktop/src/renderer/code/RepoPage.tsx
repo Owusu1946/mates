@@ -57,14 +57,21 @@ export function RepoPage({ place, runs, mateName, draft, onDraft, onStart, onOpe
         </div>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex max-w-(--chat-max-width) flex-col gap-4 py-10">
+        {/* T3 Code's new thread: the question and the composer in the middle of the page, the runs below. */}
+        <div className="flex min-h-full flex-col">
           {onStart ? (
-            <div className="flex flex-col gap-4">
-              <h1 className="px-6 text-xl font-semibold">What should {mateName} do in {place.name}?</h1>
+            <div className="flex flex-1 flex-col justify-center gap-7 py-12">
+              <h1 className="px-6 text-center text-3xl font-medium tracking-tight text-balance">
+                What should we build in{" "}
+                <span className="underline decoration-ink-soft decoration-dotted decoration-1 underline-offset-[6px]" title={folder?.path ?? place.name}>
+                  {place.name}
+                </span>
+                ?
+              </h1>
               <ChatComposer
                 ref={composerRef}
                 draft={draft}
-                placeholder="Fix a bug, add a feature, ask about the code…"
+                placeholder={`Ask ${mateName} for changes, or describe what to build`}
                 busy={busy}
                 onDraft={onDraft}
                 onSend={() => void start()}
@@ -75,10 +82,10 @@ export function RepoPage({ place, runs, mateName, draft, onDraft, onStart, onOpe
               />
             </div>
           ) : (
-            <p className="px-6 text-sm text-ink-soft">Ask {mateName} in chat to work in {place.name}; its runs show here.</p>
+            <p className="flex flex-1 items-center justify-center px-6 text-center text-sm text-ink-soft">Ask {mateName} in chat to work in {place.name}; its runs show here.</p>
           )}
           {runs.length > 0 && (
-            <section className="flex flex-col gap-1 px-6">
+            <section className="mx-auto flex w-full max-w-(--chat-max-width) flex-col gap-1 px-6 pb-10">
               <h2 className="px-2 pb-1 text-2xs font-medium text-ink-soft">Runs</h2>
               {runs.map((run) => (
                 <button
