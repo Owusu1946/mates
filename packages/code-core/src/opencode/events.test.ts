@@ -51,6 +51,8 @@ test("a new file counts every line as added; a pending command shows no input ye
   const written = m.map(tool("t5", "write", { status: "completed", input: { filePath: "hello.txt", content: "hi\nthere\n" }, output: "", title: "hello.txt", metadata: {}, time: { start: 1, end: 2 } }));
   assert.equal(written.items[0].additions, 2);
   assert.equal(written.items[0].deletions, 0);
+  // The new file is its own diff, so the diff view can show it.
+  assert.equal(written.items[0].diff, "--- /dev/null\n+++ b/hello.txt\n@@ -0,0 +1,2 @@\n+hi\n+there\n");
   const pending = m.map(tool("t6", "bash", { status: "pending", input: {}, raw: "" }));
   assert.equal(pending.items[0].input, "");
 });
