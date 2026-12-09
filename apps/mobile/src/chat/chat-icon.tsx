@@ -26,6 +26,9 @@ import MenuTwoLineIcon from "@hugeicons/core-free-icons/MenuTwoLineIcon";
 import Mic01Icon from "@hugeicons/core-free-icons/Mic01Icon";
 import Link01Icon from "@hugeicons/core-free-icons/Link01Icon";
 import MessageAdd01Icon from "@hugeicons/core-free-icons/MessageAdd01Icon";
+import Message01Icon from "@hugeicons/core-free-icons/Message01Icon";
+import Sun03Icon from "@hugeicons/core-free-icons/Sun03Icon";
+import UserGroup02Icon from "@hugeicons/core-free-icons/UserGroup02Icon";
 import MoreHorizontalIcon from "@hugeicons/core-free-icons/MoreHorizontalIcon";
 import RefreshIcon from "@hugeicons/core-free-icons/RefreshIcon";
 import ScanIcon from "@hugeicons/core-free-icons/ScanIcon";
@@ -94,6 +97,9 @@ const icons = {
   tasks: ClipboardIcon,
   connections: Link01Icon,
   compose: MessageAdd01Icon,
+  texting: Message01Icon,
+  friends: UserGroup02Icon,
+  morningBrief: Sun03Icon,
   send: SentIcon,
   stop: StopIcon,
   copy: Copy01Icon,
