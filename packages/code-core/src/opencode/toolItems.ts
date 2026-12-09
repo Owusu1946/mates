@@ -99,7 +99,10 @@ export function newFileDiff(path: string, content: string) {
   return `--- /dev/null\n+++ b/${path}\n@@ -0,0 +1,${lines.length} @@\n${lines.map((line) => `+${line}`).join("\n")}\n`;
 }
 
-export function toolItem(base: Base, tool: { name: string; input: Record<string, unknown>; output?: string; metadata?: unknown }, root?: string): CodeItem {
+/** A path named from the first of the folder's names it sits under (the folder, or its real path behind a mount). */
+const inWorkspace = (path: string, roots: readonly string[]) => roots.reduce((named, root) => (named !== path ? named : workspacePath(path, root)), path);
+
+export function toolItem(base: Base, tool: { name: string; input: Record<string, unknown>; output?: string; metadata?: unknown }, roots: readonly string[] = []): CodeItem {
   const { name, input, output, metadata } = tool;
   switch (kindOf(name)) {
     case "command_execution": {
@@ -116,7 +119,7 @@ export function toolItem(base: Base, tool: { name: string; input: Record<string,
     case "file_change": {
       const diff = text(metadata, "diff", "patch") ?? (base.status === "failed" && output?.trim() ? output : undefined);
       const changes = name === "apply_patch" ? patchChanges(metadata) : [];
-      const fileName = workspacePath(text(input, "filePath", "path", "file") ?? changes[0]?.path ?? name, root);
+      const fileName = inWorkspace(text(input, "filePath", "path", "file") ?? changes[0]?.path ?? name, roots);
       // `write` creates a whole file and reports no diff: every line of it is new, so the diff is the file.
       const written = diff === undefined && base.status === "completed" ? text(input, "content") : undefined;
       const shown = diff ?? (written === undefined ? undefined : newFileDiff(fileName, written));
@@ -125,7 +128,7 @@ export function toolItem(base: Base, tool: { name: string; input: Record<string,
         type: "file_change",
         fileName,
         ...(shown === undefined ? {} : { diff: outputTail(shown), ...diffStat(shown) }),
-        ...(changes.length > 1 ? { changes: changes.map((change) => ({ ...change, path: workspacePath(change.path, root) })) } : {}),
+        ...(changes.length > 1 ? { changes: changes.map((change) => ({ ...change, path: inWorkspace(change.path, roots) })) } : {}),
       };
     }
     case "file_search": {
