@@ -21,6 +21,8 @@ function harness(options: {
   /** The coder fails with this, instead of finishing its turn. */
   coderFails?: string;
   onBoot?: () => void;
+  /** A project run: the project, and whether its files already exist on its volume. */
+  project?: { template: string; exists: boolean };
 } = {}) {
   const run = {
     id: "00000000-0000-0000-0000-000000000001",
@@ -40,18 +42,23 @@ function harness(options: {
     cancelRequested: false,
     createdAt: new Date(),
     updatedAt: new Date(),
+    ...(options.project ? { projectId: "p1", installationId: null, repo: "Bakery site", branch: "main" } : {}),
     ...options.run,
   } as unknown as CodeRun;
+  const project = options.project ? { id: "p1", clerkUserId: "user_1", name: "Bakery site", slug: "bakery-site", template: options.project.template, scaffolded: options.project.exists, createdAt: new Date(), updatedAt: new Date() } : null;
+  const workdir = project ? "/work/projects/bakery-site" : WORKDIR;
+  const scaffolded: string[] = [];
   const rows = new Map([[run.id, run]]);
   const commands: string[] = [];
   const saved: unknown[] = [];
   const prs: Parameters<RunDeps["github"]["openPullRequest"]>[1][] = [];
   const queues = Object.fromEntries(Object.entries(options.checks ?? { "pnpm typecheck": [true, true], "pnpm test": [true, true] }).map(([k, v]) => [k, [...v]]));
-  const files: Record<string, string | null> = { [`${WORKDIR}/package.json`]: options.packageJson === undefined ? JSON.stringify({ scripts: { typecheck: "tsc", test: "vitest" } }) : options.packageJson };
+  const files: Record<string, string | null> = { [`${workdir}/package.json`]: options.packageJson === undefined ? JSON.stringify({ scripts: { typecheck: "tsc", test: "vitest" } }) : options.packageJson };
   let clock = 0;
   const ok = (output = ""): CommandResult => ({ code: 0, output });
   const defaults = (command: string): CommandResult => {
     if (command.startsWith("git ls-remote")) return ok("");
+    if (command.startsWith("test -d ")) return { code: options.project?.exists ? 0 : 1, output: "" };
     if (command === "git rev-parse HEAD") return ok("abc123\n");
     if (command === "ls -A") return ok("package.json\npnpm-lock.yaml\nsrc");
     if (command in queues) return { code: queues[command]!.shift() === false ? 1 : 0, output: `${command} output` };
@@ -63,6 +70,7 @@ function harness(options: {
   };
   const computer: Computer = {
     id: "sb_1",
+    workdir,
     async run(command) {
       commands.push(command);
       for (const [pattern, result] of options.rules ?? []) if (pattern.test(command)) return typeof result === "function" ? result(command) : result;
@@ -86,6 +94,8 @@ function harness(options: {
       cancelRequested: async () => false,
       baseline: async () => options.baseline ?? null,
       saveBaseline: async (...args) => saved.push(args),
+      project: async () => project,
+      markScaffolded: async (id) => scaffolded.push(id),
     },
     boot: async () => {
       options.onBoot?.();
@@ -119,7 +129,7 @@ function harness(options: {
     announce: async () => undefined,
     now: () => clock,
   };
-  return { deps, run: () => rows.get(run.id)!, commands, prs, saved, id: run.id };
+  return { deps, run: () => rows.get(run.id)!, commands, prs, saved, files, scaffolded, id: run.id };
 }
 
 const CODER_TURN = "(coder turn)";
@@ -217,9 +227,43 @@ describe("a coding run", () => {
   });
 });
 
+describe("a run in a project", () => {
+  it("lays the template down on the first run, then saves the change to the project, with no push or PR", async () => {
+    const h = harness({ project: { template: "node-api", exists: false } });
+    await executeCodeRun(h.id, signal(), h.deps);
+    expect(h.scaffolded).toEqual(["p1"]);
+    expect(h.files["/work/projects/bakery-site/src/app.ts"]).toContain("new Hono()");
+    expect(h.commands.some((c) => c.startsWith("git -c user.name='Mates'") && c.includes("from the API template"))).toBe(true);
+    expect(h.commands).toContain("sync /work/projects");
+    expect(h.commands.some((c) => c.startsWith("git push") || c.startsWith("git clone"))).toBe(false);
+    expect(h.prs).toHaveLength(0);
+    expect(h.run().status).toBe("done");
+    expect(h.run().prNumber).toBeUndefined();
+  });
+
+  it("runs the checks the project's own project.json names", async () => {
+    const h = harness({ project: { template: "python", exists: true }, checks: { "python3 -m pytest -q": [true, true] } });
+    h.files["/work/projects/bakery-site/.mates/project.json"] = JSON.stringify({ scripts: [{ name: "Install", command: "PIP_BREAK_SYSTEM_PACKAGES=1 python3 -m pip install --quiet pytest", runOnWorktreeCreate: true }, { name: "Test", command: "python3 -m pytest -q", icon: "test" }] });
+    await executeCodeRun(h.id, signal(), h.deps);
+    expect(h.scaffolded).toEqual([]);
+    expect(h.commands).toContain("PIP_BREAK_SYSTEM_PACKAGES=1 python3 -m pip install --quiet pytest");
+    expect(h.commands.filter((c) => c === "python3 -m pytest -q")).toHaveLength(2);
+    // Cached per project, never shared with someone else's project of the same name.
+    expect(h.saved[0]).toEqual(["project:p1", "abc123", expect.anything()]);
+    expect(h.run().status).toBe("done");
+  });
+
+  it("puts the files back when the coder fails, and says nothing changed", async () => {
+    const h = harness({ project: { template: "blank", exists: true }, coderFails: "Insufficient credits" });
+    await executeCodeRun(h.id, signal(), h.deps);
+    expect(h.commands).toContain("git reset -q --hard && git clean -fdq -e node_modules && sync /work/projects");
+    expect(h.run()).toMatchObject({ status: "failed", error: "Insufficient credits. Nothing was changed." });
+  });
+});
+
 describe("when the coder itself fails", () => {
   it("says why, instead of blaming the request", async () => {
-    const h = harness({ coderFails: "The coding model (openai/gpt-5.6-sol) keeps failing: Model not found: openrouter/openai/gpt-5.6-sol. Nothing was pushed." });
+    const h = harness({ coderFails: "The coding model (openai/gpt-5.6-sol) keeps failing: Model not found: openrouter/openai/gpt-5.6-sol." });
     await executeCodeRun(h.id, signal(), h.deps);
     expect(h.run().status).toBe("failed");
     expect(String(h.run().error)).toContain("Model not found: openrouter/openai/gpt-5.6-sol");

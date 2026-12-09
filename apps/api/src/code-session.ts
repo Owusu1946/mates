@@ -1,7 +1,7 @@
 import { createHmac, randomUUID } from "node:crypto";
 import { opencodeEngine, opencodeServeArgs, type CodeItem, type Engine, type Settled } from "@muse-clone/code-core";
 import { and, asc, eq, gt, sql } from "drizzle-orm";
-import { CODER_PORT, WORKDIR, type Computer } from "./computer.js";
+import { CODER_PORT, type Computer } from "./computer.js";
 import { getDb } from "./db/client.js";
 import { codeRunItems, codeRuns } from "./db/schema.js";
 import { CODE_MODEL } from "./models.js";
@@ -19,8 +19,13 @@ const QUIET_MS = 15 * 60_000;
 /** Rows are written at most this often, so a fast coder isn't a database write per token. */
 const WRITE_EVERY_MS = 500;
 
-/** A failure whose message is safe to show the user as-is. */
-export class CoderFailure extends Error {}
+/** A failure whose message is safe to show the user as-is: the reason, as a sentence. */
+export class CoderFailure extends Error {
+  constructor(reason: string) {
+    const text = reason.trim();
+    super(/[.!?…]$/.test(text) ? text : `${text}.`);
+  }
+}
 
 /**
  * The coder's server password, from the run id and a server secret. Never stored: the worker and
@@ -32,10 +37,10 @@ export function enginePassword(runId: string) {
   return createHmac("sha256", secret).update(`code-engine:${runId}`).digest("base64url");
 }
 
-const engineFor = (url: string, runId: string) => opencodeEngine({ baseUrl: url, password: enginePassword(runId), directory: WORKDIR }, { providerID: "openrouter", modelID: CODE_MODEL });
+const engineFor = (url: string, runId: string, directory: string) => opencodeEngine({ baseUrl: url, password: enginePassword(runId), directory }, { providerID: "openrouter", modelID: CODE_MODEL });
 
 /** A path as the repo sees it: the coder reports them from the sandbox's root. */
-const inRepo = (path: string) => (path.startsWith(`${WORKDIR}/`) ? path.slice(WORKDIR.length + 1) : path);
+const inRepo = (path: string) => path.replace(/^\/work\/(?:repo|projects\/[^/]+)\//, "");
 
 /** One line for the run's card, which still shows a short activity list (phones before the timeline). */
 export function activityFor(item: CodeItem): string | null {
@@ -142,12 +147,12 @@ export async function startCoder(computer: Computer, input: CoderInput): Promise
     env: { OPENROUTER_API_KEY: input.key, OPENCODE_SERVER_PASSWORD: password, OPENCODE_CONFIG_CONTENT: config },
     secrets: [input.key, password],
   });
-  if (started.code !== 0) throw new CoderFailure("The coder couldn’t start. Nothing was pushed.");
+  if (started.code !== 0) throw new CoderFailure("The coder couldn’t start.");
   const url = await computer.tunnel(CODER_PORT);
-  const engine = engineFor(url, run.id);
+  const engine = engineFor(url, run.id, computer.workdir);
   await engine.ready(60_000).catch(async () => {
     const log = (await computer.readFile("/work/opencode.log"))?.trim().split("\n").at(-1)?.slice(0, 200);
-    throw new CoderFailure(`The coder couldn’t start${log ? `: ${log}` : "."} Nothing was pushed.`);
+    throw new CoderFailure(`The coder couldn’t start${log ? `: ${log}` : ""}`);
   });
   // Headless runs in the cloud: the sandbox is the boundary, so the coder doesn't ask (as before).
   const sessionId = await engine.openSession({ title: run.task.slice(0, 80), permissionMode: "full-access" });
@@ -217,8 +222,8 @@ export async function driveCoder(engine: Engine, input: DriveInput, items: Pick<
       try {
         const result = await settled;
         await items.flush();
-        if (result.status === "failed") throw new CoderFailure(`${result.error ?? "The coder stopped."} Nothing was pushed.`);
-        if (result.status === "interrupted") throw new CoderFailure("The coder was stopped. Nothing was pushed.");
+        if (result.status === "failed") throw new CoderFailure(result.error ?? "The coder stopped.");
+        if (result.status === "interrupted") throw new CoderFailure("The coder was stopped.");
         return [...said.values()].join("\n");
       } finally {
         clearInterval(watchdog);
@@ -270,9 +275,9 @@ export async function sendCodeMessage(run: Pick<typeof codeRuns.$inferSelect, "i
 }
 
 /** The live coder of a run, or null when it isn't running any more. */
-export function liveEngine(run: Pick<typeof codeRuns.$inferSelect, "id" | "engineUrl" | "engineSession">) {
+export function liveEngine(run: Pick<typeof codeRuns.$inferSelect, "id" | "engineUrl" | "engineSession">, workdir: string) {
   if (!run.engineUrl || !run.engineSession) return null;
-  const engine = engineFor(run.engineUrl, run.id);
+  const engine = engineFor(run.engineUrl, run.id, workdir);
   engine.attachSession(run.engineSession);
   return engine;
 }

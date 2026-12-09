@@ -53,6 +53,8 @@ import { createGroup, createMate, deleteGroup, deleteMate, groupInputSchema, gro
 import { deleteAccount } from "./account.js";
 import { cancelCodeRun, codeCard, ownedCodeRun } from "./code-runs.js";
 import { codeRunItemsSince, codeRunStream, liveEngine, sendCodeMessage } from "./code-session.js";
+import { createProject, deleteProject, listProjects, ownedProject, projectWorkdir, renameProject, startProjectRun } from "./code-projects.js";
+import { WORKDIR } from "./computer.js";
 import { renderPptx } from "./deck-pptx.js";
 import { cancelDeck, deckFilename, deckView, ownedDeck, startDeckEdit, undoDeck } from "./decks.js";
 import { cancelPage, ownedPage, pageHtmlForOwner, pageView, publicPage, sharePage, undoPage, unsharePage } from "./pages.js";
@@ -1007,10 +1009,39 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       if (!/^[A-Za-z0-9_-]{1,100}$/.test(c.req.param("requestId"))) return c.json(failure("INVALID_ID", "Invalid request", c.get("requestId")), 400);
       const run = await ownedCodeRun(c.get("userId"), c.req.param("id"));
       if (!run) return c.json(failure("NOT_FOUND", "Run not found", c.get("requestId")), 404);
-      const engine = liveEngine(run);
+      const project = run.projectId ? await ownedProject(c.get("userId"), run.projectId) : null;
+      const engine = liveEngine(run, project ? projectWorkdir(project) : WORKDIR);
       if (!engine) return c.json(failure("CONFLICT", "This run has already finished.", c.get("requestId")), 409);
       await engine.respond(c.req.param("requestId"), body.data.decision);
       return c.json({ ok: true });
+    })
+    // Projects: what a mate codes in besides your GitHub repos (code-projects.ts).
+    .get("/v1/code-projects", auth, async (c) => c.json({ projects: await listProjects(c.get("userId")) }))
+    .post("/v1/code-projects", auth, async (c) => {
+      const body = z.object({ name: z.string().trim().min(1).max(80), template: z.string().max(40).optional() }).safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json(failure("INVALID_REQUEST", "Give the project a name.", c.get("requestId")), 400);
+      const result = await createProject(c.get("userId"), body.data);
+      return "project" in result ? c.json(result, 201) : c.json(failure(result.upgrade ? "UPGRADE_REQUIRED" : "INVALID_REQUEST", result.error, c.get("requestId")), result.upgrade ? 402 : 400);
+    })
+    .patch("/v1/code-projects/:id", auth, async (c) => {
+      if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid project", c.get("requestId")), 400);
+      const body = z.object({ name: z.string().trim().min(1).max(80) }).safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json(failure("INVALID_REQUEST", "Give the project a name.", c.get("requestId")), 400);
+      const project = await renameProject(c.get("userId"), c.req.param("id"), body.data.name);
+      return project ? c.json({ project }) : c.json(failure("NOT_FOUND", "Project not found", c.get("requestId")), 404);
+    })
+    .delete("/v1/code-projects/:id", auth, async (c) => {
+      if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid project", c.get("requestId")), 400);
+      const outcome = await deleteProject(c.get("userId"), c.req.param("id"));
+      if (outcome === "busy") return c.json(failure("CONFLICT", "The mates are working in this project. Stop that run first.", c.get("requestId")), 409);
+      return outcome === "deleted" ? c.json({ ok: true }) : c.json(failure("NOT_FOUND", "Project not found", c.get("requestId")), 404);
+    })
+    .post("/v1/code-projects/:id/runs", auth, async (c) => {
+      if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid project", c.get("requestId")), 400);
+      const body = z.object({ task: z.string().trim().min(1).max(8_000) }).safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json(failure("INVALID_REQUEST", "Say what to build or change.", c.get("requestId")), 400);
+      const result = await startProjectRun(c.get("userId"), null, { project: c.req.param("id"), task: body.data.task });
+      return "card" in result ? c.json({ runId: result.runId, card: result.card }, 201) : c.json(failure(result.upgrade ? "UPGRADE_REQUIRED" : "CONFLICT", result.error, c.get("requestId")), result.upgrade ? 402 : 409);
     })
     .get("/v1/decks/:id", auth, async (c) => {
       const row = await ownedDeck(c.get("userId"), c.req.param("id"));

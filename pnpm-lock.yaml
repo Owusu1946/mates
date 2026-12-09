@@ -57,6 +57,9 @@ importers:
       '@muse-clone/code-core':
         specifier: workspace:*
         version: link:../../packages/code-core
+      '@muse-clone/code-templates':
+        specifier: workspace:*
+        version: link:../../packages/code-templates
       '@muse-clone/decks':
         specifier: workspace:*
         version: link:../../packages/decks

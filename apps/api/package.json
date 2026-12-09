@@ -34,6 +34,7 @@
     "@linqapp/sdk": "0.88.1",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@muse-clone/code-core": "workspace:*",
+    "@muse-clone/code-templates": "workspace:*",
     "@muse-clone/decks": "workspace:*",
     "@muse-clone/pages": "workspace:*",
     "@neondatabase/serverless": "^1.0.1",
