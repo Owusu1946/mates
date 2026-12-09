@@ -1,4 +1,4 @@
-import { memo, useState } from "react";
+import { memo, use, useState } from "react";
 import { AppLogo } from "../components/AppLogo.tsx";
 import { Button } from "../components/ui/Button.tsx";
 import { Icon } from "../components/ui/Icon.tsx";
@@ -6,6 +6,7 @@ import type { Mate, Message } from "../data/sampleCrew.ts";
 import type { Card } from "../data/sampleCrew.ts";
 import type { CardAction } from "./cards/cardAnswers.logic.ts";
 import { MessageCard } from "./cards/MessageCard.tsx";
+import { RunLinesContext } from "./runLines.logic.ts";
 import { sourcesOf } from "./citations.logic.ts";
 import { SentAttachment } from "./SentAttachment.tsx";
 import { MarkdownText } from "./MarkdownText.tsx";
@@ -25,8 +26,11 @@ type MessageRowProps = {
   onEdit?: (message: Message, text: string) => void;
 };
 
-function cardsIn(message: Message, place: "before" | "after") {
-  const cards = (message.cards ?? (message.card ? [message.card] : [])).map((card, index) => ({ card, index }));
+function cardsIn(message: Message, place: "before" | "after", runLines: Map<string, string>) {
+  const cards = (message.cards ?? (message.card ? [message.card] : []))
+    .map((card, index) => ({ card, index }))
+    // A run's line shows once, on the latest message about it.
+    .filter(({ card }) => card.type !== "run" || (runLines.get(card.runId) ?? message.id) === message.id);
   const before = (card: Card) => card.type === "activity" || card.type === "consult";
   if (place === "before") return cards.filter(({ card }) => before(card));
   return [...cards.filter(({ card }) => !before(card) && card.type !== "sources"), ...cards.filter(({ card }) => card.type === "sources")];
@@ -42,6 +46,7 @@ export function jumpToMessage(id: string) {
 
 export const MessageRow = memo(function MessageRow({ message, mate, showAuthor, onAnswer, onCard, onCardAction, actions, mateOf, onEdit }: MessageRowProps) {
   const [editing, setEditing] = useState<string | null>(null);
+  const runLines = use(RunLinesContext);
   const mine = message.author === "me";
   const rowActions = actions && {
     ...actions,
@@ -166,11 +171,11 @@ export const MessageRow = memo(function MessageRow({ message, mate, showAuthor, 
                 {mate.name}
               </div>
             )}
-            {cardsIn(message, "before").map(({ card, index }) => (
+            {cardsIn(message, "before", runLines).map(({ card, index }) => (
               <MessageCard key={index} card={card} authorId={message.author} onAnswer={(state) => onAnswer(message.id, state)} onChange={(next) => onCard?.(message.id, next, index)} onAction={(action) => onCardAction?.(message, index, action)} status={message.cardStatuses?.[index]} />
             ))}
             {message.text && <MarkdownText text={message.text} sources={sourcesOf(message.cards)} />}
-            {cardsIn(message, "after").map(({ card, index }) => (
+            {cardsIn(message, "after", runLines).map(({ card, index }) => (
               <MessageCard key={index} card={card} authorId={message.author} onAnswer={(state) => onAnswer(message.id, state)} onChange={(next) => onCard?.(message.id, next, index)} onAction={(action) => onCardAction?.(message, index, action)} status={message.cardStatuses?.[index]} />
             ))}
             {(rowActions || message.pinned) && (

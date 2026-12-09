@@ -558,18 +558,28 @@ async function requesterName(userId: string) {
   }
 }
 
+/**
+ * What the mate says in the chat when a run ends: one plain sentence on what was done and where,
+ * and anything that needs you. The run's line under it names the files and the time, and the run
+ * itself keeps the details, so the chat isn't a developer's report.
+ */
+export function wrapUp(run: Pick<CodeRun, "status" | "repo" | "projectId" | "summary" | "notes" | "error" | "draft" | "prNumber" | "task">) {
+  if (run.status !== "done") return `I couldn’t finish the change in ${run.repo}.${run.error ? ` ${run.error}` : ""}`;
+  const attention = run.notes?.find((note) => note.kind === "still_failing" || note.kind === "out_of_time")?.text;
+  const needs = attention ? ` One thing needs you: ${attention}` : "";
+  // The summary is the change's title, then bullets; the first bullet says what changed, plainly.
+  const lines = run.summary?.split("\n") ?? [];
+  const bullet = lines.slice(1).find((line) => /^\s*[-*]\s+\S/.test(line))?.replace(/^\s*[-*]\s+/, "");
+  const what = (bullet ?? lines[0]?.trim() ?? titleOf(run.task)).replace(/[.!]+$/, "");
+  if (run.projectId) return `Done: ${what}. It’s saved in **${run.repo}**.${needs}`;
+  return `Done: ${what}. I opened **${run.draft ? "draft " : ""}PR #${run.prNumber}** in ${run.repo} for you to review.${run.draft ? needs : ""}`;
+}
+
 export async function announce(id: string) {
   const [run] = await getDb().select().from(codeRuns).where(eq(codeRuns.id, id));
   if (!run || run.status === "cancelled") return;
   const repoName = run.projectId ? run.repo : run.repo.split("/")[1];
-  const attention = run.notes?.find((note) => note.kind === "still_failing" || note.kind === "out_of_time")?.text;
-  const details = run.summary?.split("\n").slice(1).join("\n") ?? "";
-  const text =
-    run.status !== "done"
-      ? `I couldn’t finish the change in ${run.repo}. ${run.error ?? ""}`
-      : run.projectId
-        ? `Saved the change to **${run.repo}**.${attention ? ` It needs attention: ${attention}` : ""}\n\n${details}`
-        : `Opened **${run.draft ? "draft " : ""}PR #${run.prNumber}** in ${run.repo}.${run.draft && attention ? ` It needs attention: ${attention}` : ""}\n\n${details}`;
+  const text = wrapUp(run);
   if (run.chatId) {
     const [latest] = await getDb().select({ id: chatMessages.id }).from(chatMessages).where(eq(chatMessages.chatId, run.chatId)).orderBy(desc(chatMessages.createdAt)).limit(1);
     const messageId = `code_${run.id}`;

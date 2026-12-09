@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { executeCodeRun, runRow, type CodeRun, type RunDeps } from "./code-runs.js";
+import { executeCodeRun, runRow, wrapUp, type CodeRun, type RunDeps } from "./code-runs.js";
 import { CoderFailure } from "./code-session.js";
 import type { CommandResult, Computer } from "./computer.js";
 import type { CodeCheck } from "./db/schema.js";
@@ -293,5 +293,23 @@ describe("a run's permission mode", () => {
     expect(permissionModeOf("auto-accept-edits")).toBe("auto-accept-edits");
     expect(permissionModeOf("auto")).toBe("full-access");
     expect(permissionModeOf(undefined)).toBe("full-access");
+  });
+});
+
+describe("what the mate says when a run ends", () => {
+  const done = { status: "done", repo: "portfolio", projectId: "p1", summary: "In the root of the existing local portfolio folder, create a plain-text file\n- Added `hello-world.txt` in the repository root containing exactly `hi`.\n- Confirmed git status shows only that file.", notes: [], error: null, draft: false, prNumber: null, task: "Add a hello file" } as unknown as CodeRun;
+
+  it("is one plain sentence of what changed and where, not the coder's report", () => {
+    expect(wrapUp(done)).toBe("Done: Added `hello-world.txt` in the repository root containing exactly `hi`. It’s saved in **portfolio**.");
+  });
+
+  it("says what needs you, and falls back to the title without bullets", () => {
+    const failing = { ...done, summary: "Fix the login page", notes: [{ kind: "still_failing", text: "the tests still fail." }] } as unknown as CodeRun;
+    expect(wrapUp(failing)).toBe("Done: Fix the login page. It’s saved in **portfolio**. One thing needs you: the tests still fail.");
+  });
+
+  it("for a pull request, says where to review it; a failed run says why", () => {
+    expect(wrapUp({ ...done, projectId: null, repo: "Owusu1946/mates", prNumber: 12 } as unknown as CodeRun)).toBe("Done: Added `hello-world.txt` in the repository root containing exactly `hi`. I opened **PR #12** in Owusu1946/mates for you to review.");
+    expect(wrapUp({ ...done, status: "failed", error: "The coder stopped." } as unknown as CodeRun)).toBe("I couldn’t finish the change in portfolio. The coder stopped.");
   });
 });

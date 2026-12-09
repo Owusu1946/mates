@@ -139,7 +139,7 @@ export function toCard(api: ApiCard, context: CardContext): Card | null {
     case "comparison":
       return api.comparison ? { type: "comparison", suggestion: api.comparison.suggestion, perMate: api.comparison.perMate.map((entry) => ({ mateId: entry.mate.id, recommendation: entry.recommendation, basis: entry.basis })), disagreements: api.comparison.disagreements } : null;
     case "code":
-      return api.code ? { type: "run", runId: api.code.runId, title: api.code.pr?.title ?? api.label, project: api.code.repo, files: api.code.pr?.files ?? 0, ...(api.code.pr ? { pr: api.code.pr.number } : {}) } : null;
+      return api.code ? { type: "run", runId: api.code.runId, title: api.code.pr?.title ?? api.label, project: api.code.repo, ...(api.code.pr ? { pr: api.code.pr.number } : {}) } : null;
     case "handoff":
       return api.handoff
         ? { type: "handoff", from: cardMate(api.handoff.from), asked: api.handoff.asked === true, ...(api.handoff.round ? { round: api.handoff.round } : {}), items: api.handoff.items.map((item) => ({ mate: cardMate(item.mate), task: item.task, status: stopped && (item.status === "working" || item.status === "queued") ? "failed" : item.status, ...(item.step ? { step: item.step } : {}) })) }

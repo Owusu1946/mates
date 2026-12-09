@@ -623,6 +623,35 @@ html[data-surface="summon"] body {
   }
 }
 
+/* A line whose words change tips them over: the old roll away on the X axis as the new roll in. */
+.flip-text {
+  display: inline-grid;
+  perspective: 40rem;
+}
+.flip-text > * {
+  grid-area: 1 / 1;
+  backface-visibility: hidden;
+  transform-origin: 50% 50% -0.5lh;
+}
+.flip-in {
+  animation: flip-in var(--motion-open) var(--ease-out-soft) both;
+}
+.flip-out {
+  animation: flip-out var(--motion-open) var(--ease-out-soft) both;
+}
+@keyframes flip-in {
+  from {
+    transform: rotateX(-90deg);
+    opacity: 0;
+  }
+}
+@keyframes flip-out {
+  to {
+    transform: rotateX(90deg);
+    opacity: 0;
+  }
+}
+
 @keyframes live-shine {
   from {
     background-position:
