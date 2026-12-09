@@ -2,9 +2,11 @@ import type { ComposerEditorHandle } from "../chat/ComposerEditor.tsx";
 import { useState, type Ref } from "react";
 import { ChatComposer } from "../chat/ChatComposer.tsx";
 import { Icon } from "../components/ui/Icon.tsx";
-import { BranchToolbar } from "./BranchToolbar.tsx";
+import { ContextStrip } from "./ContextStrip.tsx";
+import { DEFAULT_PERMISSION_MODE, type PermissionMode } from "./contextStrip.logic.ts";
 import type { CodePlace, RunRow } from "./runItems.ts";
 import { RunStatusDot } from "./RunStatusDot.tsx";
+import { useFolderInfo } from "./useFolderInfo.ts";
 
 type RepoPageProps = {
   place: CodePlace;
@@ -13,7 +15,7 @@ type RepoPageProps = {
   draft: string;
   onDraft: (text: string) => void;
   /** Starts work here; only projects take it, a GitHub repo's runs start from chat. */
-  onStart: ((task: string) => Promise<void>) | null;
+  onStart: ((task: string, mode: PermissionMode) => Promise<void>) | null;
   onOpenRun: (runId: string) => void;
   composerRef: Ref<ComposerEditorHandle>;
 };
@@ -22,6 +24,9 @@ const STATUS_TEXT = { working: "Working", waiting: "Needs you", done: "Done", re
 
 export function RepoPage({ place, runs, mateName, draft, onDraft, onStart, onOpenRun, composerRef }: RepoPageProps) {
   const [busy, setBusy] = useState(false);
+  // T3 Code's default for new work; you pick per run.
+  const [mode, setMode] = useState<PermissionMode>(DEFAULT_PERMISSION_MODE);
+  const folder = useFolderInfo(place.kind === "project" && place.where === "this PC" ? place.id : null);
   const [problem, setProblem] = useState<string | null>(null);
   const start = async () => {
     const task = draft.trim();
@@ -29,7 +34,7 @@ export function RepoPage({ place, runs, mateName, draft, onDraft, onStart, onOpe
     setBusy(true);
     setProblem(null);
     try {
-      await onStart(task);
+      await onStart(task, mode);
       onDraft("");
     } catch (error) {
       setProblem(error instanceof Error ? error.message : "That didn’t start. Try again.");
@@ -67,7 +72,7 @@ export function RepoPage({ place, runs, mateName, draft, onDraft, onStart, onOpe
                 footer={
                   <div className="flex flex-col gap-1">
                     {problem && <p className="px-1 text-2xs text-danger-ink">{problem}</p>}
-                    <BranchToolbar where={place.where} branch={place.where === "cloud" ? "the project" : "this folder"} />
+                    <ContextStrip place={place.where} workspace={folder?.branch ? "Current checkout" : null} branch={folder?.branch ?? null} folder={folder?.path ?? null} mode={mode} onModeChange={setMode} />
                   </div>
                 }
               />
