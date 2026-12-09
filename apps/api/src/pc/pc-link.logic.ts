@@ -26,7 +26,8 @@ export class PcError extends Error {
 }
 
 /** "owner/name", as GitHub writes it. */
-const repoName = z.string().max(200).regex(/^[\w.-]+\/[\w.-]+$/);
+// Neither part may be only dots: "../etc" is a path, not a repo.
+const repoName = z.string().max(200).regex(/^(?!\.+\/)[\w.-]+\/(?!\.+$)[\w.-]+$/);
 const codeRepos = z.array(repoName).max(100);
 
 /**

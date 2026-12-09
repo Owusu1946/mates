@@ -21,6 +21,8 @@
     "@clerk/electron": "0.1.21",
     "@expojet/api-contract": "workspace:*",
     "@muse-clone/client-core": "workspace:*",
+    "@muse-clone/code-core": "workspace:*",
+    "@muse-clone/code-templates": "workspace:*",
     "@muse-clone/decks": "workspace:*",
     "@muse-clone/mascot": "workspace:*",
     "@muse-clone/pages": "workspace:*",
@@ -63,5 +65,12 @@
     "@hugeicons/core-free-icons": "4.3.4",
     "@mhaadi/svg": "0.5.1",
     "@trycua/cua-driver": "0.73.1"
+  },
+  "optionalDependencies": {
+    "opencode-darwin-arm64": "1.19.5",
+    "opencode-darwin-x64": "1.19.5",
+    "opencode-linux-arm64": "1.19.5",
+    "opencode-linux-x64": "1.19.5",
+    "opencode-windows-x64": "1.19.5"
   }
 }

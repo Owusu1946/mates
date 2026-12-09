@@ -1,0 +1,137 @@
+import * as NodeFS from "node:fs";
+import { createRequire } from "node:module";
+import * as NodePath from "node:path";
+import * as NodeURL from "node:url";
+import * as Electron from "electron";
+import type { HostMessage, HostReply } from "./host/index.ts";
+import type { CodeFrame, RunStart } from "./host/run.ts";
+import { folderFor, opencodePackage, parseLinkedRepos, repoFromRemote, safeBranch, type LinkedRepo } from "./CodeRepos.logic.ts";
+import { exec } from "./host/proc.ts";
+
+/**
+ * Coding on this computer (docs/desktop/coding.md, PR 4): the repos you've linked to folders, and
+ * the code host process that runs mates' work in them. Runs arrive from the API over the device
+ * link (`code.start`), and what they do goes back the same way.
+ */
+
+const reposFile = () => NodePath.join(Electron.app.getPath("userData"), "code-repos.json");
+const worktreesRoot = () => NodePath.join(Electron.app.getPath("userData"), "worktrees");
+
+function readRepos(): LinkedRepo[] {
+  try {
+    return parseLinkedRepos(JSON.parse(NodeFS.readFileSync(reposFile(), "utf8")));
+  } catch {
+    return [];
+  }
+}
+
+function writeRepos(repos: LinkedRepo[]) {
+  NodeFS.mkdirSync(NodePath.dirname(reposFile()), { recursive: true });
+  NodeFS.writeFileSync(reposFile(), JSON.stringify(repos, null, 2));
+}
+
+/**
+ * The opencode that ships with the app, for this computer. In a packaged app it lives outside the
+ * asar archive (electron-builder.yml asarUnpack), since a binary can't run from inside it.
+ */
+function opencodeBinary() {
+  const pkg = opencodePackage(process.platform, process.arch);
+  if (!pkg) return null;
+  try {
+    const root = NodePath.dirname(createRequire(import.meta.url).resolve(`${pkg.name}/package.json`));
+    const binary = NodePath.join(root, pkg.binary).replace(`app.asar${NodePath.sep}`, `app.asar.unpacked${NodePath.sep}`);
+    return NodeFS.existsSync(binary) ? binary : null;
+  } catch {
+    return null;
+  }
+}
+
+export type CodeHost = ReturnType<typeof installCodeHost>;
+
+/** `send` writes a frame on the device link; `isApp` checks an IPC call comes from the app's own page. */
+export function installCodeHost({ send, isApp }: { send: (frame: unknown) => void; isApp: (event: Electron.IpcMainInvokeEvent) => boolean }) {
+  let repos = readRepos();
+  let host: Electron.UtilityProcess | null = null;
+  const reposListeners = new Set<(repos: string[]) => void>();
+  const opencode = opencodeBinary();
+
+  const tellRepos = () => {
+    for (const listener of reposListeners) listener(repos.map((entry) => entry.repo));
+  };
+
+  const hostProcess = () => {
+    if (host) return host;
+    const entry = NodeURL.fileURLToPath(new URL("./codeHost.js", import.meta.url));
+    const child = Electron.utilityProcess.fork(entry, [], { serviceName: "Mates code host", stdio: "ignore" });
+    child.on("message", (message: HostReply) => {
+      if (message.type === "frame") send(message.frame satisfies CodeFrame);
+      // Nothing running: the process goes, and starts again with the next run.
+      else if (message.type === "idle") child.kill();
+    });
+    child.on("exit", () => {
+      if (host === child) host = null;
+    });
+    host = child;
+    return child;
+  };
+  const post = (message: HostMessage) => hostProcess().postMessage(message);
+
+  const handlers: [string, (params: unknown) => unknown][] = [
+    [
+      "code.start",
+      (params) => {
+        const start = params as RunStart;
+        if (!start || typeof start.runId !== "string" || typeof start.repo !== "string" || !safeBranch(String(start.branch)) || !safeBranch(String(start.baseBranch))) throw new Error("BAD_RUN");
+        const repoPath = folderFor(repos, start.repo);
+        if (!repoPath) throw new Error("REPO_NOT_LINKED");
+        if (!opencode) throw new Error("CODER_MISSING");
+        post({ type: "start", start, paths: { repoPath, worktreesRoot: worktreesRoot(), opencode } });
+        return { accepted: true };
+      },
+    ],
+    ["code.cancel", (params) => void (host && post({ type: "cancel", runId: String((params as { runId?: unknown })?.runId ?? "") }))],
+    [
+      "code.respond",
+      (params) => {
+        const { runId, requestId, decision } = (params ?? {}) as Record<string, unknown>;
+        if (host && typeof runId === "string" && typeof requestId === "string" && (decision === "accept" || decision === "acceptAlways" || decision === "decline")) post({ type: "respond", runId, requestId, decision });
+        return { ok: true };
+      },
+    ],
+  ];
+
+  Electron.ipcMain.handle("mates:code-repos", (event) => (isApp(event) ? repos : []));
+  Electron.ipcMain.handle("mates:code-repos-link", async (event) => {
+    if (!isApp(event)) return { error: "Not allowed." };
+    const window = Electron.BrowserWindow.fromWebContents(event.sender);
+    const picked = await (window ? Electron.dialog.showOpenDialog(window, { properties: ["openDirectory"], title: "Pick a repo's folder" }) : Electron.dialog.showOpenDialog({ properties: ["openDirectory"] }));
+    const folder = picked.filePaths[0];
+    if (picked.canceled || !folder) return { cancelled: true };
+    // The folder must be a clone of a GitHub repo: its origin says which one.
+    const remote = await exec("git", ["remote", "get-url", "origin"], { cwd: folder, timeoutMs: 10_000 });
+    const repo = remote.code === 0 ? repoFromRemote(remote.stdout) : null;
+    if (!repo) return { error: "That folder isn’t a clone of a GitHub repo. Pick the folder you cloned it into." };
+    repos = [...repos.filter((entry) => entry.repo.toLowerCase() !== repo.toLowerCase()), { repo, path: folder }];
+    writeRepos(repos);
+    tellRepos();
+    return { linked: { repo, path: folder } };
+  });
+  Electron.ipcMain.handle("mates:code-repos-unlink", (event, repo: unknown) => {
+    if (!isApp(event) || typeof repo !== "string") return repos;
+    repos = repos.filter((entry) => entry.repo.toLowerCase() !== repo.toLowerCase());
+    writeRepos(repos);
+    tellRepos();
+    return repos;
+  });
+
+  return {
+    handlers,
+    /** Whether this computer can take runs: the coder shipped with the app is here. */
+    available: opencode !== null,
+    repos: () => repos.map((entry) => entry.repo),
+    onReposChange(listener: (repos: string[]) => void) {
+      reposListeners.add(listener);
+      return () => reposListeners.delete(listener);
+    },
+  };
+}

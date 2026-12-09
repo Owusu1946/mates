@@ -72,6 +72,8 @@ describe("PC link frames", () => {
     const hello = (codeRepos: unknown) => parseAppFrame(JSON.stringify({ type: "hello", token: "t", device: { id: DEVICE }, codeRepos }));
     expect(hello(["Owusu1946/mates"])).toMatchObject({ codeRepos: ["Owusu1946/mates"] });
     expect(hello(["../../etc"])).toBeNull();
+    expect(hello(["../etc"])).toBeNull();
+    expect(hello(["a/.."])).toBeNull();
     expect(parseAppFrame(JSON.stringify({ type: "repos", codeRepos: ["a/b", "c/d"] }))).toEqual({ type: "repos", codeRepos: ["a/b", "c/d"] });
   });
 

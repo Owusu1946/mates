@@ -62,6 +62,12 @@ contextBridge.exposeInMainWorld("mates", {
     },
     onTokenNeeded: (listener: () => void) => subscribe("mates:pc-token-needed", listener),
   },
+  /** Repos linked to folders here, where mates can code (main/code/CodeHost.ts). */
+  code: {
+    repos: () => ipcRenderer.invoke("mates:code-repos"),
+    link: () => ipcRenderer.invoke("mates:code-repos-link"),
+    unlink: (repo: string) => ipcRenderer.invoke("mates:code-repos-unlink", repo),
+  },
   setDesktopPrefs: (prefs: unknown) => ipcRenderer.send("mates:desktop-prefs", prefs),
   /** Native notifications (main/app/DesktopNotifications.ts) and the badge (main/app/DesktopBadge.ts). */
   notifications: {
