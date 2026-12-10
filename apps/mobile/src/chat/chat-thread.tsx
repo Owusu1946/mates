@@ -107,6 +107,7 @@ import { ComputerCard } from "./computer-card";
 import { FriendRequestCard } from "./friend-request-card";
 import { PageCard } from "../pages/page-card";
 import { AppPageCard } from "../pages/app-page-card";
+import { appPageThreadMode } from "./message-tool-siblings";
 import { DeckCard } from "../decks/deck-card";
 import { SourcesCard } from "./sources-card";
 import { ComposerTextInput } from "./composer-input";
@@ -606,8 +607,9 @@ function UserText({ text }: { text: string }) {
   );
 }
 
-function ToolCallPart({ part }: { part: { result?: unknown } }) {
+function ToolCallPart({ part }: { part: { toolCallId?: string; result?: unknown } }) {
   const cancelled = useAuiState((state) => state.message.status?.type === "incomplete" && state.message.status.reason === "cancelled");
+  const messageParts = useAuiState((state) => state.message.content);
   const runId = useAuiState((state) => {
     const custom = state.message.metadata?.custom as { delegationId?: unknown } | undefined;
     return typeof custom?.delegationId === "string" ? custom.delegationId : null;
@@ -624,7 +626,7 @@ function ToolCallPart({ part }: { part: { result?: unknown } }) {
   if (card.recovery) return <ToolWorkflowCard state={card} />;
   if (card.lookupScopes?.length) return <AppResponseCard state={card} />;
   return (
-    card.kind === "rides" ? <RidesCard state={card} /> : card.kind === "ride_location" ? <RideLocationCard state={card} /> : card.kind === "approval" ? <ActionApproval state={card} /> : card.kind === "speaker" ? <SpeakerLabel state={card} /> : card.kind === "team" ? <TeamCard state={card} /> : card.kind === "mate" ? <MateCard state={card} /> : card.kind === "handoff" ? <HandoffCard state={card} /> : card.kind === "comparison" ? <ComparisonCard state={card} /> : card.kind === "note" ? <NoteChip state={card} /> : card.kind === "code" ? (card.code?.projectId ? <RunLine state={card} /> : <CodeCard state={card} />) : card.kind === "github" ? <GitHubConnectCard state={card} /> : card.kind === "deck" ? <DeckCard state={card} /> : card.kind === "sources" ? <SourcesCard state={card} /> : card.kind === "memory" ? <MemoryCard state={card} /> : card.kind === "memories" ? <MemoriesChip state={card} /> : card.kind === "consult" ? <ConsultCard state={card} /> : card.kind === "plan" ? <PlanCard state={card} /> : card.kind === "schedule" ? <ScheduleCard state={card} /> : card.kind === "watch" ? <WatchCard state={card} /> : card.kind === "prep" ? <MeetingPrepCard state={card} /> : card.kind === "browser" ? <BrowserCard state={card} /> : card.kind === "computer" ? <ComputerCard state={card} /> : card.kind === "friend_request" ? <FriendRequestCard state={card} /> : card.kind === "page" ? (card.page?.format === "app" ? <AppPageCard state={card} /> : <PageCard state={card} />) : ["choice", "results"].includes(
+    card.kind === "rides" ? <RidesCard state={card} /> : card.kind === "ride_location" ? <RideLocationCard state={card} /> : card.kind === "approval" ? <ActionApproval state={card} /> : card.kind === "speaker" ? <SpeakerLabel state={card} /> : card.kind === "team" ? <TeamCard state={card} /> : card.kind === "mate" ? <MateCard state={card} /> : card.kind === "handoff" ? <HandoffCard state={card} /> : card.kind === "comparison" ? <ComparisonCard state={card} /> : card.kind === "note" ? <NoteChip state={card} /> : card.kind === "code" ? (card.code?.projectId ? <RunLine state={card} /> : <CodeCard state={card} />) : card.kind === "github" ? <GitHubConnectCard state={card} /> : card.kind === "deck" ? <DeckCard state={card} /> : card.kind === "sources" ? <SourcesCard state={card} /> : card.kind === "memory" ? <MemoryCard state={card} /> : card.kind === "memories" ? <MemoriesChip state={card} /> : card.kind === "consult" ? <ConsultCard state={card} /> : card.kind === "plan" ? <PlanCard state={card} /> : card.kind === "schedule" ? <ScheduleCard state={card} /> : card.kind === "watch" ? <WatchCard state={card} /> : card.kind === "prep" ? <MeetingPrepCard state={card} /> : card.kind === "browser" ? <BrowserCard state={card} /> : card.kind === "computer" ? <ComputerCard state={card} /> : card.kind === "friend_request" ? <FriendRequestCard state={card} /> : card.kind === "page" ? (card.page?.format === "app" ? <AppPageCard state={card} threadMode={appPageThreadMode(messageParts, part.toolCallId, card)} /> : <PageCard state={card} />) : ["choice", "results"].includes(
       card.kind,
     ) ? (
       <AppResponseCard state={card} />
