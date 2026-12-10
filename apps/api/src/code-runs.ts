@@ -19,6 +19,7 @@ import { assertUsage, remainingBudget, userPlan } from "./usage/gate.js";
 import { canCode } from "./usage/plans.js";
 import { perMinute } from "./usage/prices.js";
 import { recordUsage, usdToMicros } from "./usage/record.js";
+import { syncRunActivitySoon } from "./code-activity.js";
 
 export type CodeRun = typeof codeRuns.$inferSelect;
 const ACTIVE: CodeRunStatus[] = ["queued", "cloning", "coding", "checking", "pushing"];
@@ -199,7 +200,11 @@ export type RunDeps = {
 
 const dbStore: RunStore = {
   load: async (id) => (await getDb().select().from(codeRuns).where(eq(codeRuns.id, id)))[0] ?? null,
-  update: (id, values) => getDb().update(codeRuns).set({ ...values, updatedAt: new Date() }).where(eq(codeRuns.id, id)),
+  update: async (id, values) => {
+    await getDb().update(codeRuns).set({ ...values, updatedAt: new Date() }).where(eq(codeRuns.id, id));
+    // A new status is what a build's Live Activity shows first (code-activity.ts).
+    if (values.status) syncRunActivitySoon(id, true);
+  },
   cancelRequested: async (id) => !!(await getDb().select({ cancel: codeRuns.cancelRequested }).from(codeRuns).where(eq(codeRuns.id, id)))[0]?.cancel,
   baseline: async (repo, sha) => (await getDb().select({ results: codeCheckBaselines.results }).from(codeCheckBaselines).where(and(eq(codeCheckBaselines.repo, repo), eq(codeCheckBaselines.sha, sha))))[0]?.results ?? null,
   saveBaseline: (repo, sha, results) => getDb().insert(codeCheckBaselines).values({ repo, sha, results }).onConflictDoNothing(),

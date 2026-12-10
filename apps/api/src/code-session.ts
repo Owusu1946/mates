@@ -5,6 +5,7 @@ import { CODER_PORT, type Computer } from "./computer.js";
 import { getDb } from "./db/client.js";
 import { codeRunItems, codeRuns } from "./db/schema.js";
 import { CODE_MODEL } from "./models.js";
+import { syncRunActivitySoon } from "./code-activity.js";
 
 /**
  * The coder, live: `opencode serve` in the run's sandbox, driven through the engine boundary in
@@ -78,6 +79,8 @@ export async function writeItems(runId: string, rows: { item: CodeItem; seq: num
       target: [codeRunItems.runId, codeRunItems.itemId],
       set: { status: sql`excluded.status`, item: sql`excluded.item`, updatedAt: sql`now()` },
     });
+  // The step under way, or a question for you, is what a build's Live Activity says next.
+  syncRunActivitySoon(runId);
 }
 
 export type Coder = {
