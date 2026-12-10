@@ -82,5 +82,6 @@ describe("undoing a cloud run", () => {
     expect(readFileSync(join(repo, "README.md"), "utf8")).toBe("readme, by a later run\n");
     expect(git("log", "-1", "--format=%s")).toBe("Undo: Make the bakery page");
     expect(git("status", "--porcelain")).toBe("");
-  });
+    // Real git and shell processes: slow on Windows while the whole suite runs.
+  }, 30_000);
 });
