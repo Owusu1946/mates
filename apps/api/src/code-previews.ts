@@ -1,12 +1,12 @@
 import { createHmac } from "node:crypto";
 import { appScript, PROJECT_FILE, readProjectConfig } from "@muse-clone/code-templates";
-import { and, desc, eq, inArray, lt } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, lt, notInArray } from "drizzle-orm";
 import { findProject, projectsAvailable } from "./code-projects.js";
 import { attachComputer, bootComputer, type Computer } from "./computer.js";
 import { getDb } from "./db/client.js";
 import { callPc } from "./pc/pc-call.js";
 import { PcError } from "./pc/pc-link.logic.js";
-import { codePreviews, type CodePreviewStatus } from "./db/schema.js";
+import { codePreviews, codeRuns, type CodePreviewStatus, type CodeRunStatus } from "./db/schema.js";
 import { PREVIEW_GATE_SCRIPT } from "./preview-gate.js";
 import { BROWSER_PORT, PREVIEW_BROWSER_SCRIPT, type BrowserAnswer, type BrowserCommand } from "./preview-browser.js";
 import { userPlan } from "./usage/gate.js";
@@ -32,6 +32,8 @@ export const PREVIEW_MS = 30 * 60_000;
 /** How long the app may take to answer after it starts. */
 const ANSWER_MS = 2 * 60_000;
 const ACTIVE: CodePreviewStatus[] = ["starting", "live"];
+/** A run still working: its changes aren't in the project yet. */
+const RUN_ACTIVE: CodeRunStatus[] = ["queued", "cloning", "coding", "checking", "pushing"];
 
 type Preview = typeof codePreviews.$inferSelect;
 
@@ -65,7 +67,7 @@ export const previewTool = {
   function: {
     name: "cooper_project_preview",
     description:
-      "Run one of the user's coding projects so they can open it: starts the project's app in the mates' cloud and returns a private link that works for 30 minutes. A folder on their computer runs there instead and opens in a Mates window on that computer. Use when they want to see or try what was built. restart: true picks up changes saved since it started.",
+      "Run one of the user's coding projects so they can open it: starts the project's app in the mates' cloud and returns a private link that works for 30 minutes. A folder on their computer runs there instead and opens in a Mates window on that computer. Use when they want to see or try what was built. It starts again by itself when a run has changed the project since; restart: true starts it again anyway.",
     parameters: {
       type: "object",
       additionalProperties: false,
@@ -96,25 +98,43 @@ const realDeps: PreviewDeps = {
 
 const update = (id: string, values: Partial<Preview>) => getDb().update(codePreviews).set(values).where(eq(codePreviews.id, id)).returning();
 
+/** How long each step of starting an app took, in ms: logged, to see where a slow start goes. */
+export type LaunchTimings = Partial<Record<"boot" | "install" | "start" | "answer" | "tunnel", number>>;
+
+/** Times each step it's given, into `timings`. */
+export function stepTimer(timings: LaunchTimings, now = () => Date.now()) {
+  return async <T>(step: keyof LaunchTimings, work: () => Promise<T>): Promise<T> => {
+    const started = now();
+    try {
+      return await work();
+    } finally {
+      timings[step] = now() - started;
+    }
+  };
+}
+
 /** Starts the app in the sandbox and waits for it to answer. Throws a sentence to show the user. */
-export async function launchApp(computer: Computer, previewId: string) {
+export async function launchApp(computer: Computer, previewId: string, timings: LaunchTimings = {}) {
+  const step = stepTimer(timings);
   const config = readProjectConfig(await computer.readFile(`${computer.workdir}/${PROJECT_FILE}`));
   const app = appScript(config);
   if (!app) throw new Error("This project has no app to run yet. Ask your mate to add a Dev script with a previewUrl to .mates/project.json.");
   // Dependencies as the project sets them up, in case a run changed them since.
   const setup = config!.scripts.filter((script) => script.runOnWorktreeCreate).map((script) => script.command);
-  if (setup.length && (await computer.run(setup.join(" && "), { timeoutMs: 10 * 60_000 })).code !== 0) throw new Error("The project’s dependencies didn’t install.");
-  await computer.writeFile("/work/preview-gate.mjs", PREVIEW_GATE_SCRIPT);
-  await computer.run(`nohup sh -c ${quote(app.script.command)} > /work/app.log 2>&1 &`, { env: { PORT: String(app.port), BROWSER: "none", CI: "1" } });
-  await computer.run("nohup node /work/preview-gate.mjs > /work/gate.log 2>&1 &", {
-    cwd: "/work",
-    env: { MATES_PREVIEW_TICKET: previewTicket(previewId), MATES_PREVIEW_TARGET: String(app.port), MATES_PREVIEW_PORT: String(PREVIEW_PORT) },
-    secrets: [previewTicket(previewId)],
+  if (setup.length && (await step("install", () => computer.run(setup.join(" && "), { timeoutMs: 10 * 60_000 }))).code !== 0) throw new Error("The project’s dependencies didn’t install.");
+  await step("start", async () => {
+    await computer.writeFile("/work/preview-gate.mjs", PREVIEW_GATE_SCRIPT);
+    await computer.run(`nohup sh -c ${quote(app.script.command)} > /work/app.log 2>&1 &`, { env: { PORT: String(app.port), BROWSER: "none", CI: "1" } });
+    await computer.run("nohup node /work/preview-gate.mjs > /work/gate.log 2>&1 &", {
+      cwd: "/work",
+      env: { MATES_PREVIEW_TICKET: previewTicket(previewId), MATES_PREVIEW_TARGET: String(app.port), MATES_PREVIEW_PORT: String(PREVIEW_PORT) },
+      secrets: [previewTicket(previewId)],
+    });
   });
-  const answered = await computer.run(
+  const answered = await step("answer", () => computer.run(
     `for i in $(seq 1 ${ANSWER_MS / 2000}); do code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:${app.port}/); [ "$code" != "000" ] && echo "$code" && exit 0; sleep 2; done; exit 1`,
     { timeoutMs: ANSWER_MS + 30_000 },
-  );
+  ));
   if (answered.code !== 0) {
     const log = (await computer.readFile("/work/app.log"))?.trim().split("\n").at(-1)?.slice(0, 200);
     throw new Error(`The app didn’t start${log ? `: ${log}` : "."}`);
@@ -122,7 +142,7 @@ export async function launchApp(computer: Computer, previewId: string) {
   // The mate's browser, beside the app; it opens the app's first page when first asked.
   await computer.writeFile("/work/preview-browser.mjs", PREVIEW_BROWSER_SCRIPT);
   await computer.run("nohup node /work/preview-browser.mjs > /work/browser.log 2>&1 &", { cwd: "/work", env: { MATES_APP_PORT: String(app.port), MATES_BROWSER_PORT: String(BROWSER_PORT) } });
-  return { url: await computer.tunnel(PREVIEW_PORT), script: app.script.name };
+  return { url: await step("tunnel", () => computer.tunnel(PREVIEW_PORT)), script: app.script.name };
 }
 
 /** Bills a preview's minutes, once (the key makes a second call a no-op). */
@@ -133,13 +153,17 @@ async function settle(preview: Preview, endedAt: number, deps: PreviewDeps) {
 
 async function launch(preview: Preview, project: { id: string; slug: string }, deps: PreviewDeps) {
   let computer: Computer | null = null;
+  const timings: LaunchTimings = {};
+  const step = stepTimer(timings, deps.now);
   try {
-    computer = await deps.boot(preview.id, project);
+    computer = await step("boot", () => deps.boot(preview.id, project));
     await update(preview.id, { sandboxId: computer.id });
-    const { url, script } = await launchApp(computer, preview.id);
+    const { url, script } = await launchApp(computer, preview.id, timings);
+    console.info("preview_started", { previewId: preview.id, ms: timings });
     const [live] = await update(preview.id, { status: "live", url, script });
     return live!;
   } catch (error) {
+    console.info("preview_failed", { previewId: preview.id, ms: timings });
     await computer?.shutdown().catch(() => undefined);
     const [failed] = await update(preview.id, { status: "failed", error: error instanceof Error ? error.message : "The app couldn’t start.", stoppedAt: new Date(deps.now()) });
     await settle(failed!, deps.now(), deps);
@@ -163,7 +187,11 @@ export async function startPreview(userId: string, raw: { project?: unknown; res
   if (raw.restart === true) await stopPreview(userId, project.id, deps);
 
   const [running] = await getDb().select().from(codePreviews).where(and(eq(codePreviews.projectId, project.id), inArray(codePreviews.status, ACTIVE)));
-  if (running) return { preview: view(running), project: project.name };
+  // A run that ended (or was undone) since the app started changed files it can't see: its sandbox
+  // mounted the project as it was then (Modal mounts a volume's state at boot). Start it again.
+  const stale = running !== undefined && (await changedSince(project.id, running.startedAt));
+  if (stale) await stopPreview(userId, project.id, deps);
+  else if (running) return { preview: view(running), project: project.name };
   const [preview] = await getDb()
     .insert(codePreviews)
     .values({ clerkUserId: userId, projectId: project.id, endsAt: new Date(deps.now() + PREVIEW_MS) })
@@ -177,6 +205,16 @@ export async function startPreview(userId: string, raw: { project?: unknown; res
     return { preview: view(preview), project: project.name };
   }
   return { preview: view(await launching), project: project.name };
+}
+
+/** Whether a run in the project ended, or was undone, after `since`. */
+async function changedSince(projectId: string, since: Date) {
+  const [run] = await getDb()
+    .select({ id: codeRuns.id })
+    .from(codeRuns)
+    .where(and(eq(codeRuns.projectId, projectId), notInArray(codeRuns.status, RUN_ACTIVE), gt(codeRuns.updatedAt, since)))
+    .limit(1);
+  return run !== undefined;
 }
 
 /** What to tell the user when their computer didn't run the app, for each reason it gives. */
