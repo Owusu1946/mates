@@ -1,16 +1,17 @@
 import { useMemo, type ReactElement } from "react";
 import { useAnimatedScrollHandler, useSharedValue } from "react-native-reanimated";
 import { usePullToRefresh } from "../../hooks/use-pull-to-refresh";
+import { pullDistanceFromScroll } from "./pull-distance";
 import { MatesRefreshControl } from "./mates-refresh-control";
 import { RefreshMascot } from "./refresh-mascot";
 
 export function useMatesRefresh(refresh: () => Promise<unknown>) {
   const pull = usePullToRefresh(refresh);
-  const scrollY = useSharedValue(0);
+  const pullPx = useSharedValue(0);
 
   const scrollHandler = useAnimatedScrollHandler({
     onScroll: (event) => {
-      scrollY.value = event.contentOffset.y;
+      pullPx.value = pullDistanceFromScroll(event.contentOffset.y, event.contentInset.top);
     },
   });
 
@@ -20,8 +21,8 @@ export function useMatesRefresh(refresh: () => Promise<unknown>) {
   );
 
   const RefreshHeader = useMemo(
-    () => <RefreshMascot scrollY={scrollY} refreshing={pull.refreshing} />,
-    [pull.refreshing, scrollY],
+    () => <RefreshMascot pullPx={pullPx} refreshing={pull.refreshing} />,
+    [pull.refreshing, pullPx],
   );
 
   return {

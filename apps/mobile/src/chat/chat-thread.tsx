@@ -28,6 +28,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import {
+  ActivityIndicator,
   Alert,
   AppState,
   Keyboard,
@@ -99,7 +100,6 @@ import { shouldShowThreadHydrating } from "./thread-hydrating";
 import { Glow } from "../onboarding/glow";
 import { GroupAvatar, MateAvatar } from "../mates/mate-avatar";
 import { MateCard, MissionBanner, TeamCard } from "../mates/mission";
-import { MatesLoadingMascot } from "../components/mates-refresh";
 import { useToast } from "../components/toast";
 import { HandoffCard, NoteChip } from "../mates/relay";
 import { visibleMentionText } from "./mention-choices";
@@ -1079,7 +1079,8 @@ function useEarlierMessages() {
 }
 
 function EarlierLoading() {
-  return <MatesLoadingMascot size={36} style={{ paddingBottom: 16 }} accessibilityLabel="Loading earlier messages" />;
+  const colors = useChatColors();
+  return <ActivityIndicator accessibilityLabel="Loading earlier messages" color={colors.mutedForeground} style={{ paddingBottom: 16 }} />;
 }
 
 function scrollDistance(event: NativeSyntheticEvent<NativeScrollEvent>) {

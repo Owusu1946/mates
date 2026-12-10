@@ -5,12 +5,11 @@ import { File, Paths } from "expo-file-system";
 import { router } from "expo-router";
 import * as Sharing from "expo-sharing";
 import { useMemo, useState } from "react";
-import { ActionSheetIOS, Alert, Platform, Pressable, Switch, Text, TextInput, View } from "react-native";
-import Animated from "react-native-reanimated";
+import { ActionSheetIOS, Alert, Platform, Pressable, RefreshControl, ScrollView, Switch, Text, TextInput, View } from "react-native";
 import { ChatIcon } from "../../src/chat/chat-icon";
 import { createApiClient } from "../../src/data/api";
 import { haptic } from "../../src/haptics";
-import { useMatesRefresh } from "../../src/components/mates-refresh";
+import { usePullToRefresh } from "../../src/hooks/use-pull-to-refresh";
 import { useTheme } from "../../src/theme/provider";
 import { useMates, type Mate } from "../../src/mates/data";
 import { MateAvatar } from "../../src/mates/mate-avatar";
@@ -41,7 +40,7 @@ export default function MemoryScreen() {
       return (await response.json()) as unknown as { memories: Memory[]; settings: Settings };
     },
   });
-  const pull = useMatesRefresh(() => query.refetch());
+  const pull = usePullToRefresh(() => query.refetch());
   const settings = query.data?.settings ?? { memoryEnabled: true, autoMemory: true, historyRecall: true };
   const memories = query.data?.memories ?? [];
   const shown = search.trim() ? memories.filter((m) => m.text.toLowerCase().includes(search.trim().toLowerCase())) : memories;
@@ -142,17 +141,14 @@ export default function MemoryScreen() {
   const off = !settings.memoryEnabled;
 
   return (
-    <Animated.ScrollView
+    <ScrollView
       style={{ flex: 1, backgroundColor: colors.background }}
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 56, gap: 22 }}
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
-      onScroll={pull.scrollHandler}
-      scrollEventThrottle={pull.scrollEventThrottle}
-      refreshControl={pull.refreshControl}
+      refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
     >
-      {pull.RefreshHeader}
       <Text style={{ color: colors.textSecondary, fontFamily: font.regular, fontSize: 15, lineHeight: 22 }}>
         Your mates remember useful things, so you don’t have to repeat yourself.
       </Text>
@@ -281,7 +277,7 @@ export default function MemoryScreen() {
           </View>
         ))}
       </View>
-    </Animated.ScrollView>
+    </ScrollView>
   );
 }
 

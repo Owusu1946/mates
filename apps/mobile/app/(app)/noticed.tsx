@@ -1,12 +1,11 @@
 import { DateTimePicker } from "@expo/ui/community/datetime-picker";
 import { router } from "expo-router";
 import { useState, type ReactNode } from "react";
-import { ActionSheetIOS, Alert, Platform, Pressable, StyleSheet, Switch, Text, View } from "react-native";
-import Animated from "react-native-reanimated";
+import { ActionSheetIOS, Alert, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { ChatIcon } from "../../src/chat/chat-icon";
 import { haptic } from "../../src/haptics";
 import { evidenceText, useHabitActions, useHabits, type Habit } from "../../src/habits/use-habits";
-import { useMatesRefresh } from "../../src/components/mates-refresh";
+import { usePullToRefresh } from "../../src/hooks/use-pull-to-refresh";
 import { useTheme } from "../../src/theme/provider";
 
 const font = { regular: "DMSans_400Regular", medium: "DMSans_500Medium", semibold: "DMSans_600SemiBold" };
@@ -17,7 +16,7 @@ export default function NoticedScreen() {
   const { colors } = useTheme();
   const query = useHabits();
   const actions = useHabitActions();
-  const pull = useMatesRefresh(() => query.refetch());
+  const pull = usePullToRefresh(() => query.refetch());
   const [error, setError] = useState<string | null>(null);
   const [retiming, setRetiming] = useState<{ habit: Habit; at: Date } | null>(null);
   const data = query.data;
@@ -80,15 +79,12 @@ export default function NoticedScreen() {
   ].filter((g) => g.items.length);
 
   return (
-    <Animated.ScrollView
+    <ScrollView
       style={{ flex: 1, backgroundColor: colors.background }}
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 56, gap: 28 }}
-      onScroll={pull.scrollHandler}
-      scrollEventThrottle={pull.scrollEventThrottle}
-      refreshControl={pull.refreshControl}
+      refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
     >
-      {pull.RefreshHeader}
       <Text style={{ color: colors.textSecondary, fontFamily: font.regular, fontSize: 15, lineHeight: 22 }}>
         Your mates notice what you do regularly and offer to handle it, at most twice a day and never in your quiet hours. They only act when you say so.
       </Text>
@@ -219,7 +215,7 @@ export default function NoticedScreen() {
           <Text style={{ color: colors.error, fontFamily: font.medium, fontSize: 15 }}>Clear everything</Text>
         </Pressable>
       )}
-    </Animated.ScrollView>
+    </ScrollView>
   );
 }
 

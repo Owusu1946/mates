@@ -18,10 +18,10 @@ const SLOT = 72;
 const PULL_FULL = 64;
 
 export function RefreshMascot({
-  scrollY,
+  pullPx,
   refreshing,
 }: {
-  scrollY: SharedValue<number>;
+  pullPx: SharedValue<number>;
   refreshing: boolean;
 }) {
   const reducedMotion = useReducedMotion();
@@ -49,7 +49,7 @@ export function RefreshMascot({
 
   const slotStyle = useAnimatedStyle(() => {
     if (!ios) return { height: 0, opacity: 0 };
-    const pull = scrollY.value < 0 ? -scrollY.value : 0;
+    const pull = pullPx.value;
     const active = pull > 1 || refreshingSv.value;
     const progress = Math.min(pull / PULL_FULL, 1);
     const height = refreshingSv.value ? SLOT : progress * SLOT;
@@ -61,7 +61,7 @@ export function RefreshMascot({
   });
 
   const mascotStyle = useAnimatedStyle(() => {
-    const pull = scrollY.value < 0 ? -scrollY.value : 0;
+    const pull = pullPx.value;
     const progress = Math.min(pull / PULL_FULL, 1);
     const scale = refreshingSv.value ? 1 : 0.58 + 0.42 * progress;
     const translateY = refreshingSv.value ? 0 : Math.max(0, (SLOT - pull) * 0.35);

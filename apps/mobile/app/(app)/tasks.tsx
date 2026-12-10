@@ -2,12 +2,11 @@ import { useAuth } from "@clerk/expo";
 import { useQueryClient } from "@tanstack/react-query";
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useState, type ReactNode } from "react";
-import { Alert, Pressable, StyleSheet, Switch, Text, View } from "react-native";
-import Animated from "react-native-reanimated";
+import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { runRequest } from "../../src/chat/background-chat";
 import { ChatIcon } from "../../src/chat/chat-icon";
 import { haptic } from "../../src/haptics";
-import { useMatesRefresh } from "../../src/components/mates-refresh";
+import { usePullToRefresh } from "../../src/hooks/use-pull-to-refresh";
 import { useLeaderName } from "../../src/mates/data";
 import { isEnded, remindersKey, routinesKey, scheduleText, TEMPLATES, untilText, useReminders, useRoutines, type Reminder, type Routine } from "../../src/routines/model";
 import { useTheme } from "../../src/theme/provider";
@@ -29,7 +28,7 @@ export default function RoutinesScreen() {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<Record<string, boolean>>({});
   const [showEnded, setShowEnded] = useState(false);
-  const pull = useMatesRefresh(() => Promise.all([routines.refetch(), reminders.refetch(), watches.refetch()]));
+  const pull = usePullToRefresh(() => Promise.all([routines.refetch(), reminders.refetch(), watches.refetch()]));
   useFocusEffect(useCallback(() => void Promise.all([routines.refetch(), reminders.refetch(), watches.refetch()]), [routines.refetch, reminders.refetch, watches.refetch]));
 
   const toggleWatch = async (watch: Watch) => {
@@ -123,15 +122,12 @@ export default function RoutinesScreen() {
           ),
         }}
       />
-      <Animated.ScrollView
+      <ScrollView
         style={{ flex: 1, backgroundColor: colors.background }}
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 56, gap: 28 }}
-        onScroll={pull.scrollHandler}
-        scrollEventThrottle={pull.scrollEventThrottle}
-        refreshControl={pull.refreshControl}
+        refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
       >
-        {pull.RefreshHeader}
         {(error || routines.isError) && (
           <Text accessibilityLiveRegion="polite" style={{ color: colors.error, fontFamily: font.medium, fontSize: 14 }}>
             {error ?? "Couldn’t refresh your routines. Pull down to try again."}
@@ -257,7 +253,7 @@ export default function RoutinesScreen() {
             )}
           </View>
         )}
-      </Animated.ScrollView>
+      </ScrollView>
     </>
   );
 }

@@ -5,15 +5,14 @@ import { useQuery } from "@tanstack/react-query";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, Text, View, useWindowDimensions } from "react-native";
-import Animated from "react-native-reanimated";
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, View, useWindowDimensions } from "react-native";
 import { plainPreview } from "../../src/components/rich-text/markdown-text";
 import { RichText } from "../../src/components/rich-text/rich-text";
 import { runRequest, type RunView } from "../../src/chat/background-chat";
 import { ChatIcon } from "../../src/chat/chat-icon";
 import { disableNotifications, enableNotifications, notificationDeviceKey, refreshNotificationRegistration } from "../../src/data/notifications";
 import { haptic } from "../../src/haptics";
-import { useMatesRefresh } from "../../src/components/mates-refresh";
+import { usePullToRefresh } from "../../src/hooks/use-pull-to-refresh";
 import { useTheme } from "../../src/theme/provider";
 
 type Finding = { id: string; title: string; summary: string; readAt: string | null; createdAt: string; status: string; chatId: string | null };
@@ -92,7 +91,7 @@ export default function FeedScreen() {
     refetchInterval: (query) => (ACTIVE.includes(query.state.data?.run.status ?? "queued") ? 2_500 : false),
   });
   const delivery = useQuery({ queryKey: ["finding-delivery", userId, id], queryFn: () => runRequest<{ deliveries: { id: string; status: string; error: string | null }[] }>(getToken, `runs/${id}/deliveries`), enabled: !!id });
-  const pull = useMatesRefresh(() => Promise.all([feed.refetch(), id ? result.refetch() : null]));
+  const pull = usePullToRefresh(() => Promise.all([feed.refetch(), id ? result.refetch() : null]));
   useFocusEffect(useCallback(() => void feed.refetch(), [feed.refetch]));
 
   const openChat = async (chatId: string, runId?: string) => {
@@ -138,16 +137,13 @@ export default function FeedScreen() {
   const openTitle = items.find((item) => item.id === id)?.title;
 
   return (
-    <Animated.ScrollView
+    <ScrollView
       style={{ flex: 1, backgroundColor: colors.background }}
       showsVerticalScrollIndicator={false}
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={{ paddingTop: 8, paddingBottom: 56, gap: 24 }}
-      onScroll={pull.scrollHandler}
-      scrollEventThrottle={pull.scrollEventThrottle}
-      refreshControl={pull.refreshControl}
+      refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
     >
-      {pull.RefreshHeader}
       <View style={{ paddingHorizontal: 22, gap: 18 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 9, borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border }}>
           <Text style={{ flex: 1, color: colors.text, fontFamily: font.medium, fontSize: 13 }}>Notify me when a mate is done</Text>
@@ -278,7 +274,7 @@ export default function FeedScreen() {
           })}
         </View>
       )}
-    </Animated.ScrollView>
+    </ScrollView>
   );
 }
 

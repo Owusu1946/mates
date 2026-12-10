@@ -1,8 +1,6 @@
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
-import Animated from "react-native-reanimated";
-import { useMatesRefresh } from "../../../src/components/mates-refresh";
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { plainPreview } from "../../../src/components/rich-text/markdown-text";
 import { RichText } from "../../../src/components/rich-text/rich-text";
@@ -14,7 +12,6 @@ export default function MissionNotesScreen() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const mission = useMission(chatId);
-  const pull = useMatesRefresh(() => mission.refetch());
   const [open, setOpen] = useState<string | null>(null);
   const data = mission.data;
   const richColors = { text: colors.text, muted: colors.textMuted, surface: colors.surface, border: colors.border, codeSurface: colors.surfaceElevated };
@@ -27,14 +24,11 @@ export default function MissionNotesScreen() {
     );
 
   return (
-    <Animated.ScrollView
+    <ScrollView
       style={{ flex: 1, backgroundColor: colors.background }}
       contentContainerStyle={{ padding: 20, paddingBottom: insets.bottom + 24, gap: 14 }}
-      onScroll={pull.scrollHandler}
-      scrollEventThrottle={pull.scrollEventThrottle}
-      refreshControl={pull.refreshControl}
+      refreshControl={<RefreshControl refreshing={mission.isRefetching} onRefresh={() => void mission.refetch()} />}
     >
-      {pull.RefreshHeader}
       <Text style={{ color: colors.textMuted, fontSize: 12, fontFamily: "DMSans_600SemiBold" }}>MISSION · ROUND {data.round} · {data.status.replace("_", " ").toUpperCase()}</Text>
       <Text style={{ color: colors.text, fontSize: 17, lineHeight: 24, fontFamily: "DMSans_500Medium" }}>{data.goal}</Text>
       {data.summary && (
@@ -66,6 +60,6 @@ export default function MissionNotesScreen() {
           </Pressable>
         );
       })}
-    </Animated.ScrollView>
+    </ScrollView>
   );
 }

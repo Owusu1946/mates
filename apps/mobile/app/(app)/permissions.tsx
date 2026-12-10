@@ -2,12 +2,11 @@ import { useAuth } from "@clerk/expo";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AppConnection } from "@expojet/api-contract";
 import { useMemo, useState } from "react";
-import { Alert, Pressable, Text, View } from "react-native";
-import Animated from "react-native-reanimated";
+import { Alert, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { AppLogo } from "../../src/connections/app-connection";
 import { createApiClient } from "../../src/data/api";
 import { haptic } from "../../src/haptics";
-import { useMatesRefresh } from "../../src/components/mates-refresh";
+import { usePullToRefresh } from "../../src/hooks/use-pull-to-refresh";
 import { font, Group } from "../../src/memory/memory-ui";
 import { useTheme } from "../../src/theme/provider";
 
@@ -44,7 +43,7 @@ export default function PermissionsScreen() {
       return ((await response.json()) as { apps: AppConnection[] }).apps;
     },
   });
-  const pull = useMatesRefresh(() => grants.refetch());
+  const pull = usePullToRefresh(() => grants.refetch());
   const appOf = (toolkit: string) => apps.data?.find((app) => app.slug === toolkit);
 
   const remove = (grant: Grant, title: string) =>
@@ -65,15 +64,12 @@ export default function PermissionsScreen() {
 
   const list = grants.data ?? [];
   return (
-    <Animated.ScrollView
+    <ScrollView
       style={{ flex: 1, backgroundColor: colors.background }}
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 56, gap: 20 }}
-      onScroll={pull.scrollHandler}
-      scrollEventThrottle={pull.scrollEventThrottle}
-      refreshControl={pull.refreshControl}
+      refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
     >
-      {pull.RefreshHeader}
       <Text style={{ color: colors.textSecondary, fontFamily: font.regular, fontSize: 15, lineHeight: 22 }}>
         Your mates always ask before spending money or deleting something for good, and before reaching anyone while you’re away. What you’ve always allowed is here.
       </Text>
@@ -115,6 +111,6 @@ export default function PermissionsScreen() {
           })}
         </Group>
       )}
-    </Animated.ScrollView>
+    </ScrollView>
   );
 }
