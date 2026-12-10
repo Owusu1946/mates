@@ -1,11 +1,11 @@
 import { router, Stack } from "expo-router";
 import { useEffect, useState } from "react";
-import { Linking, Platform, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { Linking, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { showManageSubscriptions } from "../../src/billing/purchases";
 import { formatTrialEnd, useStarterTrial } from "../../src/billing/use-starter-trial";
 import { ChatIcon } from "../../src/chat/chat-icon";
 import { haptic } from "../../src/haptics";
-import { usePullToRefresh } from "../../src/hooks/use-pull-to-refresh";
+import { useMatesRefresh } from "../../src/components/mates-refresh";
 import { useTheme } from "../../src/theme/provider";
 import { resetIn, resetTime, useUsage, type UsageWindow } from "../../src/usage/use-usage";
 
@@ -17,7 +17,7 @@ export default function UsageScreen() {
   const query = useUsage();
   const trial = useStarterTrial();
   const trialEnd = formatTrialEnd(trial.expirationDate);
-  const pull = usePullToRefresh(() => query.refetch());
+  const pull = useMatesRefresh(() => query.refetch());
   const usage = query.data;
   const [, tick] = useState(0);
   useEffect(() => {
@@ -56,8 +56,11 @@ export default function UsageScreen() {
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 56, gap: 12 }}
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
+        onScroll={pull.onScroll}
+        scrollEventThrottle={pull.scrollEventThrottle}
+        refreshControl={pull.refreshControl}
       >
+        {pull.RefreshHeader}
         {!usage && (query.isError ? (
           <Text accessibilityLiveRegion="polite" style={{ color: colors.error, fontFamily: font.medium, fontSize: 15, paddingHorizontal: 4 }}>
             Couldn’t load your usage. Pull down to try again.

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useRouter } from "expo-router";
-import { Alert, Platform, Pressable, RefreshControl, ScrollView, Share, Text, TextInput, View } from "react-native";
+import { Alert, Platform, Pressable, ScrollView, Share, Text, TextInput, View } from "react-native";
 import Animated, { FadeIn, FadeOut, LinearTransition } from "react-native-reanimated";
 import { ChatIcon } from "../../src/chat/chat-icon";
 import { useToast } from "../../src/components/toast";
@@ -8,7 +8,7 @@ import { useFriendActions, useFriends, useMyName, type EmailInviteStatus, type F
 import { NameField } from "../../src/friends/name-field";
 import { FriendAvatar } from "../../src/friends/friend-avatar";
 import { haptic } from "../../src/haptics";
-import { usePullToRefresh } from "../../src/hooks/use-pull-to-refresh";
+import { useMatesRefresh } from "../../src/components/mates-refresh";
 import { font, Group, SmallButton } from "../../src/memory/memory-ui";
 import { useTheme } from "../../src/theme/provider";
 
@@ -33,7 +33,7 @@ export default function FriendsScreen() {
   const router = useRouter();
   const friends = useFriends();
   const actions = useFriendActions();
-  const pull = usePullToRefresh(() => friends.refetch());
+  const pull = useMatesRefresh(() => friends.refetch());
   const [adding, setAdding] = useState(false);
   const [email, setEmail] = useState("");
   const data = friends.data;
@@ -94,8 +94,11 @@ export default function FriendsScreen() {
       keyboardShouldPersistTaps="handled"
       automaticallyAdjustKeyboardInsets
       contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 56, gap: 22 }}
-      refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
+      onScroll={pull.onScroll}
+      scrollEventThrottle={pull.scrollEventThrottle}
+      refreshControl={pull.refreshControl}
     >
+      {pull.RefreshHeader}
       {empty ? (
         <Animated.View entering={FadeIn.duration(220)} style={{ alignItems: "center", gap: 14, paddingTop: 24, paddingBottom: 8 }}>
           <View style={{ flexDirection: "row" }}>

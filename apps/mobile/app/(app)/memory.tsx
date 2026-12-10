@@ -5,11 +5,11 @@ import { File, Paths } from "expo-file-system";
 import { router } from "expo-router";
 import * as Sharing from "expo-sharing";
 import { useMemo, useState } from "react";
-import { ActionSheetIOS, Alert, Platform, Pressable, RefreshControl, ScrollView, Switch, Text, TextInput, View } from "react-native";
+import { ActionSheetIOS, Alert, Platform, Pressable, ScrollView, Switch, Text, TextInput, View } from "react-native";
 import { ChatIcon } from "../../src/chat/chat-icon";
 import { createApiClient } from "../../src/data/api";
 import { haptic } from "../../src/haptics";
-import { usePullToRefresh } from "../../src/hooks/use-pull-to-refresh";
+import { useMatesRefresh } from "../../src/components/mates-refresh";
 import { useTheme } from "../../src/theme/provider";
 import { useMates, type Mate } from "../../src/mates/data";
 import { MateAvatar } from "../../src/mates/mate-avatar";
@@ -40,7 +40,7 @@ export default function MemoryScreen() {
       return (await response.json()) as unknown as { memories: Memory[]; settings: Settings };
     },
   });
-  const pull = usePullToRefresh(() => query.refetch());
+  const pull = useMatesRefresh(() => query.refetch());
   const settings = query.data?.settings ?? { memoryEnabled: true, autoMemory: true, historyRecall: true };
   const memories = query.data?.memories ?? [];
   const shown = search.trim() ? memories.filter((m) => m.text.toLowerCase().includes(search.trim().toLowerCase())) : memories;
@@ -147,8 +147,11 @@ export default function MemoryScreen() {
       contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 56, gap: 22 }}
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
-      refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
+      onScroll={pull.onScroll}
+      scrollEventThrottle={pull.scrollEventThrottle}
+      refreshControl={pull.refreshControl}
     >
+      {pull.RefreshHeader}
       <Text style={{ color: colors.textSecondary, fontFamily: font.regular, fontSize: 15, lineHeight: 22 }}>
         Your mates remember useful things, so you don’t have to repeat yourself.
       </Text>
