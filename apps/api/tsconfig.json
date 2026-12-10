@@ -6,6 +6,8 @@
     "strict": true,
     "skipLibCheck": true,
     "noEmit": true,
+    // code-core's timeline imports by .ts (it is shared with plain Node and Metro).
+    "allowImportingTsExtensions": true,
     "types": ["node"]
   },
   "include": ["src/**/*.ts", "drizzle.config.ts", "trigger.config.ts"]
