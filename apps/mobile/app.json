@@ -98,7 +98,12 @@
       "@livekit/react-native-expo-plugin",
       "@config-plugins/react-native-webrtc",
       "./plugins/with-mates-widget-mascot",
-      "expo-widgets",
+      [
+        "expo-widgets",
+        {
+          "enablePushNotifications": true
+        }
+      ],
       "./plugins/with-mates-share-clerk",
       "@bacons/apple-targets",
       [
