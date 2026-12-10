@@ -56,6 +56,7 @@ import { undoRun } from "./code-undo.js";
 import { codeRunItemsSince, codeRunStream, liveEngine, sendCodeMessage } from "./code-session.js";
 import { respondOnDevice, steerOnDevice } from "./code-device.js";
 import { createFolderProject, createProject, deleteProject, listProjects, ownedProject, projectWorkdir, renameProject, startProjectRun } from "./code-projects.js";
+import { registerActivity, syncRunActivitySoon } from "./code-activity.js";
 import { previewFor, startPreview, stopPreview } from "./code-previews.js";
 import { WORKDIR } from "./computer.js";
 import { renderPptx } from "./deck-pptx.js";
@@ -1016,6 +1017,16 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       }
       if (!run.engineUrl) return c.json(failure("CONFLICT", "The coder isn’t working on this run any more. Ask your mate for a follow-up instead.", c.get("requestId")), 409);
       return c.json({ item: await sendCodeMessage(run, body.data.text) });
+    })
+    // The phone's Live Activity for a run: its push token, so the run's progress can reach a locked phone.
+    .post("/v1/code-runs/:id/live-activity", auth, async (c) => {
+      if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid run", c.get("requestId")), 400);
+      const body = z.object({ activityId: z.string().min(1).max(200), token: z.string().regex(/^[0-9a-fA-F]{32,400}$/) }).safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json(failure("INVALID_REQUEST", "Send the activity and its push token.", c.get("requestId")), 400);
+      const registered = await registerActivity(c.get("userId"), c.req.param("id"), body.data);
+      if (!registered) return c.json(failure("NOT_FOUND", "Run not found", c.get("requestId")), 404);
+      syncRunActivitySoon(c.req.param("id"), true);
+      return c.json(registered);
     })
     .post("/v1/code-runs/:id/approvals/:requestId", auth, async (c) => {
       if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid run", c.get("requestId")), 400);
