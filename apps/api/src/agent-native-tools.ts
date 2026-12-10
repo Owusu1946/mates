@@ -922,18 +922,24 @@ async function handleShowResults({ run, events, call, args }: NativeToolContext)
     run.shownResultToolkits.add(data.toolkit);
     run.state.finishWithResults = true;
     const app = data.toolkit === "web" ? null : await run.appFor(data.toolkit);
+    const showScope = Boolean(scopes.length && !items.length);
     events.card(call.id, {
       kind: "results",
       phase: "done",
       label: scopes.length ? `${app?.name ?? data.toolkit} results` : data.title,
-      detail: scopes.length ? lookupResultCopy[lookupResultState(scopes)] : data.summary,
-      ...(scopes.length ? { lookupScopes: scopes } : {}),
+      detail: showScope
+        ? lookupResultCopy[lookupResultState(scopes)]
+        : items.length
+          ? undefined
+          : data.summary,
+      ...(showScope ? { lookupScopes: scopes } : {}),
       toolkit: data.toolkit,
       name: app?.name,
       logo: app?.logo,
       items,
-      followUps: data.followUps,
+      ...(data.followUps?.length ? { followUps: data.followUps } : {}),
     });
+
     run.messages.push({
       role: "tool",
       tool_call_id: call.id,

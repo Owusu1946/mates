@@ -100,12 +100,57 @@ const recipient = (args: Args) => {
   return to ? clip(to, 32) : null;
 };
 
+/** True when the string is provider search syntax, not something a person would say aloud. */
+function looksLikeSearchOperators(query: string): boolean {
+  return /\b(is|from|to|cc|bcc|subject|label|category|has|in|before|after|newer_than|older_than|filename|size|list|deliveredto):/i.test(query)
+    || /(?:^|\s)-category:/i.test(query)
+    || /\b(?:OR|AND)\b/.test(query) && /[():]/.test(query);
+}
+
+function operatorValue(query: string, key: string): string | null {
+  const match = query.match(new RegExp(`(?:^|\\s)${key}:("([^"]+)"|[^\\s]+)`, "i"));
+  if (!match) return null;
+  return (match[2] ?? match[1] ?? "").replace(/^<|>$/g, "").trim() || null;
+}
+
+/** Turn Gmail/Outlook-style queries into short human status lines. Never echo raw operators in the hero line. */
+export function mailboxSearchLabel(query: string | null | undefined, fallback = "Checking your inbox"): string {
+  const q = query?.replace(/\s+/g, " ").trim();
+  if (!q) return fallback;
+
+  if (!looksLikeSearchOperators(q)) return `Searching your inbox for ${quote(q)}`;
+
+  const lower = q.toLowerCase();
+  const unread = /\bis:unread\b/.test(lower);
+  const starred = /\bis:starred\b/.test(lower);
+  const important = /\bis:important\b/.test(lower);
+  const drafts = /\bin:drafts?\b/.test(lower) || /\bis:draft\b/.test(lower);
+  const sent = /\bin:sent\b/.test(lower);
+  const from = operatorValue(q, "from");
+  const to = operatorValue(q, "to");
+  const subject = operatorValue(q, "subject");
+  const recent = /\b(?:newer_than|after):/i.test(q);
+
+  if (drafts) return "Checking your drafts";
+  if (sent && !from && !to && !subject) return "Checking sent mail";
+  if (starred && !from && !to && !subject) return "Checking starred mail";
+  if (important && !from && !to && !subject) return "Checking important mail";
+  if (unread && !from && !to && !subject) return recent ? "Checking recent unread mail" : "Checking unread mail";
+  if (from && !to && !subject) return `Checking mail from ${clip(from, 28)}`;
+  if (to && !from && !subject) return `Checking mail to ${clip(to, 28)}`;
+  if (subject && !from && !to) return `Searching mail about ${quote(subject)}`;
+  if (recent && !from && !to && !subject && !unread) return "Checking recent mail";
+  return "Searching your inbox";
+}
+
 function known(slug: string, args: Args): string | null {
   switch (slug) {
     case "COMPOSIO_SEARCH_TOOLS":
       return "Finding the right app";
     case "COMPOSIO_GET_TOOL_SCHEMAS":
       return "Getting ready";
+    case "COMPOSIO_MULTI_EXECUTE_TOOL":
+      return "Working with your apps";
     case "NOTION_CREATE_NOTION_PAGE":
     case "NOTION_CREATE_PAGE": {
       const title = str(args, "title", "name");
@@ -127,6 +172,8 @@ function known(slug: string, args: Args): string | null {
       return "Adding a row to the database";
     case "NOTION_QUERY_DATABASE":
     case "NOTION_FETCH_DATA":
+    case "NOTION_FETCH_ALL_BLOCK_CONTENTS":
+    case "NOTION_GET_PAGE":
       return "Reading your Notion";
     case "GMAIL_SEND_EMAIL": {
       const to = recipient(args);
@@ -138,16 +185,36 @@ function known(slug: string, args: Args): string | null {
     }
     case "GMAIL_REPLY_TO_THREAD":
       return "Writing a reply";
-    case "GMAIL_FETCH_EMAILS": {
-      const q = str(args, "query");
-      return q ? `Searching your inbox for ${quote(q)}` : "Checking your inbox";
-    }
+    case "GMAIL_FETCH_EMAILS":
+    case "GMAIL_LIST_THREADS":
+    case "GMAIL_SEARCH_PEOPLE":
+      return mailboxSearchLabel(str(args, "query", "q"));
     case "GMAIL_FETCH_MESSAGE_BY_MESSAGE_ID":
+    case "GMAIL_FETCH_MESSAGE_BY_THREAD_ID":
+    case "GMAIL_GET_ATTACHMENT":
       return "Reading an email";
+    case "GMAIL_ADD_LABEL_TO_EMAIL":
+    case "GMAIL_REMOVE_LABEL":
+      return "Updating your inbox";
+    case "OUTLOOK_OUTLOOK_LIST_MESSAGES":
+    case "OUTLOOK_OUTLOOK_SEARCH_MESSAGES":
+    case "OUTLOOK_LIST_MESSAGES":
+    case "OUTLOOK_SEARCH_MESSAGES":
+      return mailboxSearchLabel(str(args, "query", "q", "search"), "Checking Outlook");
+    case "OUTLOOK_OUTLOOK_GET_MESSAGE":
+    case "OUTLOOK_GET_MESSAGE":
+      return "Reading an email";
+    case "OUTLOOK_OUTLOOK_SEND_EMAIL":
+    case "OUTLOOK_SEND_EMAIL": {
+      const to = recipient(args);
+      return to ? `Sending the email to ${to}` : "Sending the email";
+    }
     case "GOOGLECALENDAR_FIND_FREE_SLOTS":
       return "Checking when you’re free";
     case "GOOGLECALENDAR_EVENTS_LIST":
     case "GOOGLECALENDAR_FIND_EVENT":
+    case "GOOGLECALENDAR_LIST_EVENTS":
+    case "GOOGLECALENDAR_GET_EVENT":
       return "Looking at your calendar";
     case "GOOGLECALENDAR_CREATE_EVENT": {
       const title = str(args, "summary", "title");
@@ -155,15 +222,31 @@ function known(slug: string, args: Args): string | null {
     }
     case "GOOGLECALENDAR_UPDATE_EVENT":
       return "Updating your calendar";
+    case "GOOGLECALENDAR_DELETE_EVENT":
+      return "Removing a calendar event";
     case "GOOGLEDOCS_CREATE_DOCUMENT":
     case "GOOGLEDOCS_CREATE_DOCUMENT_MARKDOWN": {
       const title = str(args, "title");
       return title ? `Creating the doc ${quote(title)}` : "Creating a doc";
     }
+    case "GOOGLEDOCS_GET_DOCUMENT_BY_ID":
+    case "GOOGLEDOCS_UPDATE_EXISTING_DOCUMENT":
+      return "Working on a doc";
     case "GOOGLESHEETS_CREATE_GOOGLE_SHEET1":
     case "GOOGLESHEETS_CREATE_SPREADSHEET": {
       const title = str(args, "title");
       return title ? `Creating the sheet ${quote(title)}` : "Creating a sheet";
+    }
+    case "GOOGLESHEETS_BATCH_GET":
+    case "GOOGLESHEETS_GET_SPREADSHEET_INFO":
+    case "GOOGLESHEETS_VALUES_GET":
+      return "Reading your sheet";
+    case "GOOGLEDRIVE_FIND_FILE":
+    case "GOOGLEDRIVE_LIST_FILES":
+    case "GOOGLEDRIVE_SEARCH_FILES": {
+      const q = str(args, "query", "q", "name");
+      if (q && !looksLikeSearchOperators(q)) return `Looking in Drive for ${quote(q)}`;
+      return "Looking through Drive";
     }
     case "SLACK_SEND_MESSAGE":
     case "SLACK_CHAT_POST_MESSAGE":
@@ -171,11 +254,27 @@ function known(slug: string, args: Args): string | null {
       const channel = str(args, "channel", "channel_name");
       return channel ? `Posting in ${channel.startsWith("#") || channel.startsWith("C") ? channel : `#${channel}`}` : "Posting in Slack";
     }
+    case "SLACK_FETCH_CONVERSATION_HISTORY":
+    case "SLACK_CONVERSATIONS_HISTORY":
+    case "SLACK_SEARCH_MESSAGES":
+      return "Reading Slack";
     case "GITHUB_CREATE_AN_ISSUE":
     case "GITHUB_CREATE_ISSUE": {
       const title = str(args, "title");
       return title ? `Opening the issue ${quote(title)}` : "Opening an issue";
     }
+    case "GITHUB_LIST_REPOSITORY_ISSUES":
+    case "GITHUB_LIST_ISSUES":
+    case "GITHUB_GET_A_REPOSITORY":
+    case "GITHUB_SEARCH_ISSUES_AND_PULL_REQUESTS":
+      return "Looking at GitHub";
+    case "LINEAR_CREATE_ISSUE": {
+      const title = str(args, "title");
+      return title ? `Creating ${quote(title)} in Linear` : "Creating an issue in Linear";
+    }
+    case "LINEAR_LIST_ISSUES":
+    case "LINEAR_SEARCH_ISSUES":
+      return "Looking through Linear";
     default:
       return null;
   }

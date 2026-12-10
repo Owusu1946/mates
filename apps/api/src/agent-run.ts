@@ -157,31 +157,25 @@ export function createAgentStream(run: AgentRuntime) {
                 const items = fallbackItems(toolkit, evidence);
                 if (!items.length && !run.emptyLookups.has(toolkit) && !scopes.length) continue;
                 const app = toolkit === "web" ? null : await run.appFor(toolkit);
+                const presented = scopes.length ? lookupCardPresentation(scopes, items.length) : null;
+                const showScope = Boolean(scopes.length && !items.length);
                 output.card(`results_${run.runId}_${toolkit}`, {
-                  kind: "results",
-                  phase: "done",
-                  ...(scopes.length ? lookupCardPresentation(scopes, items.length) : {}),
+                  ...(presented ?? { kind: "results" as const, phase: "done" as const }),
                   label: scopes.length
                     ? `${app?.name ?? toolkit} lookup`
                     : items.length
                       ? `${app?.name ?? toolkit} results`
                       : "Nothing found",
-                  detail: scopes.length
-                    ? lookupCardPresentation(scopes, items.length).detail
+                  detail: showScope && presented
+                    ? presented.detail
                     : items.length
-                      ? "From the records checked for this request."
+                      ? undefined
                       : "No matching records were returned for this search.",
-                  ...(scopes.length ? { lookupScopes: scopes } : {}),
+                  ...(showScope ? { lookupScopes: scopes } : {}),
                   toolkit,
                   name: app?.name,
                   logo: app?.logo,
                   items,
-                  followUps: [
-                    {
-                      label: "Refine search",
-                      prompt: `Refine the previous ${app?.name ?? toolkit} search.`,
-                    },
-                  ],
                 });
               }
               if (run.ledger.size)

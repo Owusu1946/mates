@@ -20,9 +20,18 @@ describe("step labels", () => {
 
   it("includes who an email goes to and what an event is", () => {
     expect(describeStep("GMAIL_SEND_EMAIL", { recipient_email: "ama@example.com" })).toBe("Sending the email to ama@example.com");
-    expect(describeStep("GMAIL_FETCH_EMAILS", { query: "from:airline" })).toBe("Searching your inbox for “from:airline”");
+    expect(describeStep("GMAIL_FETCH_EMAILS", { query: "from:airline" })).toBe("Checking mail from airline");
+    expect(describeStep("GMAIL_FETCH_EMAILS", { query: "is:unread newer_than:3d -category:promotions" })).toBe("Checking recent unread mail");
+    expect(describeStep("GMAIL_FETCH_EMAILS", { query: "visa appointment" })).toBe("Searching your inbox for “visa appointment”");
     expect(describeStep("GOOGLECALENDAR_CREATE_EVENT", { summary: "Flight to Zanzibar" })).toBe("Adding “Flight to Zanzibar” to your calendar");
     expect(describeStep("SLACK_SEND_MESSAGE", { channel: "launch" })).toBe("Posting in #launch");
+  });
+
+  it("never surfaces raw mailbox search operators in the status line", () => {
+    expect(describeStep("GMAIL_FETCH_EMAILS", { query: "is:unread" })).toBe("Checking unread mail");
+    expect(describeStep("GMAIL_FETCH_EMAILS", { query: "is:starred" })).toBe("Checking starred mail");
+    expect(describeStep("GMAIL_FETCH_EMAILS", { query: "from:ama@example.com OR to:ama@example.com newer_than:30d" })).toBe("Searching your inbox");
+    expect(describeStep("OUTLOOK_OUTLOOK_LIST_MESSAGES", { query: "is:unread" })).toBe("Checking unread mail");
   });
 
   it("reads any other tool as verb, object and app", () => {
