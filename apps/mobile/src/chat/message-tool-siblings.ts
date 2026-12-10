@@ -8,7 +8,7 @@ function workflowCard(part: MessagePart): WorkflowCard | undefined {
 }
 
 /** Another tool in the same message already surfaced lookup rows (email, Drive, etc.). */
-export function messageHasLookupItems(parts: MessagePart[], skipToolCallId?: string) {
+export function messageHasLookupItems(parts: readonly MessagePart[], skipToolCallId?: string) {
   for (const part of parts) {
     if (part.type !== "tool-call" || (skipToolCallId && part.toolCallId === skipToolCallId)) continue;
     const card = workflowCard(part);
@@ -21,7 +21,7 @@ export function messageHasLookupItems(parts: MessagePart[], skipToolCallId?: str
 
 export type AppPageThreadMode = "compact" | "teaser";
 
-export function appPageThreadMode(parts: MessagePart[], toolCallId: string | undefined, card: WorkflowCard): AppPageThreadMode {
+export function appPageThreadMode(parts: readonly MessagePart[], toolCallId: string | undefined, card: WorkflowCard): AppPageThreadMode {
   if (card.kind !== "page" || card.page?.format !== "app") return "compact";
   return messageHasLookupItems(parts, toolCallId) ? "teaser" : "compact";
 }

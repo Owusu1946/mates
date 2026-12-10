@@ -273,8 +273,14 @@ export function MatesList({ open, query, colors, onSelect }: { open: boolean; qu
   const openChat = (id: string) => {
     markChatNavigation();
     Keyboard.dismiss();
-    void aui.threads.switchToThread(id);
-    onSelect();
+    void (async () => {
+      try {
+        await aui.threads.switchToThread(id);
+        onSelect();
+      } catch {
+        Alert.alert("Couldn’t open chat", "Please try again.");
+      }
+    })();
   };
 
   if (!chats.data) {
