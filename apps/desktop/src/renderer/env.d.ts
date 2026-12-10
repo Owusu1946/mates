@@ -78,6 +78,13 @@ interface Window {
       removeFolder(projectId: string): Promise<{ projectId: string; name: string; path: string }[]>;
       /** A folder project on this computer: where it is, and its branch when it's a Git repo. */
       folderInfo(projectId: string): Promise<{ path: string; branch: string | null } | null>;
+      /** A Git folder's diff for one source (main/code/CodeDiff.ts); `base` names the branch a branch is compared with. */
+      diff(
+        projectId: string,
+        source: { kind: "run"; runId: string } | { kind: "uncommitted" } | { kind: "branch" } | { kind: "commit"; sha: string },
+      ): Promise<{ files: { path: string; patch: string; additions?: number; deletions?: number }[]; truncated: boolean; base: string | null } | { error: string }>;
+      /** The branch's commits since it left its base, newest first. */
+      commits(projectId: string): Promise<{ commits: { sha: string; subject: string; committedAt: string }[]; truncated: boolean }>;
     };
     setDesktopPrefs(prefs: { openAtLogin: boolean; startHidden: boolean; keepRunning: boolean; summonShortcut: string; notch: boolean }): void;
 

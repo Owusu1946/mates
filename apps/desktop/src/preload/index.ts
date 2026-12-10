@@ -96,6 +96,8 @@ contextBridge.exposeInMainWorld("mates", {
     addFolder: (folder: { projectId: string; name: string; path: string }) => ipcRenderer.invoke("mates:code-folder-add", folder),
     removeFolder: (projectId: string) => ipcRenderer.invoke("mates:code-folder-remove", projectId),
     folderInfo: (projectId: string) => ipcRenderer.invoke("mates:code-folder-info", projectId),
+    diff: (projectId: string, source: unknown) => ipcRenderer.invoke("mates:code-diff", projectId, source),
+    commits: (projectId: string) => ipcRenderer.invoke("mates:code-commits", projectId),
   },
   setDesktopPrefs: (prefs: unknown) => ipcRenderer.send("mates:desktop-prefs", prefs),
   /** Native notifications (main/app/DesktopNotifications.ts) and the badge (main/app/DesktopBadge.ts). */

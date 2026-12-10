@@ -10,6 +10,8 @@ import type { CodeFrame, FolderStart, RunStart } from "./host/run.ts";
 import { folderFor, folderName, opencodePackage, parseLinkedFolders, parseLinkedRepos, repoFromRemote, safeBranch, type LinkedFolder, type LinkedRepo } from "./CodeRepos.logic.ts";
 import { exec } from "./host/proc.ts";
 import { undoFolderRun } from "./host/undo.ts";
+import { readCommits, readDiff } from "./CodeDiff.ts";
+import { parseDiffSource } from "./CodeDiff.logic.ts";
 
 /**
  * Coding on this computer (docs/desktop/coding.md, PR 4): the repos you've linked to folders, and
@@ -230,6 +232,18 @@ export function installCodeHost({ send, isApp }: { send: (frame: unknown) => voi
     const head = await exec("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd: folder.path, timeoutMs: 5_000 });
     const branch = head.code === 0 ? head.stdout.trim() : "";
     return { path: folder.path, branch: branch && branch !== "HEAD" ? branch : null };
+  });
+  // The diff panel's sources for a Git folder: a run, what isn't committed, the branch, a commit.
+  Electron.ipcMain.handle("mates:code-diff", async (event, projectId: unknown, value: unknown) => {
+    const folder = isApp(event) ? folders.find((entry) => entry.projectId === projectId) : undefined;
+    const source = parseDiffSource(value);
+    if (!folder || !source || !NodeFS.existsSync(folder.path)) return { error: "FOLDER_GONE" };
+    return readDiff(folder.path, source).catch((error: unknown) => ({ error: error instanceof Error ? error.message : "DIFF_FAILED" }));
+  });
+  Electron.ipcMain.handle("mates:code-commits", async (event, projectId: unknown) => {
+    const folder = isApp(event) ? folders.find((entry) => entry.projectId === projectId) : undefined;
+    if (!folder || !NodeFS.existsSync(folder.path)) return { commits: [], truncated: false };
+    return readCommits(folder.path).catch(() => ({ commits: [], truncated: false }));
   });
   Electron.ipcMain.handle("mates:code-folder-add", (event, value: unknown) => {
     const { projectId, name, path } = (value ?? {}) as Record<string, unknown>;
