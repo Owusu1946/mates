@@ -680,6 +680,7 @@ function ChatMessage() {
     state.message.content.some((part) => part.type !== "text" || part.text.trim().length > 0),
   );
   const hasText = useAuiState((state) => state.message.content.some((part) => part.type === "text" && part.text.trim().length > 0));
+  const parts = useAuiState((state) => state.message.content);
   const limit = limitError(useAuiState((state) => state.message.status));
   const cancelled = useAuiState((state) => state.message.status?.type === "incomplete" && state.message.status.reason === "cancelled");
   const colors = useChatColors();
@@ -694,6 +695,7 @@ function ChatMessage() {
     });
   }, [getToken, runId, user, hasText]);
   if (user && routineTitle) return <RoutineMarker title={routineTitle} at={createdAt} />;
+  const assistantOrdered = !user && !editing && hasContent;
   return (
     <MessagePrimitive.Root
       style={{
@@ -718,18 +720,39 @@ function ChatMessage() {
             paddingVertical: user ? 12 : 2,
           }}
         >
-          <MessagePrimitive.Content
-            renderToolCall={ToolCallPart}
-            renderText={({ part }) =>
-              morningBrief ? (
-                <MorningBriefCard brief={morningBrief} />
-              ) : user ? (
-                <UserText text={part.text} />
-              ) : (
-                <View onLayout={onTextLayout}><RichText colors={richColors}>{part.text}</RichText></View>
-              )
-            }
-          />
+          {assistantOrdered ? (
+            <>
+              {parts
+                .filter((part): part is Extract<typeof part, { type: "text" }> => part.type === "text")
+                .map((part, index) =>
+                  morningBrief ? (
+                    index === 0 ? <MorningBriefCard key="morning-brief" brief={morningBrief} /> : null
+                  ) : part.text.trim() ? (
+                    <View key={`text-${index}`} onLayout={onTextLayout}>
+                      <RichText colors={richColors}>{part.text}</RichText>
+                    </View>
+                  ) : null,
+                )}
+              {parts.map((part, index) =>
+                part.type === "tool-call" ? (
+                  <ToolCallPart key={part.toolCallId ?? `tool-${index}`} part={part} />
+                ) : null,
+              )}
+            </>
+          ) : (
+            <MessagePrimitive.Content
+              renderToolCall={ToolCallPart}
+              renderText={({ part }) =>
+                morningBrief ? (
+                  <MorningBriefCard brief={morningBrief} />
+                ) : user ? (
+                  <UserText text={part.text} />
+                ) : (
+                  <View onLayout={onTextLayout}><RichText colors={richColors}>{part.text}</RichText></View>
+                )
+              }
+            />
+          )}
         </View>
       )}
       {!user && <ThinkingIndicator />}

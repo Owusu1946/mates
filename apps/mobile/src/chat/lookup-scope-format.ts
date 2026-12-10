@@ -55,3 +55,10 @@ export function lookupEmptyState(scopes: LookupScope[] | undefined) {
     returned: { title: "Response received", detail: "No verified records are displayed in this card. Check the scope details." },
   })[scopeOutcome(scopes)];
 }
+
+/** Happy-path results already show the records; the audit panel is for empty / failed / partial checks. */
+export function shouldShowLookupScope(scopes: LookupScope[] | undefined, itemCount: number) {
+  if (!scopes?.length) return false;
+  if (itemCount > 0) return false;
+  return true;
+}

@@ -2,7 +2,7 @@ import { useAui, useAuiState } from "@assistant-ui/react-native";
 import type { WorkflowCard } from "@expojet/api-contract";
 import * as Linking from "expo-linking";
 import { useEffect, useRef, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { AppLogo } from "../connections/app-connection";
 import { useTheme } from "../theme/provider";
 import { ChatIcon } from "./chat-icon";
@@ -14,13 +14,18 @@ import { appResultSubtitle } from "./app-result-format";
 import { MateAvatar } from "../mates/mate-avatar";
 import { useMates } from "../mates/data";
 import { LookupScopeDetails } from "./lookup-scope-details";
-import { lookupEmptyState } from "./lookup-scope-format";
+import { lookupEmptyState, shouldShowLookupScope } from "./lookup-scope-format";
+import { useChatColors } from "./chat-colors";
 
 export function AppResponseCard({ state }: { state: WorkflowCard }) {
   const { isDark } = useTheme();
+  const colors = useChatColors();
   const mates = useMates();
   const aui = useAui();
   const running = useAuiState((s) => s.thread.isRunning);
+  const hasAnswer = useAuiState((s) =>
+    s.message.content.some((part) => part.type === "text" && part.text.trim().length > 0),
+  );
   const [choice, setChoice] = useState<string | null>(null);
   const [linkError, setLinkError] = useState<string | null>(null);
   const submitted = useRef(false);
@@ -35,6 +40,8 @@ export function AppResponseCard({ state }: { state: WorkflowCard }) {
   const emails = isEmailResult(state.toolkit, items);
   const correctedEmailLabel = emails && state.toolkit !== "gmail";
   const empty = lookupEmptyState(state.lookupScopes);
+  const showScope = shouldShowLookupScope(state.lookupScopes, items.length);
+  const showFollowUps = !running && hasAnswer && !!state.followUps?.length;
   const foreground = isDark ? "#fafafa" : "#18181b";
   const muted = isDark ? "#a1a1aa" : "#71717a";
   const border = isDark ? "#353538" : "#e9e9ec";
@@ -44,6 +51,8 @@ export function AppResponseCard({ state }: { state: WorkflowCard }) {
     lineHeight: 20,
     color: muted,
   };
+  // Answer first: wait for prose before surfacing result chrome mid-stream.
+  if (state.kind === "results" && running && !hasAnswer) return null;
   return (
     <View style={{ width: "100%", gap: 12, marginVertical: 10 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
@@ -61,8 +70,8 @@ export function AppResponseCard({ state }: { state: WorkflowCard }) {
           {correctedEmailLabel ? "Emails" : state.label}
         </Text>
       </View>
-      {!!state.detail && state.detail !== "From the records checked for this request." && <Text style={text}>{state.detail}</Text>}
-      {!!state.lookupScopes?.length && <LookupScopeDetails scopes={state.lookupScopes} />}
+      {!!state.detail && showScope && <Text style={text}>{state.detail}</Text>}
+      {showScope && !!state.lookupScopes?.length && <LookupScopeDetails scopes={state.lookupScopes} />}
       {state.kind === "choice" ? (
         state.options?.map((option) => (
           <Pressable
@@ -221,34 +230,29 @@ export function AppResponseCard({ state }: { state: WorkflowCard }) {
               {linkError}
             </Text>
           )}
-          {!!state.followUps?.length && (
-            <View style={{ gap: 8, marginTop: 2 }}>
-              <Text style={{ ...text, fontSize: 12 }}>What next?</Text>
+          {showFollowUps && (
+            <View style={{ gap: 10, marginTop: 4 }}>
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                {state.followUps.map((action) => (
+                {state.followUps!.map((action) => (
                   <Pressable
                     key={action.label}
                     accessibilityRole="button"
-                    disabled={running}
+                    accessibilityLabel={action.label}
                     onPress={() => aui.thread.composer().setText(action.prompt)}
                     style={({ pressed }) => ({
-                      paddingHorizontal: 13,
-                      paddingVertical: 10,
-                      borderRadius: 18,
-                      borderWidth: 1,
-                      borderColor: border,
-                      backgroundColor: pressed
-                        ? isDark
-                          ? "#303034"
-                          : "#f4f4f5"
-                        : "transparent",
-                      opacity: running ? 0.5 : 1,
+                      paddingHorizontal: 14,
+                      paddingVertical: 11,
+                      borderRadius: 20,
+                      borderCurve: "continuous",
+                      borderWidth: StyleSheet.hairlineWidth,
+                      borderColor: colors.border,
+                      backgroundColor: pressed ? colors.muted : colors.composer,
                     })}
                   >
                     <Text
                       style={{
                         fontFamily: "DMSans_500Medium",
-                        fontSize: 13,
+                        fontSize: 14,
                         color: foreground,
                       }}
                     >

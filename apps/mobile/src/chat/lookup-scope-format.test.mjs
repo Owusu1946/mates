@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { lookupEmptyState, scopeRows, scopeSummary } from "./lookup-scope-format.ts";
+import { lookupEmptyState, scopeRows, scopeSummary, shouldShowLookupScope } from "./lookup-scope-format.ts";
 
 const scope = { id: "read1", toolkit: "gmail", checkedAt: "2026-12-05T14:00:00Z", coverage: "limited", outcome: "empty", query: "is:unread", limit: 20 };
 
@@ -26,6 +26,12 @@ test("scope shows the selected label and range without crashing on an unknown ti
 
 test("old saved cards keep their existing empty-state presentation", () => {
   assert.equal(lookupEmptyState(undefined).title, "Nothing found");
+});
+
+test("lookup scope stays hidden when results already show records", () => {
+  assert.equal(shouldShowLookupScope([scope], 3), false);
+  assert.equal(shouldShowLookupScope([scope], 0), true);
+  assert.equal(shouldShowLookupScope(undefined, 0), false);
 });
 
 test("scope shows mailbox label filters and the requested place area", () => {
