@@ -1,5 +1,5 @@
 import type { ComposerEditorHandle } from "../chat/ComposerEditor.tsx";
-import { useMemo, useState, type Ref } from "react";
+import { useEffect, useMemo, useState, type Ref } from "react";
 import { ChatComposer } from "../chat/ChatComposer.tsx";
 import { PanelBoundary } from "../components/PanelBoundary.tsx";
 import { Button } from "../components/ui/Button.tsx";
@@ -9,12 +9,15 @@ import { useCodeRun } from "../remote/code.ts";
 import { ContextTray, PermissionControl } from "./ContextStrip.tsx";
 import { shouldShowContextStrip, type PermissionMode } from "./contextStrip.logic.ts";
 import { DiffPanel, type DiffStyle } from "./DiffPanel.tsx";
+import { DiffSourcePicker } from "./DiffSourcePicker.tsx";
+import { emptyText, THIS_RUN, type DiffSource } from "./diffSource.logic.ts";
 import { isActive, liveRun, runStatusOf } from "./liveRun.logic.ts";
 import { RightPanel } from "./RightPanel.tsx";
 import { RunHeader } from "./RunHeader.tsx";
 import type { RunRow } from "./runItems.ts";
 import { RunTimeline } from "./RunTimeline.tsx";
 import { TerminalDrawer } from "./TerminalDrawer.tsx";
+import { useDiffSource } from "./useDiffSource.ts";
 import { useFolderInfo } from "./useFolderInfo.ts";
 
 export type CodePanels = { diff: boolean; terminal: boolean; diffStyle: DiffStyle; wrap: boolean; focusPath: string | null };
@@ -65,6 +68,15 @@ export function RunView({ runId, row, placeName, mate, panels, onPanels, draft, 
     }
   };
   const folder = useFolderInfo(row && row.where === "this PC" && !row.placeId.startsWith("repo:") ? row.placeId : null);
+  // A Git folder on this computer can show more than this run: what isn't committed, the branch, a commit.
+  const gitProject = row && folder?.branch ? row.placeId : null;
+  const [picked, setPicked] = useState<{ runId: string; source: DiffSource }>({ runId, source: THIS_RUN });
+  const source = gitProject && picked.runId === runId ? picked.source : THIS_RUN;
+  const folderDiff = useDiffSource({ projectId: gitProject, runId, source, enabled: workbench && panels.diff, runDone: run.status === "done" });
+  const [base, setBase] = useState<string | null>(null);
+  useEffect(() => {
+    if (folderDiff.diff && source.kind === "branch") setBase(folderDiff.diff.base);
+  }, [folderDiff.diff, source.kind]);
   const showStrip = workbench && row !== undefined && shouldShowContextStrip({ isNewRun: false, isGitRepo: Boolean(folder?.branch), place: row.where });
 
   const attempt = async (work: () => Promise<unknown>) => {
@@ -148,7 +160,12 @@ export function RunView({ runId, row, placeName, mate, panels, onPanels, draft, 
       <RightPanel open={workbench && panels.diff} tabs={[{ id: "diff", label: "Diff", icon: "columns" }]} active="diff" onClose={() => onPanels({ diff: false })}>
         <PanelBoundary key={runId}>
         <DiffPanel
-          patches={view.patches}
+          patches={folderDiff.diff?.patches ?? (source.kind === "run" ? view.patches : [])}
+          source={gitProject ? <DiffSourcePicker projectId={gitProject} source={source} base={base} onSource={(next) => setPicked({ runId, source: next })} /> : undefined}
+          fromGit={folderDiff.diff !== null}
+          loading={folderDiff.loading && source.kind !== "run"}
+          empty={emptyText(source, base)}
+          notice={folderDiff.error ?? (folderDiff.diff?.truncated ? "This diff is long: showing its first 1,000 files." : null)}
           focusPath={panels.focusPath}
           diffStyle={panels.diffStyle}
           wrap={panels.wrap}
