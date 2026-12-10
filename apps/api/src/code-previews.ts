@@ -1,12 +1,12 @@
 import { createHmac } from "node:crypto";
 import { appScript, PROJECT_FILE, readProjectConfig } from "@muse-clone/code-templates";
-import { and, desc, eq, inArray, lt } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, lt, notInArray } from "drizzle-orm";
 import { findProject, projectsAvailable } from "./code-projects.js";
 import { attachComputer, bootComputer, type Computer } from "./computer.js";
 import { getDb } from "./db/client.js";
 import { callPc } from "./pc/pc-call.js";
 import { PcError } from "./pc/pc-link.logic.js";
-import { codePreviews, type CodePreviewStatus } from "./db/schema.js";
+import { codePreviews, codeRuns, type CodePreviewStatus, type CodeRunStatus } from "./db/schema.js";
 import { PREVIEW_GATE_SCRIPT } from "./preview-gate.js";
 import { BROWSER_PORT, PREVIEW_BROWSER_SCRIPT, type BrowserAnswer, type BrowserCommand } from "./preview-browser.js";
 import { userPlan } from "./usage/gate.js";
@@ -32,6 +32,8 @@ export const PREVIEW_MS = 30 * 60_000;
 /** How long the app may take to answer after it starts. */
 const ANSWER_MS = 2 * 60_000;
 const ACTIVE: CodePreviewStatus[] = ["starting", "live"];
+/** A run still working: its changes aren't in the project yet. */
+const RUN_ACTIVE: CodeRunStatus[] = ["queued", "cloning", "coding", "checking", "pushing"];
 
 type Preview = typeof codePreviews.$inferSelect;
 
@@ -65,7 +67,7 @@ export const previewTool = {
   function: {
     name: "cooper_project_preview",
     description:
-      "Run one of the user's coding projects so they can open it: starts the project's app in the mates' cloud and returns a private link that works for 30 minutes. A folder on their computer runs there instead and opens in a Mates window on that computer. Use when they want to see or try what was built. restart: true picks up changes saved since it started.",
+      "Run one of the user's coding projects so they can open it: starts the project's app in the mates' cloud and returns a private link that works for 30 minutes. A folder on their computer runs there instead and opens in a Mates window on that computer. Use when they want to see or try what was built. It starts again by itself when a run has changed the project since; restart: true starts it again anyway.",
     parameters: {
       type: "object",
       additionalProperties: false,
@@ -185,7 +187,11 @@ export async function startPreview(userId: string, raw: { project?: unknown; res
   if (raw.restart === true) await stopPreview(userId, project.id, deps);
 
   const [running] = await getDb().select().from(codePreviews).where(and(eq(codePreviews.projectId, project.id), inArray(codePreviews.status, ACTIVE)));
-  if (running) return { preview: view(running), project: project.name };
+  // A run that ended (or was undone) since the app started changed files it can't see: its sandbox
+  // mounted the project as it was then (Modal mounts a volume's state at boot). Start it again.
+  const stale = running !== undefined && (await changedSince(project.id, running.startedAt));
+  if (stale) await stopPreview(userId, project.id, deps);
+  else if (running) return { preview: view(running), project: project.name };
   const [preview] = await getDb()
     .insert(codePreviews)
     .values({ clerkUserId: userId, projectId: project.id, endsAt: new Date(deps.now() + PREVIEW_MS) })
@@ -199,6 +205,16 @@ export async function startPreview(userId: string, raw: { project?: unknown; res
     return { preview: view(preview), project: project.name };
   }
   return { preview: view(await launching), project: project.name };
+}
+
+/** Whether a run in the project ended, or was undone, after `since`. */
+async function changedSince(projectId: string, since: Date) {
+  const [run] = await getDb()
+    .select({ id: codeRuns.id })
+    .from(codeRuns)
+    .where(and(eq(codeRuns.projectId, projectId), notInArray(codeRuns.status, RUN_ACTIVE), gt(codeRuns.updatedAt, since)))
+    .limit(1);
+  return run !== undefined;
 }
 
 /** What to tell the user when their computer didn't run the app, for each reason it gives. */
