@@ -136,6 +136,7 @@ export function RunView({ runId, row, placeName, mate, panels, onPanels, draft, 
             state={view}
             mate={mate}
             onAnswer={(approvalId, allow) => void attempt(() => run.answer(approvalId, allow))}
+            working={active}
             onOpenFile={workbench ? (path) => onPanels({ diff: true, focusPath: path }) : undefined}
             composer={
               <ChatComposer

@@ -15,11 +15,13 @@ type RunTimelineProps = {
   composer: ReactNode;
   onAnswer: (approvalId: string, allow: boolean) => void;
   onOpenFile?: (path: string) => void;
+  /** The run is going: between steps (and before the first) the timeline says so, never goes quiet. */
+  working?: boolean;
 };
 
 const settled = "[content-visibility:auto] [contain-intrinsic-size:auto_3rem]";
 
-export function RunTimeline({ runId, state, mate, composer, onAnswer, onOpenFile }: RunTimelineProps) {
+export function RunTimeline({ runId, state, mate, composer, onAnswer, onOpenFile, working = false }: RunTimelineProps) {
   const { items, live } = state;
   const lastItem = items.at(-1);
   const content = `${items.length}:${live?.steps.length ?? -1}:${live?.current?.id ?? ""}`;
@@ -56,6 +58,11 @@ export function RunTimeline({ runId, state, mate, composer, onAnswer, onOpenFile
           <div key={item.id}>{renderItem(item)}</div>
         ))}
         {live && <LiveWorkGroup key={live.id} group={live} />}
+        {working && !live && lastItem?.type !== "approval" && (
+          <div className="flex min-h-6 animate-fade items-center px-0.5 text-sm" role="status">
+            <span className="live-shine">{items.some((item) => item.type === "work") ? "Working…" : "Getting ready…"}</span>
+          </div>
+        )}
       </div>
     </TimelineViewport>
   );

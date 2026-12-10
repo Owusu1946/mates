@@ -89,7 +89,7 @@ export default function RunScreen() {
               {view.live.current && <ShimmerText text={stepTitle(view.live.current)} active style={{ fontFamily: "DMSans_500Medium", fontSize: 14 }} />}
             </View>
           )}
-          {active && !view.live && !view.waitingOn && <ShimmerText text="Getting started" active style={{ fontFamily: "DMSans_500Medium", fontSize: 14 }} />}
+          {active && !view.live && !view.waitingOn && <ShimmerText text={view.items.some((item) => item.type === "work") ? "Working…" : "Getting ready…"} active style={{ fontFamily: "DMSans_500Medium", fontSize: 14 }} />}
         </ScrollView>
       )}
 
