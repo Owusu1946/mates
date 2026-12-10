@@ -1,5 +1,5 @@
 import { permissionModeOf } from "../code/contextStrip.logic.ts";
-import { runStatusOf } from "../code/liveRun.logic.ts";
+import { runStatusOf } from "@muse-clone/code-core/timeline";
 import type { CodePlace, RunRow } from "../code/runItems.ts";
 
 /** What the API lists (GET /v1/code-projects and /v1/code-runs). */

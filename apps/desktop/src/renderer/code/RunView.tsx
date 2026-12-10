@@ -11,7 +11,7 @@ import { shouldShowContextStrip, type PermissionMode } from "./contextStrip.logi
 import { DiffPanel, type DiffStyle } from "./DiffPanel.tsx";
 import { DiffSourcePicker } from "./DiffSourcePicker.tsx";
 import { emptyText, THIS_RUN, type DiffSource } from "./diffSource.logic.ts";
-import { isActive, liveRun, runStatusOf } from "./liveRun.logic.ts";
+import { isActive, liveRun, runStatusOf } from "@muse-clone/code-core/timeline";
 import { RightPanel } from "./RightPanel.tsx";
 import { RunHeader } from "./RunHeader.tsx";
 import type { RunRow } from "./runItems.ts";

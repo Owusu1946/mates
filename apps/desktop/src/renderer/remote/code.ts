@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "../auth/account.ts";
 import { DEFAULT_PERMISSION_MODE, type PermissionMode } from "../code/contextStrip.logic.ts";
-import { isActive } from "../code/liveRun.logic.ts";
+import { isActive } from "@muse-clone/code-core/timeline";
 import { apiFetch, read } from "../lib/api.ts";
 import { codeKey, codePlaces, type ApiProject, type ApiRun } from "./code.logic.ts";
 

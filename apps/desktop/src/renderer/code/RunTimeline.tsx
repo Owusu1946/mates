@@ -3,7 +3,7 @@ import { MessageRow } from "../chat/MessageRow.tsx";
 import { TimelineViewport } from "../chat/TimelineViewport.tsx";
 import type { Mate } from "../data/sampleCrew.ts";
 import { ChangedFilesCard } from "./ChangedFilesCard.tsx";
-import type { LiveRun } from "./liveRun.logic.ts";
+import type { LiveRun } from "@muse-clone/code-core/timeline";
 import type { RunItem } from "./runItems.ts";
 import { ToolApprovalRow } from "./ToolApprovalRow.tsx";
 import { LiveWorkGroup, WorkGroup } from "./WorkGroup.tsx";
