@@ -9,3 +9,4 @@ export { isActive, liveRun, runStatusOf, type LiveRun } from "./live.ts";
 export { runLine, shortDuration, type RunLine, type RunLineTone } from "./line.ts";
 export { patchFileStat, patchStat, type FileStat } from "./patch.ts";
 export { formatElapsed, groupSummary } from "./summary.ts";
+export { activityUrl, buildActivity, DEFAULT_ESTIMATE_MS, estimateFrom, ringInterval, ringValue, type ActivityTone, type BuildActivityProps } from "./activity.ts";
