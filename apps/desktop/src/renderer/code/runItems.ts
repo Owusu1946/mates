@@ -35,7 +35,7 @@ export type LiveGroup = { id: string; startedAt: number; steps: Step[]; current:
 export type RunStatus = "working" | "waiting" | "done" | "ready" | "failed";
 
 /** A run in a list: the sidebar's and a project page's rows. */
-export type RunRow = { id: string; title: string; placeId: string; branch: string; where: "this PC" | "cloud"; pr: number | null; status: RunStatus; permissionMode: PermissionMode; createdAt: string };
+export type RunRow = { id: string; title: string; placeId: string; branch: string; where: "this PC" | "cloud"; pr: number | null; status: RunStatus; permissionMode: PermissionMode; undone: boolean; createdAt: string };
 
 /** Where runs happen: a project (a folder on your computer or in the cloud) or a GitHub repo. */
 export type CodePlace = { id: string; name: string; where: "this PC" | "cloud"; kind: "project" | "repo" };

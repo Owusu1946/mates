@@ -129,7 +129,7 @@ export async function startCodeRun(userId: string, chatId: string | null, raw: {
 }
 
 /** A run as a list shows it (the desktop's sidebar): what it is, where it runs, and where it stands. */
-export type CodeRunRow = { id: string; title: string; repo: string; projectId: string | null; branch: string; status: CodeRunStatus; place: "computer" | "cloud"; permissionMode: CodeRun["permissionMode"]; pr: number | null; createdAt: string; updatedAt: string };
+export type CodeRunRow = { id: string; title: string; repo: string; projectId: string | null; branch: string; status: CodeRunStatus; place: "computer" | "cloud"; permissionMode: CodeRun["permissionMode"]; pr: number | null; undone: boolean; createdAt: string; updatedAt: string };
 
 export const runRow = (run: CodeRun): CodeRunRow => ({
   id: run.id,
@@ -141,6 +141,7 @@ export const runRow = (run: CodeRun): CodeRunRow => ({
   place: run.deviceId ? "computer" : "cloud",
   permissionMode: run.permissionMode,
   pr: run.prNumber,
+  undone: Boolean(run.undoneAt),
   createdAt: run.createdAt.toISOString(),
   updatedAt: run.updatedAt.toISOString(),
 });
@@ -481,8 +482,10 @@ export async function executeCodeRun(id: string, signal: AbortSignal, deps: RunD
       if (saved.code !== 0) throw new RunFailure("The project’s files couldn’t be saved.");
       const stat = (await computer.run(`git diff --stat ${start}..HEAD`)).output;
       const summary = await deps.summarise(run.task, stat, coderNotes, { userId: run.clerkUserId, source: "code", ref: run.id });
+      // Where it started and ended, so it can be undone (code-undo.ts).
+      const end = (await computer.run("git rev-parse HEAD")).output.trim();
       await log.flush();
-      await update({ status: "done", notes, summary: `${title}\n${summary}` });
+      await update({ status: "done", notes, summary: `${title}\n${summary}`, startCommit: start, endCommit: end });
       return;
     }
     log.add(`Pushing ${run.branch}`);

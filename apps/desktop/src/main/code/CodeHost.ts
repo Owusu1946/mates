@@ -9,6 +9,7 @@ import type { HostMessage, HostReply } from "./host/index.ts";
 import type { CodeFrame, FolderStart, RunStart } from "./host/run.ts";
 import { folderFor, folderName, opencodePackage, parseLinkedFolders, parseLinkedRepos, repoFromRemote, safeBranch, type LinkedFolder, type LinkedRepo } from "./CodeRepos.logic.ts";
 import { exec } from "./host/proc.ts";
+import { undoFolderRun } from "./host/undo.ts";
 
 /**
  * Coding on this computer (docs/desktop/coding.md, PR 4): the repos you've linked to folders, and
@@ -165,6 +166,16 @@ export function installCodeHost({ send, isApp }: { send: (frame: unknown) => voi
         const { projectId, command } = (params ?? {}) as { projectId?: unknown; command?: unknown };
         if (typeof projectId !== "string" || !command || typeof command !== "object") throw new Error("BAD_COMMAND");
         return appPreviews.browse(projectId, command as PreviewCommand);
+      },
+    ],
+    [
+      // Undoes a finished run in a folder you added: only its own changes, never yours since.
+      "code.undo",
+      (params) => {
+        const folder = folderOf(params);
+        const runId = (params as { runId?: unknown })?.runId;
+        if (typeof runId !== "string" || !/^[0-9a-f-]{36}$/i.test(runId)) throw new Error("BAD_RUN");
+        return undoFolderRun(folder.path, runId);
       },
     ],
     ["code.cancel", (params) => void (host && post({ type: "cancel", runId: String((params as { runId?: unknown })?.runId ?? "") }))],

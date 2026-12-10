@@ -102,6 +102,12 @@ export function useCodeRun(runId: string) {
     steer: (text: string) => post("/messages", { text }, "Your message didn’t reach the coder."),
     stop: () => post("/cancel", {}, "Couldn’t stop the run."),
     answer: (requestId: string, allow: boolean) => post(`/approvals/${encodeURIComponent(requestId)}`, { decision: allow ? "accept" : "decline" }, "Your answer didn’t reach the coder."),
+    /** Puts back the run's changes; answers with the files restored and the ones kept because they changed since. */
+    undo: async () => {
+      const result = (await post("/undo", {}, "The changes couldn’t be undone.")) as { restored: string[]; kept: string[] };
+      void client.invalidateQueries({ queryKey: codeKey(userId) });
+      return result;
+    },
   };
 }
 
