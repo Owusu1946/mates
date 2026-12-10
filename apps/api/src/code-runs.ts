@@ -481,8 +481,10 @@ export async function executeCodeRun(id: string, signal: AbortSignal, deps: RunD
       if (saved.code !== 0) throw new RunFailure("The project’s files couldn’t be saved.");
       const stat = (await computer.run(`git diff --stat ${start}..HEAD`)).output;
       const summary = await deps.summarise(run.task, stat, coderNotes, { userId: run.clerkUserId, source: "code", ref: run.id });
+      // Where it started and ended, so it can be undone (code-undo.ts).
+      const end = (await computer.run("git rev-parse HEAD")).output.trim();
       await log.flush();
-      await update({ status: "done", notes, summary: `${title}\n${summary}` });
+      await update({ status: "done", notes, summary: `${title}\n${summary}`, startCommit: start, endCommit: end });
       return;
     }
     log.add(`Pushing ${run.branch}`);
