@@ -31,7 +31,7 @@ export const resultSchema = z.object({
         prompt: z.string().min(1).max(400),
       }),
     )
-    .max(3),
+    .max(2),
 });
 export const presentationTool = {
   type: "function" as const,
