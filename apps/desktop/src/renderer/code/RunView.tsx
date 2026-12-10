@@ -118,7 +118,7 @@ export function RunView({ runId, row, placeName, mate, panels, onPanels, draft, 
         {run.error && !run.items.length ? (
           <p className="m-auto max-w-72 text-center text-sm text-ink-soft">{run.error}</p>
         ) : (
-          <PanelBoundary key={runId}>
+          <PanelBoundary key={`timeline:${runId}`}>
           <RunTimeline
             runId={runId}
             state={view}
@@ -143,7 +143,7 @@ export function RunView({ runId, row, placeName, mate, panels, onPanels, draft, 
           />
           </PanelBoundary>
         )}
-        {hasTerminal && <TerminalDrawer key={runId} open={panels.terminal} terminals={COMMANDS} output={{ commands }} onClose={() => onPanels({ terminal: false })} />}
+        {hasTerminal && <TerminalDrawer key={`terminal:${runId}`} open={panels.terminal} terminals={COMMANDS} output={{ commands }} onClose={() => onPanels({ terminal: false })} />}
       </div>
       <RightPanel open={workbench && panels.diff} tabs={[{ id: "diff", label: "Diff", icon: "columns" }]} active="diff" onClose={() => onPanels({ diff: false })}>
         <PanelBoundary key={runId}>
