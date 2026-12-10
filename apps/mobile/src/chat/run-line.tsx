@@ -4,6 +4,7 @@ import { useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Pressable, Text, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
+import { useBuildActivity } from "../code/build-activity";
 import { useCodeRun } from "../code/use-code-run";
 import { haptic } from "../haptics";
 import { useTheme } from "../theme/provider";
@@ -28,6 +29,8 @@ export function RunLine({ state, preview = false }: { state: WorkflowCard; previ
   const line = useMemo(() => runLine(run.items, status, code.repo, code.pr?.number ?? null), [run.items, status, code.repo, code.pr?.number]);
   const working = line.tone === "working";
   const [answering, setAnswering] = useState(false);
+  // On the Lock Screen and in the Dynamic Island too, with a ring that fills as it goes.
+  useBuildActivity({ runId: code.runId, title: code.repo, projectId: code.projectId ?? null, items: run.items, status, loaded: run.loaded, enabled: !preview });
 
   // A run you watched finish gets a tap of the haptics, so it reads as done without looking.
   const was = useRef<RunLineTone | null>(null);
