@@ -88,13 +88,13 @@ export default function FriendsScreen() {
     );
   }
   return (
-    <ScrollView
+    <Animated.ScrollView
       style={{ flex: 1, backgroundColor: colors.background }}
       contentInsetAdjustmentBehavior="automatic"
       keyboardShouldPersistTaps="handled"
       automaticallyAdjustKeyboardInsets
       contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 56, gap: 22 }}
-      onScroll={pull.onScroll}
+      onScroll={pull.scrollHandler}
       scrollEventThrottle={pull.scrollEventThrottle}
       refreshControl={pull.refreshControl}
     >
@@ -205,6 +205,6 @@ export default function FriendsScreen() {
       <Text style={{ color: colors.textMuted, fontFamily: font.regular, fontSize: 13, lineHeight: 19 }}>
         Tap a friend to choose what their mate can do without asking you. Free times never show what you’re doing, and nothing goes in your calendar until you pick a time.
       </Text>
-    </ScrollView>
+    </Animated.ScrollView>
   );
 }

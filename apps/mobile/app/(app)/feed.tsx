@@ -6,6 +6,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, Text, View, useWindowDimensions } from "react-native";
+import Animated from "react-native-reanimated";
 import { plainPreview } from "../../src/components/rich-text/markdown-text";
 import { RichText } from "../../src/components/rich-text/rich-text";
 import { runRequest, type RunView } from "../../src/chat/background-chat";
@@ -137,12 +138,12 @@ export default function FeedScreen() {
   const openTitle = items.find((item) => item.id === id)?.title;
 
   return (
-    <ScrollView
+    <Animated.ScrollView
       style={{ flex: 1, backgroundColor: colors.background }}
       showsVerticalScrollIndicator={false}
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={{ paddingTop: 8, paddingBottom: 56, gap: 24 }}
-      onScroll={pull.onScroll}
+      onScroll={pull.scrollHandler}
       scrollEventThrottle={pull.scrollEventThrottle}
       refreshControl={pull.refreshControl}
     >
@@ -277,7 +278,7 @@ export default function FeedScreen() {
           })}
         </View>
       )}
-    </ScrollView>
+    </Animated.ScrollView>
   );
 }
 

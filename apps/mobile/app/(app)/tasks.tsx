@@ -2,7 +2,8 @@ import { useAuth } from "@clerk/expo";
 import { useQueryClient } from "@tanstack/react-query";
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useState, type ReactNode } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import { Alert, Pressable, StyleSheet, Switch, Text, View } from "react-native";
+import Animated from "react-native-reanimated";
 import { runRequest } from "../../src/chat/background-chat";
 import { ChatIcon } from "../../src/chat/chat-icon";
 import { haptic } from "../../src/haptics";
@@ -122,11 +123,11 @@ export default function RoutinesScreen() {
           ),
         }}
       />
-      <ScrollView
+      <Animated.ScrollView
         style={{ flex: 1, backgroundColor: colors.background }}
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 56, gap: 28 }}
-        onScroll={pull.onScroll}
+        onScroll={pull.scrollHandler}
         scrollEventThrottle={pull.scrollEventThrottle}
         refreshControl={pull.refreshControl}
       >
@@ -256,7 +257,7 @@ export default function RoutinesScreen() {
             )}
           </View>
         )}
-      </ScrollView>
+      </Animated.ScrollView>
     </>
   );
 }

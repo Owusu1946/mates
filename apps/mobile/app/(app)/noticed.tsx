@@ -1,7 +1,8 @@
 import { DateTimePicker } from "@expo/ui/community/datetime-picker";
 import { router } from "expo-router";
 import { useState, type ReactNode } from "react";
-import { ActionSheetIOS, Alert, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import { ActionSheetIOS, Alert, Platform, Pressable, StyleSheet, Switch, Text, View } from "react-native";
+import Animated from "react-native-reanimated";
 import { ChatIcon } from "../../src/chat/chat-icon";
 import { haptic } from "../../src/haptics";
 import { evidenceText, useHabitActions, useHabits, type Habit } from "../../src/habits/use-habits";
@@ -79,11 +80,11 @@ export default function NoticedScreen() {
   ].filter((g) => g.items.length);
 
   return (
-    <ScrollView
+    <Animated.ScrollView
       style={{ flex: 1, backgroundColor: colors.background }}
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 56, gap: 28 }}
-      onScroll={pull.onScroll}
+      onScroll={pull.scrollHandler}
       scrollEventThrottle={pull.scrollEventThrottle}
       refreshControl={pull.refreshControl}
     >
@@ -218,7 +219,7 @@ export default function NoticedScreen() {
           <Text style={{ color: colors.error, fontFamily: font.medium, fontSize: 15 }}>Clear everything</Text>
         </Pressable>
       )}
-    </ScrollView>
+    </Animated.ScrollView>
   );
 }
 

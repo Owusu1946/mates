@@ -5,7 +5,8 @@ import { File, Paths } from "expo-file-system";
 import { router } from "expo-router";
 import * as Sharing from "expo-sharing";
 import { useMemo, useState } from "react";
-import { ActionSheetIOS, Alert, Platform, Pressable, ScrollView, Switch, Text, TextInput, View } from "react-native";
+import { ActionSheetIOS, Alert, Platform, Pressable, Switch, Text, TextInput, View } from "react-native";
+import Animated from "react-native-reanimated";
 import { ChatIcon } from "../../src/chat/chat-icon";
 import { createApiClient } from "../../src/data/api";
 import { haptic } from "../../src/haptics";
@@ -141,13 +142,13 @@ export default function MemoryScreen() {
   const off = !settings.memoryEnabled;
 
   return (
-    <ScrollView
+    <Animated.ScrollView
       style={{ flex: 1, backgroundColor: colors.background }}
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 56, gap: 22 }}
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
-      onScroll={pull.onScroll}
+      onScroll={pull.scrollHandler}
       scrollEventThrottle={pull.scrollEventThrottle}
       refreshControl={pull.refreshControl}
     >
@@ -280,7 +281,7 @@ export default function MemoryScreen() {
           </View>
         ))}
       </View>
-    </ScrollView>
+    </Animated.ScrollView>
   );
 }
 

@@ -1,6 +1,7 @@
 import { router, Stack } from "expo-router";
 import { useEffect, useState } from "react";
-import { Linking, Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { Linking, Platform, Pressable, Text, View } from "react-native";
+import Animated from "react-native-reanimated";
 import { showManageSubscriptions } from "../../src/billing/purchases";
 import { formatTrialEnd, useStarterTrial } from "../../src/billing/use-starter-trial";
 import { ChatIcon } from "../../src/chat/chat-icon";
@@ -50,13 +51,13 @@ export default function UsageScreen() {
           ),
         }}
       />
-      <ScrollView
+      <Animated.ScrollView
         testID="usage-screen"
         style={{ flex: 1, backgroundColor: colors.background }}
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 56, gap: 12 }}
         showsVerticalScrollIndicator={false}
-        onScroll={pull.onScroll}
+        onScroll={pull.scrollHandler}
         scrollEventThrottle={pull.scrollEventThrottle}
         refreshControl={pull.refreshControl}
       >
@@ -103,7 +104,7 @@ export default function UsageScreen() {
             </Pressable> : null}
           </>
         )}
-      </ScrollView>
+      </Animated.ScrollView>
     </>
   );
 }

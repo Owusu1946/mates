@@ -4,7 +4,8 @@ import { MaterialIcons } from "@expo/vector-icons";
 import { useAui } from "@assistant-ui/react-native";
 import { useEffect, useState } from "react";
 import { useRouter } from "expo-router";
-import { ActionSheetIOS, Alert, FlatList, Keyboard, Platform, Pressable, Text, View } from "react-native";
+import { ActionSheetIOS, Alert, Keyboard, Platform, Pressable, Text, View } from "react-native";
+import Animated from "react-native-reanimated";
 import { useMatesRefresh } from "../components/mates-refresh";
 import { haptic } from "../haptics";
 import { useChats, useMateActions, useMates, type ChatSummary } from "../mates/data";
@@ -297,7 +298,7 @@ export function MatesList({ open, query, colors, onSelect }: { open: boolean; qu
   }
 
   return (
-    <FlatList
+    <Animated.FlatList
       data={rows}
       keyExtractor={(row) => row.type === "chat" ? row.chat.id : row.type === "section" ? `section:${row.title}` : "earlier"}
       style={{ flex: 1, width: "100%" }}
@@ -330,7 +331,7 @@ export function MatesList({ open, query, colors, onSelect }: { open: boolean; qu
           ) : null}
         </>
       }
-      onScroll={matesRefresh.onScroll}
+      onScroll={matesRefresh.scrollHandler}
       scrollEventThrottle={matesRefresh.scrollEventThrottle}
       refreshControl={matesRefresh.refreshControl}
       ListEmptyComponent={<Text style={{ color: colors.mutedForeground, fontSize: 15, paddingTop: 6 }}>{q ? "No matches." : "No recent chats yet."}</Text>}

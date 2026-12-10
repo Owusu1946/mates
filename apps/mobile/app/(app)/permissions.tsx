@@ -2,7 +2,8 @@ import { useAuth } from "@clerk/expo";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AppConnection } from "@expojet/api-contract";
 import { useMemo, useState } from "react";
-import { Alert, Pressable, ScrollView, Text, View } from "react-native";
+import { Alert, Pressable, Text, View } from "react-native";
+import Animated from "react-native-reanimated";
 import { AppLogo } from "../../src/connections/app-connection";
 import { createApiClient } from "../../src/data/api";
 import { haptic } from "../../src/haptics";
@@ -64,11 +65,11 @@ export default function PermissionsScreen() {
 
   const list = grants.data ?? [];
   return (
-    <ScrollView
+    <Animated.ScrollView
       style={{ flex: 1, backgroundColor: colors.background }}
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 56, gap: 20 }}
-      onScroll={pull.onScroll}
+      onScroll={pull.scrollHandler}
       scrollEventThrottle={pull.scrollEventThrottle}
       refreshControl={pull.refreshControl}
     >
@@ -114,6 +115,6 @@ export default function PermissionsScreen() {
           })}
         </Group>
       )}
-    </ScrollView>
+    </Animated.ScrollView>
   );
 }

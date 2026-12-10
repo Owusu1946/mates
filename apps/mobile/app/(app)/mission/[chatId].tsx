@@ -1,6 +1,7 @@
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import Animated from "react-native-reanimated";
 import { useMatesRefresh } from "../../../src/components/mates-refresh";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { plainPreview } from "../../../src/components/rich-text/markdown-text";
@@ -26,10 +27,10 @@ export default function MissionNotesScreen() {
     );
 
   return (
-    <ScrollView
+    <Animated.ScrollView
       style={{ flex: 1, backgroundColor: colors.background }}
       contentContainerStyle={{ padding: 20, paddingBottom: insets.bottom + 24, gap: 14 }}
-      onScroll={pull.onScroll}
+      onScroll={pull.scrollHandler}
       scrollEventThrottle={pull.scrollEventThrottle}
       refreshControl={pull.refreshControl}
     >
@@ -65,6 +66,6 @@ export default function MissionNotesScreen() {
           </Pressable>
         );
       })}
-    </ScrollView>
+    </Animated.ScrollView>
   );
 }
