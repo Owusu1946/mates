@@ -14,6 +14,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { ChatIcon } from "./chat-icon";
+import { MateAvatar } from "../mates/mate-avatar";
 
 function Dot({ index, color }: { index: number; color: string }) {
   const reduced = useReducedMotion();
@@ -38,7 +39,7 @@ export function WorkingDots({ color }: { color: string }) {
 }
 
 export function ActivityLine({ state, messageRunning, messageStatus, isDark }: { state: WorkflowCard; messageRunning: boolean; messageStatus?: ActivityMessageStatus; isDark: boolean }) {
-  const { mateName } = useReplyMate();
+  const { mate, mateName } = useReplyMate();
   const [open, setOpen] = useState(false);
   const [now, setNow] = useState(Date.now);
   const status = activityStatus(state, messageRunning, messageStatus);
@@ -79,6 +80,7 @@ export function ActivityLine({ state, messageRunning, messageStatus, isDark }: {
         onPress={() => setOpen(value => !value)}
         style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44, paddingVertical: 8 }}
       >
+        <MateAvatar gradient={mate?.gradient} shape={mate?.shape} size={22} still />
         <Text accessible={false} importantForAccessibility="no" style={{ flexShrink: 1, fontFamily: "DMSans_500Medium", fontSize: 14, lineHeight: 20, color: status === "failed" ? warning : muted }}>{label}</Text>
         {elapsed !== null && <Text accessible={false} importantForAccessibility="no" style={{ fontFamily: "DMSans_400Regular", fontSize: 12, color: muted, fontVariant: ["tabular-nums"] }}>{activityDuration(elapsed)}</Text>}
         {live && <View accessible={false} importantForAccessibility="no-hide-descendants"><WorkingDots color={muted} /></View>}

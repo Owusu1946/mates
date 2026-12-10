@@ -1,3 +1,4 @@
+import { isMessageLive } from "./message-live";
 import { useAuth } from "@clerk/expo";
 import { useAui, useAuiState } from "@assistant-ui/react-native";
 import type { WorkflowCard } from "@expojet/api-contract";
@@ -15,8 +16,7 @@ import { ProviderRecoveryCard } from "./provider-recovery-card";
 
 const connectedByRun = new Map<string, Set<string>>();
 
-export const isMessageLive = (s: { message: { status?: { type?: string }; metadata?: { custom?: unknown } } }) =>
-  s.message.status?.type === "running" || (s.message.metadata?.custom as { live?: unknown } | undefined)?.live === true;
+export { isMessageLive } from "./message-live";
 
 export function isWaitingPlaceholder(card: WorkflowCard | undefined) {
   return !!card && card.kind === "step" && card.phase === "running" && !card.activityStatus && !card.activity?.length && !card.stage && !card.logo;

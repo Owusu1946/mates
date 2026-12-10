@@ -14,34 +14,36 @@ import { appResultSubtitle } from "./app-result-format";
 import { MateAvatar } from "../mates/mate-avatar";
 import { useMates } from "../mates/data";
 import { LookupScopeDetails } from "./lookup-scope-details";
-import { lookupEmptyState, shouldShowLookupScope } from "./lookup-scope-format";
+import { isAuditDetail, lookupEmptyState, lookupWarning, shouldShowLookupScope } from "./lookup-scope-format";
 import { useChatColors } from "./chat-colors";
+import { appResultVisibility } from "./app-result-visibility";
 
 export function AppResponseCard({ state }: { state: WorkflowCard }) {
   const { isDark } = useTheme();
   const colors = useChatColors();
   const mates = useMates();
   const aui = useAui();
-  const running = useAuiState((s) => s.thread.isRunning);
-  const hasAnswer = useAuiState((s) =>
-    s.message.content.some((part) => part.type === "text" && part.text.trim().length > 0),
-  );
+  const threadRunning = useAuiState((s) => s.thread.isRunning);
+  const message = useAuiState((s) => s.message);
+  const hasAnswer = message.content.some((part) => part.type === "text" && part.text.trim().length > 0);
+  const visibility = appResultVisibility({ kind: state.kind, message, hasAnswer, threadRunning });
   const [choice, setChoice] = useState<string | null>(null);
   const [linkError, setLinkError] = useState<string | null>(null);
   const submitted = useRef(false);
   useEffect(() => {
-    if (!choice || running || submitted.current || !state.resumeRunId) return;
+    if (!choice || threadRunning || submitted.current || !state.resumeRunId) return;
     submitted.current = true;
     aui.message.reload({
       runConfig: { custom: { resumeRunId: state.resumeRunId, choice } },
     });
-  }, [choice, running, state.resumeRunId, aui]);
+  }, [choice, threadRunning, state.resumeRunId, aui]);
   const items = state.items?.filter(item => !/^(string|null|undefined)$/i.test(item.title.trim())) ?? [];
   const emails = isEmailResult(state.toolkit, items);
   const correctedEmailLabel = emails && state.toolkit !== "gmail";
   const empty = lookupEmptyState(state.lookupScopes);
   const showScope = shouldShowLookupScope(state.lookupScopes, items.length);
-  const showFollowUps = !running && hasAnswer && !!state.followUps?.length;
+  const warning = lookupWarning(state.lookupScopes, items.length);
+  const showFollowUps = visibility.showFollowUps && !!state.followUps?.length;
   const foreground = isDark ? "#fafafa" : "#18181b";
   const muted = isDark ? "#a1a1aa" : "#71717a";
   const border = isDark ? "#353538" : "#e9e9ec";
@@ -52,7 +54,7 @@ export function AppResponseCard({ state }: { state: WorkflowCard }) {
     color: muted,
   };
   // Answer first: wait for prose before surfacing result chrome mid-stream.
-  if (state.kind === "results" && running && !hasAnswer) return null;
+  if (!visibility.showResults) return null;
   return (
     <View style={{ width: "100%", gap: 12, marginVertical: 10 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
@@ -70,7 +72,8 @@ export function AppResponseCard({ state }: { state: WorkflowCard }) {
           {correctedEmailLabel ? "Emails" : state.label}
         </Text>
       </View>
-      {!!state.detail && showScope && <Text style={text}>{state.detail}</Text>}
+      {!!state.detail && !isAuditDetail(state.detail) && <Text style={text}>{state.detail}</Text>}
+      {!!warning && <Text style={text}>{warning}</Text>}
       {showScope && !!state.lookupScopes?.length && <LookupScopeDetails scopes={state.lookupScopes} />}
       {state.kind === "choice" ? (
         state.options?.map((option) => (
@@ -78,7 +81,7 @@ export function AppResponseCard({ state }: { state: WorkflowCard }) {
             key={option.id}
             accessibilityRole="button"
             accessibilityLabel={`Use ${option.label}`}
-            disabled={running || !!choice}
+            disabled={threadRunning || !!choice}
             onPress={() => setChoice(option.id)}
             style={({ pressed }) => ({
               flexDirection: "row",
