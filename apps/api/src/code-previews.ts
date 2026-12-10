@@ -96,25 +96,43 @@ const realDeps: PreviewDeps = {
 
 const update = (id: string, values: Partial<Preview>) => getDb().update(codePreviews).set(values).where(eq(codePreviews.id, id)).returning();
 
+/** How long each step of starting an app took, in ms: logged, to see where a slow start goes. */
+export type LaunchTimings = Partial<Record<"boot" | "install" | "start" | "answer" | "tunnel", number>>;
+
+/** Times each step it's given, into `timings`. */
+export function stepTimer(timings: LaunchTimings, now = () => Date.now()) {
+  return async <T>(step: keyof LaunchTimings, work: () => Promise<T>): Promise<T> => {
+    const started = now();
+    try {
+      return await work();
+    } finally {
+      timings[step] = now() - started;
+    }
+  };
+}
+
 /** Starts the app in the sandbox and waits for it to answer. Throws a sentence to show the user. */
-export async function launchApp(computer: Computer, previewId: string) {
+export async function launchApp(computer: Computer, previewId: string, timings: LaunchTimings = {}) {
+  const step = stepTimer(timings);
   const config = readProjectConfig(await computer.readFile(`${computer.workdir}/${PROJECT_FILE}`));
   const app = appScript(config);
   if (!app) throw new Error("This project has no app to run yet. Ask your mate to add a Dev script with a previewUrl to .mates/project.json.");
   // Dependencies as the project sets them up, in case a run changed them since.
   const setup = config!.scripts.filter((script) => script.runOnWorktreeCreate).map((script) => script.command);
-  if (setup.length && (await computer.run(setup.join(" && "), { timeoutMs: 10 * 60_000 })).code !== 0) throw new Error("The project’s dependencies didn’t install.");
-  await computer.writeFile("/work/preview-gate.mjs", PREVIEW_GATE_SCRIPT);
-  await computer.run(`nohup sh -c ${quote(app.script.command)} > /work/app.log 2>&1 &`, { env: { PORT: String(app.port), BROWSER: "none", CI: "1" } });
-  await computer.run("nohup node /work/preview-gate.mjs > /work/gate.log 2>&1 &", {
-    cwd: "/work",
-    env: { MATES_PREVIEW_TICKET: previewTicket(previewId), MATES_PREVIEW_TARGET: String(app.port), MATES_PREVIEW_PORT: String(PREVIEW_PORT) },
-    secrets: [previewTicket(previewId)],
+  if (setup.length && (await step("install", () => computer.run(setup.join(" && "), { timeoutMs: 10 * 60_000 }))).code !== 0) throw new Error("The project’s dependencies didn’t install.");
+  await step("start", async () => {
+    await computer.writeFile("/work/preview-gate.mjs", PREVIEW_GATE_SCRIPT);
+    await computer.run(`nohup sh -c ${quote(app.script.command)} > /work/app.log 2>&1 &`, { env: { PORT: String(app.port), BROWSER: "none", CI: "1" } });
+    await computer.run("nohup node /work/preview-gate.mjs > /work/gate.log 2>&1 &", {
+      cwd: "/work",
+      env: { MATES_PREVIEW_TICKET: previewTicket(previewId), MATES_PREVIEW_TARGET: String(app.port), MATES_PREVIEW_PORT: String(PREVIEW_PORT) },
+      secrets: [previewTicket(previewId)],
+    });
   });
-  const answered = await computer.run(
+  const answered = await step("answer", () => computer.run(
     `for i in $(seq 1 ${ANSWER_MS / 2000}); do code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:${app.port}/); [ "$code" != "000" ] && echo "$code" && exit 0; sleep 2; done; exit 1`,
     { timeoutMs: ANSWER_MS + 30_000 },
-  );
+  ));
   if (answered.code !== 0) {
     const log = (await computer.readFile("/work/app.log"))?.trim().split("\n").at(-1)?.slice(0, 200);
     throw new Error(`The app didn’t start${log ? `: ${log}` : "."}`);
@@ -122,7 +140,7 @@ export async function launchApp(computer: Computer, previewId: string) {
   // The mate's browser, beside the app; it opens the app's first page when first asked.
   await computer.writeFile("/work/preview-browser.mjs", PREVIEW_BROWSER_SCRIPT);
   await computer.run("nohup node /work/preview-browser.mjs > /work/browser.log 2>&1 &", { cwd: "/work", env: { MATES_APP_PORT: String(app.port), MATES_BROWSER_PORT: String(BROWSER_PORT) } });
-  return { url: await computer.tunnel(PREVIEW_PORT), script: app.script.name };
+  return { url: await step("tunnel", () => computer.tunnel(PREVIEW_PORT)), script: app.script.name };
 }
 
 /** Bills a preview's minutes, once (the key makes a second call a no-op). */
@@ -133,13 +151,17 @@ async function settle(preview: Preview, endedAt: number, deps: PreviewDeps) {
 
 async function launch(preview: Preview, project: { id: string; slug: string }, deps: PreviewDeps) {
   let computer: Computer | null = null;
+  const timings: LaunchTimings = {};
+  const step = stepTimer(timings, deps.now);
   try {
-    computer = await deps.boot(preview.id, project);
+    computer = await step("boot", () => deps.boot(preview.id, project));
     await update(preview.id, { sandboxId: computer.id });
-    const { url, script } = await launchApp(computer, preview.id);
+    const { url, script } = await launchApp(computer, preview.id, timings);
+    console.info("preview_started", { previewId: preview.id, ms: timings });
     const [live] = await update(preview.id, { status: "live", url, script });
     return live!;
   } catch (error) {
+    console.info("preview_failed", { previewId: preview.id, ms: timings });
     await computer?.shutdown().catch(() => undefined);
     const [failed] = await update(preview.id, { status: "failed", error: error instanceof Error ? error.message : "The app couldn’t start.", stoppedAt: new Date(deps.now()) });
     await settle(failed!, deps.now(), deps);

@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { appScript } from "@muse-clone/code-templates";
-import { browserCommand, deviceRefusal, fromDevice, launchApp, PREVIEW_PORT, previewLink, previewTicket } from "./code-previews.js";
+import { browserCommand, deviceRefusal, fromDevice, launchApp, PREVIEW_PORT, previewLink, previewTicket, stepTimer, type LaunchTimings } from "./code-previews.js";
 import { PcError } from "./pc/pc-link.logic.js";
 import { PREVIEW_BROWSER_SCRIPT } from "./preview-browser.js";
 import type { CommandResult, Computer } from "./computer.js";
@@ -76,6 +76,21 @@ describe("starting the app", () => {
     // The mate's browser starts beside the app, once it answers.
     expect(commands[4]).toContain("node /work/preview-browser.mjs");
     expect(files["/work/preview-browser.mjs"]).toBe(PREVIEW_BROWSER_SCRIPT);
+  });
+
+  it("times each step, so a slow start shows where it went", async () => {
+    const { computer } = fakeComputer({ projectJson: viteProject, answers: true });
+    const timings: LaunchTimings = {};
+    await launchApp(computer, "p1", timings);
+    expect(Object.keys(timings).sort()).toEqual(["answer", "install", "start", "tunnel"]);
+  });
+
+  it("keeps a step's time even when the step fails", async () => {
+    const timings: LaunchTimings = {};
+    let clock = 0;
+    const step = stepTimer(timings, () => (clock += 250));
+    await expect(step("boot", () => Promise.reject(new Error("no sandbox")))).rejects.toThrow("no sandbox");
+    expect(timings).toEqual({ boot: 250 });
   });
 
   it("says when a project has no app to run", async () => {
