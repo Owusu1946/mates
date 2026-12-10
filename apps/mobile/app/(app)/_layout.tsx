@@ -270,6 +270,8 @@ function AuthenticatedStack({ userId }: { userId: string }) {
           <Stack.Screen name="computer" options={{ headerShown: false, presentation: "fullScreenModal", animation: "slide_from_bottom" }} />
           <Stack.Screen name="deck/[id]" options={{ headerShown: false, presentation: "fullScreenModal", animation: "slide_from_bottom" }} />
           <Stack.Screen name="page/[id]" options={{ headerShown: false, presentation: "fullScreenModal", animation: "slide_from_bottom" }} />
+          <Stack.Screen name="run/[id]" options={{ headerShown: false, presentation: "fullScreenModal", animation: "slide_from_bottom" }} />
+          <Stack.Screen name="app-view" options={{ headerShown: false, presentation: "fullScreenModal", animation: "slide_from_bottom" }} />
         </Stack>
         <CallPill />
       </View>
