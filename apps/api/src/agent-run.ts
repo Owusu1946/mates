@@ -158,7 +158,6 @@ export function createAgentStream(run: AgentRuntime) {
                 if (!items.length && !run.emptyLookups.has(toolkit) && !scopes.length) continue;
                 const app = toolkit === "web" ? null : await run.appFor(toolkit);
                 const presented = scopes.length ? lookupCardPresentation(scopes, items.length) : null;
-                const showScope = Boolean(scopes.length && !items.length);
                 output.card(`results_${run.runId}_${toolkit}`, {
                   ...(presented ?? { kind: "results" as const, phase: "done" as const }),
                   label: scopes.length
@@ -166,12 +165,10 @@ export function createAgentStream(run: AgentRuntime) {
                     : items.length
                       ? `${app?.name ?? toolkit} results`
                       : "Nothing found",
-                  detail: showScope && presented
-                    ? presented.detail
-                    : items.length
-                      ? undefined
-                      : "No matching records were returned for this search.",
-                  ...(showScope ? { lookupScopes: scopes } : {}),
+                  detail: items.length
+                    ? undefined
+                    : presented?.detail ?? "No matching records were returned for this search.",
+                  ...(scopes.length ? { lookupScopes: scopes } : {}),
                   toolkit,
                   name: app?.name,
                   logo: app?.logo,

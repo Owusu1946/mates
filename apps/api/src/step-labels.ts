@@ -100,47 +100,79 @@ const recipient = (args: Args) => {
   return to ? clip(to, 32) : null;
 };
 
-/** True when the string is provider search syntax, not something a person would say aloud. */
-function looksLikeSearchOperators(query: string): boolean {
-  return /\b(is|from|to|cc|bcc|subject|label|category|has|in|before|after|newer_than|older_than|filename|size|list|deliveredto):/i.test(query)
-    || /(?:^|\s)-category:/i.test(query)
-    || /\b(?:OR|AND)\b/.test(query) && /[():]/.test(query);
-}
+const GENERIC_INBOX = "Searching your inbox";
 
-function operatorValue(query: string, key: string): string | null {
-  const match = query.match(new RegExp(`(?:^|\\s)${key}:("([^"]+)"|[^\\s]+)`, "i"));
-  if (!match) return null;
-  return (match[2] ?? match[1] ?? "").replace(/^<|>$/g, "").trim() || null;
-}
-
-/** Turn Gmail/Outlook-style queries into short human status lines. Never echo raw operators in the hero line. */
+/** Turn a simple mailbox query into a status line. Anything negated, grouped, or unrecognised stays generic so search syntax never leaks and we never describe the opposite filter. */
 export function mailboxSearchLabel(query: string | null | undefined, fallback = "Checking your inbox"): string {
   const q = query?.replace(/\s+/g, " ").trim();
   if (!q) return fallback;
+  if (/(^|\s)-|\bNOT\b|[(){}\[\]<>=\$]|\b(?:OR|AND)\b/i.test(q)) return GENERIC_INBOX;
+  if (/\b(?:eq|ne|gt|ge|lt|le|contains|startswith|endswith)\b/i.test(q)) return GENERIC_INBOX;
 
-  if (!looksLikeSearchOperators(q)) return `Searching your inbox for ${quote(q)}`;
+  const plain: string[] = [];
+  let unread = false;
+  let starred = false;
+  let important = false;
+  let drafts = false;
+  let sent = false;
+  let recent = false;
+  let from: string | null = null;
+  let to: string | null = null;
+  let subject: string | null = null;
 
-  const lower = q.toLowerCase();
-  const unread = /\bis:unread\b/.test(lower);
-  const starred = /\bis:starred\b/.test(lower);
-  const important = /\bis:important\b/.test(lower);
-  const drafts = /\bin:drafts?\b/.test(lower) || /\bis:draft\b/.test(lower);
-  const sent = /\bin:sent\b/.test(lower);
-  const from = operatorValue(q, "from");
-  const to = operatorValue(q, "to");
-  const subject = operatorValue(q, "subject");
-  const recent = /\b(?:newer_than|after):/i.test(q);
+  for (const token of q.split(" ")) {
+    const colon = token.indexOf(":");
+    if (colon <= 0) {
+      if (/[:<>=]/.test(token)) return GENERIC_INBOX;
+      plain.push(token);
+      continue;
+    }
+    const key = token.slice(0, colon).toLowerCase();
+    const value = token.slice(colon + 1).replace(/^"|"$/g, "");
+    if (!value || /[:{}\[\]<>=$]/.test(value)) return GENERIC_INBOX;
+    if (key === "is" && /^(unread|starred|important|draft)$/i.test(value)) {
+      const flag = value.toLowerCase();
+      if (flag === "unread") unread = true;
+      else if (flag === "starred") starred = true;
+      else if (flag === "important") important = true;
+      else drafts = true;
+      continue;
+    }
+    if (key === "in" && /^(inbox|sent|draft|drafts)$/i.test(value)) {
+      const box = value.toLowerCase();
+      if (box === "sent") sent = true;
+      else if (box === "draft" || box === "drafts") drafts = true;
+      continue;
+    }
+    if (key === "from" && !from) { from = value; continue; }
+    if (key === "to" && !to) { to = value; continue; }
+    if (key === "subject" && !subject) { subject = value; continue; }
+    if (/^(newer_than|older_than|after|before)$/.test(key)) {
+      if (key === "newer_than" || key === "after") recent = true;
+      continue;
+    }
+    return GENERIC_INBOX;
+  }
 
-  if (drafts) return "Checking your drafts";
-  if (sent && !from && !to && !subject) return "Checking sent mail";
-  if (starred && !from && !to && !subject) return "Checking starred mail";
-  if (important && !from && !to && !subject) return "Checking important mail";
+  const filtered = unread || starred || important || drafts || sent || recent || from || to || subject;
+  if (plain.length) return filtered ? GENERIC_INBOX : `Searching your inbox for ${quote(plain.join(" "))}`;
+  if (drafts && !from && !to && !subject) return "Checking your drafts";
+  if (sent && !from && !to && !subject && !unread) return "Checking sent mail";
+  if (starred && !from && !to && !subject && !unread) return "Checking starred mail";
+  if (important && !from && !to && !subject && !unread) return "Checking important mail";
   if (unread && !from && !to && !subject) return recent ? "Checking recent unread mail" : "Checking unread mail";
   if (from && !to && !subject) return `Checking mail from ${clip(from, 28)}`;
   if (to && !from && !subject) return `Checking mail to ${clip(to, 28)}`;
   if (subject && !from && !to) return `Searching mail about ${quote(subject)}`;
-  if (recent && !from && !to && !subject && !unread) return "Checking recent mail";
-  return "Searching your inbox";
+  if (recent) return "Checking recent mail";
+  return GENERIC_INBOX;
+}
+
+/** Plain filenames can be quoted. Provider query syntax stays off the status line. */
+export function driveSearchLabel(query: string | null | undefined): string {
+  const q = query?.replace(/\s+/g, " ").trim();
+  if (!q || /[:(){}\[\]=<>$]|(^|\s)-|\b(?:contains|and|or|not|in|has)\b/i.test(q)) return "Looking through Drive";
+  return `Looking in Drive for ${quote(q)}`;
 }
 
 function known(slug: string, args: Args): string | null {
@@ -243,11 +275,8 @@ function known(slug: string, args: Args): string | null {
       return "Reading your sheet";
     case "GOOGLEDRIVE_FIND_FILE":
     case "GOOGLEDRIVE_LIST_FILES":
-    case "GOOGLEDRIVE_SEARCH_FILES": {
-      const q = str(args, "query", "q", "name");
-      if (q && !looksLikeSearchOperators(q)) return `Looking in Drive for ${quote(q)}`;
-      return "Looking through Drive";
-    }
+    case "GOOGLEDRIVE_SEARCH_FILES":
+      return driveSearchLabel(str(args, "query", "q", "name"));
     case "SLACK_SEND_MESSAGE":
     case "SLACK_CHAT_POST_MESSAGE":
     case "SLACK_SENDS_A_MESSAGE_TO_A_SLACK_CHANNEL": {
