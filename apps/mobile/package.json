@@ -27,6 +27,7 @@
     "@livekit/react-native-expo-plugin": "^1.1.0",
     "@livekit/react-native-webrtc": "^150.1.1",
     "@mhaadi/svg": "0.5.1",
+    "@muse-clone/code-core": "workspace:*",
     "@muse-clone/decks": "workspace:*",
     "@muse-clone/mascot": "workspace:*",
     "@muse-clone/pages": "workspace:*",

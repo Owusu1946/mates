@@ -348,6 +348,9 @@ importers:
       '@muse-clone/client-core':
         specifier: workspace:*
         version: link:../../packages/client-core
+      '@muse-clone/code-core':
+        specifier: workspace:*
+        version: link:../../packages/code-core
       '@muse-clone/decks':
         specifier: workspace:*
         version: link:../../packages/decks
