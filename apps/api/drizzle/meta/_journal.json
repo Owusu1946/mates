@@ -526,6 +526,13 @@
       "when": 1796885872743,
       "tag": "0074_code_run_undo",
       "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1796905534426,
+      "tag": "0075_code_run_activities",
+      "breakpoints": true
     }
   ]
 }

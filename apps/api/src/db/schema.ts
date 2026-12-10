@@ -729,6 +729,25 @@ export const codeRunItems = pgTable("code_run_items", {
   index("code_run_items_updated_idx").on(t.runId, t.updatedAt),
 ]);
 
+/**
+ * A run's Live Activity on someone's iPhone: the push token the phone gave for it, so the server
+ * can move its ring and words while the phone is locked (docs.expo.dev widgets, "Remote updates").
+ */
+export const codeRunActivities = pgTable("code_run_activities", {
+  runId: uuid("run_id").notNull().references(() => codeRuns.id, { onDelete: "cascade" }),
+  /** ActivityKit's id for the activity, from the phone. */
+  activityId: text("activity_id").notNull(),
+  clerkUserId: text("clerk_user_id").notNull(),
+  token: text("token").notNull(),
+  /** Which APNs answered for this token: a dev build's is the sandbox. Null until one has. */
+  apnsEnvironment: text("apns_environment").$type<"production" | "development">(),
+  /** What was last sent, to push only when something a person would notice has changed. */
+  lastTone: text("last_tone"),
+  lastText: text("last_text"),
+  lastPushedAt: timestamp("last_pushed_at", { withTimezone: true }),
+  endedAt: timestamp("ended_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [primaryKey({ columns: [t.runId, t.activityId] })]);
 
 export const codeCheckBaselines = pgTable("code_check_baselines", {
   repo: text("repo").notNull(),
