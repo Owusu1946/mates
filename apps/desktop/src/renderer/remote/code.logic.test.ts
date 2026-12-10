@@ -7,15 +7,15 @@ const run = (id: string, values: Partial<ApiRun>): ApiRun => ({ id, title: id, r
 test("projects come first, then each GitHub repo with runs, and every run sits under where it happened", () => {
   const { places, runs } = codePlaces(
     [{ id: "p1", name: "asaselink", place: "computer" }],
-    [run("r1", { projectId: "p1", status: "coding", place: "computer", permissionMode: "supervised" }), run("r2", { repo: "Owusu1946/mates", pr: 12 }), run("r3", { projectId: "gone" })],
+    [run("r1", { projectId: "p1", status: "coding", place: "computer", permissionMode: "supervised" }), run("r2", { repo: "Owusu1946/mates", pr: 12, undone: true }), run("r3", { projectId: "gone" })],
   );
   assert.deepEqual(places, [
     { id: "p1", name: "asaselink", where: "this PC", kind: "project" },
     { id: "repo:Owusu1946/mates", name: "Owusu1946/mates", where: "cloud", kind: "repo" },
   ]);
-  assert.deepEqual(runs.map((row) => [row.id, row.placeId, row.status, row.pr, row.permissionMode]), [
-    ["r1", "p1", "working", null, "supervised"],
+  assert.deepEqual(runs.map((row) => [row.id, row.placeId, row.status, row.pr, row.permissionMode, row.undone]), [
+    ["r1", "p1", "working", null, "supervised", false],
     // An API from before modes says nothing: full access.
-    ["r2", "repo:Owusu1946/mates", "done", 12, "full-access"],
+    ["r2", "repo:Owusu1946/mates", "done", 12, "full-access", true],
   ]);
 });
