@@ -12,6 +12,7 @@ import {
   installFallback,
   opencodeEngine,
   opencodeServeArgs,
+  setupSteps,
   type CodeCheck,
   type CodeItem,
   type CodeNote,
@@ -122,6 +123,10 @@ async function startCoder(opencode: string, folder: string, start: { task: strin
 }
 
 /** Sends rows and progress, coalesced: the latest version of each row, every FLUSH_MS. */
+/** A check's result is a line, not a step of its own: "pnpm lint passed". */
+const RESULT_LINE = / (passed|failed)$/;
+const setupTitle = (text: string) => (text === "Checking the project before changing it" ? "Checking the project first" : text);
+
 function reporter(runId: string, send: (frame: CodeFrame) => void, folder: string) {
   let items = new Map<string, CodeItem>();
   let activity: string | undefined;
@@ -133,6 +138,18 @@ function reporter(runId: string, send: (frame: CodeFrame) => void, folder: strin
     items = new Map();
     activity = undefined;
   };
+  // Until the coder starts, each line is a step of the run's setup in its timeline, as in the
+  // cloud (apps/api code-runs.ts `setupLog`): the run shows what it's doing from the first second.
+  let setupOpen = true;
+  let count = 0;
+  const steps = setupSteps((batch) => {
+    for (const item of batch) items.set(item.id, item);
+    flush();
+  });
+  const closeSetup = (failed: boolean) => {
+    if (setupOpen) steps.end(failed);
+    setupOpen = false;
+  };
   return {
     item(item: CodeItem) {
       items.set(item.id, item);
@@ -142,7 +159,11 @@ function reporter(runId: string, send: (frame: CodeFrame) => void, folder: strin
     line(text: string) {
       flush();
       send({ type: "code", runId, activity: text });
+      if (setupOpen && !RESULT_LINE.test(text)) steps.begin(String(++count), setupTitle(text));
     },
+    /** The coder has started: its own steps take over. */
+    setupDone: () => closeSetup(false),
+    setupFailed: () => closeSetup(true),
     flush,
   };
 }
@@ -273,6 +294,7 @@ async function work(job: Job, folder: string, inGit: boolean, opencode: string, 
 
   out.line("Starting the coder");
   session.coder = await startCoder(opencode, folder, job);
+  out.setupDone();
   live.engine = session.coder.engine;
   session.turns = await coderTurns(session.coder.engine, out);
   check();
@@ -336,7 +358,8 @@ export async function runHere(start: RunStart, paths: HostPaths, send: (frame: C
   let worktree = false;
   try {
     if (!safeBranch(start.branch) || !safeBranch(start.baseBranch)) throw new RunFailure("That branch name isn’t one git takes.");
-    send({ type: "code", runId: start.runId, status: "cloning", activity: `Making a worktree of ${start.repo}` });
+    send({ type: "code", runId: start.runId, status: "cloning" });
+    out.line(`Making a worktree of ${start.repo}`);
     const { onBranch, start: base } = await addWorktree(paths.repoPath, folder, start.branch, start.baseBranch, auth);
     worktree = true;
     await checkpoint(folder, `refs/mates/checkpoints/${start.runId}/0`, start.author);
@@ -362,6 +385,7 @@ export async function runHere(start: RunStart, paths: HostPaths, send: (frame: C
     out.flush();
     send({ type: "code", runId: start.runId, outcome: { kind: "pushed", onBranch, stat, coderNotes: done.coderNotes.slice(0, 20_000), checks: done.results, notes, outOfTime: done.outOfTime, failing: done.failures.length > 0 } });
   } catch (error) {
+    out.setupFailed();
     out.flush();
     reportFailure(start.runId, error, signal, notes, "Nothing was pushed.", send);
   } finally {
@@ -390,7 +414,8 @@ export async function runInFolder(start: FolderStart, folder: string, opencode: 
   const job = { ...start, author: NO_AUTHOR };
   let notes: CodeNote[] = [];
   try {
-    send({ type: "code", runId: start.runId, status: "cloning", activity: `Opening ${start.name}` });
+    send({ type: "code", runId: start.runId, status: "cloning" });
+    out.line(`Opening ${start.name}`);
     const hasHead = await git(folder, ["rev-parse", "--verify", "-q", "HEAD"]).then(() => true, () => false);
     const before = hasHead ? await checkpoint(folder, `refs/mates/checkpoints/${start.runId}/0`, NO_AUTHOR).catch(() => null) : null;
     if (signal.aborted) throw new Cancelled();
@@ -404,6 +429,7 @@ export async function runInFolder(start: FolderStart, folder: string, opencode: 
     out.flush();
     send({ type: "code", runId: start.runId, outcome: { kind: "saved", stat, coderNotes: done.coderNotes.slice(0, 20_000), checks: done.results, notes } });
   } catch (error) {
+    out.setupFailed();
     out.flush();
     reportFailure(start.runId, error, signal, notes, "What it changed so far is still in the folder.", send);
   } finally {
