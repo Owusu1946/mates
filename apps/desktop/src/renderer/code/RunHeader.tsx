@@ -15,11 +15,13 @@ type RunHeaderProps = {
   onToggleDiff: () => void;
   onToggleTerminal: () => void;
   workbench: boolean;
+  /** A finished project run can be undone; once it is, the header says so. */
+  undo?: { state: "ready" | "undone"; onUndo: () => void };
 };
 
 const STATUS_TEXT: Record<RunStatus, string> = { working: "Working", waiting: "Needs you", done: "Done", ready: "Stopped", failed: "Couldn’t finish" };
 
-export function RunHeader({ run, repoName, status, diffOpen, terminalOpen, hasTerminal, onToggleDiff, onToggleTerminal, workbench }: RunHeaderProps) {
+export function RunHeader({ run, repoName, status, diffOpen, terminalOpen, hasTerminal, onToggleDiff, onToggleTerminal, workbench, undo }: RunHeaderProps) {
   return (
     <header className="workspace-page-header flex h-13 shrink-0 items-center gap-4 border-b border-line px-6">
       <div className="min-w-0 flex-1">
@@ -45,6 +47,14 @@ export function RunHeader({ run, repoName, status, diffOpen, terminalOpen, hasTe
           <Icon name="pr" size={14} />
           #{run.pr}
         </span>
+      )}
+      {undo?.state === "undone" && <span className="shrink-0 text-xs text-ink-soft">Undone</span>}
+      {undo?.state === "ready" && (
+        <Tooltip side="bottom" content="Put back what this run changed">
+          <Button variant="ghost-muted" size="sm" icon="retry" onClick={undo.onUndo}>
+            Undo
+          </Button>
+        </Tooltip>
       )}
       {workbench && <div className="flex shrink-0 items-center gap-1">
         {hasTerminal && (

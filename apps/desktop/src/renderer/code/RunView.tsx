@@ -2,6 +2,8 @@ import type { ComposerEditorHandle } from "../chat/ComposerEditor.tsx";
 import { useMemo, useState, type Ref } from "react";
 import { ChatComposer } from "../chat/ChatComposer.tsx";
 import { PanelBoundary } from "../components/PanelBoundary.tsx";
+import { Button } from "../components/ui/Button.tsx";
+import { Dialog } from "../components/ui/Dialog.tsx";
 import type { Mate } from "../data/sampleCrew.ts";
 import { useCodeRun } from "../remote/code.ts";
 import { ContextTray, PermissionControl } from "./ContextStrip.tsx";
@@ -47,6 +49,21 @@ export function RunView({ runId, row, placeName, mate, panels, onPanels, draft, 
     [run.items],
   );
   const hasTerminal = workbench && commands.length > 0;
+  // A finished run in a project can be undone, once (a GitHub repo's run is undone by closing its PR).
+  const [undoing, setUndoing] = useState<"confirm" | "working" | null>(null);
+  const [undone, setUndone] = useState<{ restored: string[]; kept: string[] } | null>(null);
+  const undoable = run.status === "done" && row !== undefined && !row.placeId.startsWith("repo:");
+  const undo = async () => {
+    setUndoing("working");
+    setProblem(null);
+    try {
+      setUndone(await run.undo());
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : "The changes couldn’t be undone.");
+    } finally {
+      setUndoing(null);
+    }
+  };
   const folder = useFolderInfo(row && row.where === "this PC" && !row.placeId.startsWith("repo:") ? row.placeId : null);
   const showStrip = workbench && row !== undefined && shouldShowContextStrip({ isNewRun: false, isGitRepo: Boolean(folder?.branch), place: row.where });
 
@@ -83,7 +100,21 @@ export function RunView({ runId, row, placeName, mate, panels, onPanels, draft, 
           onToggleDiff={() => onPanels({ diff: !panels.diff })}
           onToggleTerminal={() => onPanels({ terminal: !panels.terminal })}
           workbench={workbench}
+          undo={undoable ? { state: undone || row?.undone ? "undone" : "ready", onUndo: () => setUndoing("confirm") } : undefined}
         />
+        {undone && <UndoNote result={undone} />}
+        {undoing && (
+          <Dialog open onOpenChange={(open) => !open && undoing === "confirm" && setUndoing(null)} title="Undo these changes?" description="Mates puts back the files this run changed. Any file you’ve changed since stays as it is.">
+            <div className="flex justify-end gap-2">
+              <Button size="sm" variant="ghost" disabled={undoing === "working"} onClick={() => setUndoing(null)}>
+                Keep them
+              </Button>
+              <Button size="sm" disabled={undoing === "working"} onClick={() => void undo()}>
+                {undoing === "working" ? "Undoing…" : "Undo"}
+              </Button>
+            </div>
+          </Dialog>
+        )}
         {run.error && !run.items.length ? (
           <p className="m-auto max-w-72 text-center text-sm text-ink-soft">{run.error}</p>
         ) : (
@@ -129,3 +160,18 @@ export function RunView({ runId, row, placeName, mate, panels, onPanels, draft, 
     </div>
   );
 }
+
+const fileName = (path: string) => path.split(/[\\/]/).pop() || path;
+const listed = (paths: string[]) => (paths.length > 3 ? `${paths.slice(0, 3).map(fileName).join(", ")} and ${paths.length - 3} more` : paths.map(fileName).join(", "));
+
+/** What an undo did, in a line: what went back, and what stayed because it changed since. */
+function UndoNote({ result }: { result: { restored: string[]; kept: string[] } }) {
+  const back = result.restored.length === 1 ? "Put back 1 file." : `Put back ${result.restored.length} files.`;
+  return (
+    <p className="animate-fade border-b border-line px-6 py-2 text-xs text-ink-soft">
+      {result.restored.length ? back : "Nothing to put back: the files are already as they were."}
+      {result.kept.length > 0 && ` Kept ${listed(result.kept)}, which changed since.`}
+    </p>
+  );
+}
+
