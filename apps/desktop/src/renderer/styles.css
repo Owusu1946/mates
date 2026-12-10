@@ -928,13 +928,15 @@ html[data-surface="notch"] body {
 .workspace-shell[data-platform="darwin"][data-sidebar-open="false"] {
   --workspace-header-inset: 164px;
 }
-.workspace-shell[data-platform="win32"] .workspace-page-header {
+/* Windows draws its window buttons over the top-right corner: whichever header sits there (a
+   page's, or a side panel's when one is open) leaves them room. */
+.workspace-shell[data-platform="win32"] :is(.workspace-page-header, .workspace-panel-header) {
   padding-right: 150px;
 }
-.workspace-shell:not([data-platform="linux"]) .workspace-page-header {
+.workspace-shell:not([data-platform="linux"]) :is(.workspace-page-header, .workspace-panel-header) {
   -webkit-app-region: drag;
 }
-.workspace-page-header :is(button, a, input) {
+:is(.workspace-page-header, .workspace-panel-header) :is(button, a, input) {
   -webkit-app-region: no-drag;
 }
 @media (prefers-reduced-motion: reduce) {
