@@ -1,5 +1,5 @@
-import type { CodeItem } from "@muse-clone/code-core";
-import type { LiveGroup, Patch, RunItem, RunStatus, Step } from "./runItems.ts";
+import type { CodeItem } from "../items.ts";
+import type { LiveGroup, Patch, RunItem, RunStatus, Step } from "./types.ts";
 
 /**
  * A run's items as the timeline shows them, with T3 Code's rules

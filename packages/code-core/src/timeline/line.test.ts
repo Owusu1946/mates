@@ -1,7 +1,6 @@
-import assert from "node:assert/strict";
-import { test } from "node:test";
-import type { CodeItem } from "@muse-clone/code-core";
-import { runLine, shortDuration } from "./runLine.logic.ts";
+import { assert, test } from "vitest";
+import type { CodeItem } from "../items.ts";
+import { runLine, shortDuration } from "./line.ts";
 
 const at = (second: number) => `2026-12-09T10:00:${String(second).padStart(2, "0")}Z`;
 const base = (id: string, second: number, status: CodeItem["status"] = "completed") => ({ id, turn: 1, status, title: null, startedAt: at(second), completedAt: status === "completed" || status === "failed" ? at(second + 2) : null });

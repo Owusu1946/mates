@@ -1,7 +1,7 @@
-import type { CodeItem } from "@muse-clone/code-core";
-import { patchFileStat, type FileStat } from "./diffStat.logic.ts";
-import { isActive, liveRun } from "./liveRun.logic.ts";
-import type { Step } from "./runItems.ts";
+import type { CodeItem } from "../items.ts";
+import { isActive, liveRun } from "./live.ts";
+import { patchFileStat, type FileStat } from "./patch.ts";
+import type { Step } from "./types.ts";
 
 /**
  * A coding run as one line in the chat, in plain words: what it's doing now, or what it did. It

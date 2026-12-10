@@ -1,6 +1,6 @@
 import { use, useCallback, useEffect, useMemo, useState } from "react";
 import { DiffStat } from "../../code/DiffStat.tsx";
-import { runLine, shortDuration, type RunLineTone } from "../../code/runLine.logic.ts";
+import { runLine, shortDuration, type RunLineTone } from "@muse-clone/code-core/timeline";
 import { FlipText } from "../../components/ui/FlipText.tsx";
 import { Icon, type IconName } from "../../components/ui/Icon.tsx";
 import type { Card } from "../../data/sampleCrew.ts";
