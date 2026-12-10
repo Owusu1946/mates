@@ -52,6 +52,7 @@ import { missionForChat, setMissionStatus } from "./missions.js";
 import { createGroup, createMate, deleteGroup, deleteMate, groupInputSchema, groupUpdateSchema, leaderSetupSchema, listMatesAndGroups, MateError, mateInputSchema, mateUpdateSchema, setupLeader, updateGroup, updateMate } from "./mates.js";
 import { deleteAccount } from "./account.js";
 import { cancelCodeRun, codeCard, listCodeRuns, ownedCodeRun } from "./code-runs.js";
+import { undoRun } from "./code-undo.js";
 import { codeRunItemsSince, codeRunStream, liveEngine, sendCodeMessage } from "./code-session.js";
 import { respondOnDevice, steerOnDevice } from "./code-device.js";
 import { createFolderProject, createProject, deleteProject, listProjects, ownedProject, projectWorkdir, renameProject, startProjectRun } from "./code-projects.js";
@@ -971,6 +972,12 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid run", c.get("requestId")), 400);
       const run = await ownedCodeRun(c.get("userId"), c.req.param("id"));
       return run ? c.json({ card: codeCard(run) }) : c.json(failure("NOT_FOUND", "Run not found", c.get("requestId")), 404);
+    })
+    // Puts back a finished project run's changes, keeping anything changed since (code-undo.ts).
+    .post("/v1/code-runs/:id/undo", auth, async (c) => {
+      if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid run", c.get("requestId")), 400);
+      const outcome = await undoRun(c.get("userId"), c.req.param("id"));
+      return "result" in outcome ? c.json(outcome.result) : c.json(failure("CONFLICT", outcome.error, c.get("requestId")), 409);
     })
     .post("/v1/code-runs/:id/cancel", auth, async (c) => {
       if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid run", c.get("requestId")), 400);
