@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { codeCard, executeCodeRun, runRow, wrapUp, type CodeRun, type RunDeps } from "./code-runs.js";
+import { codeCard, executeCodeRun, runRow, setupLog, wrapUp, type CodeRun, type RunDeps } from "./code-runs.js";
 import { CoderFailure } from "./code-session.js";
 import type { CommandResult, Computer } from "./computer.js";
 import type { CodeCheck } from "./db/schema.js";
@@ -283,6 +283,30 @@ describe("a run in a list", () => {
     const row = runRow({ id: "r1", task: "add a hello-world.txt file. Then stop", repo: "asaselink", projectId: "p1", branch: "main", status: "coding", deviceId: "d1", permissionMode: "supervised", prNumber: null, undoneAt: null, createdAt: at, updatedAt: at } as CodeRun);
     expect(row).toEqual({ id: "r1", title: "Add a hello-world.txt file", repo: "asaselink", projectId: "p1", branch: "main", status: "coding", place: "computer", permissionMode: "supervised", pr: null, undone: false, createdAt: at.toISOString(), updatedAt: at.toISOString() });
     expect(runRow({ ...({} as CodeRun), id: "r2", task: "Fix login", repo: "a/b", projectId: null, branch: "mates/fix", status: "done", deviceId: null, prNumber: 7, createdAt: at, updatedAt: at }).place).toBe("cloud");
+  });
+});
+
+describe("a run's setup, in its timeline", () => {
+  it("each line before the coder starts is a step, in order, and a check's result isn't one", async () => {
+    const written: [string, string, string | null][] = [];
+    const lines: string[] = [];
+    const log = { add: (text: string) => void lines.push(text), flush: async () => {} };
+    const setup = setupLog({ id: "r1", createdAt: new Date() } as CodeRun, log, {
+      writeItems: async (_runId, rows) => void rows.forEach(({ item }) => written.push([item.id, item.status, item.title])),
+    });
+    setup.log.add("Starting the computer");
+    setup.log.add("Checking the project before changing it");
+    setup.log.add("npm test passed");
+    setup.done();
+    setup.log.add("Searching for menu");
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(lines).toEqual(["Starting the computer", "Checking the project before changing it", "npm test passed", "Searching for menu"]);
+    expect(written).toEqual([
+      ["setup-1", "running", "Starting the computer"],
+      ["setup-1", "completed", "Starting the computer"],
+      ["setup-2", "running", "Checking the project first"],
+      ["setup-2", "completed", "Checking the project first"],
+    ]);
   });
 });
 
