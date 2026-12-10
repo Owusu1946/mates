@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { activityStatus, activityLabel, activityElapsed, activityDuration } from './activity-model.ts';
+import { activityStatus, activityLabel, activityElapsed, activityDuration, mateActivityHeadline } from './activity-model.ts';
 const start = '2026-12-04T10:00:00.000Z';
 const end = '2026-12-04T10:00:12.000Z';
 const card = { kind: 'step', phase: 'running', label: 'Checking your calendar', startedAt: start };
@@ -36,4 +36,53 @@ test('elapsed time comes from timestamps and freezes on waiting or completion', 
 test('confirmed server outcomes take priority over a local Stop or transport error', () => {
   assert.equal(activityStatus({ ...card, activityStatus: 'cancelled' }, false, { type: 'incomplete', reason: 'cancelled' }), 'cancelled');
   assert.equal(activityStatus({ ...card, activityStatus: 'completed', phase: 'done' }, false, { type: 'incomplete', reason: 'error' }), 'completed');
+});
+
+
+test('the current running step wins over an anonymous card headline', () => {
+  const research = { ...card, label: 'Working on your request', activity: [
+    { label: 'Searching the web', state: 'done' },
+    { label: 'Reading 8 sources', state: 'running' },
+  ] };
+  assert.equal(activityLabel(research, 'running'), 'Reading 8 sources');
+});
+
+
+test('simple chat and anonymous receipts have a safe named headline', () => {
+  assert.equal(mateActivityHeadline({ mateName: 'Accra Boy' }), 'Accra Boy is on it');
+  for (const label of ['', 'Working on your request', 'Working on your request…', 'Queued', 'Waiting for your input']) {
+    assert.equal(mateActivityHeadline({ mateName: 'Accra Boy', card: { ...card, label } }), 'Accra Boy is on it');
+  }
+  assert.equal(mateActivityHeadline({ mateName: 'Accra Boy', status: 'queued' }), 'Accra Boy is queued');
+});
+
+test('reported search, browser, app and code labels stay intact and named', () => {
+  for (const label of ['Searching the web', 'Reading 8 sources', 'Opening the browser', 'Checking your calendar', 'Running tests']) {
+    const state = { ...card, label: 'Working on your request', activity: [{ label, state: 'running' }] };
+    assert.equal(mateActivityHeadline({ mateName: 'Accra Boy', card: state }), `Accra Boy: ${label}`);
+  }
+  const named = { ...card, label: 'Accra Boy is checking sources' };
+  assert.equal(mateActivityHeadline({ mateName: 'Accra Boy', card: named }), named.label);
+});
+
+test('completed research does not invent a current research task', () => {
+  const state = { ...card, label: 'Working on your request', activity: [{ label: 'Reading 8 sources', state: 'done' }] };
+  assert.equal(mateActivityHeadline({ mateName: 'Accra Boy', card: state }), 'Accra Boy is on it');
+});
+
+test('unresolved templates and raw copy keys never reach the headline', () => {
+  for (const label of ['{mate_name} is thinking', '{{mateName}} is reading', 'chat_activity_running', 'mate_name', 'Reading {count} sources']) {
+    const state = { ...card, label, activity: [{ label, state: 'running' }] };
+    assert.equal(mateActivityHeadline({ mateName: 'Accra Boy', card: state }), 'Accra Boy is on it');
+  }
+  assert.equal(mateActivityHeadline({ mateName: '{mate_name}' }), 'Your mate is on it');
+  assert.equal(mateActivityHeadline({ mateName: '  ' }), 'Your mate is on it');
+  const state = { ...card, activity: [{ label: '{unfilled}', state: 'running' }] };
+  assert.equal(mateActivityHeadline({ mateName: 'Accra Boy', card: state }), 'Accra Boy: Checking your calendar');
+});
+
+test('terminal and disconnected headlines retain their status', () => {
+  for (const status of ['completed', 'cancelled', 'failed', 'waiting', 'unknown', 'stopping']) {
+    assert.equal(mateActivityHeadline({ mateName: 'Accra Boy', card, status }), activityLabel(card, status));
+  }
 });

@@ -7,6 +7,8 @@ import { CallCard } from "../call/call-card";
 import { AppLogo, ConnectionButton } from "../connections/app-connection";
 import { useTheme } from "../theme/provider";
 import { ChatIcon } from "./chat-icon";
+import { mateActivityHeadline } from "./activity-model";
+import { useReplyMate } from "./use-reply-mate";
 import { ActivityLine } from "./activity-line";
 import { isRoutineActivity, quietChatActivity } from "./activity-visibility";
 import { ProviderRecoveryCard } from "./provider-recovery-card";
@@ -26,6 +28,7 @@ export function useQuietChatActivity() {
 }
 
 export function ToolWorkflowCard({ state }: { state: WorkflowCard }) {
+  const { mateName } = useReplyMate();
   const quiet = useQuietChatActivity();
   const { isDark } = useTheme();
   const aui = useAui();
@@ -178,7 +181,9 @@ export function ToolWorkflowCard({ state }: { state: WorkflowCard }) {
   const failed = interrupted || state.phase === "error";
   const discovery =
     state.stage === "discovery" || state.stage === "preparation";
-  const label = failed
+  const label = messageRunning && state.phase === "running"
+    ? mateActivityHeadline({ mateName, card: state })
+    : failed
     ? interrupted
       ? "Request interrupted"
       : state.label

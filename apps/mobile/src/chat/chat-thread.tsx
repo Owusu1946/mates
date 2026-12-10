@@ -1,3 +1,4 @@
+import { useReplyMate } from "./use-reply-mate";
 import { useConnectedMentionApps } from "./use-connected-mention-apps";
 import { ChatComposer } from "./chat-composer";
 import { useChatColors, type ChatPalette } from "./chat-colors";
@@ -91,7 +92,6 @@ import {
   useCurrentChat,
   useLeaderName,
   useMateName,
-  useMates,
   useThreadTitle,
   type ChatSummary,
 } from "../mates/data";
@@ -429,22 +429,7 @@ function ThinkingIndicator() {
   const running = useAuiState(isMessageLive);
   const parts = useAuiState((state) => state.message.parts);
   const messageId = useAuiState((state) => state.message.id);
-  const fallbackName = useMateName();
-  const chat = useCurrentChat();
-  const mates = useMates();
-  const mentionedMateId = useAuiState((state) => {
-    const latestUser = [...state.thread.messages].reverse().find((message) => message.role === "user");
-    const text = latestUser?.content.filter((part) => part.type === "text").map((part) => part.text).join("\n") ?? "";
-    return text.match(/@[^\n{}]{1,80}?\{([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\}/i)?.[1] ?? null;
-  });
-  const mentionedMate = mentionedMateId ? mates.data?.mates.find((mate) => mate.id === mentionedMateId) : undefined;
-  const currentMate = chat?.kind === "mate"
-    ? chat.mate ?? undefined
-    : chat?.kind === "group"
-      ? chat.members.find((mate) => mate.id === chat.leaderMateId) ?? mates.data?.mates.find((mate) => mate.isDefault)
-      : chat?.mate ?? mates.data?.mates.find((mate) => mate.isDefault);
-  const mate = mentionedMate ?? currentMate;
-  const mateName = mate?.name ?? fallbackName;
+  const { mate, mateName } = useReplyMate();
   const colors = useChatColors();
   const hasVisibleWork = parts.some((part) => part.type === "tool-call" && !isWaitingPlaceholder(part.result as WorkflowCard | undefined));
   const hasText = parts.some((part) => part.type === "text" && part.text.trim().length > 0);
