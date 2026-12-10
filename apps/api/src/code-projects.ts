@@ -10,6 +10,7 @@ import { startFolderOnDevice } from "./code-device.js";
 import { codeRunCap } from "./code-runs.js";
 import { assertUsage, userPlan } from "./usage/gate.js";
 import { canCode } from "./usage/plans.js";
+import { writeRequest } from "./code-session.js";
 
 /**
  * Projects: things a mate codes in that aren't your GitHub repos. Shaped after T3 Code's project
@@ -156,6 +157,7 @@ export async function startProjectRun(userId: string, chatId: string | null, raw
     .onConflictDoNothing()
     .returning();
   if (!run) return { error: `The mates are still working on ${project.name}. Wait for that to finish, then ask again.` };
+  await writeRequest(run);
   await getDb().update(codeProjects).set({ updatedAt: new Date() }).where(eq(codeProjects.id, project.id));
   // A folder lives on one computer: the run happens there or not at all.
   if (project.deviceId) {

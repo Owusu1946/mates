@@ -1,5 +1,5 @@
 import { createHmac, randomUUID } from "node:crypto";
-import { activityFor, opencodeEngine, opencodeServeArgs, type CodeItem, type Engine, type PermissionMode, type Settled } from "@muse-clone/code-core";
+import { activityFor, opencodeEngine, opencodeServeArgs, requestItem, type CodeItem, type Engine, type PermissionMode, type Settled } from "@muse-clone/code-core";
 import { and, asc, eq, gt, sql } from "drizzle-orm";
 import { CODER_PORT, type Computer } from "./computer.js";
 import { getDb } from "./db/client.js";
@@ -81,6 +81,14 @@ export async function writeItems(runId: string, rows: { item: CodeItem; seq: num
     });
   // The step under way, or a question for you, is what a build's Live Activity says next.
   syncRunActivitySoon(runId);
+}
+
+/**
+ * What you asked for, first in the run's timeline the moment the run is made, so the run view
+ * is never blank while the computer starts. The coder writes the same row later; it keeps its place.
+ */
+export async function writeRequest(run: Pick<typeof codeRuns.$inferSelect, "id" | "task" | "createdAt">) {
+  await writeItems(run.id, [{ item: requestItem(run.task, run.createdAt), seq: 0 }]);
 }
 
 export type Coder = {
