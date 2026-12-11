@@ -421,3 +421,10 @@ export function publishAnswer(project: string, result: PublishResult) {
   }
   return { error: result.error, ...(result.suggestions?.length ? { suggestions: result.suggestions.map(siteHost), next: "Offer these free addresses instead and ask which they want." } : {}) };
 }
+
+/** Where the project's site is live, for offering an update after a run; null when it isn't. */
+export async function liveAddress(projectId: string) {
+  const [site] = await getDb().select({ name: codeSites.name, status: codeSites.status, customDomain: codeSites.customDomain, domainVerified: codeSites.domainVerified }).from(codeSites).where(eq(codeSites.projectId, projectId));
+  if (!site || site.status !== "live") return null;
+  return site.customDomain && site.domainVerified ? site.customDomain : siteHost(site.name);
+}
