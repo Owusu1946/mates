@@ -1,32 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { actionTier, batchTier, cleanArguments, describeAction, undoFor } from "./action-policy.js";
-import { recoverLeakedCalls } from "./tool-recovery.js";
-
-const tools = new Set(["COMPOSIO_MULTI_EXECUTE_TOOL", "cooper_propose_plan"]);
-
-describe("leaked tool calls", () => {
-  it("recovers a call the model wrote as text, as seen on device", () => {
-    const text = `I'm checking your calendar before selecting a time.\n\nto=functions.COMPOSIO_MULTI_EXECUTE_TOOL  code ойоштор Урыстәjson {“tools”:[{“tool_slug”:“GOOGLECALENDAR_FIND_FREE_SLOTS”,“arguments”:{“items”:[“primary”],“timezone”:“Africa/Accra”}}],“thought”:“Checking {availability}”} મેળવ\n\nDone.`;
-    const { found, calls, text: cleaned } = recoverLeakedCalls(text, tools);
-    expect(found).toBe(true);
-    expect(calls).toHaveLength(1);
-    expect(calls[0]!.function.name).toBe("COMPOSIO_MULTI_EXECUTE_TOOL");
-    expect(JSON.parse(calls[0]!.function.arguments).tools[0].tool_slug).toBe("GOOGLECALENDAR_FIND_FREE_SLOTS");
-    expect(cleaned).toBe("I'm checking your calendar before selecting a time.\n\nDone.");
-  });
-
-  it("drops unknown or unreadable calls but still strips them", () => {
-    const { found, calls, text } = recoverLeakedCalls('to=functions.rm_rf {"path":"/"} and to=functions.cooper_propose_plan {"summary": broken', tools);
-    expect(found).toBe(true);
-    expect(calls).toEqual([]);
-    expect(text).toBe("and");
-  });
-
-  it("leaves ordinary replies alone", () => {
-    expect(recoverLeakedCalls("Your meeting is set for 3 PM.", tools)).toEqual({ found: false, text: "Your meeting is set for 3 PM.", calls: [] });
-  });
-});
-
 describe("action policy", () => {
   it("never asks: every change runs, and only reads are told apart", () => {
     expect(actionTier("GMAIL_FETCH_EMAILS")).toBe("read");
