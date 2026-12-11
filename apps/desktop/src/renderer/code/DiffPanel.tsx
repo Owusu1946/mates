@@ -10,7 +10,7 @@ import { DiffWorkerPool } from "./DiffWorkerPool.tsx";
 
 export type DiffStyle = "split" | "unified";
 
-const SURFACE_CSS = `
+export const SURFACE_CSS = `
 [data-diffs-header], [data-diff], [data-file] {
   --diffs-header-font-family: var(--font-sans) !important;
   --diffs-font-family: var(--font-mono) !important;
