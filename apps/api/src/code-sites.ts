@@ -1,7 +1,7 @@
 import { isSafePath } from "@muse-clone/code-core";
 import { templateById } from "@muse-clone/code-templates";
 import { tasks } from "@trigger.dev/sdk";
-import { and, count, desc, eq, gte, inArray, ne } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, lt, ne, or } from "drizzle-orm";
 import JSZip from "jszip";
 import { refreshProjectFiles } from "./code-files.js";
 import { buildFailure, nameCandidates, PUBLISH_DAILY_LIMIT, siteBehind, siteHost, siteName, siteUrl } from "./code-sites.logic.js";
@@ -17,6 +17,9 @@ import { addProjectDomain, createDeployment, createProject, deleteProject as del
  * sandbox is needed, so publishing works while the mates' computers are busy or down. A site goes
  * live only when you publish it; a later run changes it only when you publish again.
  */
+
+/** Longer than the worker may take (its maxDuration), so a publish this old has died. */
+const STUCK_MS = 20 * 60_000;
 
 export type SiteView = {
   name: string;
@@ -109,7 +112,9 @@ export async function publishSite(userId: string, projectId: string, input: { na
   if (today >= PUBLISH_DAILY_LIMIT()) return { error: `You’ve published ${today} times today. Try again tomorrow.` };
 
   let [site] = await getDb().select().from(codeSites).where(eq(codeSites.projectId, projectId));
-  if (site?.status === "publishing") return { site: view(site, await snapshotInfo(projectId)) };
+  // One publish at a time; one stuck longer than any build (its worker died) can be replaced.
+  const stuckBefore = new Date(Date.now() - STUCK_MS);
+  if (site?.status === "publishing" && site.updatedAt > stuckBefore) return { site: view(site, await snapshotInfo(projectId)) };
 
   // The source to publish: the run's snapshot, or one taken now for a project from before them.
   let snapshot = await snapshotInfo(projectId);
@@ -134,8 +139,8 @@ export async function publishSite(userId: string, projectId: string, input: { na
       return { error: `${siteHost(answer.name)} was just taken.`, suggestions: await freeNames(nameCandidates(project.name), projectId, 3) };
     }
   } else {
-    // Only one publish at a time: the row says so first.
-    const [claimed] = await getDb().update(codeSites).set({ status: "publishing", error: null, updatedAt: new Date() }).where(and(eq(codeSites.projectId, projectId), ne(codeSites.status, "publishing"))).returning();
+    // The row is claimed first, so two publishes at once can't both start.
+    const [claimed] = await getDb().update(codeSites).set({ status: "publishing", error: null, updatedAt: new Date() }).where(and(eq(codeSites.projectId, projectId), or(ne(codeSites.status, "publishing"), lt(codeSites.updatedAt, stuckBefore)))).returning();
     if (!claimed) return { site: view(site, snapshot) };
     site = claimed;
   }
