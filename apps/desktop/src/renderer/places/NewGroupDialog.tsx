@@ -42,7 +42,7 @@ function NewGroupForm({ mates, onCreate, initial }: { mates: Mate[]; onCreate: S
         });
       }}
     >
-      <TextField label="Name" placeholder="Wedding planning" maxLength={40} value={title} onChange={(event) => setTitle(event.target.value)} autoFocus />
+      <TextField label="Name" placeholder="Wedding planning" maxLength={40} value={title} onChange={(event) => setTitle(event.target.value)} />
       <fieldset>
         <legend className="mb-1.5 text-sm font-medium">Mates {picked.length > 0 && <span className="font-normal text-ink-soft">· {picked.length} chosen</span>}</legend>
         <div className="flex flex-col gap-0.5">
@@ -55,7 +55,7 @@ function NewGroupForm({ mates, onCreate, initial }: { mates: Mate[]; onCreate: S
                 role="checkbox"
                 aria-checked={on}
                 onClick={() => toggle(mate.id)}
-                className="flex h-11 items-center gap-3 rounded-xl px-2 text-left outline-none transition-colors hover:bg-hover-fill focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand"
+                className="flex h-11 items-center gap-3 rounded-surface px-2 text-left outline-none transition-colors hover:bg-hover-fill focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand"
               >
                 <MateAvatar mate={{ ...mate, status: on ? "happy" : "idle" }} size={28} />
                 <span className="min-w-0 flex-1">

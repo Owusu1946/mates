@@ -35,7 +35,7 @@ export function RecallDialog({
       <div className="mb-4 flex items-center gap-2 rounded-control bg-soft px-3">
         <Icon name="search" size={16} className="text-ink-soft" />
         <input
-          autoFocus
+
           type="search"
           aria-label="Search earlier conversations"
           placeholder="What were we talking about?"
@@ -46,7 +46,7 @@ export function RecallDialog({
         />
       </div>
       {moments.isPending ? (
-        <div aria-label="Looking back" className="h-24 animate-pulse rounded-lg bg-soft" />
+        <div aria-label="Looking back" className="h-24 animate-pulse rounded-surface bg-soft" />
       ) : moments.error ? (
         <p role="alert" className="text-sm text-danger-ink">
           {moments.error.message}{" "}
@@ -61,7 +61,7 @@ export function RecallDialog({
       ) : (
         <ul className="flex flex-col gap-4">
           {moments.data.map((moment) => (
-            <li key={`${moment.chatId}:${moment.id}`} className="rounded-lg px-2 py-3 hover:bg-hover-fill">
+            <li key={`${moment.chatId}:${moment.id}`} className="rounded-surface px-2 py-3 hover:bg-hover-fill">
               <p className="text-xs text-ink-soft">
                 {DATE.format(new Date(moment.createdAt))} · {moment.role === "user" ? "You" : moment.title}
               </p>

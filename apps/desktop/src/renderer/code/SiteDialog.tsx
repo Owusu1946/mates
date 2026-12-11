@@ -64,7 +64,7 @@ function NameStep({ api }: { api: SiteApi }) {
   return (
     <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
       <div className="flex flex-col gap-1.5">
-        <TextField label="Address" value={name} onChange={(event) => setName(typedName(event.target.value))} placeholder="bakery" autoFocus spellCheck={false} error={taken?.error ?? null} />
+        <TextField label="Address" value={name} onChange={(event) => setName(typedName(event.target.value))} placeholder="bakery" spellCheck={false} error={taken?.error ?? null} />
         <p className="flex min-w-0 items-center gap-1.5 text-xs text-ink-soft">
           <span className="truncate font-mono">
             {name || "name"}.{DOMAIN}
@@ -295,7 +295,7 @@ function Rename({ site, busy, onRename }: { site: Site; busy: boolean; onRename:
   return (
     <form onSubmit={(event) => void save(event)} className="flex items-end gap-2">
       <div className="min-w-0 flex-1">
-        <TextField label="New name" srOnlyLabel value={name} onChange={(event) => setName(typedName(event.target.value))} autoFocus spellCheck={false} hint={`${name || "name"}.${DOMAIN}. The old address stops working.`} />
+        <TextField label="New name" srOnlyLabel value={name} onChange={(event) => setName(typedName(event.target.value))} spellCheck={false} hint={`${name || "name"}.${DOMAIN}. The old address stops working.`} />
       </div>
       <Button size="lg" variant="ghost" onClick={() => setEditing(false)}>
         Cancel

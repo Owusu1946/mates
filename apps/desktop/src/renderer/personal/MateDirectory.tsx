@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { MateAvatar } from "../chat/MateAvatar.tsx";
 import { Button } from "../components/ui/Button.tsx";
-import { useCompactLayout } from "../hooks/useCompactLayout.ts";
 import { Icon } from "../components/ui/Icon.tsx";
 import type { Chat, Mate } from "../data/sampleCrew.ts";
 
 export function MateDirectory({
+  open,
   onBack,
   selectedId,
   unread,
@@ -15,6 +15,7 @@ export function MateDirectory({
   onSelect,
   onCreate,
 }: {
+  open: boolean;
   onBack: () => void;
   selectedId?: string;
   unread: Record<string, boolean>;
@@ -25,12 +26,10 @@ export function MateDirectory({
   onCreate: (kind: "mate" | "group") => void;
 }) {
   const [search, setSearch] = useState("");
-  const compact = useCompactLayout();
-  const searchRef = useRef<HTMLInputElement>(null);
   const backRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    (compact ? backRef.current : searchRef.current)?.focus();
-  }, [compact]);
+    if (open) backRef.current?.focus();
+  }, [open]);
   const rows = chats.filter(
     (chat) =>
       chat.id !== leadChatId &&
@@ -39,7 +38,10 @@ export function MateDirectory({
   return (
     <nav
       aria-label="Other mates"
-      className="absolute inset-0 flex min-h-0 flex-col bg-rail pt-13"
+      aria-hidden={!open}
+      inert={!open}
+      data-open={open}
+      className="mate-directory absolute inset-0 flex min-h-0 flex-col border-r border-line bg-rail pt-13"
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.preventDefault();
@@ -56,13 +58,12 @@ export function MateDirectory({
           onClick={onBack}
           className="flex size-11 shrink-0 items-center justify-center rounded-full outline-none hover:bg-hover-fill focus-visible:ring-2 focus-visible:ring-brand"
         >
-          <Icon name="arrowLeft" />
+          <Icon name="chevronLeft" size={18} />
         </button>
         <h2 className="text-sm font-semibold">Other mates</h2>
       </div>
       <div className="px-3 pb-3">
         <input
-          ref={searchRef}
           aria-label="Find a mate or conversation"
           placeholder="Find a mate or conversation"
           value={search}

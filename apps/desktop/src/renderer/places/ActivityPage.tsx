@@ -29,8 +29,8 @@ function Row({ item, mate, now, onOpen, onRead }: { item: ActivityItem; mate: Ma
     setOpen(!open);
   };
   return (
-    <li className="rounded-xl transition-colors hover:bg-hover-fill">
-      <button type="button" aria-expanded={open} onClick={toggle} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand">
+    <li className="rounded-surface transition-colors hover:bg-hover-fill">
+      <button type="button" aria-expanded={open} onClick={toggle} className="flex w-full items-center gap-3 rounded-surface px-3 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand">
         {mate && <MateAvatar mate={{ ...mate, status: item.status === "working" ? "working" : "idle" }} size={30} />}
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-medium">{item.title}</span>
@@ -72,7 +72,7 @@ export function ActivityPage({ mates, mateOf, onOpenChat, embedded = false }: { 
       </header>}
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-(--chat-max-width) flex-col gap-5 px-6 py-5">
-          <div role="radiogroup" aria-label="Show" className="flex w-fit gap-0.5 rounded-lg bg-soft p-0.5">
+          <div role="radiogroup" aria-label="Show" className="flex w-fit gap-0.5 rounded-surface bg-soft p-0.5">
             {FILTERS.map((option) => (
               <button
                 key={option.value}
@@ -89,7 +89,7 @@ export function ActivityPage({ mates, mateOf, onOpenChat, embedded = false }: { 
           {activity.loading ? (
             <div className="flex flex-col gap-1">
               {[0, 1, 2].map((row) => (
-                <div key={row} className="h-13 animate-pulse rounded-xl bg-soft" />
+                <div key={row} className="h-13 animate-pulse rounded-surface bg-soft" />
               ))}
             </div>
           ) : activity.error ? (

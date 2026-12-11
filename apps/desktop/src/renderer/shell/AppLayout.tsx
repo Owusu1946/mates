@@ -242,7 +242,7 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !event.defaultPrevented) setSidebarOpen(false);
       if (event.key !== "Tab") return;
-      const controls = [...(sidebar?.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], input, [tabindex="0"]') ?? [])].filter((element) => element.getClientRects().length > 0);
+      const controls = [...(sidebar?.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], input, [tabindex="0"]') ?? [])].filter((element) => element.getClientRects().length > 0 && !element.closest("[inert]") && getComputedStyle(element).visibility !== "hidden");
       const first = controls[0];
       const last = controls.at(-1);
       if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
@@ -533,7 +533,7 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
         <div className="workspace-sidebar-slot relative shrink-0">
           <div className="workspace-sidebar absolute inset-y-0 left-0 flex w-(--sidebar-width)" inert={!sidebarOpen} role={compact && sidebarOpen ? "dialog" : undefined} aria-modal={compact && sidebarOpen ? true : undefined} aria-label={compact ? "Main navigation" : undefined}>
             <div className="relative h-full w-full">
-              <div className="h-full" hidden={directoryOpen} inert={directoryOpen}>
+              <div inert={directoryOpen} aria-hidden={directoryOpen} className="main-sidebar-layer h-full" data-covered={directoryOpen}>
                 <Sidebar
                   you={you}
                   chats={chats}
@@ -559,8 +559,8 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
                   onSignOut={onSignOut}
                 />
               </div>
-              {directoryOpen && (
-                <MateDirectory
+              <MateDirectory
+                  open={directoryOpen}
                   chats={chats}
                   mates={liveMates}
                   leadChatId={leadChatId}
@@ -573,7 +573,6 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
                   onSelect={(id) => { setDirectoryOpen(false); openChat(id); }}
                   onCreate={(kind) => { setDirectoryOpen(false); if (compact) setSidebarOpen(false); setCreating(kind); }}
                 />
-              )}
             </div>
           </div>
         </div>

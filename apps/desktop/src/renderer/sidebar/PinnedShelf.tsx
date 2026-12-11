@@ -57,7 +57,7 @@ export function PinnedShelf({ items, hopped, onSelect }: { items: ShelfItem[]; h
             aria-current={item.selected ? "page" : undefined}
             aria-label={`${item.title}${item.needsYou ? ", needs you" : item.unread ? ", unread" : ""}`}
             onClick={() => onSelect(item.id)}
-            className="flex w-full flex-col items-center gap-1 rounded-xl px-0.5 pt-2 pb-1.5 outline-none transition-colors duration-150 hover:bg-rail-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-inset aria-[current=page]:bg-rail-selected"
+            className="flex w-full flex-col items-center gap-1 rounded-surface px-0.5 pt-2 pb-1.5 outline-none transition-colors duration-150 hover:bg-rail-hover focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-inset aria-[current=page]:bg-rail-selected"
           >
             <span className="relative flex size-10 items-center justify-center">
               {item.face}

@@ -68,7 +68,7 @@ export function PasswordScreen({ mode, email, notice, minLength = MIN_PASSWORD, 
             label={mode === "reset" ? "New password" : "Password"}
             type="password"
             autoComplete={choosing ? "new-password" : "current-password"}
-            autoFocus
+
             value={password}
             disabled={busy}
             hint={choosing ? `At least ${minLength} characters.` : null}

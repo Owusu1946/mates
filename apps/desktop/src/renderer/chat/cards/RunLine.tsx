@@ -95,7 +95,7 @@ export function RunLine({ card, mateName }: { card: Extract<Card, { type: "run" 
       <button
         type="button"
         onClick={() => openRun(card.runId)}
-        className="group flex w-fit max-w-full min-w-0 items-center gap-1.5 rounded-md text-xs text-ink-soft outline-none transition-colors hover:text-ink focus-visible:ring-2 focus-visible:ring-brand"
+        className="group flex w-fit max-w-full min-w-0 items-center gap-1.5 rounded-full text-xs text-ink-soft outline-none transition-colors hover:text-ink focus-visible:ring-2 focus-visible:ring-brand"
         aria-label={`${text}. Open the run.`}
       >
         <Icon name={glyph.icon} size={14} className={cn("shrink-0", glyph.className)} />
@@ -125,7 +125,7 @@ export function RunLine({ card, mateName }: { card: Extract<Card, { type: "run" 
           ) : published?.status === "live" && published.behind ? (
             <QuietAction onClick={() => void publishUpdate()}>Publish update</QuietAction>
           ) : published?.status === "live" ? (
-            <a href={published.url} target="_blank" rel="noreferrer" className="truncate rounded-md px-1.5 py-0.5 text-xs font-medium text-ink-soft hover:bg-hover-fill hover:text-ink">
+            <a href={published.url} target="_blank" rel="noreferrer" className="truncate rounded-full px-1.5 py-0.5 text-xs font-medium text-ink-soft hover:bg-hover-fill hover:text-ink">
               Live at {addressOf(published.url)}
             </a>
           ) : null}
@@ -141,7 +141,7 @@ export function RunLine({ card, mateName }: { card: Extract<Card, { type: "run" 
               type="button"
               title={file.path}
               onClick={() => openRun(card.runId)}
-              className="flex min-w-0 items-center gap-1.5 rounded-md font-mono text-2xs text-ink-soft outline-none transition-colors hover:text-ink focus-visible:ring-2 focus-visible:ring-brand"
+              className="flex min-w-0 items-center gap-1.5 rounded-full font-mono text-2xs text-ink-soft outline-none transition-colors hover:text-ink focus-visible:ring-2 focus-visible:ring-brand"
             >
               <span className="truncate">{fileName(file.path)}</span>
               <DiffStat additions={file.additions} deletions={file.deletions} />

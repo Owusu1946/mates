@@ -1076,7 +1076,7 @@ html[data-surface="notch"] body {
 .chat-column[data-has-pins="true"] {
   --chat-header-height: 88px;
 }
-.chat-header-overlay > :not(.chat-header-blur) {
+.chat-header-overlay > :not(.chat-header-blur, .thread-find) {
   position: relative;
   pointer-events: auto;
 }
@@ -1124,3 +1124,28 @@ html[data-surface="notch"] body {
   pointer-events: none;
   color: color-mix(in oklab, var(--color-ink-soft) 70%, transparent);
 }
+
+.mate-directory {
+  transform: translateX(100%);
+  visibility: hidden;
+  pointer-events: none;
+  transition: transform 180ms var(--ease-out-soft), visibility 0s 180ms;
+}
+.mate-directory[data-open="true"] {
+  transform: translateX(0);
+  visibility: visible;
+  pointer-events: auto;
+  transition: transform 220ms var(--ease-out-soft), visibility 0s;
+}
+.main-sidebar-layer {
+  transition: opacity 180ms var(--ease-out-soft);
+}
+.main-sidebar-layer[data-covered="true"] {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mate-directory, .main-sidebar-layer { transition: none; }
+}
+::highlight(mates-find) { background: var(--caution-surface); color: var(--ink); }
+::highlight(mates-find-active) { background: var(--caution); color: #161616; }
+.thread-find-fallback { outline: 1px solid var(--field-line); outline-offset: 4px; }

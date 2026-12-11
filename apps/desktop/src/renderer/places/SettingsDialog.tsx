@@ -225,7 +225,7 @@ function ChatActivitySettings({ activityMode, onActivityMode }: ChatActivitySett
         <p className="mb-3 text-xs text-ink-soft">How much progress to see while a mate works.</p>
         <div className="grid gap-2 sm:grid-cols-2">
           {ACTIVITY_MODES.map((option) => (
-            <label key={option.value} className="grid cursor-pointer grid-cols-[1rem_minmax(0,1fr)] content-start items-center gap-x-2.5 gap-y-0.5 rounded-lg border border-line px-3 py-2.5 transition-colors duration-150 hover:bg-hover-fill has-checked:border-brand has-checked:bg-soft has-focus-visible:ring-2 has-focus-visible:ring-brand/35">
+            <label key={option.value} className="grid cursor-pointer grid-cols-[1rem_minmax(0,1fr)] content-start items-center gap-x-2.5 gap-y-0.5 rounded-surface border border-line px-4 py-3 transition-colors duration-150 hover:bg-hover-fill has-checked:border-brand has-checked:bg-soft has-focus-visible:ring-2 has-focus-visible:ring-brand/35">
               <input
                 type="radio"
                 name="chat-activity"
@@ -253,7 +253,7 @@ function CodingSettings({ shown }: { shown: boolean }) {
         <p className="mb-3 text-xs text-ink-soft">Projects in the sidebar, coding runs, the Diff panel and the terminal.</p>
         <div className="grid gap-2 sm:grid-cols-3">
           {CODING_CHOICES.map((option) => (
-            <label key={option.value} className="grid cursor-pointer grid-cols-[1rem_minmax(0,1fr)] content-start items-center gap-x-2.5 gap-y-0.5 rounded-lg border border-line px-3 py-2.5 transition-colors duration-150 hover:bg-hover-fill has-checked:border-brand has-checked:bg-soft has-focus-visible:ring-2 has-focus-visible:ring-brand/35">
+            <label key={option.value} className="grid cursor-pointer grid-cols-[1rem_minmax(0,1fr)] content-start items-center gap-x-2.5 gap-y-0.5 rounded-surface border border-line px-4 py-3 transition-colors duration-150 hover:bg-hover-fill has-checked:border-brand has-checked:bg-soft has-focus-visible:ring-2 has-focus-visible:ring-brand/35">
               <input type="radio" name="coding" checked={preference === option.value} onChange={() => setCodingPreference(option.value)} className="activity-radio m-0 size-4" />
               <span className="text-sm leading-5 font-medium">{option.label}</span>
               <span className="col-start-2 text-xs leading-4 text-ink-soft">{option.detail}</span>

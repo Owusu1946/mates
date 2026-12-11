@@ -101,7 +101,7 @@ export const MessageRow = memo(function MessageRow({ message, mate, showAuthor, 
             {editing !== null ? (
               <div className="flex w-[80%] flex-col gap-2 rounded-2xl border border-brand bg-raised p-2">
                 <textarea
-                  autoFocus
+
                   aria-label="Edit your message"
                   value={editing}
                   onFocus={(event) => event.currentTarget.setSelectionRange(editing.length, editing.length)}

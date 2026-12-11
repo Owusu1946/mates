@@ -41,7 +41,7 @@ export function CodeInput({ value, onChange, onComplete, label }: { value: strin
           autoComplete={index === 0 ? "one-time-code" : "off"}
           aria-label={`Digit ${index + 1}`}
           maxLength={1}
-          autoFocus={index === 0}
+
           className="h-13 w-11 min-w-0 shrink rounded-field border border-field-line bg-canvas text-center text-xl font-semibold tabular-nums outline-none transition-shadow focus:border-brand focus:ring-[3px] focus:ring-brand/20 dark:bg-field-line/30"
           onChange={(event) => {
             const typed = event.target.value.replace(/\D/g, "").slice(-1);

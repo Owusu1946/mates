@@ -117,7 +117,7 @@ export function RepoPage({ place, runs, mateName, draft, onDraft, onStart, onOpe
                   key={run.id}
                   type="button"
                   onClick={() => onOpenRun(run.id)}
-                  className="flex h-11 items-center gap-3 rounded-lg px-2 text-left outline-none transition-colors hover:bg-hover-fill focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand"
+                  className="flex h-11 items-center gap-3 rounded-surface px-2 text-left outline-none transition-colors hover:bg-hover-fill focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand"
                 >
                   <RunStatusDot status={run.status} />
                   <span className="min-w-0 flex-1">

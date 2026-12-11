@@ -208,7 +208,7 @@ export const ChatComposer = memo(function ChatComposer({ ref, draft, placeholder
             <Icon name="reply" size={13} className="shrink-0 text-ink-soft" />
             <ReplyQuote quote={replyingTo.quote} mate={replyingTo.mate} name={replyingTo.mate?.name ?? "You"} className="flex-1" />
             <Tooltip content="Don't reply (Esc)" side="top">
-              <button type="button" aria-label="Don't reply" onClick={replyingTo.onCancel} className="shrink-0 rounded-md p-1 text-ink-soft hover:bg-hover-fill hover:text-ink">
+              <button type="button" aria-label="Don't reply" onClick={replyingTo.onCancel} className="shrink-0 rounded-full p-1 text-ink-soft hover:bg-hover-fill hover:text-ink">
               <Icon name="x" size={12} />
               </button>
             </Tooltip>

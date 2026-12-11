@@ -73,7 +73,7 @@ export function ContextPage({ mates, onManage }: { mates: Record<string, Mate>; 
           {memory.loading ? (
             <div aria-label="Loading context" className="flex flex-col gap-4">
               {[0, 1, 2].map((id) => (
-                <div key={id} className="h-16 animate-pulse rounded-lg bg-soft" />
+                <div key={id} className="h-16 animate-pulse rounded-surface bg-soft" />
               ))}
             </div>
           ) : memory.error && !memory.notes.length ? null : (
@@ -109,7 +109,7 @@ export function ContextPage({ mates, onManage }: { mates: Record<string, Mate>; 
                   )}
                   <ul className="mt-3 flex flex-col gap-1">
                     {rows.map((note) => (
-                      <li key={note.id} className="group flex items-start gap-3 rounded-lg px-2 py-3 hover:bg-hover-fill">
+                      <li key={note.id} className="group flex items-start gap-3 rounded-surface px-2 py-3 hover:bg-hover-fill">
                         <Icon name={section.current ? "clock" : "brain"} size={16} className="mt-1 shrink-0 text-ink-soft" />
                         <div className="min-w-0 flex-1">
                           <p className="whitespace-pre-wrap wrap-anywhere text-sm leading-6 select-text">{note.text}</p>
@@ -165,7 +165,7 @@ export function ContextPage({ mates, onManage }: { mates: Record<string, Mate>; 
           >
             <TextArea
               label="What should your mates know?"
-              autoFocus
+
               rows={4}
               value={editor.text}
               maxLength={500}
