@@ -5,6 +5,8 @@ import { useStableCallback } from "../hooks/useStableCallback.ts";
 import { apiFetch, read } from "../lib/api.ts";
 
 
+import { platform } from "../platform.ts";
+
 export type PcGrants = { screen?: boolean; chrome?: boolean; internet?: boolean };
 export type PcDevice = { id: string; name: string | null; platform: string | null; online: boolean; paused: boolean; notify: boolean; grants: PcGrants; lastSeenAt: string | null };
 
@@ -32,8 +34,8 @@ export function useUpdatePc() {
 export function usePcLinkStatus(): PcLinkStatus | null {
   const [status, setStatus] = useState<PcLinkStatus | null>(null);
   useEffect(() => {
-    void window.mates.pc.status().then(setStatus);
-    return window.mates.pc.onStatus(setStatus);
+    void platform.pc.status().then(setStatus);
+    return platform.pc.onStatus(setStatus);
   }, []);
   return status;
 }

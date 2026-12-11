@@ -1,3 +1,4 @@
+import { platform } from "../platform.ts";
 import { useEffect, useSyncExternalStore } from "react";
 
 /**
@@ -28,7 +29,7 @@ export function addTerminal(projectId: string, label: string, command?: string):
 }
 
 export function closeTerminal(projectId: string, id: string) {
-  window.mates.terminal.close(id);
+  platform.terminal?.close(id);
   set(projectId, (byProject.get(projectId) ?? []).filter((tab) => tab.id !== id));
 }
 
@@ -46,7 +47,7 @@ export function useProjectTerminals(projectId: string | null): ShellTab[] {
     () => (projectId ? (byProject.get(projectId) ?? EMPTY) : EMPTY),
   );
   useEffect(() => {
-    const api = window.mates.terminal as typeof window.mates.terminal | undefined;
+    const api = platform.terminal;
     if (!projectId || loaded.has(projectId) || !api) return;
     loaded.add(projectId);
     // After a reload: the terminals the host still has for this folder.

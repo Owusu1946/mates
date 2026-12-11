@@ -3,6 +3,7 @@ import { useState } from "react";
 import { cn } from "../lib/utils.ts";
 import { logoSrc } from "../settings/apps.logic.ts";
 import { MATE_COLORS, MATE_PALETTE } from "../theme/matePalette.ts";
+import { platform } from "../platform.ts";
 import { Icon, type IconName } from "./ui/Icon.tsx";
 
 function tintOf(slug: string) {
@@ -20,7 +21,7 @@ const failed = new Set<string>();
 
 export function AppLogo({ name, slug, logo, size = 32, className }: { name: string; slug: string; logo?: string; size?: number; className?: string }) {
   const builtIn = BUILT_IN[slug.toLowerCase()] ?? BUILT_IN[name.toLowerCase()];
-  const src = builtIn ? null : logoSrc(logo ?? `https://logos.composio.dev/api/${encodeURIComponent(slug)}`);
+  const src = builtIn ? null : logoSrc(logo ?? `https://logos.composio.dev/api/${encodeURIComponent(slug)}`, !platform.isDesktop);
   const [broken, setBroken] = useState(() => !src || failed.has(src));
   const box = { width: size, height: size };
   const svg = /logos\.composio\.dev|\.svg(?:\?|$)/i.test(logo ?? "https://logos.composio.dev");

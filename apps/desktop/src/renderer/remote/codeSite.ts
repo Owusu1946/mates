@@ -9,24 +9,8 @@ import { apiFetch, read } from "../lib/api.ts";
  * few seconds while it's building, and now and then while your domain waits for its DNS.
  */
 
-export type DnsRecord = { type: "A" | "CNAME" | "TXT"; host: string; value: string };
-export type SiteDomain = { name: string; status: "waiting" | "live"; records: DnsRecord[] };
-export type Site = {
-  name: string;
-  url: string;
-  status: "publishing" | "live" | "failed" | "unpublished";
-  error: string | null;
-  publishedAt: string | null;
-  publishedRunId: string | null;
-  behind: boolean;
-  domain: SiteDomain | null;
-};
-export type SitePublish = { id: string; runId: string | null; status: "building" | "live" | "failed"; error: string | null; createdAt: string; readyAt: string | null };
-export type SiteState = { site: Site | null; suggestions: string[]; publishable: boolean; publishes: SitePublish[] };
-export type NameAnswer = { name: string; available: true } | { available: false; error: string; suggestions: string[] };
-
-/** What a change answers: the site as it is now, the first publish asking for a name, or why not. */
-export type SiteResult = { site: Site } | { needsName: true; suggestions: string[] } | { error: string; suggestions: string[] };
+import type { Site, SiteState, NameAnswer, SiteResult } from "../code/site.logic.ts";
+export type { DnsRecord, SiteDomain, Site, SitePublish, SiteState, NameAnswer, SiteResult } from "../code/site.logic.ts";
 
 const siteKey = (userId: string | null | undefined, projectId: string) => ["project-site", userId, projectId] as const;
 const base = (projectId: string) => `/v1/code-projects/${encodeURIComponent(projectId)}/site`;

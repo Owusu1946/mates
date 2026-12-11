@@ -6,7 +6,7 @@ export function WorkspaceLoading({ error, onRetry }: { error: string | null; onR
     <>
       <TitleBar />
       <div className="flex min-h-0 flex-1">
-        <nav aria-label="Crew" aria-busy={!error} className="flex w-(--sidebar-width) shrink-0 flex-col gap-2 border-r border-line bg-rail px-3 py-4">
+        <nav aria-label="Crew" aria-busy={!error} className="flex w-(--sidebar-width) shrink-0 flex-col gap-2 border-r border-line bg-rail px-3 py-4 max-[700px]:hidden">
           {[0, 1, 2, 3, 4].map((row) => (
             <div key={row} className="flex items-center gap-2.5 py-1">
               <span className="size-8 shrink-0 rounded-full bg-hover-fill motion-safe:animate-pulse" />

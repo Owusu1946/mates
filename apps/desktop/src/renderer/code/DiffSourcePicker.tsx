@@ -1,3 +1,4 @@
+import { platform } from "../platform.ts";
 import { useState } from "react";
 import { Button } from "../components/ui/Button.tsx";
 import { Icon } from "../components/ui/Icon.tsx";
@@ -23,7 +24,7 @@ export function DiffSourcePicker({ projectId, source, base, onSource }: DiffSour
   const onOpenChange = (next: boolean) => {
     setOpen(next);
     if (!next) return;
-    window.mates.code.commits(projectId).then(setCommits, () => setCommits({ commits: [], truncated: false }));
+    platform.code?.commits(projectId).then(setCommits, () => setCommits({ commits: [], truncated: false }));
   };
   const pick = (value: string) => {
     const next = sourceFromValue(value, commits?.commits ?? []);
@@ -32,6 +33,7 @@ export function DiffSourcePicker({ projectId, source, base, onSource }: DiffSour
   };
   const value = sourceValue(source);
 
+  if (!platform.code) return null;
   return (
     <Menu
       open={open}

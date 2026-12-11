@@ -7,13 +7,15 @@ import { DEFAULT_QUIET, MODE_OPTIONS, NO_QUIET, quarterHours, quietOn, quietText
 import { setPreference, usePreferences } from "./preferences.ts";
 import { Group, Row, Select, SettingsPage } from "./SettingsParts.tsx";
 
-const PLATFORM = window.mates.platform;
+import { platform } from "../platform.ts";
+
+const PLATFORM = platform.os;
 
 
 export function NotificationsSettings({ mates }: { mates: Mate[] }) {
   return (
-    <SettingsPage title="Notifications" description="What this computer shows, and when your mates may reach you.">
-      <ThisComputer />
+    <SettingsPage title="Notifications" description={platform.isDesktop ? "What this computer shows, and when your mates may reach you." : "When your mates may reach you."}>
+      {platform.isDesktop && <ThisComputer />}
       <YourAccount mates={mates} />
     </SettingsPage>
   );
@@ -29,7 +31,7 @@ function ThisComputer() {
   const setShow = async (show: boolean) => {
     set({ show });
     setLinkError(null);
-    const status = await window.mates.pc.status().catch(() => null);
+    const status = await platform.pc.status().catch(() => null);
     if (!status?.deviceId || status.state === "off") return;
     try {
       await updatePc(status.deviceId, { notify: show });

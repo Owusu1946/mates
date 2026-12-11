@@ -10,7 +10,8 @@
     "web": "expo start --web",
     "typecheck": "tsrs --noEmit",
     "test": "node --test",
-    "dev": "expo start --port 0"
+    "dev": "expo start --port 0",
+    "dev:clear": "expo start --port 0 --clear"
   },
   "dependencies": {
     "@assistant-ui/react-native": "^0.1.46",

@@ -1,4 +1,4 @@
-import { useAuth as useClerkAuth } from "@clerk/electron/react";
+import { useAuth as useClerkAuth } from "./clerk.tsx";
 import { createContext, use, useSyncExternalStore } from "react";
 
 

@@ -2,13 +2,14 @@ import { Kbd, MOD } from "../components/ui/Kbd.tsx";
 import { Switch } from "../components/ui/Switch.tsx";
 import { setPreference, usePreferences } from "./preferences.ts";
 import { Group, Row, SettingsPage } from "./SettingsParts.tsx";
+import { platform } from "../platform.ts";
 
 const SHORTCUTS = [
-  { label: "Toggle sidebar (outside text editing)", keys: `${MOD} B` },
+  ...(platform.isDesktop ? [{ label: "Toggle sidebar (outside text editing)", keys: `${MOD} B` }] : []),
   { label: "Search and commands", keys: `${MOD} K` },
-  { label: "New mate", keys: `${MOD} N` },
+  ...(platform.isDesktop ? [{ label: "New mate", keys: `${MOD} N` }] : []),
   { label: "Settings", keys: `${MOD} ,` },
-  { label: "Move between areas", keys: "F6" },
+  ...(platform.isDesktop ? [{ label: "Move between areas", keys: "F6" }] : []),
 ];
 
 export function VoiceSettings() {
@@ -16,9 +17,9 @@ export function VoiceSettings() {
   return (
     <SettingsPage title="Keyboard & voice" description="Talk to a mate instead of typing, and the keys that get you around.">
       <Group title="Voice">
-        <Row label="Hold Space to talk" hint="In the summon bar, with the field empty. Let go to send.">
+        {platform.isDesktop && <Row label="Hold Space to talk" hint="In the summon bar, with the field empty. Let go to send.">
           <Switch label="Hold Space to talk" on={voice.holdSpace} onChange={(holdSpace) => setPreference("voice", { holdSpace })} />
-        </Row>
+        </Row>}
         <Row label="Captions on calls">
           <Switch label="Captions on calls" on={voice.captions} onChange={(captions) => setPreference("voice", { captions })} />
         </Row>

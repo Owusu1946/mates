@@ -28,7 +28,7 @@ export function useCodeList(enabled: boolean) {
     // Quicker while something runs, so its dot keeps up.
     refetchInterval: (state) => (state.state.data?.runs.some((run) => run.status === "working") ? 10_000 : 60_000),
   });
-  return { places: query.data?.places ?? [], runs: query.data?.runs ?? [], error: !query.data && query.error ? query.error.message : null };
+  return { places: query.data?.places ?? [], runs: query.data?.runs ?? [], loading: query.isPending && query.fetchStatus !== "idle", error: !query.data && query.error ? query.error.message : null };
 }
 
 /** Starts work in a project; resolves with the run's id. */

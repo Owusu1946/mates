@@ -2,6 +2,7 @@ interface ImportMetaEnv {
   readonly VITE_CLERK_PUBLISHABLE_KEY?: string;
   readonly VITE_CLERK_FRONTEND_API_HOST?: string;
   readonly VITE_API_URL?: string;
+  readonly VITE_BROWSER_APP_CALLBACK_URL?: string;
 }
 
 type ScreenShot = { name: string; data: Uint8Array<ArrayBuffer>; width: number; height: number };

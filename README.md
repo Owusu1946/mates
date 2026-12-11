@@ -73,18 +73,20 @@ EXPO_PUBLIC_API_URL=http://192.168.1.20:3000
 pnpm dev
 ```
 
-This starts the API and Metro together. Scan the QR code with Expo Go (iOS: the Camera app). API output goes to `.turbo/api-dev.log`, and errors still show in the terminal.
+This starts the API and Metro together through Turbo. Select the mobile task to see its QR code, then scan it with Expo Go (iOS: the Camera app). Press `i` in Turbo's terminal UI to use Expo's keyboard controls, and `Ctrl+z` to return to Turbo. The API has its own task log in the same UI.
 
 | Command | Use it for |
 | --- | --- |
 | `pnpm dev` | API + mobile together (the default) |
 | `pnpm dev:clear` | Same, with Metro's cache cleared. **Run this after changing `apps/mobile/.env`** |
 | `pnpm dev:api` / `pnpm dev:mobile` | Each one in its own terminal |
-| `pnpm dev:web` | Landing page at http://localhost:4321 |
+| `pnpm dev:web` | API + browser app (normally http://localhost:5173) |
+| `pnpm dev:site` | Landing page at http://localhost:4321 |
+| `pnpm build:web` | Static browser app in `apps/desktop/dist/browser` |
 | `pnpm dev:desktop` | Desktop app in a window, with hot reload. See [Desktop app](#desktop-app) |
 | `pnpm --filter @expojet/api worker:dev` | Trigger.dev worker locally (background runs, routines, code runs) |
 
-Run all commands from the **repository root**. `pnpm --filter <package>` targets one workspace.
+Run all commands from the **repository root**. All root scripts use Turbo. `pnpm --filter <package>` targets one workspace directly.
 
 ---
 
@@ -168,6 +170,25 @@ The builds aren't code-signed yet, so each system warns the first time you open 
 - **macOS:** right-click the app in Applications and choose **Open**, then **Open** again. Or go to **System Settings → Privacy & Security** and choose **Open Anyway**.
 - **Linux:** make the AppImage executable with `chmod +x Mates-*.AppImage`, then run it. On Ubuntu 22.04 and later, AppImages need `sudo apt install libfuse2`. Install the `.deb` with `sudo apt install ./Mates-*.deb`.
 
+### Browser app
+
+The browser build reuses the Electron React renderer and keeps the Astro marketing site in `apps/web` unchanged. It produces a static app in `apps/desktop/dist/browser`:
+
+```sh
+pnpm dev:web
+pnpm build:web
+```
+
+For local development, copy `apps/desktop/.env.example` to `apps/desktop/.env` and set the public Clerk key, Clerk Frontend API host, and `VITE_API_URL`. `pnpm dev:web` starts both the API and browser; if the API is already running, use `pnpm --filter @muse-clone/desktop dev:browser` for the browser alone. Add the browser dev origin (normally `http://localhost:5173`; check Vite's output if the port is busy) to the API's comma-separated `ALLOWED_ORIGINS`. Use a reachable HTTPS API for a deployed HTTPS app. Browser Clerk uses its web SDK, while Electron keeps its native SDK and encrypted session storage. Allow the browser's origin and full `/sso-callback` redirect URL in the Clerk instance used by the publishable key. Keep any existing desktop origins and redirects.
+
+Integration sign-in opens a separate tab and the original tab checks the connection. Set `VITE_BROWSER_APP_CALLBACK_URL` to the browser site's HTTPS `/connected` URL and allow pop-ups for Mates. For local integration testing, use an HTTPS tunnel with the same callback route. The completion page sends you back to the original tab; it never reports success before the API confirms it.
+
+For Vercel, use `apps/desktop` as the project root. Its `vercel.json` builds the browser app and rewrites `/sso-callback` and `/connected` to the app entry. For other hosts, deploy the contents of `apps/desktop/dist/browser` at the root of a separate origin. Configure the host to serve `index.html` for `/`, `/sso-callback` and `/connected`, and preserve the query string. Add that origin to the API's `ALLOWED_ORIGINS`. Set the public `VITE_` values before building; changing them requires a rebuild. The generated HTML includes a CSP for the configured API and Clerk host. API secrets stay in `apps/api`. Serve the browser app with `Content-Security-Policy: frame-ancestors 'none'` and `X-Frame-Options: DENY` response headers, as the Vercel configuration does. Framing restrictions must be HTTP headers; a meta CSP cannot enforce them. Browser citation icons use local letter fallbacks instead of sending domains to a third-party favicon service.
+
+Hosted app pages have their own embedding policy. Add the browser origin to the API's space-separated `PAGE_FRAME_ANCESTORS`, preserving the native, development and shared-page origins already there. For example: `mates: http://localhost:* https://pages.askorin.app https://app.example.com`.
+
+The browser shares appearance, settings, chats and hosted app pages. System startup, local folders and terminals, native app previews, global OS shortcuts, screen overlays, summon and notch need the desktop app. Browser access keeps cloud projects, run activity and reported changes available. External citation pages and the remote computer screen open in a new tab because embedding support is not guaranteed. On phones, navigation uses a dismissible drawer, settings tabs scroll horizontally, and side panels fill the workspace. Workspace selections use URL fragments for back/forward navigation. Browser window and tab shortcuts stay available; Mates keeps its search and settings shortcuts. Existing sample sections in the desktop renderer remain samples in the browser.
+
 ### Where things are
 
 | Path | What it does |
@@ -197,6 +218,7 @@ Each app has a commented `.env.example`. The rule that matters most:
 | `DATABASE_URL`, `DIRECT_DATABASE_URL` | Yes | Neon → Connection details (pooled and direct) |
 | `CLERK_SECRET_KEY` | Yes | Clerk dashboard → API keys |
 | `PORT`, `ALLOWED_ORIGINS` | No | Defaults: `3000` and `http://localhost:8081`. The installed desktop app (`mates://app`) is always allowed; add `http://localhost:5173` for the desktop dev build |
+| `PAGE_FRAME_ANCESTORS` | For hosted browser app pages | Space-separated origins allowed to embed live pages; preserve native and shared-page entries and add the browser origin |
 | `OPENROUTER_API_KEY` | For chat | openrouter.ai → Keys |
 | `OPENROUTER_PROVISIONING_KEY` | For code runs | openrouter.ai → Provisioning keys |
 | `OPENROUTER_*_MODEL`, `CODE_RUN_LIMIT_USD` | No | Overrides; defaults are in `src/models.ts` |
@@ -232,6 +254,7 @@ Features whose keys are missing switch themselves off. For example, without `DEE
 | `VITE_CLERK_PUBLISHABLE_KEY` | The same Clerk key as the phone (`pk_…`) |
 | `VITE_CLERK_FRONTEND_API_HOST` | Clerk → API keys → Frontend API URL, without `https://` |
 | `VITE_API_URL` | The API base URL |
+| `VITE_BROWSER_APP_CALLBACK_URL` | Browser integrations only: the deployed site's HTTPS `/connected` URL |
 
 See [Signing in](#signing-in) for the Clerk settings the desktop also needs.
 

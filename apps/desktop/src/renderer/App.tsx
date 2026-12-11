@@ -1,4 +1,4 @@
-import { useAuth as useClerkAuth, useUser } from "@clerk/electron/react";
+import { RedirectCallback, useAuth as useClerkAuth, useUser } from "./auth/clerk.tsx";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { forgetAccount, OfflineAccountContext, saveAccount, savedAccount, useAuth, useOnline } from "./auth/account.ts";
@@ -15,17 +15,37 @@ import { Onboarding } from "./onboarding/Onboarding.tsx";
 import { AppLayout } from "./shell/AppLayout.tsx";
 import { TitleBar } from "./shell/TitleBar.tsx";
 import { WorkspaceLoading } from "./shell/WorkspaceLoading.tsx";
+import { isBrowser } from "./platform.ts";
 
 export function App() {
+  if (isBrowser && window.location.pathname === "/connected") return <ConnectionComplete />;
   return (
     <div className="flex h-full flex-col">
       <AuthProvider>
-        <Session />
+        {isBrowser && window.location.pathname === "/sso-callback" ? (
+          <RedirectCallback />
+        ) : <Session />}
       </AuthProvider>
     </div>
   );
 }
 
+function ConnectionComplete() {
+  return (
+    <div className="m-auto max-w-sm p-6 text-center">
+      <h1 className="text-lg font-semibold">Back to Mates</h1>
+      <p className="mt-2 text-sm text-ink-soft">Return to the tab where you started connecting. Mates will check whether the connection finished.</p>
+      <a className="mt-4 inline-block text-sm text-brand underline" href="/">Open Mates</a>
+    </div>
+  );
+}
+
+/**
+ * Signed out: the ways in. Signed in: setting up the lead mate if it isn't yet, then the app.
+ * Until Clerk has loaded (slow, or offline, where it never does), the account last signed in here
+ * opens from its saved copy (auth/account.ts), as T3 Code opens without a connection; once Clerk
+ * says who you are, that's who it is.
+ */
 function Session() {
   const { isLoaded, isSignedIn, userId } = useClerkAuth();
   const online = useOnline();
