@@ -62,13 +62,17 @@ function view(site: typeof codeSites.$inferSelect, snapshot: { commit: string | 
   };
 }
 
-/** The project's site, or null with names to suggest when it was never published. */
-export async function siteFor(userId: string, projectId: string): Promise<{ site: SiteView | null; suggestions: string[] } | null> {
+/**
+ * The project's site, or null with names to suggest when it was never published. `publishable`:
+ * whether it can be at all (a cloud project made from a website template), so apps offer it only then.
+ */
+export async function siteFor(userId: string, projectId: string): Promise<{ site: SiteView | null; suggestions: string[]; publishable: boolean } | null> {
   const project = await ownedProject(userId, projectId);
   if (!project) return null;
+  const publishable = !project.deviceId && Boolean(templateById(project.template)?.site) && vercelConfigured();
   const [site] = await getDb().select().from(codeSites).where(eq(codeSites.projectId, projectId));
-  if (site) return { site: view(site, await snapshotInfo(projectId), await domainView(site)), suggestions: [] };
-  return { site: null, suggestions: await freeNames(nameCandidates(project.name), projectId, 3) };
+  if (site) return { site: view(site, await snapshotInfo(projectId), await domainView(site)), suggestions: [], publishable };
+  return { site: null, suggestions: publishable ? await freeNames(nameCandidates(project.name), projectId, 3) : [], publishable };
 }
 
 /** Which of these names no other project has, in order, at most `limit`. */
