@@ -28,7 +28,7 @@ export function Menu({
       ) : <BaseMenu.Trigger render={trigger} />}
       <BaseMenu.Portal>
         <BaseMenu.Positioner side={side} align={align} sideOffset={6} className="z-50 outline-none">
-          <BaseMenu.Popup className="motion-popover min-w-52 origin-(--transform-origin) rounded-surface border border-line bg-raised p-menu-inset text-sm text-ink shadow-none outline-none">
+          <BaseMenu.Popup className="motion-popover max-h-(--available-height) overflow-y-auto min-w-52 origin-(--transform-origin) rounded-surface border border-line bg-raised p-menu-inset text-sm text-ink shadow-none outline-none">
             {children}
           </BaseMenu.Popup>
         </BaseMenu.Positioner>
@@ -107,7 +107,7 @@ export function MenuSubmenu({ icon, label, detail, children }: { icon?: IconName
       </BaseMenu.SubmenuTrigger>
       <BaseMenu.Portal>
         <BaseMenu.Positioner side="right" align="start" sideOffset={6} alignOffset={-4} className="z-50 outline-none">
-          <BaseMenu.Popup className="motion-popover min-w-48 origin-(--transform-origin) rounded-surface border border-line bg-raised p-menu-inset text-sm text-ink shadow-none outline-none">
+          <BaseMenu.Popup className="motion-popover max-h-(--available-height) overflow-y-auto min-w-48 origin-(--transform-origin) rounded-surface border border-line bg-raised p-menu-inset text-sm text-ink shadow-none outline-none">
             {children}
           </BaseMenu.Popup>
         </BaseMenu.Positioner>

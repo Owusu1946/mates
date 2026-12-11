@@ -1,10 +1,11 @@
+import { useEffect } from "react";
 import { MateAvatar } from "../chat/MateAvatar.tsx";
 import type { CodePlace, RunRow } from "../code/runItems.ts";
 import { Icon } from "../components/ui/Icon.tsx";
 import type { Chat, Mate } from "../data/sampleCrew.ts";
 import { jumpNumber, sameSelection, type Selection } from "./Sidebar.logic.ts";
 import { pinnedChats } from "./pins.logic.ts";
-import { usePins } from "./pins.ts";
+import { removePinned, usePins } from "./pins.ts";
 import { ProfileMenu } from "./ProfileMenu.tsx";
 import { RepoRow } from "./RepoRow.tsx";
 import { SidebarRow } from "./SidebarRow.tsx";
@@ -54,6 +55,7 @@ export function Sidebar({
   onSignOut,
 }: SidebarProps) {
   const { pins } = usePins();
+  useEffect(() => { if (leadChatId) removePinned(leadChatId); }, [leadChatId]);
   const pinned = pinnedChats(chats, pins).filter((chat) => chat.id !== leadChatId);
   const home = chats.find((chat) => chat.id === leadChatId);
   const lead = home && mates[home.leadId];

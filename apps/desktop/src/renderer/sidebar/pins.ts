@@ -29,6 +29,10 @@ export function togglePinned(id: string) {
   commit(pins, pins.length > state.pins.length ? id : null);
 }
 
+export function removePinned(id: string) {
+  if (state.pins.includes(id)) commit(state.pins.filter((pin) => pin !== id), null);
+}
+
 export const movePin = (moved: string, target: string, place: PinPlace) => commit(reorderPins(state.pins, moved, target, place), null);
 
 const subscribe = (listener: () => void) => {

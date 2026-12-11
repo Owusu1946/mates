@@ -1,5 +1,5 @@
 import { useAuth } from "./account.ts";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { read, useApi } from "../lib/api.ts";
 import type { ApiMatesBody } from "../data/toDesktop.logic.ts";
@@ -29,10 +29,14 @@ export function useLeaderSetup(): LeaderSetup {
     enabled: Boolean(userId),
     staleTime: 60_000,
   });
+  const startedFor = useRef<string | null>(null);
   const leader = query.data?.mates.find((mate) => mate.isDefault);
-  const done = known || Boolean(query.data && (!leader || leader.setupAt));
+  const completed = known || Boolean(query.data && (!leader || leader.setupAt));
+  if (userId && !query.isPending && !query.isError && !completed) startedFor.current = userId;
+  const inProgress = Boolean(userId && startedFor.current === userId);
+  const done = !inProgress && completed;
   useEffect(() => {
     if (done && userId) rememberLeaderSetup(userId);
   }, [done, userId]);
-  return { status: done || query.isError ? "done" : query.isPending ? "loading" : "needed" };
+  return { status: done || (!inProgress && query.isError) ? "done" : query.isPending ? "loading" : "needed" };
 }
