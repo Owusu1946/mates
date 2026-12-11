@@ -85,7 +85,7 @@ export function RunView({ runId, row, placeName, mate, panels, onPanels, draft, 
   const tab = filesProject && panels.tab === "files" ? "files" : "diff";
   // Publishing is for everyone, not only with coding shown: it's how a site reaches its customers.
   const site = useSite(filesProject);
-  const siteNow = siteButton(site.data);
+  const siteNow = siteButton(site.data, Boolean(filesProject && site.error));
   const [siteOpen, setSiteOpen] = useState(false);
   const togglePanel = (next: "diff" | "files") => onPanels(panels.diff && tab === next ? { diff: false } : { diff: true, tab: next });
   const folderDiff = useDiffSource({ projectId: gitProject, runId, source, enabled: workbench && panels.diff && tab === "diff", runDone: run.status === "done" });
@@ -130,7 +130,7 @@ export function RunView({ runId, row, placeName, mate, panels, onPanels, draft, 
           onToggleTerminal={() => onPanels({ terminal: !panels.terminal })}
           workbench={workbench}
           undo={undoable ? { state: undone || row?.undone ? "undone" : "ready", onUndo: () => setUndoing("confirm") } : undefined}
-          site={siteNow ? { button: siteNow, onOpen: () => setSiteOpen(true) } : undefined}
+          site={siteNow ? { button: siteNow, onOpen: () => (siteNow.tone === "failed" ? site.retry() : setSiteOpen(true)) } : undefined}
         />
         {siteOpen && <SiteDialog open onOpenChange={setSiteOpen} projectName={placeName} site={site} />}
         {undone && <UndoNote result={undone} />}
