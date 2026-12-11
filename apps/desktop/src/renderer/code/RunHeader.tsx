@@ -13,6 +13,8 @@ type RunHeaderProps = {
   terminalOpen: boolean;
   hasTerminal: boolean;
   onToggleDiff: () => void;
+  /** A cloud project's files (FilesPanel): shown when the run is in one. */
+  files?: { open: boolean; onToggle: () => void };
   onToggleTerminal: () => void;
   workbench: boolean;
   /** A finished project run can be undone; once it is, the header says so. */
@@ -21,7 +23,7 @@ type RunHeaderProps = {
 
 const STATUS_TEXT: Record<RunStatus, string> = { working: "Working", waiting: "Needs you", done: "Done", ready: "Stopped", failed: "Couldn’t finish" };
 
-export function RunHeader({ run, repoName, status, diffOpen, terminalOpen, hasTerminal, onToggleDiff, onToggleTerminal, workbench, undo }: RunHeaderProps) {
+export function RunHeader({ run, repoName, status, diffOpen, terminalOpen, hasTerminal, onToggleDiff, onToggleTerminal, workbench, undo, files }: RunHeaderProps) {
   return (
     <header className="workspace-page-header flex h-13 shrink-0 items-center gap-4 border-b border-line px-6">
       <div className="min-w-0 flex-1">
@@ -60,6 +62,11 @@ export function RunHeader({ run, repoName, status, diffOpen, terminalOpen, hasTe
         {hasTerminal && (
           <Tooltip side="bottom" content={`Terminal  ${MOD} J`}>
             <Button variant={terminalOpen ? "secondary" : "ghost-muted"} size="icon-sm" icon="terminal" aria-label="Terminal" aria-pressed={terminalOpen} onClick={onToggleTerminal} />
+          </Tooltip>
+        )}
+        {files && (
+          <Tooltip side="bottom" content="The project’s files">
+            <Button variant={files.open ? "secondary" : "ghost-muted"} size="icon-sm" icon="folder" aria-label="Files" aria-pressed={files.open} onClick={files.onToggle} />
           </Tooltip>
         )}
         <Tooltip side="bottom" content={`Diff  ${MOD} D`}>
