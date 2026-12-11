@@ -7,6 +7,7 @@ import Alert02Icon from "@hugeicons/core-free-icons/Alert02Icon";
 import ArrowDown01Icon from "@hugeicons/core-free-icons/ArrowDown01Icon";
 import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
 import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
+import ArrowUp01Icon from "@hugeicons/core-free-icons/ArrowUp01Icon";
 import ArrowUp02Icon from "@hugeicons/core-free-icons/ArrowUp02Icon";
 import Attachment01Icon from "@hugeicons/core-free-icons/Attachment01Icon";
 import Call02Icon from "@hugeicons/core-free-icons/Call02Icon";
@@ -144,6 +145,7 @@ const ICONS = {
   retry: RefreshIcon,
   thumbsUp: ThumbsUpIcon,
   thumbsDown: ThumbsDownIcon,
+  chevronUp: ArrowUp01Icon,
   chevronLeft: ArrowLeft01Icon,
   chevronRight: ArrowRight01Icon,
   alert: Alert02Icon,
@@ -159,7 +161,7 @@ const BRANDS = {
 
 export type IconName = keyof typeof ICONS | keyof typeof BRANDS;
 
-export function Icon({ name, size, className,
+export function Icon({ name, size = 16, className,
 }: { name: IconName; size?: number; className?: string;
 }) {
   const src = name === "apple" || name === "google" ? BRANDS[name] : iconSource(ICONS[name]);

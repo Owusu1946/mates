@@ -6,6 +6,7 @@ import { latestRunMessages, RunLinesContext } from "./runLines.logic.ts";
 import type { Chat, Mate, Message } from "../data/sampleCrew.ts";
 import type { ChatAction, ChatFlow } from "./chatFlow.logic.ts";
 import { ChatComposer } from "./ChatComposer.tsx";
+import { ThreadFind } from "./ThreadFind.tsx";
 import { ChatHeader, type SidePanel } from "./ChatHeader.tsx";
 import type { MessageAction } from "./MessageActions.tsx";
 import { pinnedOf, quoteOf } from "./messageActions.logic.ts";
@@ -147,6 +148,7 @@ export function ChatView({ personal = false, onRecall, onChangeSubject, chat, ma
           onComputer={() => onSide(side === "computer" ? null : "computer")}
           onEdit={onEdit}
         />
+        <ThreadFind contentKey={messages.map((message) => `${message.id}:${message.text}`).join("|")} history={thread} onClose={focusComposer} />
         <PinnedBar pinned={pinnedOf(messages)} nameOf={nameOf} onUnpin={togglePin} />
         </div>
         <ComposeContext value={(text) => {

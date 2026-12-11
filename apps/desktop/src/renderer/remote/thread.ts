@@ -52,6 +52,7 @@ export type ThreadState = {
   error: string | null;
   hasMore: boolean;
   loadingEarlier: boolean;
+  earlierError: string | null;
   loadEarlier: () => void;
   showVersion: (storedId: string) => void;
   refresh: () => void;
@@ -63,6 +64,7 @@ export function useThread(chatId: string, defaultAuthor: string): ThreadState {
   const client = useQueryClient();
   const key = threadKey(userId, chatId);
   const [loadingEarlier, setLoadingEarlier] = useState(false);
+  const [earlierError, setEarlierError] = useState<string | null>(null);
   const query = useQuery({
     queryKey: key,
     queryFn: async () => mergeNewest(client.getQueryData<Thread>(key), await fetchPage(api, chatId)),
@@ -76,13 +78,15 @@ export function useThread(chatId: string, defaultAuthor: string): ThreadState {
     const top = thread && branchTo(thread.items, thread.headId)[0]?.message.id;
     if (!top || !thread?.hasMore || loadingEarlier) return;
     setLoadingEarlier(true);
+    setEarlierError(null);
     try {
       const page = await fetchPage(api, chatId, top);
       updateThread(client, key, (held) => {
         const plan = planMerge({ headId: held.headId, messages: held.items }, page.items, { realParents: page.realParents, keepHead: true });
         return { ...held, items: plan?.messages ?? held.items, hasMore: page.hasMore };
       });
-    } catch {
+    } catch (cause) {
+      setEarlierError(cause instanceof Error ? cause.message : "Couldn’t load earlier messages.");
     } finally {
       setLoadingEarlier(false);
     }
@@ -95,6 +99,7 @@ export function useThread(chatId: string, defaultAuthor: string): ThreadState {
     error: !thread && query.error ? query.error.message : null,
     hasMore: Boolean(thread?.hasMore),
     loadingEarlier,
+    earlierError,
     loadEarlier: () => void loadEarlier(),
     showVersion: (storedId) => updateThread(client, key, (held) => ({ ...held, headId: leafUnder(held.items, storedId) })),
     refresh: () => void client.invalidateQueries({ queryKey: key }),
