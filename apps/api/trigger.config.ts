@@ -15,6 +15,8 @@ export default defineConfig({
       "PC_LINK_SECRET",
       // Live Activities: cloud runs push their progress to the phone from here (src/apns.ts).
       "APNS_KEY_ID", "APNS_PRIVATE_KEY", "APNS_TEAM_ID", "APNS_BUNDLE_ID",
+      // Published sites: uploaded to Vercel and given their address from here (src/code-sites.ts).
+      "VERCEL_TOKEN", "VERCEL_TEAM_ID", "SITES_DOMAIN", "SITE_PUBLISH_DAILY_LIMIT",
       "USAGE_ENFORCE", "DEFAULT_PLAN",
       ...["STARTER", "PLUS", "PRO", "MAX"].flatMap((plan) => [`USAGE_${plan}_WEEKLY_MICROS`, `USAGE_${plan}_SESSION_MICROS`, `PLAN_${plan}_PRICE_MICROS`]),
       ...Object.keys(process.env).filter((name) => name.startsWith("PRICE_")),

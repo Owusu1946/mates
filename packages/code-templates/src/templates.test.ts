@@ -27,6 +27,11 @@ describe("templates", () => {
     expect(steps.commit.at(-1)).toContain(String.raw`'Start Ama'\''s shop from the Blank template'`);
   });
 
+  it("publishes only what is a website", () => {
+    expect(TEMPLATES.filter((template) => template.site).map((template) => template.id)).toEqual(["vite-react", "nextjs", "blank"]);
+    expect(templateById("vite-react")!.site).toEqual({ framework: "vite", outputDirectory: "dist" });
+  });
+
   it("names folders and packages safely", () => {
     expect(npmName("Leaf & Ladle Café!")).toBe("leaf-ladle-cafe");
     expect(npmName("!!!")).toBe("project");

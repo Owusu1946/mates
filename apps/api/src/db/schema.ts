@@ -766,6 +766,48 @@ export const codeProjectSnapshots = pgTable("code_project_snapshots", {
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
 
+export type CodeSiteStatus = "publishing" | "live" | "failed" | "unpublished";
+export type CodeSitePublishStatus = "building" | "live" | "failed";
+
+/**
+ * A cloud project's published site (code-sites.ts): its own Vercel project, at `<name>.askorin.app`.
+ * The name stays the project's after it's unpublished, so publishing again gets it back.
+ */
+export const codeSites = pgTable("code_sites", {
+  projectId: uuid("project_id").primaryKey().references(() => codeProjects.id, { onDelete: "cascade" }),
+  clerkUserId: text("clerk_user_id").notNull(),
+  /** The address's first part, chosen when it was first published. */
+  name: text("name").notNull(),
+  vercelProjectId: text("vercel_project_id"),
+  status: text("status").$type<CodeSiteStatus>().notNull(),
+  /** Where it's live; null until the first publish is. */
+  url: text("url"),
+  liveDeploymentId: text("live_deployment_id"),
+  publishedRunId: uuid("published_run_id"),
+  publishedCommit: text("published_commit"),
+  publishedAt: timestamp("published_at", { withTimezone: true }),
+  /** Your own address for it, e.g. bakerygh.com, once it's added. */
+  customDomain: text("custom_domain"),
+  domainVerified: boolean("domain_verified").notNull().default(false),
+  error: text("error"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [uniqueIndex("code_sites_name_idx").on(t.name)]);
+
+/** Each time a site was published: what went live, from which run, and how it went. */
+export const codeSitePublishes = pgTable("code_site_publishes", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  projectId: uuid("project_id").notNull().references(() => codeProjects.id, { onDelete: "cascade" }),
+  clerkUserId: text("clerk_user_id").notNull(),
+  runId: uuid("run_id"),
+  commit: text("commit"),
+  deploymentId: text("deployment_id"),
+  status: text("status").$type<CodeSitePublishStatus>().notNull(),
+  error: text("error"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  readyAt: timestamp("ready_at", { withTimezone: true }),
+}, (t) => [index("code_site_publishes_project_idx").on(t.projectId, t.createdAt), index("code_site_publishes_user_idx").on(t.clerkUserId, t.createdAt)]);
+
 export const codeCheckBaselines = pgTable("code_check_baselines", {
   repo: text("repo").notNull(),
   sha: text("sha").notNull(),
