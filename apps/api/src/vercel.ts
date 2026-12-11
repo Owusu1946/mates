@@ -118,3 +118,18 @@ export async function addProjectDomain(projectId: string, name: string): Promise
 export const getProjectDomain = (projectId: string, name: string) => call<ProjectDomain>(`/v9/projects/${encodeURIComponent(projectId)}/domains/${encodeURIComponent(name)}`);
 
 export const removeProjectDomain = (projectId: string, name: string) => call(`/v9/projects/${encodeURIComponent(projectId)}/domains/${encodeURIComponent(name)}`, { method: "DELETE" });
+
+export const verifyProjectDomain = (projectId: string, name: string) => call<ProjectDomain>(`/v9/projects/${encodeURIComponent(projectId)}/domains/${encodeURIComponent(name)}/verify`, { method: "POST" });
+
+/** Points `name` at another of the project's domains instead, e.g. www.bakerygh.com at bakerygh.com. */
+export const addRedirectDomain = (projectId: string, name: string, to: string) =>
+  call<ProjectDomain>(`/v10/projects/${encodeURIComponent(projectId)}/domains`, { method: "POST", body: JSON.stringify({ name, redirect: to, redirectStatusCode: 308 }) });
+
+export type DomainConfig = {
+  misconfigured: boolean;
+  recommendedIPv4?: { rank: number; value: string[] }[];
+  recommendedCNAME?: { rank: number; value: string }[];
+};
+
+/** How the domain's DNS is set now, and what Vercel would have it set to, for this project. */
+export const getDomainConfig = (name: string, projectId: string) => call<DomainConfig>(`/v6/domains/${encodeURIComponent(name)}/config`, { query: { projectIdOrName: projectId } });
