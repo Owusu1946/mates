@@ -57,6 +57,7 @@ import { codeRunItemsSince, codeRunStream, liveEngine, sendCodeMessage } from ".
 import { respondOnDevice, steerOnDevice } from "./code-device.js";
 import { createFolderProject, createProject, deleteProject, listProjects, ownedProject, projectWorkdir, renameProject, startProjectRun } from "./code-projects.js";
 import { registerActivity, syncRunActivitySoon } from "./code-activity.js";
+import { projectArchive, projectFile, projectFiles, refreshProjectFiles } from "./code-files.js";
 import { previewFor, startPreview, stopPreview } from "./code-previews.js";
 import { WORKDIR } from "./computer.js";
 import { renderPptx } from "./deck-pptx.js";
@@ -1067,6 +1068,34 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       const outcome = await deleteProject(c.get("userId"), c.req.param("id"));
       if (outcome === "busy") return c.json(failure("CONFLICT", "The mates are working in this project. Stop that run first.", c.get("requestId")), 409);
       return outcome === "deleted" ? c.json({ ok: true }) : c.json(failure("NOT_FOUND", "Project not found", c.get("requestId")), 404);
+    })
+    // A cloud project's files as of its last run (code-files.ts): the list, one file, the zip.
+    .get("/v1/code-projects/:id/files", auth, async (c) => {
+      if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid project", c.get("requestId")), 400);
+      const files = await projectFiles(c.get("userId"), c.req.param("id"));
+      return files ? c.json(files) : c.json(failure("NOT_FOUND", "Project not found", c.get("requestId")), 404);
+    })
+    .get("/v1/code-projects/:id/files/raw", auth, async (c) => {
+      if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid project", c.get("requestId")), 400);
+      const read = await projectFile(c.get("userId"), c.req.param("id"), c.req.query("path") ?? "");
+      if (!read) return c.json(failure("NOT_FOUND", "Project not found", c.get("requestId")), 404);
+      if ("error" in read) {
+        const [status, message] = read.error === "TOO_BIG" ? ([413, "That file is too big to show. Download the project instead."] as const) : read.error === "NO_ARCHIVE" ? ([409, "This project is too big to keep a copy of its files."] as const) : ([404, "That file isn’t in the project."] as const);
+        return c.json(failure(read.error, message, c.get("requestId")), status);
+      }
+      // Always bytes: the app decides how to show a file, and nothing here is ever run as a page.
+      return c.body(new Uint8Array(read.bytes), 200, { "content-type": "application/octet-stream", "x-content-type-options": "nosniff", "cache-control": "private, no-store" });
+    })
+    .get("/v1/code-projects/:id/files/archive", auth, async (c) => {
+      if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid project", c.get("requestId")), 400);
+      const archive = await projectArchive(c.get("userId"), c.req.param("id"));
+      if (!archive) return c.json(failure("NOT_FOUND", "There’s no copy of this project’s files yet.", c.get("requestId")), 404);
+      return c.body(new Uint8Array(archive.bytes), 200, { "content-type": "application/zip", "content-disposition": `attachment; filename="${archive.name}"`, "cache-control": "private, no-store" });
+    })
+    .post("/v1/code-projects/:id/files/refresh", auth, async (c) => {
+      if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid project", c.get("requestId")), 400);
+      const result = await refreshProjectFiles(c.get("userId"), c.req.param("id")).catch((error: unknown) => ({ error: error instanceof Error ? error.message : "The files couldn’t be read." }));
+      return "ok" in result ? c.json(await projectFiles(c.get("userId"), c.req.param("id"))) : c.json(failure("CONFLICT", result.error, c.get("requestId")), 409);
     })
     // A project's running app: start it (or get the one running), see how it's doing, stop it.
     .get("/v1/code-projects/:id/preview", auth, async (c) => {

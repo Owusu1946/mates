@@ -749,6 +749,23 @@ export const codeRunActivities = pgTable("code_run_activities", {
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [primaryKey({ columns: [t.runId, t.activityId] })]);
 
+/**
+ * A cloud project's files as of its last finished run (or undo): the list, and a zip of the source
+ * (no node_modules, build output or .git), so people can browse and download it without a computer
+ * being started. One per project, replaced each time (apps/api code-files.ts).
+ */
+export const codeProjectSnapshots = pgTable("code_project_snapshots", {
+  projectId: uuid("project_id").primaryKey().references(() => codeProjects.id, { onDelete: "cascade" }),
+  /** The run that left the files like this; null when taken on request. */
+  runId: uuid("run_id"),
+  commit: text("commit"),
+  files: jsonb("files").$type<{ path: string; size: number }[]>().notNull(),
+  /** Null when the zip was too big to keep: the list still is. */
+  archive: bytea("archive"),
+  archiveBytes: integer("archive_bytes").notNull().default(0),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
 export const codeCheckBaselines = pgTable("code_check_baselines", {
   repo: text("repo").notNull(),
   sha: text("sha").notNull(),
