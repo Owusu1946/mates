@@ -926,14 +926,19 @@ async function handleShowResults({ run, events, call, args }: NativeToolContext)
       kind: "results",
       phase: "done",
       label: scopes.length ? `${app?.name ?? data.toolkit} results` : data.title,
-      detail: scopes.length ? lookupResultCopy[lookupResultState(scopes)] : data.summary,
+      detail: items.length
+        ? data.summary
+        : scopes.length
+          ? lookupResultCopy[lookupResultState(scopes)]
+          : data.summary,
       ...(scopes.length ? { lookupScopes: scopes } : {}),
       toolkit: data.toolkit,
       name: app?.name,
       logo: app?.logo,
       items,
-      followUps: data.followUps,
+      ...(data.followUps?.length ? { followUps: data.followUps } : {}),
     });
+
     run.messages.push({
       role: "tool",
       tool_call_id: call.id,

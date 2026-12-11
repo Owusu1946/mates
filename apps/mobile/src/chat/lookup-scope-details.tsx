@@ -13,19 +13,18 @@ export function LookupScopeDetails({ scopes }: { scopes: LookupScope[] }) {
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded }}
-        accessibilityLabel={expanded ? "Hide lookup scope" : "Show lookup scope"}
+        accessibilityLabel={expanded ? "Hide what was checked" : "Show what was checked"}
         testID="lookup-scope-toggle"
         onPress={() => setExpanded(value => !value)}
         style={{ minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 }}
       >
-        <Text style={{ ...body, flex: 1, color: colors.text, fontFamily: "DMSans_600SemiBold" }}>Lookup scope</Text>
-        <Text style={body}>{expanded ? "Hide details" : "Show details"}</Text>
+        <Text style={{ ...body, flex: 1, color: colors.text, fontFamily: "DMSans_600SemiBold" }}>What was checked</Text>
+        <Text style={body}>{expanded ? "Hide" : "Details"}</Text>
       </Pressable>
       <Text style={{ ...body, color: colors.text }}>{scopeSummary(scopes)}</Text>
-      {!expanded ? <Text style={body}>{[...new Set(scopes.map(s => s.account ?? "Account not identified"))].join(" · ")}</Text> : null}
       {expanded ? scopes.map((scope, index) => (
         <View key={scope.id} style={{ gap: 5, paddingTop: 10, borderTopWidth: index ? 1 : 0, borderColor: colors.border }}>
-          {scopes.length > 1 ? <Text style={{ ...body, color: colors.text, fontFamily: "DMSans_600SemiBold" }}>Lookup {index + 1}</Text> : null}
+          {scopes.length > 1 ? <Text style={{ ...body, color: colors.text, fontFamily: "DMSans_600SemiBold" }}>Check {index + 1}</Text> : null}
           {scopeRows(scope).map(row => (
             <Text selectable key={row.label} style={body}>
               <Text style={{ fontFamily: "DMSans_500Medium" }}>{row.label}: </Text>{row.value}
