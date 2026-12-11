@@ -3,6 +3,7 @@ import { createClerkClient } from "@clerk/backend";
 import { and, eq, inArray } from "drizzle-orm";
 import { getDb } from "./db/client.js";
 import {
+  codeRunActivities,
   agentRuns,
   attachments,
   browserSessions,
@@ -72,6 +73,7 @@ import { stopObserving } from "./habits/observers.js";
 
 // Delete children before their parents; unlisted child tables use ON DELETE CASCADE.
 export const ACCOUNT_TABLES = [
+  codeRunActivities,
   codeRuns,
   codePreviews,
   codeProjects,
