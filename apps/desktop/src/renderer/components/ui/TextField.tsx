@@ -2,7 +2,7 @@ import { useId, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttri
 import { cn } from "../../lib/utils.ts";
 
 const frame =
-  "relative flex w-full rounded-lg border border-field-line bg-canvas text-ink shadow-xs/5 transition-shadow has-focus-visible:border-brand has-focus-visible:ring-[3px] has-focus-visible:ring-brand/20 has-aria-invalid:border-danger/60 has-focus-visible:has-aria-invalid:ring-danger/16 dark:bg-field-line/30";
+  "relative flex w-full rounded-2xl border border-field-line bg-canvas text-ink transition-shadow has-focus-visible:border-brand has-focus-visible:ring-[3px] has-focus-visible:ring-brand/20 has-aria-invalid:border-danger/60 has-focus-visible:has-aria-invalid:ring-danger/16 dark:bg-field-line/30";
 
 type FieldShell = { label: string; hint?: string | null; error?: string | null; srOnlyLabel?: boolean };
 

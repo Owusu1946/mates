@@ -73,7 +73,7 @@ export function Sidebar({
             type="button"
             aria-current={isSelected({ kind: "chat", id: home.id }) ? "page" : undefined}
             onClick={() => onSelect({ kind: "chat", id: home.id })}
-            className="flex w-full items-center gap-3 rounded-xl px-3 py-4 text-left outline-none transition-colors hover:bg-rail-hover focus-visible:ring-2 focus-visible:ring-brand aria-[current=page]:bg-rail-selected"
+            className="flex w-full items-center gap-3 rounded-3xl px-3 py-4 text-left outline-none transition-colors hover:bg-rail-hover focus-visible:ring-2 focus-visible:ring-brand aria-[current=page]:bg-rail-selected"
           >
             <MateAvatar mate={lead} size={42} />
             <span className="min-w-0 flex-1">

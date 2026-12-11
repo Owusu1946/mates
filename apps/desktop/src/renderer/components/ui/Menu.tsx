@@ -28,7 +28,7 @@ export function Menu({
       ) : <BaseMenu.Trigger render={trigger} />}
       <BaseMenu.Portal>
         <BaseMenu.Positioner side={side} align={align} sideOffset={6} className="z-50 outline-none">
-          <BaseMenu.Popup className="motion-popover min-w-52 origin-(--transform-origin) rounded-xl border border-line bg-raised p-1 text-sm text-ink shadow-lg shadow-black/10 outline-none dark:shadow-black/50">
+          <BaseMenu.Popup className="motion-popover min-w-52 origin-(--transform-origin) rounded-3xl border border-line bg-raised p-1.5 text-sm text-ink shadow-none outline-none">
             {children}
           </BaseMenu.Popup>
         </BaseMenu.Positioner>
@@ -40,7 +40,7 @@ export function Menu({
 export function MenuItem({ icon, children, className, ...rest }: ComponentProps<typeof BaseMenu.Item> & { icon?: IconName; children: ReactNode }) {
   return (
     <BaseMenu.Item
-      className={cn("flex h-8 cursor-default items-center gap-2 rounded-lg px-2 outline-none transition-colors duration-100 select-none data-highlighted:bg-hover-fill [&_svg]:size-4 [&_svg]:text-ink-soft", className)}
+      className={cn("flex h-8 cursor-default items-center gap-2 rounded-full px-3 outline-none transition-colors duration-100 select-none data-highlighted:bg-hover-fill [&_svg]:size-4 [&_svg]:text-ink-soft", className)}
       {...rest}
     >
       {icon && <Icon name={icon} />}
@@ -62,7 +62,7 @@ export function MenuRadioItem({ value, icon, children }: { value: string; icon?:
     <BaseMenu.RadioItem
       value={value}
       closeOnClick={false}
-      className="flex h-8 cursor-default items-center gap-2 rounded-lg px-2 outline-none transition-colors duration-100 select-none data-highlighted:bg-hover-fill [&_svg]:size-4 [&_svg]:text-ink-soft"
+      className="flex h-8 cursor-default items-center gap-2 rounded-full px-3 outline-none transition-colors duration-100 select-none data-highlighted:bg-hover-fill [&_svg]:size-4 [&_svg]:text-ink-soft"
     >
       {icon && <Icon name={icon} />}
       <span className="flex-1">{children}</span>
@@ -98,7 +98,7 @@ export function MenuSubmenu({ icon, label, detail, children }: { icon?: IconName
       <BaseMenu.SubmenuTrigger
         openOnHover
         delay={80}
-        className="flex h-8 cursor-default items-center gap-2 rounded-lg px-2 outline-none transition-colors duration-100 select-none data-highlighted:bg-hover-fill data-popup-open:bg-hover-fill [&_svg]:size-4 [&_svg]:text-ink-soft"
+        className="flex h-8 cursor-default items-center gap-2 rounded-full px-3 outline-none transition-colors duration-100 select-none data-highlighted:bg-hover-fill data-popup-open:bg-hover-fill [&_svg]:size-4 [&_svg]:text-ink-soft"
       >
         {icon && <Icon name={icon} />}
         <span className="flex-1">{label}</span>
@@ -107,7 +107,7 @@ export function MenuSubmenu({ icon, label, detail, children }: { icon?: IconName
       </BaseMenu.SubmenuTrigger>
       <BaseMenu.Portal>
         <BaseMenu.Positioner side="right" align="start" sideOffset={6} alignOffset={-4} className="z-50 outline-none">
-          <BaseMenu.Popup className="motion-popover min-w-48 origin-(--transform-origin) rounded-xl border border-line bg-raised p-1 text-sm text-ink shadow-lg shadow-black/10 outline-none dark:shadow-black/50">
+          <BaseMenu.Popup className="motion-popover min-w-48 origin-(--transform-origin) rounded-3xl border border-line bg-raised p-1.5 text-sm text-ink shadow-none outline-none">
             {children}
           </BaseMenu.Popup>
         </BaseMenu.Positioner>

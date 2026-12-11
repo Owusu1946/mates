@@ -358,7 +358,7 @@
 }
 
 @theme {
-  --radius-control: 0.5rem;
+  --radius-control: 1.25rem;
   --text-2xs: 0.6875rem;
   --text-2xs--line-height: calc(1 / 0.6875);
   --shadow-composer: 0 1px 2px rgb(0 0 0 / 5%);
@@ -985,7 +985,7 @@ html[data-surface="notch"] body {
   .workspace-sidebar {
     width: var(--sidebar-width);
     background: var(--rail);
-    box-shadow: 0 12px 36px rgb(0 0 0 / 18%);
+    box-shadow: none;
   }
   .workspace-sidebar-backdrop {
     position: absolute;
@@ -1040,7 +1040,7 @@ html[data-surface="notch"] body {
   [role="menuitem"] {
     min-height: 44px;
   }
-  .workspace-shell button[data-slot="button"]:has(> svg:only-child),
+  .workspace-shell button[data-icon-only="true"],
   .workspace-controls button {
     min-width: 44px;
   }
@@ -1073,6 +1073,19 @@ html[data-surface="notch"] body {
 .chat-column [data-focus-area="timeline"] {
   scroll-padding-top: calc(var(--chat-header-height) + 1rem);
 }
+
+.chat-header-overlay {
+  background: linear-gradient(to bottom, color-mix(in oklab, var(--canvas) 94%, transparent), color-mix(in oklab, var(--canvas) 82%, transparent) 80%, transparent);
+}
+@supports (corner-shape: squircle) {
+  .composer-surface,
+  .settings-group,
+  .motion-dialog,
+  .motion-popover {
+    corner-shape: squircle;
+  }
+}
+
 @media (prefers-reduced-transparency: reduce) {
   .chat-header-overlay {
     background: var(--canvas);

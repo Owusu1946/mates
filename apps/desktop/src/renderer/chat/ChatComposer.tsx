@@ -178,7 +178,7 @@ export const ChatComposer = memo(function ChatComposer({ ref, draft, placeholder
         ref={surface}
         tabIndex={dictating ? -1 : undefined}
         className={cn(
-          "pointer-events-auto relative flex flex-col rounded-2xl border border-line bg-raised/80 shadow-composer outline-none backdrop-blur-md backdrop-saturate-[1.14] transition-colors dark:shadow-none",
+          "composer-surface pointer-events-auto relative flex flex-col rounded-3xl border border-line bg-raised outline-none transition-colors",
           dictating && "border-brand",
         )}
         onKeyDown={(event) => {
@@ -344,7 +344,7 @@ export const ChatComposer = memo(function ChatComposer({ ref, draft, placeholder
             disabled={submitting || (!busy && !canSend && !dictating)}
             aria-busy={submitting || undefined}
             onClick={busy ? onStop : send}
-            className="ms-1"
+            className="ms-1 size-9 max-[700px]:size-11"
           >
             <span className="grid size-4 place-items-center">
               <Icon name="arrowUp" className={cn("motion-action-icon", !busy && "is-visible")} />

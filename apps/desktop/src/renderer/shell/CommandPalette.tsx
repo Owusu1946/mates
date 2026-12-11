@@ -18,7 +18,7 @@ export function CommandPalette({ open, onOpenChange, items }: CommandPaletteProp
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Backdrop className="motion-backdrop fixed inset-0 z-50 bg-black/20 dark:bg-black/50" />
-        <Dialog.Popup className="motion-dialog fixed top-[14vh] left-1/2 z-50 flex max-h-[min(28rem,70vh)] w-[min(36rem,calc(100vw-2rem))] -translate-x-1/2 flex-col overflow-hidden rounded-2xl border border-line bg-raised text-ink shadow-2xl shadow-black/20 outline-none">
+        <Dialog.Popup className="motion-dialog fixed top-[14vh] left-1/2 z-50 flex max-h-[min(28rem,70vh)] w-[min(36rem,calc(100vw-2rem))] -translate-x-1/2 flex-col overflow-hidden rounded-3xl border border-line bg-raised text-ink shadow-none outline-none">
           <Dialog.Title className="sr-only">Search or jump to</Dialog.Title>
           <PaletteBody items={items} onDone={() => onOpenChange(false)} />
         </Dialog.Popup>
