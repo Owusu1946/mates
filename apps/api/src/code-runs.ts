@@ -2,7 +2,7 @@ import { summarise } from "./code-summary.js";
 import { randomUUID } from "node:crypto";
 import { tasks } from "@trigger.dev/sdk";
 import { and, desc, eq, inArray, lt } from "drizzle-orm";
-import { assertPushable, branchName, checkDiff, coderPrompt, compareWithBaseline, detectChecks, installFallback, pullRequestBody, pullRequestUpdate, resolveRepo, setupSteps, type CodeItem, type RepoChecks } from "@muse-clone/code-core";
+import { assertPushable, branchName, checkDiff, coderPrompt, compareWithBaseline, detectChecks, INSTALL_INPUTS, INSTALL_STAMP, installFallback, installStamp, installUpToDate, pullRequestBody, pullRequestUpdate, resolveRepo, setupSteps, type CodeItem, type RepoChecks } from "@muse-clone/code-core";
 import { CoderFailure, seqAt, startCoder, writeItems, writeRequest, type Coder, type CoderInput } from "./code-session.js";
 import { cancelOnDevice, codeDeviceFor, startOnDevice } from "./code-device.js";
 import { PROJECT_FILE, projectChecks, readProjectConfig, scaffold, templateById } from "@muse-clone/code-templates";
@@ -400,18 +400,33 @@ async function projectSetup(computer: Computer): Promise<RepoChecks | null> {
   return detectChecks(await computer.readFile(`${computer.workdir}/package.json`), files);
 }
 
-async function installAndBaseline(computer: Computer, run: CodeRun, start: string, log: ActivityLog, deps: RunDeps, notes: CodeNote[]) {
+/** A project's checks are cached by project, so two people's projects never share results. */
+const baselineKey = (run: Pick<CodeRun, "projectId" | "repo">) => (run.projectId ? `project:${run.projectId}` : run.repo);
+
+/**
+ * Installs what the project needs, unless the last install was from the same package files (its
+ * stamp in node_modules says so: a project's node_modules lives on its volume). The checks the
+ * project has are found here but run after the change (`checkBaseline` only when one fails), so
+ * the coder starts sooner; a baseline already cached for this commit is used as it is.
+ */
+async function installAndFindChecks(computer: Computer, run: CodeRun, start: string, log: ActivityLog, deps: RunDeps, notes: CodeNote[]) {
   const found = await projectSetup(computer);
   const rules = (await computer.readFile(`${computer.workdir}/AGENTS.md`)) ?? (await computer.readFile(`${computer.workdir}/CLAUDE.md`)) ?? (await computer.readFile(`${computer.workdir}/CONTRIBUTING.md`));
-  // A project's checks are cached by project, so two people's projects never share results.
-  const cacheKey = run.projectId ? `project:${run.projectId}` : run.repo;
   if (!found) return { checks: [] as RepoChecks["checks"], baseline: null, installFailed: false, rules };
-  log.add(`Installing dependencies with ${found.manager}`);
-  let installed = (await computer.run(found.install, { timeoutMs: 15 * 60_000 })).code === 0;
-  if (!installed) {
-    log.add("Install failed; retrying without the frozen lockfile");
-    installed = (await computer.run(installFallback(found.manager), { timeoutMs: 15 * 60_000 })).code === 0;
-    await computer.run("git checkout -- . && git clean -fdq -e node_modules");
+  const inputs = Object.fromEntries(await Promise.all(INSTALL_INPUTS.map(async (name) => [name, await computer.readFile(`${computer.workdir}/${name}`)] as const)));
+  const stamp = installStamp(inputs);
+  const recorded = await computer.readFile(`${computer.workdir}/${INSTALL_STAMP}`);
+  let installed = installUpToDate(found.manager, recorded, stamp);
+  if (installed) log.add("Dependencies are up to date");
+  else {
+    log.add(`Installing dependencies with ${found.manager}`);
+    installed = (await computer.run(found.install, { timeoutMs: 15 * 60_000 })).code === 0;
+    if (!installed) {
+      log.add("Install failed; retrying without the frozen lockfile");
+      installed = (await computer.run(installFallback(found.manager), { timeoutMs: 15 * 60_000 })).code === 0;
+      await computer.run("git checkout -- . && git clean -fdq -e node_modules");
+    }
+    if (installed) await computer.writeFile(`${computer.workdir}/${INSTALL_STAMP}`, stamp).catch(() => undefined);
   }
   if (!installed) {
     notes.push({ kind: "install_failed", text: "Dependencies didn’t install, so checks were skipped." });
@@ -419,13 +434,29 @@ async function installAndBaseline(computer: Computer, run: CodeRun, start: strin
     return { checks: [], baseline: null, installFailed: true, rules };
   }
   if (!found.checks.length) return { checks: [], baseline: null, installFailed: false, rules };
-  let baseline = start ? await deps.store.baseline(cacheKey, start).catch(() => null) : null;
-  if (!baseline) {
-    log.add("Checking the project before changing it");
-    baseline = await runChecks(computer, found.checks, log, 15 * 60_000);
-    if (start) await deps.store.saveBaseline(cacheKey, start, baseline).catch(() => undefined);
-  }
+  const baseline = start ? await deps.store.baseline(baselineKey(run), start).catch(() => null) : null;
   return { checks: found.checks, baseline, installFailed: false, rules };
+}
+
+/**
+ * How the checks did before the change, asked only when one fails after it: the change is set
+ * aside (stashed, node_modules left alone), the checks run on the project as it was, and the change
+ * comes back. The sandbox is thrown away after the run, so nothing of yours is ever at risk here.
+ */
+export async function checkBaseline(computer: Computer, checks: RepoChecks["checks"], log: ActivityLog, timeoutMs: number): Promise<CodeCheck[] | null> {
+  const changed = (await computer.run("git status --porcelain -- . ':!node_modules'")).output.trim().length > 0;
+  const before = (await computer.run("git rev-parse -q --verify refs/stash")).output.trim();
+  if (changed) await computer.run("git stash push -u -q -- . ':!node_modules'");
+  const after = (await computer.run("git rev-parse -q --verify refs/stash")).output.trim();
+  const stashed = changed && after !== "" && after !== before;
+  // Couldn't set the change aside: checking now would measure the change, and hide what it broke.
+  if (changed && !stashed) return null;
+  try {
+    log.add("Checking whether that failed before the change");
+    return await runChecks(computer, checks, log, timeoutMs);
+  } finally {
+    if (stashed && (await computer.run("git stash pop -q")).code !== 0) throw new RunFailure("The change couldn’t be put back after checking the project. Nothing was pushed.");
+  }
 }
 
 async function guardDiff(computer: Computer, start: string) {
@@ -448,6 +479,7 @@ export async function executeCodeRun(id: string, signal: AbortSignal, deps: RunD
   const update = (values: Partial<CodeRun>) => deps.store.update(id, values);
   let computer: Computer | null = null;
   let coder: Coder | null = null;
+  let coderStarting: Promise<Coder> | null = null;
   let runKey: RunKey | null = null;
   let bootedAt: number | null = null;
   const cancel = watchCancel(id, () => computer, signal, deps.store);
@@ -473,12 +505,16 @@ export async function executeCodeRun(id: string, signal: AbortSignal, deps: RunD
 
     const { onBranch, start } = project ? { onBranch: false, ...(await prepareProject(computer, project, log, deps)) } : await prepareRepo(computer, run, git!, log, await deps.github.botIdentity());
     cancel.check();
-    const setup = await installAndBaseline(computer, run, start, log, deps, notes);
+    // The coder starts while dependencies install: it doesn't need them to start, only to work.
+    const key = runKey.key;
+    coderStarting = deps.startCoder(computer, { run, key, log, onLive: (engineUrl, engineSession) => update({ engineUrl, engineSession }) });
+    coderStarting.catch(() => undefined);
+    const setup = await installAndFindChecks(computer, run, start, log, deps, notes);
     if (setup.installFailed) await update({ installFailed: true });
     cancel.check();
 
     log.add("Starting the coder");
-    coder = await deps.startCoder(computer, { run, key: runKey.key, log, onLive: (engineUrl, engineSession) => update({ engineUrl, engineSession }) });
+    coder = await coderStarting;
     setupItems.done();
     cancel.check();
     let failures: CodeCheck[] = [];
@@ -502,6 +538,11 @@ export async function executeCodeRun(id: string, signal: AbortSignal, deps: RunD
       await update({ status: "checking" });
       results = await runChecks(computer, setup.checks, log, Math.max(60_000, Math.min(15 * 60_000, left() - 60_000)));
       await update({ checks: results });
+      // Something failed: did it before the change? Asked once, then cached for this commit.
+      if (!setup.baseline && results.some((check) => !check.passed)) {
+        setup.baseline = await checkBaseline(computer, setup.checks, log, Math.max(60_000, Math.min(15 * 60_000, left() - WRAP_UP_MS)));
+        if (setup.baseline && start) await deps.store.saveBaseline(baselineKey(run), start, setup.baseline).catch(() => undefined);
+      }
       ({ failures, alreadyFailing } = compareWithBaseline(results, setup.baseline));
       cancel.check();
       if (!failures.length) break;
@@ -562,7 +603,8 @@ export async function executeCodeRun(id: string, signal: AbortSignal, deps: RunD
     });
     if (!stopped && !(error instanceof RunFailure) && !(error instanceof CoderFailure)) console.error("code_run_failed", { id, error: error instanceof Error ? error.message : String(error) });
   } finally {
-    await coder?.close().catch(() => undefined);
+    // A coder still starting when the run stopped is closed too, once it's up.
+    await (coder ?? (await coderStarting?.catch(() => null)))?.close().catch(() => undefined);
     await log.flush();
     cancel.dispose();
     await computer?.shutdown();

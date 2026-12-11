@@ -6,5 +6,6 @@ export { OpencodeItemMapper, type Mapped, type Settled } from "./opencode/events
 export { opencodeAuth, opencodeEngine, opencodeServeArgs, messageId, type OpencodeServer } from "./opencode/engine.js";
 export { approvalKind, permissionReply, permissionRules, type PermissionRule } from "./opencode/permissions.js";
 export { commandFailed, toolItem } from "./opencode/toolItems.js";
+export { INSTALL_INPUTS, INSTALL_STAMP, installStamp, installUpToDate } from "./install.js";
 export { requestItem, SETUP_TOOL, setupSteps, type SetupSteps } from "./setup.js";
 export { changedPaths, planUndo, undoResult, type UndoFile, type UndoResult, type UndoStep } from "./undo.js";

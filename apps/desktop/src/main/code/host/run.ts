@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import {
@@ -9,7 +9,11 @@ import {
   coderPrompt,
   compareWithBaseline,
   detectChecks,
+  INSTALL_INPUTS,
+  INSTALL_STAMP,
   installFallback,
+  installStamp,
+  installUpToDate,
   opencodeEngine,
   opencodeServeArgs,
   setupSteps,
@@ -240,9 +244,20 @@ async function runChecks(folder: string, checks: RepoChecks["checks"], out: Retu
 /** What a run needs to work wherever its files are: a worktree of a repo, or your folder. */
 type Job = { runId: string; task: string; model: string; key: string; author: { name: string; email: string } };
 /** The coder a run started, so whoever started the run stops it, whatever happens. */
-type Session = { coder?: { child: ChildProcess; engine: Engine }; turns?: Awaited<ReturnType<typeof coderTurns>> };
+type Coder = { child: ChildProcess; engine: Engine };
+/** `starting` is a coder on its way up (it starts while dependencies install); `coder` once it's up. */
+type Session = { coder?: Coder; starting?: Promise<Coder>; turns?: Awaited<ReturnType<typeof coderTurns>> };
 
 const NO_AUTHOR = { name: "Mates", email: "mates@users.noreply.github.com" };
+
+/** A file's text, or null when it isn't there. */
+const readText = (path: string) => {
+  try {
+    return readFileSync(path, "utf8");
+  } catch {
+    return null;
+  }
+};
 
 /**
  * The middle of every run, the cloud's steps (apps/api/src/code-runs.ts): install, learn which
@@ -256,21 +271,38 @@ async function work(job: Job, folder: string, inGit: boolean, opencode: string, 
   const check = () => {
     if (signal.aborted) throw new Cancelled();
   };
+  // The coder starts while dependencies install: it doesn't need them to start, only to work.
+  const starting = startCoder(opencode, folder, job);
+  starting.catch(() => undefined);
+  session.starting = starting;
   const found = setupFor(folder);
   let checks = found?.checks ?? [];
   let baseline: CodeCheck[] | null = null;
   let installFailed = false;
   if (found) {
-    out.line(`Installing dependencies with ${found.manager}`);
-    // An install can write a lockfile the project never had; that's not part of the change.
-    const lockfiles = LOCKFILES.filter((name) => existsSync(join(folder, name)));
-    let installed = (await run(found.install, { cwd: folder, timeoutMs: 15 * 60_000, signal })).code === 0;
-    if (!installed) {
-      out.line("Install failed; retrying without the frozen lockfile");
-      installed = (await run(installFallback(found.manager), { cwd: folder, timeoutMs: 15 * 60_000, signal })).code === 0;
-      if (inGit) await git(folder, ["checkout", "--", "."]).catch(() => undefined);
+    // Skipped when the package files are as they were at the last install (its stamp in node_modules).
+    const stamp = installStamp(Object.fromEntries(INSTALL_INPUTS.map((name) => [name, readText(join(folder, name))])));
+    let installed = installUpToDate(found.manager, readText(join(folder, INSTALL_STAMP)), stamp);
+    if (installed) out.line("Dependencies are up to date");
+    else {
+      out.line(`Installing dependencies with ${found.manager}`);
+      // An install can write a lockfile the project never had; that's not part of the change.
+      const lockfiles = LOCKFILES.filter((name) => existsSync(join(folder, name)));
+      installed = (await run(found.install, { cwd: folder, timeoutMs: 15 * 60_000, signal })).code === 0;
+      if (!installed) {
+        out.line("Install failed; retrying without the frozen lockfile");
+        installed = (await run(installFallback(found.manager), { cwd: folder, timeoutMs: 15 * 60_000, signal })).code === 0;
+        if (inGit) await git(folder, ["checkout", "--", "."]).catch(() => undefined);
+      }
+      for (const name of LOCKFILES) if (!lockfiles.includes(name)) rmSync(join(folder, name), { force: true });
+      if (installed) {
+        try {
+          writeFileSync(join(folder, INSTALL_STAMP), stamp);
+        } catch {
+          // No node_modules to keep it in: the next run installs again, as before.
+        }
+      }
     }
-    for (const name of LOCKFILES) if (!lockfiles.includes(name)) rmSync(join(folder, name), { force: true });
     check();
     if (!installed) {
       installFailed = true;
@@ -293,7 +325,7 @@ async function work(job: Job, folder: string, inGit: boolean, opencode: string, 
       .find((text) => text !== null) ?? null;
 
   out.line("Starting the coder");
-  session.coder = await startCoder(opencode, folder, job);
+  session.coder = await starting;
   out.setupDone();
   live.engine = session.coder.engine;
   session.turns = await coderTurns(session.coder.engine, out);
@@ -341,7 +373,9 @@ function reportFailure(runId: string, error: unknown, signal: AbortSignal, notes
 
 async function endSession(session: Session, live: { engine?: Engine }) {
   session.turns?.close();
-  if (session.coder) await stopTree(session.coder.child);
+  // A coder still starting when the run stopped is stopped too, once it's up: never left running.
+  const coder = session.coder ?? (await session.starting?.catch(() => null));
+  if (coder) await stopTree(coder.child);
   live.engine = undefined;
 }
 
