@@ -18,13 +18,12 @@ import { WorkspaceLoading } from "./shell/WorkspaceLoading.tsx";
 import { isBrowser } from "./platform.ts";
 
 export function App() {
+  if (isBrowser && window.location.pathname === "/connected") return <ConnectionComplete />;
   return (
     <div className="flex h-full flex-col">
       <AuthProvider>
         {isBrowser && window.location.pathname === "/sso-callback" ? (
           <RedirectCallback />
-        ) : isBrowser && window.location.pathname === "/connected" ? (
-          <ConnectionComplete />
         ) : <Session />}
       </AuthProvider>
     </div>

@@ -20,7 +20,7 @@ export function WorkActivity({ card }: { card: Activity }) {
   const start = Date.parse(card.startedAt ?? "");
 
   if (card.state === "running") {
-    const current = card.steps.findLast((step) => !step.done) ?? card.steps.at(-1);
+    const current = [...card.steps].reverse().find((step) => !step.done) ?? card.steps.at(-1);
     const label = current?.label ?? card.label;
     return (
       <div className="flex min-h-6 min-w-0 animate-fade items-center gap-1.5 px-0.5 text-sm text-ink-soft" role="status">

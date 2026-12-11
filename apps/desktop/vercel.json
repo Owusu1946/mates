@@ -1,0 +1,10 @@
+{
+  "framework": null,
+  "buildCommand": "pnpm --workspace-root build:web",
+  "outputDirectory": "dist/browser",
+  "installCommand": "pnpm install --frozen-lockfile",
+  "rewrites": [
+    { "source": "/sso-callback", "destination": "/index.html" },
+    { "source": "/connected", "destination": "/index.html" }
+  ]
+}

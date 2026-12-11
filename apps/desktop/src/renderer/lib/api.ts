@@ -1,9 +1,10 @@
 import { useAuth } from "../auth/account.ts";
 import type { AppType } from "@expojet/api-contract";
 import { hc } from "hono/client";
+import { requestDeadline } from "./requestDeadline.ts";
 
 async function sessionToken(getToken: GetToken, signal: AbortSignal) {
-  signal.throwIfAborted();
+  if (signal.aborted) throw new Error("Couldn’t connect to sign-in. Please try again.");
   let onAbort = () => {};
   const aborted = new Promise<never>((_, reject) => {
     onAbort = () => reject(new Error("Couldn’t connect to sign-in. Please try again."));
@@ -22,17 +23,18 @@ export function createApiClient(getToken: () => Promise<string | null>) {
   return hc<AppType>(apiUrl, {
     fetch: async (input: string | Request | URL, init?: RequestInit) => {
       const readOnly = !init?.method || init.method.toUpperCase() === "GET";
-      const deadline = AbortSignal.timeout(15_000);
-      const signal = init?.signal ? AbortSignal.any([init.signal, deadline]) : deadline;
-      const token = await sessionToken(getToken, signal);
-      if (!token) throw new Error("Your session ended. Sign in again to continue.");
-      const headers = new Headers(init?.headers);
-      headers.set("authorization", `Bearer ${token}`);
+      const deadline = requestDeadline(init?.signal);
       try {
-        return await fetch(input, { ...init, headers, ...(readOnly ? { signal } : {}) });
+        const token = await sessionToken(getToken, deadline.signal);
+        if (!token) throw new Error("Your session ended. Sign in again to continue.");
+        const headers = new Headers(init?.headers);
+        headers.set("authorization", `Bearer ${token}`);
+        return await fetch(input, { ...init, headers, ...(readOnly ? { signal: deadline.signal } : {}) });
       } catch (error) {
-        if (readOnly && deadline.aborted && !init?.signal?.aborted) throw new Error("Couldn’t reach Mates. Please try again.");
+        if (readOnly && deadline.expired && !init?.signal?.aborted) throw new Error("Couldn’t reach Mates. Please try again.");
         throw error;
+      } finally {
+        deadline.dispose();
       }
     },
   });
@@ -50,7 +52,13 @@ export type GetToken = () => Promise<string | null>;
 export async function apiFetch(getToken: GetToken, path: string, init: RequestInit = {}): Promise<Response> {
   const apiUrl = import.meta.env.VITE_API_URL;
   if (!apiUrl) throw new Error("Set VITE_API_URL in apps/desktop/.env to connect to the API.");
-  const token = await sessionToken(getToken, init.signal ? AbortSignal.any([init.signal, AbortSignal.timeout(15_000)]) : AbortSignal.timeout(15_000));
+  const deadline = requestDeadline(init.signal);
+  let token: string | null;
+  try {
+    token = await sessionToken(getToken, deadline.signal);
+  } finally {
+    deadline.dispose();
+  }
   if (!token) throw new Error("Your session ended. Sign in again to continue.");
   const headers = new Headers(init.headers);
   headers.set("authorization", `Bearer ${token}`);
