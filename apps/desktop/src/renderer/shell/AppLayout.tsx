@@ -43,11 +43,14 @@ import { mateForChat } from "../remote/activity.logic.ts";
 import { useFriendsBadge } from "../remote/friends.ts";
 import type { PermissionMode } from "../code/contextStrip.logic.ts";
 import { useCodeList, useStartRun } from "../remote/code.ts";
-import { ActivityPage } from "../places/ActivityPage.tsx";
+import { ContextPage } from "../personal/ContextPage.tsx";
+import { HandlingPage } from "../personal/HandlingPage.tsx";
+import { MateDirectory } from "../personal/MateDirectory.tsx";
+import { RecallDialog } from "../personal/RecallDialog.tsx";
+import type { Moment } from "../personal/data.ts";
 import { FriendsPage } from "../places/FriendsPage.tsx";
 import { NewGroupDialog, type NewGroup } from "../places/NewGroupDialog.tsx";
 import { NewMateDialog, type NewMate } from "../places/NewMateDialog.tsx";
-import { RoutinesPage } from "../places/RoutinesPage.tsx";
 import { SettingsDialog } from "../places/SettingsDialog.tsx";
 import { Sidebar } from "../sidebar/Sidebar.tsx";
 import { jumpTargets, type Selection } from "../sidebar/Sidebar.logic.ts";
@@ -89,7 +92,8 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
   const leadChatId = crew.chats.find((candidate) => candidate.kind === "mate" && candidate.leadId === crew.leadId)?.id ?? crew.chats[0]?.id ?? "";
   const [selection, setSelection] = useState<Selection>({ kind: "chat", id: leadChatId });
   const actions = useCrewActions();
-  const [newMenuOpen, setNewMenuOpen] = useState(false);
+  const [recallOpen, setRecallOpen] = useState(false);
+  const [directoryOpen, setDirectoryOpen] = useState(false);
   const [creating, setCreating] = useState<"mate" | "group" | null>(null);
   const [call, callDispatch] = useCall();
   const computer = useComputer();
@@ -215,7 +219,7 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
     const next = browserSelection();
     if (next && (next.kind === "repo" || next.kind === "run") && codingOn && code.loading) return;
     const valid = next && (next.kind === "chat" ? chats.some((chat) => chat.id === next.id)
-      : next.kind === "place" ? ["activity", "routines", "friends", "computer"].includes(next.id)
+      : next.kind === "place" ? ["handling", "context", "activity", "routines", "friends", "computer"].includes(next.id)
       : next.kind === "repo" ? codingOn && code.places.some((place) => place.id === next.id)
       : codingOn && code.runs.some((run) => run.id === next.id));
     const target = valid ? next : { kind: "chat" as const, id: leadChatId };
@@ -447,12 +451,13 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
       };
     }),
     ...(codingOn ? code.places : []).map((repoItem): PaletteItem => ({ id: `repo:${repoItem.id}`, group: "Go to", label: repoItem.name, hint: repoItem.where, keywords: ["code", "repo", "project"], leading: <Icon name={repoItem.kind === "repo" ? "branch" : "folder"} />, run: () => select({ kind: "repo", id: repoItem.id }) })),
-    { id: "place:activity", group: "Go to", label: "What mates did", keywords: ["activity", "feed", "results", "history"], leading: <Icon name="activity" />, run: () => select({ kind: "place", id: "activity" }) },
+    { id: "place:handling", group: "Go to", label: "Handling", keywords: ["work", "reminders", "watches", "activity", "results"], leading: <Icon name="activity" />, run: () => select({ kind: "place", id: "handling" }) },
     { id: "place:routines", group: "Go to", label: "Routines", keywords: ["schedule", "every", "daily", "brief"], leading: <Icon name="clock" />, run: () => select({ kind: "place", id: "routines" }) },
     { id: "place:friends", group: "Go to", label: "Friends", keywords: ["people", "invite", "share"], leading: <Icon name="users" />, run: () => select({ kind: "place", id: "friends" }) },
     { id: "settings", group: "Go to", label: "Settings", hint: `${MOD} ,`, keywords: ["preferences", "appearance", "chat activity"], leading: <Icon name="settings" />, run: () => openSettings() },
     { id: "usage", group: "Go to", label: "Usage", keywords: ["plan", "limit", "billing", "subscription"], leading: <Icon name="clock" />, run: () => openSettings("usage") },
-    { id: "memory", group: "Go to", label: "Memory", keywords: ["remember", "forget", "memories", "export"], leading: <Icon name="brain" />, run: () => openSettings("memory") },
+    { id: "context", group: "Go to", label: "Context", keywords: ["remember", "forget", "memories", "current"], leading: <Icon name="brain" />, run: () => select({ kind: "place", id: "context" }) },
+    { id: "recall", group: "Go to", label: "Recall", keywords: ["history", "search", "earlier"], leading: <Icon name="search" />, run: () => setRecallOpen(true) },
     ...(codingOn ? code.runs : []).map((runItem): PaletteItem => ({
       id: `run:${runItem.id}`,
       group: "Runs",
@@ -462,10 +467,10 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
       leading: <RunStatusDot status={runItem.status} />,
       run: () => select({ kind: "run", id: runItem.id }),
     })),
-    { id: "new-mate", group: "Actions", label: "New mate", hint: platform.isDesktop ? `${MOD} N` : undefined, keywords: ["create", "add", "assistant"], leading: <Icon name="plus" />, run: () => setCreating("mate") },
+    { id: "new-mate", group: "Actions", label: "New mate", keywords: ["create", "add", "assistant"], leading: <Icon name="plus" />, run: () => setCreating("mate") },
     { id: "new-group", group: "Actions", label: "New group", keywords: ["create", "team", "together"], leading: <Icon name="users" />, run: () => setCreating("group") },
-    ...(chat
-      ? [{ id: "pin-chat", group: "Actions", label: pins.includes(chat.id) ? `Unpin ${chat.title}` : `Pin ${chat.title} to the top`, keywords: ["pin", "favourite", "shelf"], leading: <PinGlyph />, run: () => togglePinned(chat.id) } satisfies PaletteItem]
+    ...(chat && chat.id !== leadChatId
+      ? [{ id: "pin-chat", group: "Actions", label: pins.includes(chat.id) ? `Unpin ${chat.title}` : `Pin ${chat.title}`, keywords: ["pin", "favourite", "shelf"], leading: <PinGlyph />, run: () => togglePinned(chat.id) } satisfies PaletteItem]
       : []),
     { id: "ask-to-build", group: "Actions", label: `Ask ${coder.name} to build something`, keywords: ["code", "website", "app", "fix", "build"], leading: <MateAvatar mate={coder} size={18} />, run: askToBuild },
     ...(runId && codingOn
@@ -488,8 +493,8 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
       const target = targets[index];
       if (target) select(target);
     },
-    onSearch: () => setPaletteOpen(!paletteOpen),
-    onNewChat: () => setNewMenuOpen(!newMenuOpen),
+    onSearch: () => { setPaletteOpen(false); setRecallOpen(!recallOpen); },
+    onNewChat: () => setDirectoryOpen(!directoryOpen),
     onSettings: () => settingsOpen ? setSettingsOpen(false) : openSettings(),
     onCycleFocus: (backwards) => {
       const current = document.activeElement?.closest<HTMLElement>("[data-focus-area]")?.dataset.focusArea as FocusArea | undefined;
@@ -508,10 +513,21 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
     },
   });
 
+  const continueWith = (text: string) => {
+    const draft = flow.drafts[leadChatId] ?? "";
+    chatDispatch({ type: "draft", chatId: leadChatId, text: draft ? `${draft}\n\n${text}` : text });
+    openChat(leadChatId);
+    requestAnimationFrame(() => composerRef.current?.focus());
+  };
+  const recall = (moment: Moment) => continueWith(`Let’s pick this up from ${new Date(moment.createdAt).toLocaleDateString()}:\n\n“${moment.text}”\n\n`);
+  const changeSubject = () => continueWith("Let’s leave that aside for now.\n\n");
+
   const repo = codingOn && selection.kind === "repo" ? placeOf(selection.id) : undefined;
 
   return (
     <>
+      <RecallDialog open={recallOpen} onOpenChange={setRecallOpen} onRecall={recall} onSource={(id) => openChat(chats.some((chat) => chat.id === id) ? id : leadChatId)} />
+      <MateDirectory open={directoryOpen} onOpenChange={setDirectoryOpen} chats={chats} mates={liveMates} leadChatId={leadChatId} onSelect={openChat} onCreate={(kind) => { if (compact) setSidebarOpen(false); setCreating(kind); }} />
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} items={paletteItems} />
       <div className="workspace-shell relative flex min-h-0 flex-1" data-sidebar-open={sidebarOpen} data-side-panel-open={Boolean(chat && side)} data-platform={platform.os}>
         {sidebarOpen && <button className="workspace-sidebar-backdrop" aria-label="Close sidebar" onClick={() => setSidebarOpen(false)} />}
@@ -520,6 +536,10 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
             <Sidebar
               you={you}
               chats={chats}
+              leadChatId={leadChatId}
+              onRecall={() => setRecallOpen(true)}
+              onMates={() => setDirectoryOpen(true)}
+              onCommands={() => setPaletteOpen(true)}
               mates={liveMates}
               unread={unread}
               places={code.places}
@@ -549,6 +569,9 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
               <ChatView
                 key={chat.id}
                 chat={chat}
+                personal={chat.id === leadChatId}
+                onRecall={() => setRecallOpen(true)}
+                onChangeSubject={changeSubject}
                 mates={liveMates}
                 timelineMates={crewMates}
                 flow={flow}
@@ -582,8 +605,8 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
             </OpenPageContext>
             </OpenRunContext>
           )}
-          {selection.kind === "place" && selection.id === "activity" && <ActivityPage mates={liveMates} mateOf={mateOf} onOpenChat={(chatId) => openChat(chats.some((candidate) => candidate.id === chatId) ? chatId : leadChatId)} />}
-          {selection.kind === "place" && selection.id === "routines" && <RoutinesPage mates={allMates} leadId={crew.leadId} mateOf={mateOf} />}
+          {selection.kind === "place" && ["handling", "activity", "routines"].includes(selection.id) && <HandlingPage key={selection.id} mates={liveMates} leadId={crew.leadId} mateOf={mateOf} initialTab={selection.id === "activity" ? "updates" : selection.id === "routines" ? "routines" : "open"} onAsk={() => openChat(leadChatId)} onOpenChat={(id) => openChat(chats.some((candidate) => candidate.id === id) ? id : leadChatId)} />}
+          {selection.kind === "place" && selection.id === "context" && <ContextPage mates={liveMates} onManage={() => openSettings("memory")} />}
           {selection.kind === "place" && selection.id === "friends" && <FriendsPage myEmail={email ?? ""} />}
           {repo && (
             <RepoPage
@@ -622,12 +645,6 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
           sidebarOpen={sidebarOpen}
           onToggleSidebar={() => setSidebarOpen((open) => !open)}
           inert={compact && Boolean(chat && side)}
-          newChat={{
-            open: newMenuOpen,
-            onOpenChange: setNewMenuOpen,
-            onNewMate: () => { if (compact) setSidebarOpen(false); setCreating("mate"); },
-            onNewGroup: () => { if (compact) setSidebarOpen(false); setCreating("group"); },
-          }}
         />
       </div>
       {(() => {

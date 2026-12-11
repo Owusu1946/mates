@@ -10,6 +10,9 @@ const STATUS_TEXT = { idle: null, listening: "Listening…", thinking: "Thinking
 export type SidePanel = "call" | "computer" | "page" | "app" | "preview" | null;
 
 type ChatHeaderProps = {
+  personal?: boolean;
+  onRecall?: () => void;
+  onChangeSubject?: () => void;
   chat: Chat;
   lead: Mate;
   mates: Mate[];
@@ -21,8 +24,8 @@ type ChatHeaderProps = {
   onEdit: () => void;
 };
 
-export function ChatHeader({ chat, lead, mates, side, inCall, computerBusy, onCall, onComputer, onEdit }: ChatHeaderProps) {
-  const status = STATUS_TEXT[lead.status] ?? lead.role;
+export function ChatHeader({ personal = false, onRecall, onChangeSubject, chat, lead, mates, side, inCall, computerBusy, onCall, onComputer, onEdit }: ChatHeaderProps) {
+  const status = STATUS_TEXT[lead.status] ?? (personal ? "Your mate" : lead.role);
   const subtitle = chat.kind === "group" ? mates.map((mate) => mate.name).join(", ") : chat.kind === "thread" ? `${lead.name} · ${status}` : status;
   return (
     <header className="workspace-page-header relative flex h-13 shrink-0 items-center gap-2.5 px-6">
@@ -41,6 +44,10 @@ export function ChatHeader({ chat, lead, mates, side, inCall, computerBusy, onCa
         </button>
       </Tooltip>
       <span className="min-w-0 flex-1" />
+      {personal && <>
+        <Tooltip side="bottom" content="Recall an earlier moment"><Button variant="ghost-muted" size="icon-sm" icon="search" aria-label="Recall an earlier moment" onClick={onRecall} /></Tooltip>
+        <Tooltip side="bottom" content="Leave this subject aside"><Button variant="ghost-muted" size="icon-sm" icon="compose" aria-label="Leave this subject aside" onClick={onChangeSubject} /></Tooltip>
+      </>}
       <Tooltip side="bottom" content={inCall ? "Back to the call" : chat.kind === "group" ? `Call ${chat.title}` : `Call ${lead.name}`}>
         <Button variant={side === "call" ? "secondary" : "ghost-muted"} size="icon-sm" icon="phone" aria-label="Call" aria-pressed={side === "call"} onClick={onCall} className={cn(inCall && "text-ok-ink")} />
       </Tooltip>

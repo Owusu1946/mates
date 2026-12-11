@@ -29,6 +29,9 @@ import { useCompactLayout } from "../hooks/useCompactLayout.ts";
 import { uploadAttachment } from "../remote/attachments.ts";
 
 type ChatViewProps = {
+  personal?: boolean;
+  onRecall?: () => void;
+  onChangeSubject?: () => void;
   chat: Chat;
   mates: Record<string, Mate>;
   timelineMates: Record<string, Mate>;
@@ -47,7 +50,7 @@ type ChatViewProps = {
   onEdit: () => void;
 };
 
-export function ChatView({ chat, mates, timelineMates, flow, dispatch, composerRef, quiet, side, sidePanel, sideMaximized = false, onSideMaximize, inCall, computerBusy, onSide, onEdit }: ChatViewProps) {
+export function ChatView({ personal = false, onRecall, onChangeSubject, chat, mates, timelineMates, flow, dispatch, composerRef, quiet, side, sidePanel, sideMaximized = false, onSideMaximize, inCall, computerBusy, onSide, onEdit }: ChatViewProps) {
   const compact = useCompactLayout();
   const lead = mates[chat.leadId]!;
   const thread = useThread(chat.id, chat.leadId);
@@ -132,6 +135,9 @@ export function ChatView({ chat, mates, timelineMates, flow, dispatch, composerR
           </div>
         <ChatHeader
           chat={chat}
+          personal={personal}
+          onRecall={onRecall}
+          onChangeSubject={onChangeSubject}
           lead={lead}
           mates={chat.mateIds.map((id) => mates[id]!)}
           side={side}
@@ -176,7 +182,7 @@ export function ChatView({ chat, mates, timelineMates, flow, dispatch, composerR
             <ChatComposer
               ref={composerRef}
               draft={flow.drafts[chat.id] ?? ""}
-              placeholder={chat.kind === "group" ? `Message ${chat.title}` : `Message ${lead.name}`}
+              placeholder={personal ? "What’s on your mind?" : chat.kind === "group" ? `Message ${chat.title}` : `Message ${lead.name}`}
               busy={busy}
               onDraft={(text) => dispatch({ type: "draft", chatId: chat.id, text })}
               attachments
