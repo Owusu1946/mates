@@ -5,7 +5,7 @@ import { Group, Row, SettingsPage } from "./SettingsParts.tsx";
 import { platform } from "../platform.ts";
 
 const SHORTCUTS = [
-  { label: "Toggle sidebar (outside text editing)", keys: `${MOD} B` },
+  ...(platform.isDesktop ? [{ label: "Toggle sidebar (outside text editing)", keys: `${MOD} B` }] : []),
   { label: "Search and commands", keys: `${MOD} K` },
   ...(platform.isDesktop ? [{ label: "New mate", keys: `${MOD} N` }] : []),
   { label: "Settings", keys: `${MOD} ,` },

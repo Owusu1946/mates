@@ -29,8 +29,8 @@ export function TitleBar({ sidebarOpen = true, onToggleSidebar, newChat, inert =
             size="icon-sm"
             icon={sidebarOpen ? "sidebarClose" : "sidebar"}
             className="app-no-drag"
-            title={`Toggle sidebar · ${MOD} B`}
-            aria-keyshortcuts="Control+B Meta+B"
+            title={platform.isDesktop ? `Toggle sidebar · ${MOD} B` : "Toggle sidebar"}
+            aria-keyshortcuts={platform.isDesktop ? "Control+B Meta+B" : undefined}
             aria-label="Toggle main sidebar"
             aria-pressed={sidebarOpen}
             onClick={onToggleSidebar}

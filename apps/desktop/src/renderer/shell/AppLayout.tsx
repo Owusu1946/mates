@@ -213,11 +213,14 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
 
   const followHistory = useStableCallback(() => {
     const next = browserSelection();
+    if (next && (next.kind === "repo" || next.kind === "run") && codingOn && code.loading) return;
     const valid = next && (next.kind === "chat" ? chats.some((chat) => chat.id === next.id)
       : next.kind === "place" ? ["activity", "routines", "friends", "computer"].includes(next.id)
       : next.kind === "repo" ? codingOn && code.places.some((place) => place.id === next.id)
       : codingOn && code.runs.some((run) => run.id === next.id));
-    select(valid ? next : { kind: "chat", id: leadChatId }, false);
+    const target = valid ? next : { kind: "chat" as const, id: leadChatId };
+    select(target, false);
+    if (!valid) navigateBrowser(target, true);
   });
   useEffect(() => {
     if (platform.isDesktop) return;
@@ -225,7 +228,7 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
     else navigateBrowser({ kind: "chat", id: leadChatId }, true);
     window.addEventListener("hashchange", followHistory);
     return () => window.removeEventListener("hashchange", followHistory);
-  }, [followHistory, leadChatId]);
+  }, [followHistory, leadChatId, code.loading]);
 
   useEffect(() => {
     if (!compact || !sidebarOpen) return;
