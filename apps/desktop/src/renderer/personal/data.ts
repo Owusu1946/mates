@@ -126,20 +126,24 @@ export function useHandling() {
     refetchInterval: 30_000,
   });
   const change = async (path: string, body?: unknown) => {
-    await read(
-      await apiFetch(() => getToken(), path, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(body ?? {}),
-      }),
-      "Couldn’t update this work. Try again.",
-    );
-    await Promise.all([
-      client.invalidateQueries({ queryKey: ["handling-runs", userId] }),
-      client.invalidateQueries({ queryKey: ["handling-reminders", userId] }),
-      client.invalidateQueries({ queryKey: ["handling-watches", userId] }),
-      client.invalidateQueries({ queryKey: ["chats", userId] }),
-    ]);
+    try {
+      await read(
+        await apiFetch(() => getToken(), path, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body ?? {}),
+        }),
+        "Couldn’t update this work. Try again.",
+      );
+    } finally {
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ["handling-runs", userId] }),
+        client.invalidateQueries({ queryKey: ["handling-reminders", userId] }),
+        client.invalidateQueries({ queryKey: ["handling-watches", userId] }),
+        client.invalidateQueries({ queryKey: ["chats", userId] }),
+        client.invalidateQueries({ queryKey: ["findings", userId] }),
+      ]);
+    }
   };
   return { runs, reminders, watches, change };
 }

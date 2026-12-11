@@ -202,11 +202,9 @@ export function HandlingPage({
               )}
               {tab === "open" && !loading && !failed.length && !items.length && (
                 <div className="py-12">
-                  <h2 className="text-lg font-semibold">{tab === "open" ? "Nothing left open" : "No recent work yet"}</h2>
+                  <h2 className="text-lg font-semibold">Nothing left open</h2>
                   <p className="mt-2 max-w-md text-sm leading-6 text-ink-soft">
-                    {tab === "open"
-                      ? "Work in progress, reminders and watches stay here. Talk to your mate whenever something needs handling."
-                      : "Finished work will stay here so you can return to its result."}
+                    Work in progress, reminders and watches stay here. Talk to your mate whenever something needs handling.
                   </p>
                   <Button className="mt-5" variant="outline" size="sm" onClick={onAsk}>
                     Talk to your mate
