@@ -2,8 +2,8 @@ import { summarise } from "./code-summary.js";
 import { randomUUID } from "node:crypto";
 import { tasks } from "@trigger.dev/sdk";
 import { and, desc, eq, inArray, lt } from "drizzle-orm";
-import { assertPushable, branchName, checkDiff, coderPrompt, compareWithBaseline, detectChecks, installFallback, pullRequestBody, pullRequestUpdate, resolveRepo, type RepoChecks } from "@muse-clone/code-core";
-import { CoderFailure, startCoder, type Coder, type CoderInput } from "./code-session.js";
+import { assertPushable, branchName, checkDiff, coderPrompt, compareWithBaseline, detectChecks, installFallback, pullRequestBody, pullRequestUpdate, resolveRepo, setupSteps, type CodeItem, type RepoChecks } from "@muse-clone/code-core";
+import { CoderFailure, seqAt, startCoder, writeItems, writeRequest, type Coder, type CoderInput } from "./code-session.js";
 import { cancelOnDevice, codeDeviceFor, startOnDevice } from "./code-device.js";
 import { PROJECT_FILE, projectChecks, readProjectConfig, scaffold, templateById } from "@muse-clone/code-templates";
 import { attachComputer, bootComputer, computerConfigured, gitAuthEnv, PROJECTS_ROOT, type Computer } from "./computer.js";
@@ -121,6 +121,7 @@ export async function startCodeRun(userId: string, chatId: string | null, raw: {
   };
   const [run] = await getDb().insert(codeRuns).values(values).onConflictDoNothing().returning();
   if (!run) return { error: "The mates are still working on that branch. Wait for the current run to finish, then ask again." };
+  await writeRequest(run);
   // Your own computer first, when the repo is linked there and it's on; the cloud otherwise.
   const deviceId = await codeDeviceFor(userId, run.repo).catch(() => null);
   if (deviceId && (await startOnDevice(run, deviceId, await codeRunCap(userId)))) {
@@ -186,6 +187,8 @@ export type CodeProject = typeof codeProjects.$inferSelect;
 
 export type RunDeps = {
   store: RunStore;
+  /** Writes items to the run's timeline: here, the setup's steps. Optional, so tests can leave it out. */
+  writeItems?(runId: string, rows: { item: CodeItem; seq: number }[]): Promise<void>;
   boot(runId: string, project?: { id: string; slug: string }): Promise<Computer>;
   startCoder(computer: Computer, input: CoderInput): Promise<Coder>;
   github: { repoToken: typeof repoToken; botIdentity: typeof botIdentity; openPullRequest: typeof openPullRequest };
@@ -214,6 +217,7 @@ const dbStore: RunStore = {
 
 export const realDeps = (): RunDeps => ({
   store: dbStore,
+  writeItems,
   boot: (runId, project) => bootComputer(runId, { project }),
   startCoder,
   github: { repoToken, botIdentity, openPullRequest },
@@ -250,6 +254,46 @@ function activityLog(id: string, store: RunStore) {
   };
 }
 type ActivityLog = ReturnType<typeof activityLog>;
+
+/** A check's result is a line, not a step of its own: "npm test passed". */
+const RESULT_LINE = / (passed|failed)$/;
+/** The setup's own words, made plain where they read like the machine's. */
+const setupTitle = (text: string) => (text === "Checking the project before changing it" ? "Checking the project first" : text);
+
+/**
+ * Until the coder starts, each line of the run's log is a step of its setup in the timeline too
+ * (code-core `setupSteps`), so the run shows what it's doing from the first second. Writes go in
+ * order, one after the other, so a step's finish never lands before its start.
+ */
+export function setupLog(run: Pick<CodeRun, "id" | "createdAt">, log: ActivityLog, deps: Pick<RunDeps, "writeItems">) {
+  let queue = Promise.resolve();
+  let count = 0;
+  let open = true;
+  const steps = setupSteps((items) => {
+    const write = deps.writeItems;
+    if (!write) return;
+    const rows = items.map((item) => ({ item, seq: seqAt(run.createdAt) }));
+    queue = queue.then(() => write(run.id, rows)).catch(() => undefined);
+  });
+  return {
+    log: {
+      ...log,
+      add(text: string) {
+        log.add(text);
+        if (open && !RESULT_LINE.test(text)) steps.begin(String(++count), setupTitle(text));
+      },
+    } satisfies ActivityLog,
+    /** The coder has started: its own steps take over. */
+    done() {
+      if (open) steps.end();
+      open = false;
+    },
+    failed() {
+      if (open) steps.end(true);
+      open = false;
+    },
+  };
+}
 
 function watchCancel(id: string, computer: () => Computer | null, signal: AbortSignal, store: RunStore) {
   let cancelled = false;
@@ -407,7 +451,8 @@ export async function executeCodeRun(id: string, signal: AbortSignal, deps: RunD
   let runKey: RunKey | null = null;
   let bootedAt: number | null = null;
   const cancel = watchCancel(id, () => computer, signal, deps.store);
-  const log = activityLog(id, deps.store);
+  const setupItems = setupLog(run, activityLog(id, deps.store), deps);
+  const log = setupItems.log;
   const notes: CodeNote[] = [];
   const project = run.projectId ? await deps.store.project(run.projectId) : null;
   // What a failure leaves: a repo run pushes nothing; a project goes back to its last saved state.
@@ -434,6 +479,7 @@ export async function executeCodeRun(id: string, signal: AbortSignal, deps: RunD
 
     log.add("Starting the coder");
     coder = await deps.startCoder(computer, { run, key: runKey.key, log, onLive: (engineUrl, engineSession) => update({ engineUrl, engineSession }) });
+    setupItems.done();
     cancel.check();
     let failures: CodeCheck[] = [];
     let alreadyFailing: CodeCheck[] = [];
@@ -506,6 +552,7 @@ export async function executeCodeRun(id: string, signal: AbortSignal, deps: RunD
     await update({ status: "done", prNumber: pr.number, prUrl: pr.url, draft: pr.draft, notes, summary: `${titleOf(run.task)}\n${summary}` });
   } catch (error) {
     const stopped = cancel.cancelled || error instanceof Cancelled;
+    setupItems.failed();
     // A project keeps only finished work: back to its last commit, flushed to its volume.
     if (project && computer && !stopped) await computer.run(`git reset -q --hard && git clean -fdq -e node_modules && sync ${PROJECTS_ROOT}`).catch(() => undefined);
     await update({
