@@ -41,7 +41,6 @@ type RunViewProps = {
   workbench: boolean;
 };
 
-const COMMANDS = [{ id: "commands", label: "Commands" }];
 
 export function RunView({ runId, row, placeName, mate, panels, onPanels, draft, onDraft, onFollowUp, composerRef, workbench }: RunViewProps) {
   const run = useCodeRun(runId);
@@ -55,7 +54,9 @@ export function RunView({ runId, row, placeName, mate, panels, onPanels, draft, 
     () => run.items.flatMap((item) => (item.type === "command_execution" && item.status !== "pending" ? [{ id: item.id, text: commandText(item.input, item.output ?? "", item.status !== "running") }] : [])),
     [run.items],
   );
-  const hasTerminal = workbench && commands.length > 0;
+  // A folder on this computer: your own terminals open there, beside the mate's commands.
+  const terminalFolder = row && row.where === "this PC" && !row.placeId.startsWith("repo:") ? row.placeId : null;
+  const hasTerminal = workbench && (commands.length > 0 || terminalFolder !== null);
   // A finished run in a project can be undone, once (a GitHub repo's run is undone by closing its PR).
   const [undoing, setUndoing] = useState<"confirm" | "working" | null>(null);
   const [undone, setUndone] = useState<{ restored: string[]; kept: string[] } | null>(null);
@@ -165,7 +166,7 @@ export function RunView({ runId, row, placeName, mate, panels, onPanels, draft, 
           />
           </PanelBoundary>
         )}
-        {hasTerminal && <TerminalDrawer key={`terminal:${runId}`} open={panels.terminal} terminals={COMMANDS} output={{ commands }} onClose={() => onPanels({ terminal: false })} />}
+        {hasTerminal && <TerminalDrawer key={`terminal:${runId}`} open={panels.terminal} commands={commands} projectId={terminalFolder} onClose={() => onPanels({ terminal: false })} />}
       </div>
       <RightPanel
         open={workbench && panels.diff}

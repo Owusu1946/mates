@@ -86,6 +86,18 @@ interface Window {
       /** The branch's commits since it left its base, newest first. */
       commits(projectId: string): Promise<{ commits: { sha: string; subject: string; committedAt: string }[]; truncated: boolean }>;
     };
+    /** Your own terminals in a project folder on this computer. */
+    terminal: {
+      /** Opens it, or finds it open: what it has printed so far, and whether it has exited. */
+      open(projectId: string, id: string, size: { cols: number; rows: number }, label: string): Promise<{ history: string; exited: number | null } | { error: string }>;
+      list(projectId: string): Promise<{ id: string; label: string }[]>;
+      scripts(projectId: string): Promise<{ name: string; command: string }[]>;
+      write(id: string, data: string): void;
+      resize(id: string, cols: number, rows: number): void;
+      close(id: string): void;
+      onData(listener: (id: string, data: string) => void): () => void;
+      onExit(listener: (id: string, code: number) => void): () => void;
+    };
     setDesktopPrefs(prefs: { openAtLogin: boolean; startHidden: boolean; keepRunning: boolean; summonShortcut: string; notch: boolean }): void;
 
     notifications: {

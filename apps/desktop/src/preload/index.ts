@@ -99,6 +99,25 @@ contextBridge.exposeInMainWorld("mates", {
     diff: (projectId: string, source: unknown) => ipcRenderer.invoke("mates:code-diff", projectId, source),
     commits: (projectId: string) => ipcRenderer.invoke("mates:code-commits", projectId),
   },
+  /** Your own terminals in a project folder on this computer (main/code/CodeHost.ts, host/terminals.ts). */
+  terminal: {
+    open: (projectId: string, id: string, size: { cols: number; rows: number }, label: string) => ipcRenderer.invoke("mates:terminal-open", projectId, id, size, label),
+    list: (projectId: string) => ipcRenderer.invoke("mates:terminal-list", projectId),
+    scripts: (projectId: string) => ipcRenderer.invoke("mates:terminal-scripts", projectId),
+    write: (id: string, data: string) => ipcRenderer.send("mates:terminal-input", id, data),
+    resize: (id: string, cols: number, rows: number) => ipcRenderer.send("mates:terminal-resize", id, cols, rows),
+    close: (id: string) => ipcRenderer.send("mates:terminal-close", id),
+    onData: (listener: (id: string, data: string) => void) => {
+      const handler = (_event: unknown, id: unknown, data: unknown) => typeof id === "string" && typeof data === "string" && listener(id, data);
+      ipcRenderer.on("mates:terminal-data", handler);
+      return () => ipcRenderer.off("mates:terminal-data", handler);
+    },
+    onExit: (listener: (id: string, code: number) => void) => {
+      const handler = (_event: unknown, id: unknown, code: unknown) => typeof id === "string" && listener(id, Number(code));
+      ipcRenderer.on("mates:terminal-exit", handler);
+      return () => ipcRenderer.off("mates:terminal-exit", handler);
+    },
+  },
   setDesktopPrefs: (prefs: unknown) => ipcRenderer.send("mates:desktop-prefs", prefs),
   /** Native notifications (main/app/DesktopNotifications.ts) and the badge (main/app/DesktopBadge.ts). */
   notifications: {

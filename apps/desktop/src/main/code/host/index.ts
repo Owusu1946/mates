@@ -1,6 +1,7 @@
 import type { ApprovalDecision, Engine } from "@muse-clone/code-core";
 import { appsRunning, startApp, stopApp } from "./app.ts";
 import { runHere, runInFolder, type CodeFrame, type FolderStart, type HostPaths, type RunStart } from "./run.ts";
+import { closeTerminal, openTerminal, resizeTerminal, terminalsOpen, writeTerminal } from "./terminals.ts";
 
 /**
  * The code host: a utility process the app starts for coding runs, so the coder, git and the
@@ -16,18 +17,30 @@ export type HostMessage =
   | { type: "steer"; runId: string; text: string }
   // A project's app, for its preview (app.ts): `id` pairs the answer with the ask.
   | { type: "appStart"; id: string; projectId: string; folder: string }
-  | { type: "appStop"; projectId: string };
+  | { type: "appStop"; projectId: string }
+  // Your own terminals in a project folder (terminals.ts).
+  | { type: "termOpen"; id: string; folder: string; cols: number; rows: number }
+  | { type: "termWrite"; id: string; data: string }
+  | { type: "termResize"; id: string; cols: number; rows: number }
+  | { type: "termClose"; id: string };
 
-export type HostReply = { type: "frame"; frame: CodeFrame } | { type: "idle" } | { type: "app"; id: string; url?: string; error?: string };
+export type HostReply =
+  | { type: "frame"; frame: CodeFrame }
+  | { type: "idle" }
+  | { type: "app"; id: string; url?: string; error?: string }
+  | { type: "termOpened"; id: string; history: string; exited: number | null; error?: string }
+  | { type: "termData"; id: string; data: string }
+  | { type: "termExit"; id: string; code: number };
 
 type Live = { stop: AbortController; live: { engine?: Engine } };
 const runs = new Map<string, Live>();
 const port = process.parentPort;
 const reply = (message: HostReply) => port.postMessage(message);
-/** Nothing running and no app open: the process can go. */
+/** Nothing running, no app and no terminal open: the process can go. */
 const settle = () => {
-  if (!runs.size && !appsRunning()) reply({ type: "idle" });
+  if (!runs.size && !appsRunning() && !terminalsOpen()) reply({ type: "idle" });
 };
+const terminalEvents = { data: (id: string, data: string) => reply({ type: "termData", id, data }), exit: (id: string, code: number) => reply({ type: "termExit", id, code }) };
 
 port.on("message", (event) => {
   const message = event.data as HostMessage;
@@ -59,6 +72,23 @@ port.on("message", (event) => {
   }
   if (message.type === "appStop") {
     void stopApp(message.projectId).then(settle);
+    return;
+  }
+  if (message.type === "termOpen") {
+    openTerminal(message.id, message.folder, { cols: message.cols, rows: message.rows }, terminalEvents).then(
+      (opened) => reply({ type: "termOpened", id: message.id, ...opened }),
+      (error: unknown) => {
+        reply({ type: "termOpened", id: message.id, history: "", exited: null, error: error instanceof Error ? error.message : "The terminal couldn’t start." });
+        settle();
+      },
+    );
+    return;
+  }
+  if (message.type === "termWrite") return writeTerminal(message.id, message.data);
+  if (message.type === "termResize") return resizeTerminal(message.id, message.cols, message.rows);
+  if (message.type === "termClose") {
+    closeTerminal(message.id);
+    settle();
     return;
   }
   const entry = runs.get(message.runId);
