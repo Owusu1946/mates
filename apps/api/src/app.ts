@@ -2,7 +2,7 @@ import { verifyToken as verifyClerkToken } from "@clerk/backend";
 import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { getDb } from "./db/client.js";
 import { chats, delegations, deliveries, deviceTokens, findings, proactiveNotifications, profiles, type Profile } from "./db/schema.js";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import { createMiddleware } from "hono/factory";
 import { secureHeaders } from "hono/secure-headers";
@@ -59,7 +59,7 @@ import { createFolderProject, createProject, deleteProject, listProjects, ownedP
 import { registerActivity, syncRunActivitySoon } from "./code-activity.js";
 import { projectArchive, projectFile, projectFiles, refreshProjectFiles } from "./code-files.js";
 import { previewFor, startPreview, stopPreview } from "./code-previews.js";
-import { checkNameFor, publishSite, removeSiteHosting, siteFor, siteHosting, sitePublishes } from "./code-sites.js";
+import { checkNameFor, publishSite, removeCustomDomain, removeSiteHosting, renameSite, setCustomDomain, siteFor, siteHosting, sitePublishes, unpublishSite, type SiteChange } from "./code-sites.js";
 import { WORKDIR } from "./computer.js";
 import { renderPptx } from "./deck-pptx.js";
 import { cancelDeck, deckFilename, deckView, ownedDeck, startDeckEdit, undoDeck } from "./decks.js";
@@ -158,6 +158,9 @@ const defaults: Dependencies = {
 const failure = (code: string, message: string, requestId: string) => ({
   error: { code, message, requestId },
 });
+/** A site change's answer: the site as it is now, or why not (with names to try, for a rename). */
+const siteChange = (c: Context<{ Variables: Variables }>, result: SiteChange) =>
+  "site" in result ? c.json({ site: result.site }) : c.json({ ...failure("CONFLICT", result.error, c.get("requestId")), suggestions: result.suggestions ?? [] }, 409);
 const IMPORT_STATUS = { MEMORY_OFF: 409, MEMORY_FULL: 409, NO_FACTS: 422, IMPORT_FAILED: 502 } as const;
 
 type RunSnapshot = NonNullable<Awaited<ReturnType<typeof runSnapshot>>>;
@@ -1121,6 +1124,26 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       if ("site" in result) return c.json({ site: result.site }, 202);
       if ("needsName" in result) return c.json({ needsName: true, suggestions: result.suggestions });
       return c.json({ ...failure(result.upgrade ? "UPGRADE_REQUIRED" : "CONFLICT", result.error, c.get("requestId")), suggestions: result.suggestions ?? [] }, result.upgrade ? 402 : 409);
+    })
+    .patch("/v1/code-projects/:id/site", auth, async (c) => {
+      if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid project", c.get("requestId")), 400);
+      const body = z.object({ name: z.string().trim().min(1).max(100) }).safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json(failure("INVALID_REQUEST", "Give the site a name.", c.get("requestId")), 400);
+      return siteChange(c, await renameSite(c.get("userId"), c.req.param("id"), body.data.name));
+    })
+    .delete("/v1/code-projects/:id/site", auth, async (c) => {
+      if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid project", c.get("requestId")), 400);
+      return siteChange(c, await unpublishSite(c.get("userId"), c.req.param("id")));
+    })
+    .post("/v1/code-projects/:id/site/domain", auth, async (c) => {
+      if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid project", c.get("requestId")), 400);
+      const body = z.object({ domain: z.string().trim().min(1).max(300) }).safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json(failure("INVALID_REQUEST", "Type your domain, like bakerygh.com.", c.get("requestId")), 400);
+      return siteChange(c, await setCustomDomain(c.get("userId"), c.req.param("id"), body.data.domain));
+    })
+    .delete("/v1/code-projects/:id/site/domain", auth, async (c) => {
+      if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid project", c.get("requestId")), 400);
+      return siteChange(c, await removeCustomDomain(c.get("userId"), c.req.param("id")));
     })
     // A project's running app: start it (or get the one running), see how it's doing, stop it.
     .get("/v1/code-projects/:id/preview", auth, async (c) => {
