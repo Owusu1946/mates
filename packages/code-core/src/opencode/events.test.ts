@@ -36,6 +36,17 @@ test("a command that exits non-zero failed, even though opencode calls it comple
   assert.equal(items[0].exitCode, 1);
 });
 
+test("a running command shows what it has printed so far", () => {
+  const m = mapper();
+  const started = m.map(tool("t9", "bash", { status: "running", input: { command: "npm install" }, metadata: { output: "" }, time: { start: 1 } }));
+  assert.equal(started.items[0].output, "");
+  const going = m.map(tool("t9", "bash", { status: "running", input: { command: "npm install" }, metadata: { output: "added 120 packages\n" }, time: { start: 1 } }));
+  assert.equal(going.items[0].status, "running");
+  assert.equal(going.items[0].output, "added 120 packages\n");
+  // No exit code until it's done.
+  assert.equal(going.items[0].exitCode, undefined);
+});
+
 test("an edit carries its diff and line counts", () => {
   const m = mapper();
   const diff = "--- a/x.ts\n+++ b/x.ts\n-old\n+new\n+more";

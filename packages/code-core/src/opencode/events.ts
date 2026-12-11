@@ -115,7 +115,10 @@ export class OpencodeItemMapper {
             startedAt: iso(state.status === "pending" ? undefined : state.time.start),
             completedAt: iso(state.status === "completed" || state.status === "error" ? state.time.end : undefined),
           };
-          const output = state.status === "completed" ? state.output : state.status === "error" ? state.error : undefined;
+          // A running shell command streams what it has printed so far as metadata.output (opencode's
+          // shell tool, a rolling tail), so its output shows while it runs, not only when it's done.
+          const streamed = state.status === "running" && typeof state.metadata?.output === "string" ? state.metadata.output : undefined;
+          const output = state.status === "completed" ? state.output : state.status === "error" ? state.error : streamed;
           const metadata = state.status === "completed" ? state.metadata : undefined;
           return { items: [toolItem(base, { name: part.tool, input: state.input, output, metadata }, this.roots)] };
         }
