@@ -1,25 +1,9 @@
 import { createHash } from "node:crypto";
 import { actionTier } from "./action-policy.js";
 
-/** Facts captured from executed reads. Unknown identity and completeness must remain unknown. */
-export type LookupScope = {
-  id: string;
-  /** Internal grouping key; opaque provider/account IDs are never displayed. */
-  requestKey?: string;
-  toolkit: string;
-  checkedAt: string;
-  account?: string;
-  container?: string;
-  query?: string;
-  filters?: string[];
-  area?: string;
-  start?: string;
-  end?: string;
-  timezone?: string;
-  limit?: number;
-  coverage: "limited" | "unverified";
-  outcome: "returned" | "empty" | "unavailable" | "unconfirmed";
-};
+import type { LookupScope } from "@muse-clone/client-core";
+export type { LookupScope } from "@muse-clone/client-core";
+
 type LookupTool = { tool_slug?: string; arguments?: Record<string, unknown> };
 const object = (value: unknown): Record<string, unknown> | undefined => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
 const text = (value: unknown, limit = 240) => {

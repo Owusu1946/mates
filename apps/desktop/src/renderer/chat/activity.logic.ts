@@ -1,17 +1,16 @@
+import type { ActivityStep } from "@muse-clone/client-core";
 import { formatElapsed } from "../code/workGroup.logic.ts";
 
 
 export type ActivityIcon = "search" | "eye" | "wrench";
 
-export function activityIcon(label: string): ActivityIcon {
-  if (/^searching\b/i.test(label)) return "search";
-  if (/^reading\b/i.test(label)) return "eye";
-  return "wrench";
+export function activityIcon(step: Pick<ActivityStep, "operation"> | undefined): ActivityIcon {
+  return step?.operation?.kind === "search" ? "search" : step?.operation?.kind === "read" ? "eye" : "wrench";
 }
 
-export function activitySummary(steps: readonly { label: string }[]): string {
-  const searches = steps.filter((step) => /^searching for\b/i.test(step.label)).length;
-  const read = steps.reduce((total, step) => total + Number(step.label.match(/^reading (\d+) sources?\b/i)?.[1] ?? 0), 0);
+export function activitySummary(steps: readonly ActivityStep[]): string {
+  const searches = steps.filter(step => step.operation?.kind === "search").length;
+  const read = steps.reduce((total, step) => total + (step.operation?.kind === "read" ? step.operation.sourceCount : 0), 0);
   return [searches ? (searches === 1 ? "searched once" : `searched ${searches} times`) : "", read ? `read ${read === 1 ? "1 source" : `${read} sources`}` : ""].filter(Boolean).join(" · ");
 }
 

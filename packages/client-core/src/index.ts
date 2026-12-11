@@ -6,3 +6,5 @@ export { requestKeyFor, RUN_SETTLED, runRequest, turnsFrom, type RunRequest, typ
 export { applyRunEvent, applyRunSnapshot, retryDelay, settledContent, startProgress, type RunProgress } from "./runProgress.ts";
 export { canonical, planMerge, rootPage, sameMessage, type HistoryItem, type HistoryMessage, type HistoryRepository, type MergeOptions } from "./historyMerge.ts";
 export { notificationTarget, type ChatTarget, type NotificationTarget } from "./notificationTarget.ts";
+export { ACTIVITY_LABELS, activityCard, activityStatus, isActivityStatus, mergeActivity, runActivity, runningActivityLabel, type ActivityCard, type ActivityMessageStatus, type ActivityOperation, type ActivityStatus, type ActivityStep, type RunStatus } from "./activity.ts";
+export type { WorkflowCard, LookupScope, ScreenBox, ScreenMark, ScreenPoint, RideSummary, RideHandoff } from "./workflowCard.ts";

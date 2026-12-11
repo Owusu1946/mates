@@ -1,6 +1,7 @@
+import type { RideHandoff } from "@muse-clone/client-core";
 import type { TripPoint } from "./sail.js";
 
-export type RideHandoff = { url: string; fallbackUrl?: string; prefilled: boolean };
+export type { RideHandoff } from "@muse-clone/client-core";
 
 const validPoint = (point: TripPoint) => Number.isFinite(point.lat) && Math.abs(point.lat) <= 90 && Number.isFinite(point.lng) && Math.abs(point.lng) <= 180;
 

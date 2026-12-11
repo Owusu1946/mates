@@ -1,6 +1,5 @@
-export type ScreenBox = { image: "Front window.jpg" | "Whole screen.jpg" | "Selected area.jpg"; x: number; y: number; width: number; height: number };
-export type ScreenMark = { label: string; element?: string; box?: ScreenBox };
-export type ScreenPoint = { marks: ScreenMark[]; steps: { text: string; marks: ScreenMark[] }[] };
+import type { ScreenBox, ScreenMark, ScreenPoint } from "@muse-clone/client-core";
+export type { ScreenBox, ScreenMark, ScreenPoint } from "@muse-clone/client-core";
 
 const IMAGES = ["Front window.jpg", "Whole screen.jpg", "Selected area.jpg"] as const;
 const MAX_MARKS = 6;

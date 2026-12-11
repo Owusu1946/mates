@@ -1,3 +1,4 @@
+import type { ActivityOperation } from "@muse-clone/client-core";
 import { runProviderCall } from "./provider-recovery.js";
 import {
   actionConfirmation,
@@ -89,7 +90,7 @@ export function createAgentOutput(
 
   const activitySteps: NonNullable<WorkflowCard["activity"]> = [];
   const startedAt = new Date().toISOString();
-  const activity = (label: string, app?: string) => {
+  const activity = (label: string, app?: string, operation?: ActivityOperation) => {
     const last = activitySteps.at(-1);
     if (last?.label === label && last.state === "running") return;
     if (last) last.state = "observed";
@@ -98,6 +99,7 @@ export function createAgentOutput(
       state: "running",
       startedAt: new Date().toISOString(),
       ...(app ? { app } : {}),
+      ...(operation ? { operation } : {}),
     });
     card(run.progressId, {
       kind: "step",

@@ -1,18 +1,6 @@
 import type { WorkflowCard } from "@expojet/api-contract";
-
-export type ActivityStatus = NonNullable<WorkflowCard["activityStatus"]> | "unknown" | "stopping";
-export type ActivityMessageStatus = { type?: string; reason?: string };
-
-export function activityStatus(card: WorkflowCard, live: boolean, message?: ActivityMessageStatus): ActivityStatus {
-  if (card.activityStatus && !["running", "queued"].includes(card.activityStatus)) return card.activityStatus;
-  if (card.phase === "waiting") return "waiting";
-  if (card.phase === "error") return card.label === "Stopped" ? "cancelled" : "failed";
-  if (card.phase === "done") return "completed";
-  if (message?.type === "incomplete" && message.reason === "cancelled") return "stopping";
-  if (message?.type === "incomplete" && message.reason === "error") return "unknown";
-  if (!live) return "unknown";
-  return card.activityStatus === "queued" ? "queued" : "running";
-}
+import { activityStatus, runningActivityLabel, type ActivityStatus } from "@muse-clone/client-core";
+export { activityStatus, runningActivityLabel, type ActivityStatus, type ActivityMessageStatus } from "@muse-clone/client-core";
 
 export function activityLabel(card: WorkflowCard, status: ActivityStatus) {
   switch (status) {
@@ -32,16 +20,6 @@ function displayCopy(value: string | undefined): string | undefined {
   const text = value?.trim();
   if (!text || /[{}]|\bmate_?name\b|^[a-z]+(?:_[a-z]+)+$/i.test(text)) return undefined;
   return text;
-}
-
-export function runningActivityLabel(card: WorkflowCard): string | undefined {
-  const useful = (value: string | undefined) => {
-    const label = displayCopy(value);
-    return label && !/^(working on your request|queued|waiting for your input|completed|stopped|couldn’t finish)[.…]*$/i.test(label) ? label : undefined;
-  };
-  // Only a current step can describe live work. Completed steps stay in the timeline.
-  const step = card.activity?.findLast(step => step.state === "running" && useful(step.label));
-  return useful(step?.label) ?? useful(card.label);
 }
 
 export function mateActivityHeadline({ mateName, card, status = "running" }: {

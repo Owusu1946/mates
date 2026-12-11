@@ -2,17 +2,20 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { activityIcon, activitySummary, workedFor } from "./activity.logic.ts";
 
-test("a step's icon says what it's doing: searching, reading, or other work", () => {
-  assert.equal(activityIcon('Searching for "kumasi hostels"'), "search");
-  assert.equal(activityIcon("Reading 4 sources"), "eye");
-  assert.equal(activityIcon("Reading lonelyplanet.com and booking.com"), "eye");
-  assert.equal(activityIcon("Checking your inbox"), "wrench");
+test("activity semantics come from structured operations, independently of the label", () => {
+  assert.equal(activityIcon({ operation: { kind: "search", query: "kumasi hostels" } }), "search");
+  assert.equal(activityIcon({ operation: { kind: "read", sourceCount: 4 } }), "eye");
+  assert.equal(activityIcon({}), "wrench");
 });
 
-test("the summary counts searches and sources read", () => {
-  assert.equal(activitySummary([{ label: 'Searching for "a"' }, { label: "Reading 4 sources" }, { label: 'Searching for "b"' }, { label: "Reading 2 sources" }]), "searched 2 times · read 6 sources");
-  assert.equal(activitySummary([{ label: 'Searching for "a"' }, { label: "Reading 1 source" }]), "searched once · read 1 source");
-  assert.equal(activitySummary([{ label: "Checking your inbox" }]), "");
+test("the summary counts structured search and read operations; legacy labels stay display-only", () => {
+  assert.equal(activitySummary([
+    { label: "Find hotels", state: "observed", operation: { kind: "search", query: "a" } },
+    { label: "Review results", state: "observed", operation: { kind: "read", sourceCount: 4 } },
+    { label: "Another query", state: "observed", operation: { kind: "search", query: "b" } },
+    { label: "Review more", state: "done", operation: { kind: "read", sourceCount: 2 } },
+  ]), "searched 2 times · read 6 sources");
+  assert.equal(activitySummary([{ label: "Reading 99 sources", state: "done" }]), "");
 });
 
 test("how long it took, at least a second, and nothing without both times", () => {

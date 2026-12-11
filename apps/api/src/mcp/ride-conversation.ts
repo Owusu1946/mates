@@ -1,3 +1,4 @@
+import type { RideSummary } from "@muse-clone/client-core";
 import { rideInput, runRideRequest } from "./rides-tool.js";
 import { withSail, type createSailAdapter } from "./sail.js";
 import type { RideService, TripPoint } from "./sail.js";
@@ -36,7 +37,7 @@ function summarize(result: unknown, mode: "best" | "rides" | "transit", service:
   return { provider: "Sail", mode, service, ...(text(root.status) ? { status: text(root.status) } : {}), ...(mode !== "transit" ? { rides: options, ...(text(rideBranch.status) ? { ridesStatus: text(rideBranch.status) } : {}), ...(rideData.complete === false ? { ridesComplete: false } : {}), ...(allOptions.length > options.length ? { ridesTruncated: true } : {}) } : {}), ...(mode !== "rides" ? { transit: routes, ...(text(transitBranch.status) ? { transitStatus: text(transitBranch.status) } : {}), ...(transitData.complete === false ? { transitComplete: false } : {}), ...(routes.length && text(transitData.network, 30) ? { transitNetwork: text(transitData.network, 30) } : {}) } : {}), note: "Only routes with a fare are included. Estimates can change. Mates cannot book rides or deliveries." };
 }
 
-export type RideSummary = ReturnType<typeof summarize> & { from: string; to: string; country: "gh" | "gb"; fetchedAt: string };
+export type { RideSummary } from "@muse-clone/client-core";
 
 function formatRidePrice(amount: number, currency: string) {
   try { return new Intl.NumberFormat("en-GH", { style: "currency", currency }).format(amount); }

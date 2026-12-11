@@ -52,10 +52,14 @@ describe("web search", () => {
 
   it("searches, reports each query as a step, and returns ids the model can cite", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ results: [{ url: "https://a.com/x", title: "A", excerpts: ["Fact."] }] }), { status: 200 })));
-    const steps: string[] = [];
+    const steps: { label: string; operation?: import("@muse-clone/client-core").ActivityOperation }[] = [];
     const ledger = new SourceLedger();
-    const result = await executeWebTool("web_search", { objective: "Find a fact", queries: ["fact one", "fact two"] }, { ledger, sessionId: "run", signal: new AbortController().signal, step: (s) => steps.push(s) });
-    expect(steps).toEqual(["Searching for “fact one”", "Searching for “fact two”", "Reading 1 source"]);
+    const result = await executeWebTool("web_search", { objective: "Find a fact", queries: ["fact one", "fact two"] }, { ledger, sessionId: "run", signal: new AbortController().signal, step: (label, operation) => steps.push({ label, operation }) });
+    expect(steps).toEqual([
+      { label: "Searching for “fact one”", operation: { kind: "search", query: "fact one" } },
+      { label: "Searching for “fact two”", operation: { kind: "search", query: "fact two" } },
+      { label: "Reading 1 source", operation: { kind: "read", sourceCount: 1 } },
+    ]);
     expect(result).toEqual({ results: [{ id: "s1", title: "A", url: "https://a.com/x", published: null, excerpts: ["Fact."] }] });
   });
 

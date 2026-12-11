@@ -114,14 +114,14 @@ test("a reply's cards ride on its row, each group turn keeping its own, and a re
   assert.deepEqual(rows[2]!.cards!.map((one) => one.type), ["approval"]);
 });
 
-test("a stopped reply's running cards read as stopped", () => {
+test("a stop request waits for the server's activity outcome", () => {
   const items: StoredItem[] = [
     { message: message("u1", "user", [text("Search")]), parentId: null },
     { message: { ...message("a1", "assistant", [card({ kind: "step", phase: "running", label: "Searching", activity: [{ label: "Searching", state: "running" }] })]), status: { type: "incomplete", reason: "cancelled" } }, parentId: "u1" },
   ];
   const [, reply] = toRows(items, "a1", options);
   const activity = reply!.cards![0]!;
-  assert.equal(activity.type === "activity" && activity.state, "stopped");
+  assert.equal(activity.type === "activity" && activity.state, "stopping");
 });
 
 test("rows with the same cards are kept as the same rows", () => {

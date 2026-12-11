@@ -8,8 +8,15 @@ const card = (kind: string, extra: Record<string, unknown> = {}) => ({ kind, pha
 
 test("the run's progress, web search included, is an activity with its steps and times", () => {
   const activity = toCard(card("step", { phase: "running", label: "Reading 4 sources", activity: [{ label: 'Searching for "kumasi hostels"', state: "done" }, { label: "Reading 4 sources", state: "running" }], startedAt: "2026-11-26T10:00:00Z" }), live);
-  assert.deepEqual(activity, { type: "activity", label: "Reading 4 sources", steps: [{ label: 'Searching for "kumasi hostels"', done: true }, { label: "Reading 4 sources", done: false }], startedAt: "2026-11-26T10:00:00Z", finishedAt: undefined, state: "running" });
+  assert.deepEqual(activity, { type: "activity", label: "Reading 4 sources", steps: [{ label: 'Searching for "kumasi hostels"', state: "done" }, { label: "Reading 4 sources", state: "running" }], startedAt: "2026-11-26T10:00:00Z", finishedAt: undefined, state: "running" });
   assert.equal(toCard(card("step", { activity: [{ label: "Done", state: "done" }], finishedAt: "x" }), live)!.type, "activity");
+  const steps = [{ label: "Earlier lookup", state: "error" }, { label: "Request cancelled", state: "cancelled" }, { label: "Provider reported work", state: "observed" }, { label: "Need your approval", state: "waiting" }];
+  const waiting = toCard(card("step", { phase: "waiting", activityStatus: "waiting", activity: steps }), live);
+  assert.equal(waiting?.type === "activity" && waiting.state, "waiting");
+  assert.deepEqual(waiting?.type === "activity" && waiting.steps, steps);
+  const confirmed = toCard(card("step", { phase: "done", activityStatus: "completed", activity: steps }), { stopped: true });
+  assert.equal(confirmed?.type === "activity" && confirmed.state, "completed");
+
 });
 
 test("the Starting placeholder and speaker labels show nothing", () => {
@@ -17,10 +24,10 @@ test("the Starting placeholder and speaker labels show nothing", () => {
   assert.equal(toCard(card("speaker"), live), null);
 });
 
-test("anything still running in a stopped reply reads as stopped", () => {
+test("activity waits for cancellation confirmation while other running cards read as stopped", () => {
   const stopped = toCard(card("step", { phase: "running", activity: [{ label: "Searching", state: "running" }] }), { stopped: true });
-  assert.equal(stopped!.type === "activity" && stopped.state, "stopped");
-  assert.equal(stopped!.type === "activity" && stopped.label, "Stopped");
+  assert.equal(stopped!.type === "activity" && stopped.state, "stopping");
+  assert.equal(stopped!.type === "activity" && stopped.label, "step");
   const summary = toCard(card("browser", { phase: "running" }), { stopped: true });
   assert.deepEqual(summary!.type === "summary" && [summary.title, summary.state], ["Stopped", "error"]);
 });
@@ -140,7 +147,7 @@ test("a live page being written carries its draft; stopped, it reads as not made
 
 test("a step done in an app carries the app, for its logo", () => {
   const activity = toCard(card("step", { activity: [{ label: "Checking your inbox", state: "done", app: "gmail" }] }), live);
-  assert.deepEqual(activity?.type === "activity" && activity.steps, [{ label: "Checking your inbox", done: true, app: "gmail" }]);
+  assert.deepEqual(activity?.type === "activity" && activity.steps, [{ label: "Checking your inbox", state: "done", app: "gmail" }]);
 });
 
 test("a reply's cards come in order, skipping text and what shows nothing", () => {
