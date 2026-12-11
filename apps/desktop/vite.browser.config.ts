@@ -29,7 +29,7 @@ export default defineConfig(({ mode, command }) => {
     "default-src 'self'",
     `script-src 'self' ${serving ? "'unsafe-inline'" : ""} ${clerkOrigin} ${challenges}`,
     "style-src 'self' 'unsafe-inline'",
-    // Logos come from the integration catalogue; citation icons use Google's public favicon URL.
+    // Integration catalogue logos are public HTTPS images.
     "img-src 'self' data: blob: https:",
     "font-src 'self'",
     `connect-src 'self' ${serving ? "ws://localhost:* ws://127.0.0.1:*" : ""} ${clerkOrigin} ${apiOrigin} ${apiOrigin.replace(/^http/, "ws")} https://*.protect.clerk.com https://clerk-telemetry.com`,
@@ -51,7 +51,8 @@ export default defineConfig(({ mode, command }) => {
         "./clerk.tsx": fromHere("src/renderer/auth/clerk.browser.tsx"),
       },
     },
-    server: { host: "0.0.0.0" },
+    server: { host: "0.0.0.0", headers: { "Content-Security-Policy": "frame-ancestors 'none'", "X-Frame-Options": "DENY" } },
+    preview: { headers: { "Content-Security-Policy": "frame-ancestors 'none'", "X-Frame-Options": "DENY" } },
     build: {
       outDir: fromHere("dist/browser"),
       emptyOutDir: true,
