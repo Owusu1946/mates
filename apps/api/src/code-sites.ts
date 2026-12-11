@@ -38,7 +38,7 @@ async function ownedProject(userId: string, id: string) {
 }
 
 const snapshotInfo = async (projectId: string) => {
-  const [row] = await getDb().select({ runId: codeProjectSnapshots.runId, commit: codeProjectSnapshots.commit, createdAt: codeProjectSnapshots.createdAt, hasArchive: codeProjectSnapshots.archiveBytes }).from(codeProjectSnapshots).where(eq(codeProjectSnapshots.projectId, projectId));
+  const [row] = await getDb().select({ runId: codeProjectSnapshots.runId, commit: codeProjectSnapshots.commit, createdAt: codeProjectSnapshots.createdAt, archiveBytes: codeProjectSnapshots.archiveBytes }).from(codeProjectSnapshots).where(eq(codeProjectSnapshots.projectId, projectId));
   return row ?? null;
 };
 
@@ -123,7 +123,7 @@ export async function publishSite(userId: string, projectId: string, input: { na
     if ("error" in taken) return { error: taken.error };
     snapshot = await snapshotInfo(projectId);
   }
-  if (!snapshot?.hasArchive) return { error: `${project.name} is too big to publish from here (over 15 MB of source).` };
+  if (!snapshot?.archiveBytes) return { error: `${project.name} is too big to publish from here (over 15 MB of source).` };
 
   if (!site) {
     if (!input.name) return { needsName: true, suggestions: await freeNames(nameCandidates(project.name), projectId, 3) };
