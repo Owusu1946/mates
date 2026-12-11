@@ -533,6 +533,13 @@
       "when": 1796905534426,
       "tag": "0075_code_run_activities",
       "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1796950258039,
+      "tag": "0076_code_project_snapshots",
+      "breakpoints": true
     }
   ]
 }
