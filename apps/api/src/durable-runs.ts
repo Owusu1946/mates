@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mergeActivity, runActivity } from "./run-activity.js";
 import type { WorkflowCard } from "./integrations.js";
-import { and, desc, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, notInArray, isNull, lte, or, sql } from "drizzle-orm";
 import { tasks, idempotencyKeys } from "@trigger.dev/sdk";
 import { z } from "zod";
 import { getDb } from "./db/client.js";
@@ -754,5 +754,23 @@ export async function recoverStalledRuns() {
 }
 
 export async function listRuns(userId: string, chatId?: string) {
-  return getDb().select({ id: delegations.id, chatId: delegations.chatId, status: delegations.status, agentRunId: delegations.agentRunId, updatedAt: delegations.updatedAt, createdAt: delegations.createdAt, error: delegations.error, title: sql<string>`left(coalesce(${delegations.request} #>> '{messages,-1,content}', 'Work with your mate'), 160)` }).from(delegations).where(and(eq(delegations.clerkUserId, userId), ...(chatId ? [eq(delegations.chatId, chatId)] : []))).orderBy(desc(delegations.updatedAt)).limit(50);
+  const columns = {
+    id: delegations.id,
+    chatId: delegations.chatId,
+    status: delegations.status,
+    cancelRequested: delegations.cancelRequested,
+    agentRunId: delegations.agentRunId,
+    updatedAt: delegations.updatedAt,
+    createdAt: delegations.createdAt,
+    error: delegations.error,
+    title: sql<string>`left(coalesce(nullif(${delegations.request} #>> '{messages,-1,content}', ''), 'Shared a file'), 160)`,
+  };
+  const owned = eq(delegations.clerkUserId, userId);
+  const open = ["queued", "running", "waiting"];
+  if (chatId) return getDb().select(columns).from(delegations).where(and(owned, eq(delegations.chatId, chatId))).orderBy(desc(delegations.updatedAt)).limit(50);
+  const [ongoing, recent] = await Promise.all([
+    getDb().select(columns).from(delegations).where(and(owned, inArray(delegations.status, open))).orderBy(desc(delegations.updatedAt)),
+    getDb().select(columns).from(delegations).where(and(owned, notInArray(delegations.status, open))).orderBy(desc(delegations.updatedAt)).limit(50),
+  ]);
+  return [...ongoing, ...recent];
 }

@@ -77,7 +77,9 @@ export async function saveMemory(
   const promote = (row: Pick<Memory, "mateId">) => (!mateId && row.mateId ? { mateId: null } : {});
   const [same] = await getDb().select().from(memories).where(and(visible, sql`lower(${memories.text}) = lower(${input.text})`)).limit(1);
   if (same) {
-    if (!mateId && same.mateId) await updateMemory(userId, same.id, { mateId: null });
+    if (same.category !== input.category || (!mateId && same.mateId)) {
+      await updateMemory(userId, same.id, { category: input.category, ...promote(same) });
+    }
     return { id: same.id, text: same.text, action: "updated" };
   }
   const embedding = await tryEmbed(input.text);
