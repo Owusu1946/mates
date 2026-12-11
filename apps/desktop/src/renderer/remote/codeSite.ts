@@ -84,5 +84,5 @@ export function useSite(projectId: string | null, enabled = true) {
     [getToken, projectId],
   );
 
-  return { data: query.data ?? null, loading: query.isPending && query.fetchStatus !== "idle", error: query.error?.message ?? null, publish, rename, unpublish, setDomain, removeDomain, checkName };
+  return { data: query.data ?? null, loading: query.isPending && query.fetchStatus !== "idle", error: query.error?.message ?? null, retry: () => void query.refetch(), publish, rename, unpublish, setDomain, removeDomain, checkName };
 }

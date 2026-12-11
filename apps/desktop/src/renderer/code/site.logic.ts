@@ -5,10 +5,14 @@ import type { SitePublish, SiteState } from "../remote/codeSite.ts";
  * are tested apart from its screens.
  */
 
-export type SiteButton = { label: "Publish" | "Publishing…" | "Live" | "Update"; tone: "plain" | "busy" | "live" | "update" };
+export type SiteButton = { label: "Publish" | "Publishing…" | "Live" | "Update" | "Site unavailable"; tone: "plain" | "busy" | "live" | "update" | "failed" };
 
-/** Null when the project can't be published (a mobile app, an API, a folder on this computer). */
-export function siteButton(state: SiteState | null): SiteButton | null {
+/**
+ * Null when the project can't be published (a mobile app, an API, a folder on this computer).
+ * `failed`: the check itself failed, so it says so rather than hiding the button.
+ */
+export function siteButton(state: SiteState | null, failed = false): SiteButton | null {
+  if (!state && failed) return { label: "Site unavailable", tone: "failed" };
   if (!state?.publishable && !state?.site) return null;
   const site = state.site;
   if (!site || site.status === "unpublished" || (site.status === "failed" && !site.publishedAt)) return { label: "Publish", tone: "plain" };

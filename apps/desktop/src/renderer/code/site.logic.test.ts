@@ -9,6 +9,7 @@ const state = (patch: Partial<SiteState>): SiteState => ({ site: null, suggestio
 test("the site button isn't there for what can't be published", () => {
   assert.equal(siteButton(null), null);
   assert.equal(siteButton(state({ publishable: false })), null);
+  assert.deepEqual(siteButton(null, true), { label: "Site unavailable", tone: "failed" });
 });
 
 test("the site button offers to publish, then follows the site", () => {
