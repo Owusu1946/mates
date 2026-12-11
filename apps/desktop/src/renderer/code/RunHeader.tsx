@@ -2,8 +2,10 @@ import { Button } from "../components/ui/Button.tsx";
 import { Icon } from "../components/ui/Icon.tsx";
 import { MOD } from "../components/ui/Kbd.tsx";
 import { Tooltip } from "../components/ui/Tooltip.tsx";
+import { cn } from "../lib/utils.ts";
 import type { RunRow, RunStatus } from "./runItems.ts";
 import { RunStatusDot } from "./RunStatusDot.tsx";
+import type { SiteButton } from "./site.logic.ts";
 
 type RunHeaderProps = {
   run: Pick<RunRow, "title" | "branch" | "where" | "pr">;
@@ -19,11 +21,20 @@ type RunHeaderProps = {
   workbench: boolean;
   /** A finished project run can be undone; once it is, the header says so. */
   undo?: { state: "ready" | "undone"; onUndo: () => void };
+  /** A cloud website's published site (SiteDialog): publish it, or see it once it's live. */
+  site?: { button: SiteButton; onOpen: () => void };
+};
+
+const SITE_TIP: Record<SiteButton["tone"], string> = {
+  plain: "Put it live at its own address",
+  busy: "Building and putting it live",
+  live: "Your published site",
+  update: "The project changed since it was published",
 };
 
 const STATUS_TEXT: Record<RunStatus, string> = { working: "Working", waiting: "Needs you", done: "Done", ready: "Stopped", failed: "Couldn’t finish" };
 
-export function RunHeader({ run, repoName, status, diffOpen, terminalOpen, hasTerminal, onToggleDiff, onToggleTerminal, workbench, undo, files }: RunHeaderProps) {
+export function RunHeader({ run, repoName, status, diffOpen, terminalOpen, hasTerminal, onToggleDiff, onToggleTerminal, workbench, undo, files, site }: RunHeaderProps) {
   return (
     <header className="workspace-page-header flex h-13 shrink-0 items-center gap-4 border-b border-line px-6">
       <div className="min-w-0 flex-1">
@@ -55,6 +66,14 @@ export function RunHeader({ run, repoName, status, diffOpen, terminalOpen, hasTe
         <Tooltip side="bottom" content="Put back what this run changed">
           <Button variant="ghost-muted" size="sm" icon="retry" onClick={undo.onUndo}>
             Undo
+          </Button>
+        </Tooltip>
+      )}
+      {site && (
+        <Tooltip side="bottom" content={SITE_TIP[site.button.tone]}>
+          <Button variant={site.button.tone === "plain" || site.button.tone === "update" ? "secondary" : "ghost-muted"} size="sm" icon="globe" onClick={site.onOpen} className={cn(site.button.tone === "busy" && "shimmer")}>
+            {site.button.tone === "live" && <span className="size-1.5 rounded-full bg-ok-ink" aria-hidden="true" />}
+            {site.button.label}
           </Button>
         </Tooltip>
       )}
