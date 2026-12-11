@@ -14,7 +14,8 @@ import { runReminderTool } from "./reminders.js";
 import { runAskFriendTool, runFindTimeTool } from "./mate-requests.js";
 import { runJoinMeeting } from "./meetings.js";
 import { startCodeRun } from "./code-runs.js";
-import { createProject, listProjects, startProjectRun } from "./code-projects.js";
+import { createProject, findProject, listProjects, startProjectRun } from "./code-projects.js";
+import { publishAnswer, publishSite } from "./code-sites.js";
 import { browse, startPreview } from "./code-previews.js";
 import { startComputerGoal } from "./computer-goals.js";
 import { startDeck, startDeckEditFromChat } from "./decks.js";
@@ -81,6 +82,7 @@ const nativeTools = new Map<string, (context: NativeToolContext) => Promise<void
   ["cooper_project_list", handleProjectList],
   ["cooper_project_code", handleProjectCode],
   ["cooper_project_preview", handleProjectPreview],
+  ["cooper_project_publish", handleProjectPublish],
   ["preview_snapshot", handlePreviewBrowser],
   ["preview_act", handlePreviewBrowser],
   ["computer_use", handleComputerUse],
@@ -313,6 +315,18 @@ async function handleProjectPreview({ run, events, call, args }: NativeToolConte
           ? { live: false, project: result.project, status: result.preview.status, error: result.preview.error }
           : result;
   run.messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(content) });
+}
+
+async function handleProjectPublish({ run, events, call, args }: NativeToolContext) {
+  events.activity(activityLabel("cooper_project_publish"));
+  const project = await findProject(run.userId, String(args.project ?? ""));
+  if (!project) {
+    run.messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ error: "Which project? Use cooper_project_list to find it." }) });
+    return;
+  }
+  const name = typeof args.name === "string" && args.name.trim() ? args.name : undefined;
+  const result = await publishSite(run.userId, project.id, { name, chatId: run.execution?.chatId ?? null }).catch(() => ({ error: "Publishing couldn’t start. Try again in a moment." }));
+  run.messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(publishAnswer(project.name, result)) });
 }
 
 async function handlePreviewBrowser({ run, events, turnState, call, args }: NativeToolContext) {

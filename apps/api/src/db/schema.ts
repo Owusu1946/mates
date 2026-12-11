@@ -801,6 +801,8 @@ export const codeSitePublishes = pgTable("code_site_publishes", {
   clerkUserId: text("clerk_user_id").notNull(),
   runId: uuid("run_id"),
   commit: text("commit"),
+  /** The chat that asked for it (the mate's tool), told there when it's live or failed. */
+  chatId: text("chat_id"),
   deploymentId: text("deployment_id"),
   status: text("status").$type<CodeSitePublishStatus>().notNull(),
   error: text("error"),

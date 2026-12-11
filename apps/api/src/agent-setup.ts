@@ -28,6 +28,8 @@ import { joinMeetingTool, meetingsConfigured } from "./meetings.js";
 import { codingAvailable, shipCodeTool } from "./code-runs.js";
 import { projectCodeTool, projectCreateTool, projectListTool, projectsAvailable } from "./code-projects.js";
 import { previewActTool, previewSnapshotTool, previewTool } from "./code-previews.js";
+import { publishTool } from "./code-sites.js";
+import { vercelConfigured } from "./vercel.js";
 import { computerUseTool } from "./computer-goals.js";
 import { computerAvailableFor } from "./computers.js";
 import { deckContext, deckTool, decksEnabled, editDeckTool } from "./decks.js";
@@ -262,7 +264,7 @@ export async function prepareAgentRun({
         ...(ridesOn ? [ridesTool] : []),
 
         ...(codingAvailable() ? [shipCodeTool] : []),
-        ...(projectsAvailable() ? [projectCreateTool, projectListTool, projectCodeTool, previewTool, previewSnapshotTool, previewActTool] : []),
+        ...(projectsAvailable() ? [projectCreateTool, projectListTool, projectCodeTool, previewTool, previewSnapshotTool, previewActTool, ...(vercelConfigured() ? [publishTool] : [])] : []),
         ...(computerOn ? [computerUseTool] : []),
         ...(decksEnabled() ? [deckTool, editDeckTool] : []),
         ...(pagesEnabled() ? [createPageTool, updatePageTool] : []),

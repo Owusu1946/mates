@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildFailure, nameCandidates, siteBehind, siteName, siteUrl } from "./code-sites.logic.js";
+import { buildFailure, customDomain, dnsRecords, nameCandidates, registeredDomain, siteBehind, siteName, siteUrl } from "./code-sites.logic.js";
 
 describe("site names", () => {
   it("makes a typed name plain", () => {
@@ -49,5 +49,38 @@ describe("site updates", () => {
     expect(buildFailure({ readyState: "ERROR", errorMessage: "Command \"npm run build\" exited with 1." })).toBe("The site didn’t build: Command \"npm run build\" exited with 1. Ask your mate to fix the build, then publish again.");
     expect(buildFailure({ readyState: "ERROR" })).toBe("The site didn’t build. Ask your mate to fix the build, then publish again.");
     expect(buildFailure({ readyState: "BUILDING" })).toBe("The build took too long. Try publishing again.");
+  });
+});
+
+describe("your own domain", () => {
+  it("takes a domain however it's pasted", () => {
+    expect(customDomain(" https://BakeryGH.com/menu ")).toEqual({ domain: "bakerygh.com" });
+    expect(customDomain("shop.bakerygh.com.")).toEqual({ domain: "shop.bakerygh.com" });
+  });
+
+  it("refuses what isn't a domain you own", () => {
+    expect(customDomain("bakery")).toHaveProperty("error");
+    expect(customDomain("bakery.askorin.app")).toHaveProperty("error");
+    expect(customDomain("x.vercel.app")).toHaveProperty("error");
+  });
+
+  it("knows the part that was bought, under country domains too", () => {
+    expect(registeredDomain("shop.bakerygh.com")).toBe("bakerygh.com");
+    expect(registeredDomain("www.bakery.com.gh")).toBe("bakery.com.gh");
+    expect(registeredDomain("bakery.gh")).toBe("bakery.gh");
+  });
+
+  it("gives the domain itself A records, with www and Vercel's ownership check", () => {
+    const config = { recommendedIPv4: [{ rank: 2, value: ["76.76.21.21"] }, { rank: 1, value: ["216.198.79.1", "64.29.17.1"] }], recommendedCNAME: [{ rank: 1, value: "abc.vercel-dns-017.com." }] };
+    expect(dnsRecords("bakerygh.com", config, [{ type: "TXT", domain: "_vercel.bakerygh.com", value: "vc-domain-verify=bakerygh.com,123" }], true)).toEqual([
+      { type: "A", host: "@", value: "216.198.79.1" },
+      { type: "A", host: "@", value: "64.29.17.1" },
+      { type: "CNAME", host: "www", value: "abc.vercel-dns-017.com." },
+      { type: "TXT", host: "_vercel", value: "vc-domain-verify=bakerygh.com,123" },
+    ]);
+  });
+
+  it("gives a name under the domain a CNAME", () => {
+    expect(dnsRecords("shop.bakery.com.gh", { recommendedCNAME: [{ rank: 1, value: "abc.vercel-dns-017.com" }] })).toEqual([{ type: "CNAME", host: "shop", value: "abc.vercel-dns-017.com." }]);
   });
 });

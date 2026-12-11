@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { addProjectDomain, createDeployment, uploadFiles, VercelError, waitForDeployment } from "./vercel.js";
+import { addProjectDomain, addRedirectDomain, createDeployment, getDomainConfig, uploadFiles, VercelError, waitForDeployment } from "./vercel.js";
 
 type Sent = { url: URL; init: RequestInit };
 let sent: Sent[] = [];
@@ -69,5 +69,14 @@ describe("vercel", () => {
   it("refuses a domain another project has", async () => {
     answer = ({ init }) => (init.method === "POST" ? { status: 409, body: { error: { code: "domain_already_in_use", message: "in use" } } } : { status: 404, body: { error: { code: "not_found", message: "no" } } });
     await expect(addProjectDomain("prj_1", "bakery.askorin.app")).rejects.toBeInstanceOf(VercelError);
+  });
+
+  it("reads a domain's DNS for one project, and adds www as a redirect", async () => {
+    answer = () => ({ body: { misconfigured: true } });
+    await getDomainConfig("bakerygh.com", "prj_1");
+    expect(sent[0]!.url.pathname).toBe("/v6/domains/bakerygh.com/config");
+    expect(sent[0]!.url.searchParams.get("projectIdOrName")).toBe("prj_1");
+    await addRedirectDomain("prj_1", "www.bakerygh.com", "bakerygh.com");
+    expect(JSON.parse(sent[1]!.init.body as string)).toEqual({ name: "www.bakerygh.com", redirect: "bakerygh.com", redirectStatusCode: 308 });
   });
 });

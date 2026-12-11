@@ -369,6 +369,7 @@ describe("what the mate says when a run ends", () => {
 
   it("is one plain sentence of what changed and where, not the coder's report", () => {
     expect(wrapUp(done)).toBe("Done: Added `hello-world.txt` in the repository root containing exactly `hi`. It’s saved in **portfolio**.");
+    expect(wrapUp(done, "bakery.askorin.app")).toBe("Done: Added `hello-world.txt` in the repository root containing exactly `hi`. It’s saved in **portfolio**. Want me to publish this update to bakery.askorin.app?");
   });
 
   it("says what needs you, and falls back to the title without bullets", () => {
