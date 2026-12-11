@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ChatIcon } from "../../../src/chat/chat-icon";
 import { ShimmerText } from "../../../src/chat/shimmer-text";
 import { useCodeRun } from "../../../src/code/use-code-run";
+import { siteLabel, useSite } from "../../../src/code/use-site";
 import { RichText } from "../../../src/components/rich-text/rich-text";
 import { haptic } from "../../../src/haptics";
 import { useTheme } from "../../../src/theme/provider";
@@ -27,6 +28,9 @@ export default function RunScreen() {
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const run = useCodeRun(params.id ?? null);
+  // A cloud website can be published from its run (app/(app)/site.tsx).
+  const site = useSite(params.place === "computer" ? null : params.projectId, run.status === "done");
+  const siteNow = siteLabel(site.data);
   const view = useMemo(() => liveRun(run.items, run.status), [run.items, run.status]);
   const active = isActive(run.status);
   const [stopping, setStopping] = useState(false);
@@ -105,9 +109,16 @@ export default function RunScreen() {
               <Text style={{ color: colors.text, fontFamily: "DMSans_600SemiBold", fontSize: 13.5 }}>{stopping ? "Stopping…" : "Stop"}</Text>
             </Pressable>
           ) : run.status === "done" && params.projectId ? (
+            <View style={{ flexDirection: "row", gap: 6 }}>
+            {siteNow && (
+              <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: "/site", params: { projectId: params.projectId!, name } } as never)} style={({ pressed }) => ({ height: 36, paddingHorizontal: 14, borderRadius: 18, justifyContent: "center", borderWidth: 1, borderColor: colors.border, opacity: pressed ? 0.7 : 1 })}>
+                <Text style={{ color: colors.text, fontFamily: "DMSans_600SemiBold", fontSize: 13.5 }}>{siteNow}</Text>
+              </Pressable>
+            )}
             <Pressable accessibilityRole="button" onPress={haveALook} style={({ pressed }) => ({ height: 36, paddingHorizontal: 16, borderRadius: 18, justifyContent: "center", backgroundColor: colors.text, opacity: pressed ? 0.75 : 1 })}>
               <Text style={{ color: colors.background, fontFamily: "DMSans_600SemiBold", fontSize: 13.5 }}>Have a look</Text>
             </Pressable>
+            </View>
           ) : null}
         </View>
       </View>

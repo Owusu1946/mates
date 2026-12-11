@@ -6,6 +6,7 @@ import { Alert, Pressable, Text, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { useBuildActivity } from "../code/build-activity";
 import { useCodeRun } from "../code/use-code-run";
+import { addressOf, useSite } from "../code/use-site";
 import { haptic } from "../haptics";
 import { useTheme } from "../theme/provider";
 import { ChatIcon } from "./chat-icon";
@@ -27,6 +28,9 @@ export function RunLine({ state, preview = false }: { state: WorkflowCard; previ
   const run = useCodeRun(preview ? null : code.runId);
   const status = run.loaded ? run.status : code.status;
   const line = useMemo(() => runLine(run.items, status, code.repo, code.pr?.number ?? null), [run.items, status, code.repo, code.pr?.number]);
+  // A live site the run changed can be updated from here; a cloud project only.
+  const site = useSite(code.place === "computer" || preview ? null : code.projectId, line.tone === "done");
+  const published = site.data?.site ?? null;
   const working = line.tone === "working";
   const [answering, setAnswering] = useState(false);
   // On the Lock Screen and in the Dynamic Island too, with a ring that fills as it goes.
@@ -95,8 +99,15 @@ export function RunLine({ state, preview = false }: { state: WorkflowCard; previ
       )}
 
       {line.tone === "done" && code.projectId && (
-        <View style={{ flexDirection: "row", paddingLeft: 26 }}>
+        <View style={{ flexDirection: "row", gap: 8, paddingLeft: 26 }}>
           <Pill label="Have a look" onPress={haveALook} strong />
+          {published?.status === "publishing" ? (
+            <Pill label="Publishing…" onPress={() => undefined} disabled />
+          ) : published?.status === "live" && published.behind ? (
+            <Pill label="Publish update" onPress={() => void site.publish().then((result) => "error" in result && Alert.alert("Couldn’t publish", result.error))} />
+          ) : published?.status === "live" ? (
+            <Pill label={addressOf(published.url)} onPress={() => router.push({ pathname: "/site", params: { projectId: code.projectId!, name: code.repo } } as never)} />
+          ) : null}
         </View>
       )}
 
