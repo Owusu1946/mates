@@ -1,0 +1,222 @@
+import { isSafePath } from "@muse-clone/code-core";
+import { templateById } from "@muse-clone/code-templates";
+import { tasks } from "@trigger.dev/sdk";
+import { and, count, desc, eq, gte, inArray, ne } from "drizzle-orm";
+import JSZip from "jszip";
+import { refreshProjectFiles } from "./code-files.js";
+import { buildFailure, nameCandidates, PUBLISH_DAILY_LIMIT, siteBehind, siteHost, siteName, siteUrl } from "./code-sites.logic.js";
+import { getDb } from "./db/client.js";
+import { codeProjects, codeProjectSnapshots, codeSitePublishes, codeSites, type CodeSiteStatus } from "./db/schema.js";
+import { userPlan } from "./usage/gate.js";
+import { canCode } from "./usage/plans.js";
+import { addProjectDomain, createDeployment, createProject, deleteProject as deleteVercelProject, uploadFiles, vercelConfigured, waitForDeployment, type SiteFile } from "./vercel.js";
+
+/**
+ * Publishing a cloud project's site, at `<name>.askorin.app`: its source as of the last run (the
+ * snapshot code-files.ts keeps) goes to a Vercel project of its own, and Vercel builds it. No
+ * sandbox is needed, so publishing works while the mates' computers are busy or down. A site goes
+ * live only when you publish it; a later run changes it only when you publish again.
+ */
+
+export type SiteView = {
+  name: string;
+  url: string;
+  status: CodeSiteStatus;
+  error: string | null;
+  publishedAt: string | null;
+  publishedRunId: string | null;
+  /** The project changed since it was published: there's an update to publish. */
+  behind: boolean;
+};
+
+async function ownedProject(userId: string, id: string) {
+  const [row] = await getDb().select().from(codeProjects).where(and(eq(codeProjects.id, id), eq(codeProjects.clerkUserId, userId)));
+  return row ?? null;
+}
+
+const snapshotInfo = async (projectId: string) => {
+  const [row] = await getDb().select({ runId: codeProjectSnapshots.runId, commit: codeProjectSnapshots.commit, createdAt: codeProjectSnapshots.createdAt, hasArchive: codeProjectSnapshots.archiveBytes }).from(codeProjectSnapshots).where(eq(codeProjectSnapshots.projectId, projectId));
+  return row ?? null;
+};
+
+function view(site: typeof codeSites.$inferSelect, snapshot: { commit: string | null; createdAt: Date } | null): SiteView {
+  const published = site.publishedAt;
+  const behind = siteBehind(site, snapshot);
+  return {
+    name: site.name,
+    url: site.url ?? siteUrl(site.name),
+    status: site.status,
+    error: site.error,
+    publishedAt: published?.toISOString() ?? null,
+    publishedRunId: site.publishedRunId,
+    behind,
+  };
+}
+
+/** The project's site, or null with names to suggest when it was never published. */
+export async function siteFor(userId: string, projectId: string): Promise<{ site: SiteView | null; suggestions: string[] } | null> {
+  const project = await ownedProject(userId, projectId);
+  if (!project) return null;
+  const [site] = await getDb().select().from(codeSites).where(eq(codeSites.projectId, projectId));
+  if (site) return { site: view(site, await snapshotInfo(projectId)), suggestions: [] };
+  return { site: null, suggestions: await freeNames(nameCandidates(project.name), projectId, 3) };
+}
+
+/** Which of these names no other project has, in order, at most `limit`. */
+async function freeNames(names: string[], projectId: string, limit: number) {
+  if (!names.length) return [];
+  const taken = await getDb().select({ name: codeSites.name }).from(codeSites).where(and(inArray(codeSites.name, names), ne(codeSites.projectId, projectId)));
+  const used = new Set(taken.map((row) => row.name));
+  return names.filter((name) => !used.has(name)).slice(0, limit);
+}
+
+export type NameAnswer = { name: string; available: true } | { available: false; error: string; suggestions: string[] };
+
+/** Whether a name can be this project's address, as you type it. */
+export async function checkName(projectId: string, projectName: string, raw: string): Promise<NameAnswer> {
+  const checked = siteName(raw);
+  if ("error" in checked) return { available: false, error: checked.error, suggestions: await freeNames(nameCandidates(projectName), projectId, 3) };
+  const [free] = await freeNames([checked.name], projectId, 1);
+  if (free) return { name: free, available: true };
+  const base = checked.name.slice(0, 36);
+  return { available: false, error: `${siteHost(checked.name)} is taken.`, suggestions: await freeNames([...nameCandidates(checked.name), `${base}-${new Date().getFullYear()}`, ...nameCandidates(projectName)], projectId, 3) };
+}
+
+export async function checkNameFor(userId: string, projectId: string, raw: string) {
+  const project = await ownedProject(userId, projectId);
+  return project ? checkName(projectId, project.name, raw) : null;
+}
+
+export type PublishResult = { site: SiteView } | { needsName: true; suggestions: string[] } | { error: string; upgrade?: boolean; suggestions?: string[] };
+
+const uniqueViolation = (error: unknown) => String((error as { cause?: { code?: string }; code?: string }).cause?.code ?? (error as { code?: string }).code) === "23505";
+
+/**
+ * Publishes the project as it is after its last run. The first time it needs a name (the site
+ * keeps it after that). Answers at once; the build carries on in the worker (`runPublish`).
+ */
+export async function publishSite(userId: string, projectId: string, input: { name?: string } = {}): Promise<PublishResult> {
+  const project = await ownedProject(userId, projectId);
+  if (!project) return { error: "That project wasn’t found." };
+  if (project.deviceId) return { error: "That project lives on your computer. Publishing is for projects in the mates’ cloud for now." };
+  const template = templateById(project.template);
+  if (!template?.site) return { error: `${project.name} is a ${template?.name.toLowerCase() ?? "project"}, not a website, so there’s no site to publish.` };
+  if (!project.scaffolded) return { error: `${project.name} has nothing in it yet. Build something first.` };
+  if (!canCode(await userPlan(userId))) return { error: "Publishing sites comes with the Pro and Max plans.", upgrade: true };
+  if (!vercelConfigured()) return { error: "Publishing isn’t set up on this server yet." };
+
+  const [{ today = 0 } = {}] = await getDb().select({ today: count() }).from(codeSitePublishes).where(and(eq(codeSitePublishes.clerkUserId, userId), gte(codeSitePublishes.createdAt, new Date(Date.now() - 24 * 3_600_000))));
+  if (today >= PUBLISH_DAILY_LIMIT()) return { error: `You’ve published ${today} times today. Try again tomorrow.` };
+
+  let [site] = await getDb().select().from(codeSites).where(eq(codeSites.projectId, projectId));
+  if (site?.status === "publishing") return { site: view(site, await snapshotInfo(projectId)) };
+
+  // The source to publish: the run's snapshot, or one taken now for a project from before them.
+  let snapshot = await snapshotInfo(projectId);
+  if (!snapshot) {
+    const taken = await refreshProjectFiles(userId, projectId).catch((error: unknown) => ({ error: error instanceof Error ? error.message : "The files couldn’t be read." }));
+    if ("error" in taken) return { error: taken.error };
+    snapshot = await snapshotInfo(projectId);
+  }
+  if (!snapshot?.hasArchive) return { error: `${project.name} is too big to publish from here (over 15 MB of source).` };
+
+  if (!site) {
+    if (!input.name) return { needsName: true, suggestions: await freeNames(nameCandidates(project.name), projectId, 3) };
+    const answer = await checkName(projectId, project.name, input.name);
+    if (!answer.available) return { error: answer.error, suggestions: answer.suggestions };
+    try {
+      [site] = await getDb().insert(codeSites).values({ projectId, clerkUserId: userId, name: answer.name, status: "publishing" }).returning();
+    } catch (error) {
+      if (!uniqueViolation(error)) throw error;
+      // Someone took it a moment ago, or this project's own publish raced this one.
+      const [own] = await getDb().select().from(codeSites).where(eq(codeSites.projectId, projectId));
+      if (own) return { site: view(own, snapshot) };
+      return { error: `${siteHost(answer.name)} was just taken.`, suggestions: await freeNames(nameCandidates(project.name), projectId, 3) };
+    }
+  } else {
+    // Only one publish at a time: the row says so first.
+    const [claimed] = await getDb().update(codeSites).set({ status: "publishing", error: null, updatedAt: new Date() }).where(and(eq(codeSites.projectId, projectId), ne(codeSites.status, "publishing"))).returning();
+    if (!claimed) return { site: view(site, snapshot) };
+    site = claimed;
+  }
+
+  const [publish] = await getDb().insert(codeSitePublishes).values({ projectId, clerkUserId: userId, runId: snapshot.runId, commit: snapshot.commit, status: "building" }).returning();
+  try {
+    await tasks.trigger("cooper-site-publish", { publishId: publish!.id }, { concurrencyKey: projectId, idempotencyKey: `site_${publish!.id}` });
+  } catch (error) {
+    await finish(site!, publish!.id, { error: "The publish couldn’t start. Try again." });
+    throw error;
+  }
+  return { site: view(site!, snapshot) };
+}
+
+/** A failure worth showing as it is; anything else is shown as a plain "try again". */
+class PublishError extends Error {}
+
+/** What Vercel gets: every file the snapshot lists, out of its zip. */
+export async function siteFiles(archive: Buffer, files: { path: string }[]): Promise<SiteFile[]> {
+  const zip = await JSZip.loadAsync(archive);
+  const out: SiteFile[] = [];
+  for (const { path } of files) {
+    const entry = isSafePath(path) ? zip.file(path) : null;
+    if (entry) out.push({ path, bytes: await entry.async("nodebuffer") });
+  }
+  return out;
+}
+
+async function finish(site: typeof codeSites.$inferSelect, publishId: string, outcome: { live: { url: string; deploymentId: string; runId: string | null; commit: string | null } } | { error: string }) {
+  const now = new Date();
+  if ("live" in outcome) {
+    await getDb().update(codeSitePublishes).set({ status: "live", readyAt: now }).where(eq(codeSitePublishes.id, publishId));
+    await getDb().update(codeSites).set({ status: "live", url: outcome.live.url, liveDeploymentId: outcome.live.deploymentId, publishedRunId: outcome.live.runId, publishedCommit: outcome.live.commit, publishedAt: now, error: null, updatedAt: now }).where(eq(codeSites.projectId, site.projectId));
+    return;
+  }
+  await getDb().update(codeSitePublishes).set({ status: "failed", error: outcome.error }).where(eq(codeSitePublishes.id, publishId));
+  // A site that was live stays live as it was: only the update failed.
+  const status: CodeSiteStatus = site.liveDeploymentId ? "live" : "failed";
+  await getDb().update(codeSites).set({ status, error: outcome.error, updatedAt: now }).where(eq(codeSites.projectId, site.projectId));
+}
+
+/** The worker's half (cooper-site-publish): upload, build, point the address at it. */
+export async function runPublish(publishId: string) {
+  const [publish] = await getDb().select().from(codeSitePublishes).where(eq(codeSitePublishes.id, publishId));
+  if (!publish || publish.status !== "building") return;
+  const [site] = await getDb().select().from(codeSites).where(eq(codeSites.projectId, publish.projectId));
+  const [project] = await getDb().select().from(codeProjects).where(eq(codeProjects.id, publish.projectId));
+  const [snapshot] = await getDb().select().from(codeProjectSnapshots).where(eq(codeProjectSnapshots.projectId, publish.projectId));
+  if (!site || !project) return;
+  // Settings as they are now, so a template's later fix applies to the next publish.
+  const settings = templateById(project.template)?.site;
+  try {
+    if (!settings || !snapshot?.archive) throw new PublishError("There’s nothing to publish in this project.");
+    let vercelProjectId = site.vercelProjectId;
+    if (!vercelProjectId) {
+      vercelProjectId = await createProject(`mates-${project.id}`, settings);
+      await getDb().update(codeSites).set({ vercelProjectId }).where(eq(codeSites.projectId, project.id));
+    }
+    const files = await uploadFiles(await siteFiles(snapshot.archive, snapshot.files));
+    const created = await createDeployment({ projectId: vercelProjectId, name: `mates-${project.id}`, files, settings });
+    await getDb().update(codeSitePublishes).set({ deploymentId: created.id }).where(eq(codeSitePublishes.id, publishId));
+    const built = await waitForDeployment(created.id);
+    if (built.readyState !== "READY") throw new PublishError(buildFailure(built));
+    // The address follows the project's newest production deployment, so it's added once.
+    await addProjectDomain(vercelProjectId, siteHost(site.name));
+    await finish(site, publishId, { live: { url: siteUrl(site.name), deploymentId: built.id, runId: snapshot.runId, commit: snapshot.commit } });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.warn("site_publish_failed", { projectId: project.id, publishId, error: message });
+    await finish(site, publishId, { error: error instanceof PublishError ? message : "Publishing didn’t work. Try again in a minute." });
+  }
+}
+
+/** The project's past publishes, newest first. */
+export async function sitePublishes(userId: string, projectId: string, limit = 10) {
+  const rows = await getDb().select().from(codeSitePublishes).where(and(eq(codeSitePublishes.projectId, projectId), eq(codeSitePublishes.clerkUserId, userId))).orderBy(desc(codeSitePublishes.createdAt)).limit(limit);
+  return rows.map((row) => ({ id: row.id, runId: row.runId, status: row.status, error: row.error, createdAt: row.createdAt.toISOString(), readyAt: row.readyAt?.toISOString() ?? null }));
+}
+
+/** Before a project is deleted: its Vercel project goes too, so nothing stays live. */
+export async function removeSiteHosting(projectId: string) {
+  const [site] = await getDb().select({ vercelProjectId: codeSites.vercelProjectId }).from(codeSites).where(eq(codeSites.projectId, projectId));
+  if (site?.vercelProjectId) await deleteVercelProject(site.vercelProjectId).catch((error: unknown) => console.warn("site_delete_failed", { projectId, error: error instanceof Error ? error.message : String(error) }));
+}
