@@ -4,12 +4,12 @@ import { tasks } from "@trigger.dev/sdk";
 import { and, count, desc, eq, gte, inArray, lt, ne, or } from "drizzle-orm";
 import JSZip from "jszip";
 import { refreshProjectFiles } from "./code-files.js";
-import { buildFailure, nameCandidates, PUBLISH_DAILY_LIMIT, siteBehind, siteHost, siteName, siteUrl } from "./code-sites.logic.js";
+import { buildFailure, customDomain, dnsRecords, nameCandidates, PUBLISH_DAILY_LIMIT, registeredDomain, siteBehind, siteHost, siteName, siteUrl, type DnsRecord } from "./code-sites.logic.js";
 import { getDb } from "./db/client.js";
 import { codeProjects, codeProjectSnapshots, codeSitePublishes, codeSites, type CodeSiteStatus } from "./db/schema.js";
 import { userPlan } from "./usage/gate.js";
 import { canCode } from "./usage/plans.js";
-import { addProjectDomain, createDeployment, createProject, deleteProject as deleteVercelProject, uploadFiles, vercelConfigured, waitForDeployment, type SiteFile } from "./vercel.js";
+import { addProjectDomain, addRedirectDomain, createDeployment, createProject, deleteProject as deleteVercelProject, getDomainConfig, getProjectDomain, removeProjectDomain, uploadFiles, VercelError, vercelConfigured, verifyProjectDomain, waitForDeployment, type SiteFile } from "./vercel.js";
 
 /**
  * Publishing a cloud project's site, at `<name>.askorin.app`: its source as of the last run (the
@@ -30,7 +30,11 @@ export type SiteView = {
   publishedRunId: string | null;
   /** The project changed since it was published: there's an update to publish. */
   behind: boolean;
+  /** Your own address for it: waiting until its DNS points here, with the records to set. */
+  domain: DomainView | null;
 };
+
+export type DomainView = { name: string; status: "waiting" | "live"; records: DnsRecord[] };
 
 async function ownedProject(userId: string, id: string) {
   const [row] = await getDb().select().from(codeProjects).where(and(eq(codeProjects.id, id), eq(codeProjects.clerkUserId, userId)));
@@ -42,7 +46,7 @@ const snapshotInfo = async (projectId: string) => {
   return row ?? null;
 };
 
-function view(site: typeof codeSites.$inferSelect, snapshot: { commit: string | null; createdAt: Date } | null): SiteView {
+function view(site: typeof codeSites.$inferSelect, snapshot: { commit: string | null; createdAt: Date } | null, domain: DomainView | null = null): SiteView {
   const published = site.publishedAt;
   const behind = siteBehind(site, snapshot);
   return {
@@ -53,6 +57,7 @@ function view(site: typeof codeSites.$inferSelect, snapshot: { commit: string | 
     publishedAt: published?.toISOString() ?? null,
     publishedRunId: site.publishedRunId,
     behind,
+    domain: domain ?? (site.customDomain ? { name: site.customDomain, status: site.domainVerified ? "live" : "waiting", records: [] } : null),
   };
 }
 
@@ -61,7 +66,7 @@ export async function siteFor(userId: string, projectId: string): Promise<{ site
   const project = await ownedProject(userId, projectId);
   if (!project) return null;
   const [site] = await getDb().select().from(codeSites).where(eq(codeSites.projectId, projectId));
-  if (site) return { site: view(site, await snapshotInfo(projectId)), suggestions: [] };
+  if (site) return { site: view(site, await snapshotInfo(projectId), await domainView(site)), suggestions: [] };
   return { site: null, suggestions: await freeNames(nameCandidates(project.name), projectId, 3) };
 }
 
@@ -98,7 +103,7 @@ const uniqueViolation = (error: unknown) => String((error as { cause?: { code?: 
  * Publishes the project as it is after its last run. The first time it needs a name (the site
  * keeps it after that). Answers at once; the build carries on in the worker (`runPublish`).
  */
-export async function publishSite(userId: string, projectId: string, input: { name?: string } = {}): Promise<PublishResult> {
+export async function publishSite(userId: string, projectId: string, input: { name?: string; chatId?: string | null } = {}): Promise<PublishResult> {
   const project = await ownedProject(userId, projectId);
   if (!project) return { error: "That project wasn’t found." };
   if (project.deviceId) return { error: "That project lives on your computer. Publishing is for projects in the mates’ cloud for now." };
@@ -145,7 +150,7 @@ export async function publishSite(userId: string, projectId: string, input: { na
     site = claimed;
   }
 
-  const [publish] = await getDb().insert(codeSitePublishes).values({ projectId, clerkUserId: userId, runId: snapshot.runId, commit: snapshot.commit, status: "building" }).returning();
+  const [publish] = await getDb().insert(codeSitePublishes).values({ projectId, clerkUserId: userId, runId: snapshot.runId, commit: snapshot.commit, chatId: input.chatId ?? null, status: "building" }).returning();
   try {
     await tasks.trigger("cooper-site-publish", { publishId: publish!.id }, { concurrencyKey: projectId, idempotencyKey: `site_${publish!.id}` });
   } catch (error) {
@@ -229,4 +234,120 @@ export async function siteHosting(projectId: string) {
 /** Once the project is deleted: its Vercel project goes too, so nothing of it stays live. */
 export async function removeSiteHosting(vercelProjectId: string | null) {
   if (vercelProjectId) await deleteVercelProject(vercelProjectId).catch((error: unknown) => console.warn("site_delete_failed", { vercelProjectId, error: error instanceof Error ? error.message : String(error) }));
+}
+
+const ownedSite = async (userId: string, projectId: string) => {
+  const [site] = await getDb().select().from(codeSites).where(and(eq(codeSites.projectId, projectId), eq(codeSites.clerkUserId, userId)));
+  return site ?? null;
+};
+
+/** The domain apex gets www sent to it too, as people type either. */
+const wantsWww = (domain: string) => domain === registeredDomain(domain);
+
+/**
+ * Your own domain's state, checked with Vercel while it's waiting for DNS (Vercel checks again
+ * itself; asking also verifies it as soon as it can be). Once it's live it isn't checked again.
+ */
+async function domainView(site: typeof codeSites.$inferSelect): Promise<DomainView | null> {
+  if (!site.customDomain || !site.vercelProjectId) return null;
+  if (site.domainVerified) return { name: site.customDomain, status: "live", records: [] };
+  try {
+    let domain = await getProjectDomain(site.vercelProjectId, site.customDomain);
+    if (!domain.verified) domain = await verifyProjectDomain(site.vercelProjectId, site.customDomain).catch(() => domain);
+    const config = await getDomainConfig(site.customDomain, site.vercelProjectId);
+    const live = domain.verified && !config.misconfigured;
+    if (live) await getDb().update(codeSites).set({ domainVerified: true, updatedAt: new Date() }).where(eq(codeSites.projectId, site.projectId));
+    return { name: site.customDomain, status: live ? "live" : "waiting", records: live ? [] : dnsRecords(site.customDomain, config, domain.verified ? [] : domain.verification, wantsWww(site.customDomain)) };
+  } catch (error) {
+    console.warn("site_domain_check_failed", { projectId: site.projectId, error: error instanceof Error ? error.message : String(error) });
+    return { name: site.customDomain, status: "waiting", records: [] };
+  }
+}
+
+async function dropDomain(vercelProjectId: string, domain: string) {
+  for (const name of wantsWww(domain) ? [`www.${domain}`, domain] : [domain]) {
+    await removeProjectDomain(vercelProjectId, name).catch((error: unknown) => {
+      if (!(error instanceof VercelError && error.status === 404)) throw error;
+    });
+  }
+}
+
+export type SiteChange = { site: SiteView } | { error: string; suggestions?: string[] };
+
+/** Puts the site at your own domain too; it goes live there once your DNS points at it. */
+export async function setCustomDomain(userId: string, projectId: string, raw: string): Promise<SiteChange> {
+  const site = await ownedSite(userId, projectId);
+  if (!site?.vercelProjectId || site.status === "unpublished") return { error: "Publish the site first, then add your domain." };
+  const checked = customDomain(raw);
+  if ("error" in checked) return checked;
+  if (site.customDomain === checked.domain) return { site: view(site, await snapshotInfo(projectId), await domainView(site)) };
+  try {
+    await addProjectDomain(site.vercelProjectId, checked.domain);
+    if (wantsWww(checked.domain)) await addRedirectDomain(site.vercelProjectId, `www.${checked.domain}`, checked.domain).catch((error: unknown) => {
+      if (!(error instanceof VercelError && error.status === 409)) throw error;
+    });
+  } catch (error) {
+    if (error instanceof VercelError && error.status === 409) return { error: `${checked.domain} is already used by another site. Remove it there first.` };
+    if (error instanceof VercelError && error.status === 400) return { error: error.message };
+    throw error;
+  }
+  if (site.customDomain) await dropDomain(site.vercelProjectId, site.customDomain).catch(() => undefined);
+  const [saved] = await getDb().update(codeSites).set({ customDomain: checked.domain, domainVerified: false, updatedAt: new Date() }).where(eq(codeSites.projectId, projectId)).returning();
+  return { site: view(saved!, await snapshotInfo(projectId), await domainView(saved!)) };
+}
+
+export async function removeCustomDomain(userId: string, projectId: string): Promise<SiteChange> {
+  const site = await ownedSite(userId, projectId);
+  if (!site) return { error: "This project has no site." };
+  if (site.customDomain && site.vercelProjectId) await dropDomain(site.vercelProjectId, site.customDomain);
+  const [saved] = await getDb().update(codeSites).set({ customDomain: null, domainVerified: false, updatedAt: new Date() }).where(eq(codeSites.projectId, projectId)).returning();
+  return { site: view(saved!, await snapshotInfo(projectId)) };
+}
+
+/**
+ * Takes the site down: its Vercel project goes, with every address on it. The name stays this
+ * project's, and its history stays, so publishing again brings it back at the same address.
+ */
+export async function unpublishSite(userId: string, projectId: string): Promise<SiteChange> {
+  const site = await ownedSite(userId, projectId);
+  if (!site) return { error: "This project has no site." };
+  if (site.status === "publishing" && site.updatedAt > new Date(Date.now() - STUCK_MS)) return { error: "It’s publishing right now. Wait for that to finish, then take it down." };
+  if (site.vercelProjectId) await deleteVercelProject(site.vercelProjectId).catch((error: unknown) => {
+    if (!(error instanceof VercelError && error.status === 404)) throw error;
+  });
+  const [saved] = await getDb()
+    .update(codeSites)
+    .set({ status: "unpublished", vercelProjectId: null, liveDeploymentId: null, url: null, customDomain: null, domainVerified: false, error: null, updatedAt: new Date() })
+    .where(eq(codeSites.projectId, projectId))
+    .returning();
+  return { site: view(saved!, await snapshotInfo(projectId)) };
+}
+
+/** A new name for the site's address; the old address stops working. */
+export async function renameSite(userId: string, projectId: string, raw: string): Promise<SiteChange> {
+  const site = await ownedSite(userId, projectId);
+  if (!site) return { error: "This project has no site." };
+  if (site.status === "publishing") return { error: "It’s publishing right now. Rename it when that’s done." };
+  const [project] = await getDb().select({ name: codeProjects.name }).from(codeProjects).where(eq(codeProjects.id, projectId));
+  const answer = await checkName(projectId, project?.name ?? site.name, raw);
+  if (!answer.available) return { error: answer.error, suggestions: answer.suggestions };
+  if (answer.name === site.name) return { site: view(site, await snapshotInfo(projectId)) };
+  let saved: typeof codeSites.$inferSelect | undefined;
+  try {
+    [saved] = await getDb().update(codeSites).set({ name: answer.name, url: site.url ? siteUrl(answer.name) : null, updatedAt: new Date() }).where(eq(codeSites.projectId, projectId)).returning();
+  } catch (error) {
+    if (!uniqueViolation(error)) throw error;
+    return { error: `${siteHost(answer.name)} was just taken.`, suggestions: await freeNames(nameCandidates(answer.name), projectId, 3) };
+  }
+  // A live site moves now: the new address first, so it's never without one.
+  if (site.vercelProjectId && site.liveDeploymentId) {
+    try {
+      await addProjectDomain(site.vercelProjectId, siteHost(answer.name));
+    } catch (error) {
+      await getDb().update(codeSites).set({ name: site.name, url: site.url }).where(eq(codeSites.projectId, projectId));
+      throw error;
+    }
+    await removeProjectDomain(site.vercelProjectId, siteHost(site.name)).catch(() => undefined);
+  }
+  return { site: view(saved!, await snapshotInfo(projectId), await domainView(saved!)) };
 }
