@@ -136,7 +136,7 @@ export function Sidebar({
         )}
       </div>
       <div className="flex shrink-0 flex-col gap-1 px-2 pt-2 pb-2">
-        <SidebarRow leading={<Icon name="users" />} label="Other mates" unread={otherUnread} onClick={onMates} />
+        <SidebarRow data-mate-directory-trigger leading={<Icon name="users" />} label="Other mates" unread={otherUnread} onClick={onMates} />
         <SidebarRow
           leading={<Icon name="users" />}
           label="Friends"

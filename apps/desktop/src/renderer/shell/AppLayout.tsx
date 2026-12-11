@@ -240,7 +240,7 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
     const previous = document.activeElement;
     sidebar?.querySelector<HTMLElement>('[aria-current="page"], button')?.focus();
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setSidebarOpen(false);
+      if (event.key === "Escape" && !event.defaultPrevented) setSidebarOpen(false);
       if (event.key !== "Tab") return;
       const controls = [...(sidebar?.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], input, [tabindex="0"]') ?? [])].filter((element) => element.getClientRects().length > 0);
       const first = controls[0];
@@ -494,7 +494,7 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
       if (target) select(target);
     },
     onSearch: () => { setPaletteOpen(false); setRecallOpen(!recallOpen); },
-    onNewChat: () => setDirectoryOpen(!directoryOpen),
+    onNewChat: () => { setSidebarOpen(true); setDirectoryOpen(!directoryOpen); },
     onSettings: () => settingsOpen ? setSettingsOpen(false) : openSettings(),
     onCycleFocus: (backwards) => {
       const current = document.activeElement?.closest<HTMLElement>("[data-focus-area]")?.dataset.focusArea as FocusArea | undefined;
@@ -527,36 +527,54 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
   return (
     <>
       <RecallDialog open={recallOpen} onOpenChange={setRecallOpen} onRecall={recall} onSource={(id) => openChat(chats.some((chat) => chat.id === id) ? id : leadChatId)} />
-      <MateDirectory open={directoryOpen} onOpenChange={setDirectoryOpen} chats={chats} mates={liveMates} leadChatId={leadChatId} onSelect={openChat} onCreate={(kind) => { if (compact) setSidebarOpen(false); setCreating(kind); }} />
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} items={paletteItems} />
       <div className="workspace-shell relative flex min-h-0 flex-1" data-sidebar-open={sidebarOpen} data-side-panel-open={Boolean(chat && side)} data-platform={platform.os}>
         {sidebarOpen && <button className="workspace-sidebar-backdrop" aria-label="Close sidebar" onClick={() => setSidebarOpen(false)} />}
         <div className="workspace-sidebar-slot relative shrink-0">
           <div className="workspace-sidebar absolute inset-y-0 left-0 flex w-(--sidebar-width)" inert={!sidebarOpen} role={compact && sidebarOpen ? "dialog" : undefined} aria-modal={compact && sidebarOpen ? true : undefined} aria-label={compact ? "Main navigation" : undefined}>
-            <Sidebar
-              you={you}
-              chats={chats}
-              leadChatId={leadChatId}
-              onRecall={() => setRecallOpen(true)}
-              onMates={() => setDirectoryOpen(true)}
-              onCommands={() => setPaletteOpen(true)}
-              mates={liveMates}
-              unread={unread}
-              places={code.places}
-              runs={code.runs}
-              showProjects={codingOn}
-              selection={selection}
-              jumpTargets={targets}
-              showJumpHints={showJumpHints}
-              onSelect={select}
-              placeBadges={{
-                activity: needsYouCount,
-                friends: friendsBadge,
-              }}
-              onOpenSettings={() => openSettings()}
-              onOpenUsage={() => openSettings("usage")}
-              onSignOut={onSignOut}
-            />
+            <div className="relative h-full w-full">
+              <div className="h-full" hidden={directoryOpen} inert={directoryOpen}>
+                <Sidebar
+                  you={you}
+                  chats={chats}
+                  leadChatId={leadChatId}
+                  onRecall={() => setRecallOpen(true)}
+                  onMates={() => { setSidebarOpen(true); setDirectoryOpen(true); }}
+                  onCommands={() => setPaletteOpen(true)}
+                  mates={liveMates}
+                  unread={unread}
+                  places={code.places}
+                  runs={code.runs}
+                  showProjects={codingOn}
+                  selection={selection}
+                  jumpTargets={targets}
+                  showJumpHints={showJumpHints}
+                  onSelect={select}
+                  placeBadges={{
+                    activity: needsYouCount,
+                    friends: friendsBadge,
+                  }}
+                  onOpenSettings={() => openSettings()}
+                  onOpenUsage={() => openSettings("usage")}
+                  onSignOut={onSignOut}
+                />
+              </div>
+              {directoryOpen && (
+                <MateDirectory
+                  chats={chats}
+                  mates={liveMates}
+                  leadChatId={leadChatId}
+                  unread={unread}
+                  selectedId={chat?.id}
+                  onBack={() => {
+                    setDirectoryOpen(false);
+                    requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('[data-mate-directory-trigger]')?.focus());
+                  }}
+                  onSelect={(id) => { setDirectoryOpen(false); openChat(id); }}
+                  onCreate={(kind) => { setDirectoryOpen(false); if (compact) setSidebarOpen(false); setCreating(kind); }}
+                />
+              )}
+            </div>
           </div>
         </div>
         <main className="workspace-main min-w-0 flex-1" inert={compact && sidebarOpen}>
