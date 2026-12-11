@@ -22,6 +22,11 @@ export type Template = {
   /** Files written after `create`, replacing any already there. */
   files: (name: string) => Record<string, string>;
   project: ProjectConfig;
+  /**
+   * How it goes live when published (apps/api code-sites.ts): Vercel builds the source with this
+   * framework preset; null lets Vercel detect it. Absent when it isn't a website.
+   */
+  site?: { framework: "vite" | "nextjs" | null; outputDirectory?: string };
 };
 
 // Scaffolders, pinned: a new version can change what a template makes, so bump them on purpose.
@@ -68,6 +73,7 @@ export const TEMPLATES: Template[] = [
         { name: "Test", command: "npm test", icon: "test" },
       ],
     },
+    site: { framework: "vite", outputDirectory: "dist" },
   },
   {
     id: "nextjs",
@@ -90,6 +96,7 @@ export const TEMPLATES: Template[] = [
         { name: "Test", command: "npm test", icon: "test" },
       ],
     },
+    site: { framework: "nextjs" },
   },
   {
     id: "expo",
@@ -216,6 +223,8 @@ def test_sum():
     // T3 Code's new project (apps/server/src/project/ManagedProjectFolders.ts, `scaffoldRepository`).
     files: (name) => ({ "README.md": `<img src="assets/icon.svg" width="64" height="64" alt="">\n\n# ${name}\n`, "assets/icon.svg": projectIcon(name) }),
     project: { scripts: [] },
+    // Whatever the mate made in it: plain HTML is served as it is, anything else Vercel detects.
+    site: { framework: null },
   },
 ];
 
