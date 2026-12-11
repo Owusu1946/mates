@@ -34,6 +34,7 @@ export function windowOptions({ platform, appearance, preload, bounds, icon }: W
       preload,
       // A hidden renderer is throttled, which stalls its first paint; turned back on once shown.
       backgroundThrottling: false,
+      devTools: false,
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
