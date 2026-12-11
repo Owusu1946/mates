@@ -1,4 +1,4 @@
-import { actionConfirmation, actionResultAt } from "./action-receipts.js";
+import { runProviderCall } from "./provider-recovery.js";
 import { randomUUID } from "node:crypto";
 import { and, eq, gt } from "drizzle-orm";
 import { z } from "zod";
@@ -31,14 +31,12 @@ export async function runUndo(userId: string, id: string): Promise<"done" | "not
   if (!row) return "not_found";
   try {
     const session = await getComposio().use(row.sessionId);
-    const output = JSON.parse(
-      await getComposio().provider.executeToolCall(session, {
-        id: `undo_${randomUUID()}`,
-        type: "function",
-        function: { name: "COMPOSIO_MULTI_EXECUTE_TOOL", arguments: JSON.stringify({ tools: [{ tool_slug: row.toolSlug, arguments: row.arguments }], thought: "Undo", sync_response_to_workbench: false }) },
-      }),
-    );
-    if (actionConfirmation(actionResultAt(output, [row.toolSlug], 0)) !== "confirmed") throw new Error("Undo was not confirmed");
+    const result = await runProviderCall({
+      id: `undo_${randomUUID()}`,
+      type: "function",
+      function: { name: "COMPOSIO_MULTI_EXECUTE_TOOL", arguments: JSON.stringify({ tools: [{ tool_slug: row.toolSlug, arguments: row.arguments }], thought: "Undo", sync_response_to_workbench: false }) },
+    }, call => getComposio().provider.executeToolCall(session, call));
+    if (result.outcomes[0]?.status !== "confirmed") throw new Error("Undo was not confirmed");
     return "done";
   } catch {
     await getDb().update(undoActions).set({ status: "failed" }).where(eq(undoActions.id, id));

@@ -1,5 +1,6 @@
+import { providerOutcomes, runProviderCall } from "./provider-recovery.js";
 import { measureOperation, toolFlow } from "./performance.js";
-import { actionConfirmation, appActionReceipt, actionResultAt, reminderReceipt, receiptResourceIdentifiers, type ActionReceipt } from "./action-receipts.js";
+import { appActionReceipt, reminderReceipt, type ActionReceipt } from "./action-receipts.js";
 import { saveUndoWithExpiry } from "./undo.js";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -144,21 +145,21 @@ async function runAction(action: Action, input: { session: Session; userId: stri
     },
   };
   try {
-    const parsed: unknown = JSON.parse(await measureOperation(
+    const { parsed, outcomes } = await measureOperation(
       { stage: "provider_call", flow: toolFlow(action.tool_slug) },
-      () => getComposio().provider.executeToolCall(input.session, call),
-      output => actionConfirmation(JSON.parse(output)) === "failed" ? "error" : "ok",
-    ));
-    const result = actionResultAt(parsed, [action.tool_slug], 0);
-    const receipt = appActionReceipt({ id: action.id, slug: action.tool_slug, args: action.arguments, result });
-    if (receipt.status === "done") {
-      const inverse = undoFor(action.tool_slug, action.arguments, receiptResourceIdentifiers(result));
+      () => runProviderCall(call, saved => getComposio().provider.executeToolCall(input.session, saved)),
+      result => result.failed ? "error" : "ok",
+    );
+    const outcome = outcomes[0]!;
+    const receipt = appActionReceipt({ id: action.id, args: action.arguments, outcome });
+    if (receipt.status === "done" && outcome.status === "confirmed") {
+      const inverse = undoFor(action.tool_slug, action.arguments, outcome.resourceIds);
       const undo = inverse ? await saveUndoWithExpiry(input.userId, input.session.sessionId, inverse).catch(() => null) : null;
       if (undo) receipt.undo = { kind: "app", ...undo };
     }
-    return { id: action.id, status: receipt.status === "done" ? "done" : "failed", error: receipt.error, links: receipt.links, receipt, output: JSON.stringify(parsed).slice(0, 2_500) };
+    return { id: action.id, status: receipt.status === "done" ? "done" : "failed", error: receipt.error, links: receipt.links, receipt, output: JSON.stringify(parsed ?? null).slice(0, 2_500) };
   } catch {
-    const receipt = appActionReceipt({ id: action.id, slug: action.tool_slug, args: action.arguments, result: undefined });
+    const receipt = appActionReceipt({ id: action.id, args: action.arguments, outcome: providerOutcomes([action.tool_slug], undefined)[0]! });
     return { id: action.id, status: "failed", error: receipt.error, receipt };
   }
 }

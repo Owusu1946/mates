@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { failedReadTools, providerFailure, providerOutcomes, providerProblem, savedRecovery, recoveryChoice, providerWriteKey, runProviderCall, providerRetryDelay } from "./provider-recovery.js";
+import { failedReadTools, providerOutcomes, providerProblem, savedRecovery, recoveryChoice, providerWriteKey, runProviderCall, providerRetryDelay } from "./provider-recovery.js";
 
 describe("provider recovery", () => {
   it.each([
@@ -12,8 +12,8 @@ describe("provider recovery", () => {
   });
   it("keeps empty lookups successful and ignores message content", () => {
     expect(providerOutcomes(["GMAIL_FETCH_EMAILS"], { data: { messages: [] } })[0]?.problem).toBeUndefined();
-    expect(providerFailure({ data: { messages: [{ error: "words in an email" }] } })).toBe(false);
-    expect(providerFailure({ response_data: { successful: false } })).toBe(true);
+    expect(providerOutcomes(["GMAIL_FETCH_EMAILS"], { data: { messages: [{ error: "words in an email" }] } })[0]?.status).toBe("confirmed");
+    expect(providerOutcomes(["GMAIL_FETCH_EMAILS"], { response_data: { successful: false } })[0]?.status).toBe("failed");
   });
   it("preserves successful siblings and retries only failed reads", () => {
     const tools = [{ tool_slug: "GMAIL_FETCH_EMAILS" }, { tool_slug: "GOOGLECALENDAR_LIST_EVENTS" }, { tool_slug: "GMAIL_SEND_EMAIL" }];
@@ -30,7 +30,9 @@ describe("provider recovery", () => {
     expect(providerOutcomes(["GMAIL_SEND_EMAIL", "GMAIL_FETCH_EMAILS"], { data: { results: [
       { tool_slug: "GMAIL_FETCH_EMAILS", successful: true },
     ] } }).every(o => o.problem === "malformed_response")).toBe(true);
-    expect(providerOutcomes(["GMAIL_SEND_EMAIL"], null)[0]?.problem).toBe("malformed_response");
+    for (const result of [undefined, {}, null, { data: { id: "id" } }])
+      expect(providerOutcomes(["GMAIL_SEND_EMAIL"], result)[0]).toMatchObject({ status: "uncertain", problem: "malformed_response" });
+    expect(providerOutcomes(["GMAIL_SEND_EMAIL"], { successful: true, data: { response_data: { successful: false } } })[0]?.status).toBe("failed");
   });
 });
 
@@ -109,4 +111,14 @@ describe("provider attempts with local mocks", () => {
     const forbidden = await runProviderCall(call, execute);
     expect(forbidden.outcomes.every(o => o.problem === "permission")).toBe(true);
   });
+});
+
+it("never uses a nested attendee ID or a wrapper ID for Undo", () => {
+  const ids = (value: unknown) => {
+    const [outcome] = providerOutcomes(["GOOGLECALENDAR_CREATE_EVENT"], value);
+    return outcome?.status === "confirmed" ? outcome.resourceIds : {};
+  };
+  expect(ids({ successful: true, id: "wrapper" })).toEqual({});
+  expect(ids({ successful: true, data: { attendees: [{ id: "person" }] } })).toEqual({});
+  expect(ids({ successful: true, data: { id: "event", attendees: [{ id: "person" }] } })).toEqual({ id: "event" });
 });
