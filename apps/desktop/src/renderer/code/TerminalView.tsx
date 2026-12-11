@@ -7,7 +7,7 @@ import { resolveColor } from "../lib/resolveColor.ts";
 import { useAppearance } from "../theme/appearance.ts";
 import { feedWrites, type FeedEntry } from "./terminalFeed.logic.ts";
 
-function terminalTheme(): ITheme {
+export function terminalTheme(): ITheme {
   const ink = resolveColor("--ink");
   const red = resolveColor("--danger-ink");
   const green = resolveColor("--ok-ink");
