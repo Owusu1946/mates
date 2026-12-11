@@ -1,5 +1,6 @@
 import { planUndo, undoResult, type UndoFile, type UndoResult, type UndoStep } from "@muse-clone/code-core";
 import { and, eq, inArray } from "drizzle-orm";
+import { snapshotProject } from "./code-files.js";
 import { deviceRefusal } from "./code-previews.js";
 import { ownedProject } from "./code-projects.js";
 import { ownedCodeRun, titleOf, type CodeRun } from "./code-runs.js";
@@ -59,6 +60,8 @@ try { execFileSync("git", ["diff", "--cached", "--quiet"]); } catch { execFileSy
 
 export type UndoDeps = {
   boot(run: CodeRun, project: { id: string; slug: string }): Promise<Computer>;
+  /** Keeps the project's files as the undo left them (code-files.ts); optional, for tests. */
+  snapshot?(computer: Computer, info: { projectId: string; runId: string | null; commit: string | null }): Promise<void>;
   call: typeof callPc;
   record: typeof recordUsage;
   now(): number;
@@ -66,6 +69,7 @@ export type UndoDeps = {
 
 const realDeps: UndoDeps = {
   boot: (run, project) => bootComputer(`undo-${run.id}`, { project, timeoutMs: 10 * 60_000, idleTimeoutMs: 5 * 60_000, ports: [] }),
+  snapshot: snapshotProject,
   call: callPc,
   record: recordUsage,
   now: () => Date.now(),
@@ -113,6 +117,11 @@ export async function undoRun(userId: string, runId: string, deps = realDeps): P
     const computer = await deps.boot(run, project!);
     try {
       result = await undoInCloud(computer, run, run.startCommit!, run.endCommit!);
+      // The files as the undo left them, while this computer is still up.
+      if (result.restored.length) {
+        const commit = (await computer.run("git rev-parse HEAD")).output.trim() || null;
+        await deps.snapshot?.(computer, { projectId: project!.id, runId: run.id, commit }).catch(() => undefined);
+      }
     } catch (error) {
       return { error: error instanceof Error ? error.message : "The run couldn’t be undone." };
     } finally {
