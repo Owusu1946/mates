@@ -10,6 +10,7 @@ import type { CodeFrame, FolderStart, RunStart } from "./host/run.ts";
 import { folderFor, folderName, opencodePackage, parseLinkedFolders, parseLinkedRepos, repoFromRemote, safeBranch, type LinkedFolder, type LinkedRepo } from "./CodeRepos.logic.ts";
 import { exec } from "./host/proc.ts";
 import { undoFolderRun } from "./host/undo.ts";
+import { projectScripts, validTerminalId } from "./CodeTerminals.logic.ts";
 import { readCommits, readDiff } from "./CodeDiff.ts";
 import { parseDiffSource } from "./CodeDiff.logic.ts";
 
@@ -75,6 +76,13 @@ export function installCodeHost({ send, isApp }: { send: (frame: unknown) => voi
   const reposListeners = new Set<(repos: string[]) => void>();
   // Apps being started, by ask: the host answers each with its address or why not.
   const appAsks = new Map<string, { resolve(url: string): void; reject(error: Error): void }>();
+  // Your terminals: which project each is in, its name, and the window that shows it.
+  const terminals = new Map<string, { projectId: string; label: string; owner: Electron.WebContents }>();
+  const terminalAsks = new Map<string, { resolve(opened: { history: string; exited: number | null }): void; reject(error: Error): void }>();
+  const toOwner = (id: string, channel: string, ...args: unknown[]) => {
+    const owner = terminals.get(id)?.owner;
+    if (owner && !owner.isDestroyed()) owner.send(channel, id, ...args);
+  };
   const opencode = opencodeBinary();
 
   const tellRepos = () => {
@@ -93,6 +101,13 @@ export function installCodeHost({ send, isApp }: { send: (frame: unknown) => voi
         if (message.url) ask?.resolve(message.url);
         else ask?.reject(new Error(message.error ?? "The app couldn’t start."));
       }
+      else if (message.type === "termOpened") {
+        const ask = terminalAsks.get(message.id);
+        terminalAsks.delete(message.id);
+        if (message.error) ask?.reject(new Error(message.error));
+        else ask?.resolve({ history: message.history, exited: message.exited });
+      } else if (message.type === "termData") toOwner(message.id, "mates:terminal-data", message.data);
+      else if (message.type === "termExit") toOwner(message.id, "mates:terminal-exit", message.code);
       // Nothing running: the process goes, and starts again with the next run.
       else if (message.type === "idle") child.kill();
     });
@@ -100,6 +115,11 @@ export function installCodeHost({ send, isApp }: { send: (frame: unknown) => voi
       if (host === child) host = null;
       for (const ask of appAsks.values()) ask.reject(new Error("The app stopped with Mates’ coder."));
       appAsks.clear();
+      // The shells went with it.
+      for (const ask of terminalAsks.values()) ask.reject(new Error("The terminal stopped with Mates’ coder."));
+      terminalAsks.clear();
+      for (const id of terminals.keys()) toOwner(id, "mates:terminal-exit", -1);
+      terminals.clear();
     });
     host = child;
     return child;
@@ -226,6 +246,53 @@ export function installCodeHost({ send, isApp }: { send: (frame: unknown) => voi
     return picked.canceled || !path ? { cancelled: true } : { path, name: folderName(path) };
   });
   // For the composer's context strip: where a folder project is, and its branch when it's a Git repo.
+  // Your own terminals in a folder you added (host/terminals.ts), shown by the run view's drawer.
+  Electron.ipcMain.handle("mates:terminal-open", async (event, projectId: unknown, id: unknown, size: unknown, label: unknown) => {
+    const folder = isApp(event) ? folders.find((entry) => entry.projectId === projectId) : undefined;
+    if (!folder || !validTerminalId(id) || !NodeFS.existsSync(folder.path)) return { error: "That folder isn’t on this computer any more." };
+    const { cols, rows } = (size ?? {}) as { cols?: unknown; rows?: unknown };
+    const known = terminals.get(id);
+    terminals.set(id, { projectId: folder.projectId, label: known?.label ?? (typeof label === "string" ? label.slice(0, 40) : "Terminal"), owner: event.sender });
+    try {
+      return await new Promise<{ history: string; exited: number | null }>((resolve, reject) => {
+        terminalAsks.set(id, { resolve, reject });
+        post({ type: "termOpen", id, folder: folder.path, cols: Number(cols) || 80, rows: Number(rows) || 24 });
+      });
+    } catch (error) {
+      terminals.delete(id);
+      return { error: error instanceof Error ? error.message : "The terminal couldn’t start." };
+    }
+  });
+  Electron.ipcMain.handle("mates:terminal-list", (event, projectId: unknown) =>
+    isApp(event) ? [...terminals.entries()].filter(([, terminal]) => terminal.projectId === projectId).map(([id, terminal]) => ({ id, label: terminal.label })) : [],
+  );
+  Electron.ipcMain.handle("mates:terminal-scripts", (event, projectId: unknown) => {
+    const folder = isApp(event) ? folders.find((entry) => entry.projectId === projectId) : undefined;
+    if (!folder || !NodeFS.existsSync(folder.path)) return [];
+    const json = (path: string) => {
+      try {
+        return JSON.parse(NodeFS.readFileSync(NodePath.join(folder.path, path), "utf8")) as unknown;
+      } catch {
+        return null;
+      }
+    };
+    return projectScripts(json(".mates/project.json"), json("package.json"), NodeFS.readdirSync(folder.path));
+  });
+  Electron.ipcMain.on("mates:terminal-input", (event, id: unknown, data: unknown) => {
+    if (isApp(event) && validTerminalId(id) && terminals.has(id) && typeof data === "string" && data.length <= 100_000) post({ type: "termWrite", id, data });
+  });
+  Electron.ipcMain.on("mates:terminal-resize", (event, id: unknown, cols: unknown, rows: unknown) => {
+    if (isApp(event) && validTerminalId(id) && terminals.has(id) && host) post({ type: "termResize", id, cols: Number(cols), rows: Number(rows) });
+  });
+  Electron.ipcMain.on("mates:terminal-close", (event, id: unknown) => {
+    if (!isApp(event) || !validTerminalId(id) || !terminals.delete(id)) return;
+    if (host) post({ type: "termClose", id });
+  });
+  // Quitting closes your terminals and what they started, rather than leaving shells behind.
+  Electron.app.on("before-quit", () => {
+    if (host) for (const id of terminals.keys()) post({ type: "termClose", id });
+  });
+
   Electron.ipcMain.handle("mates:code-folder-info", async (event, projectId: unknown) => {
     const folder = isApp(event) ? folders.find((entry) => entry.projectId === projectId) : undefined;
     if (!folder || !NodeFS.existsSync(folder.path)) return null;
