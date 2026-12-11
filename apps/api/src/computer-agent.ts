@@ -1,7 +1,7 @@
 import { taskSettings } from "./model-settings.js";
 import { providerCaching } from "./prompt-cache.js";
 import { createHash } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { attachmentToChat } from "./attachments.js";
 import { collectFiles, type ComputerFile } from "./computer-files.js";
 import { announceGoal, notifyWaiting, WAIT_LIMIT_MS } from "./computer-goals.js";
@@ -13,6 +13,7 @@ import { isSecretField, type Desktop, type OpenWindow, type ScreenElement } from
 import { COMPUTER_HARD_MODEL, COMPUTER_MODEL } from "./models.js";
 import { computerUsageLeft } from "./usage/gate.js";
 import { meterOpenRouter, type OpenRouterUsage } from "./usage/openrouter.js";
+import { commandComputerGoal, updateComputerGoalProgress, type ComputerGoalCommand, type ComputerGoalProgress } from "./computer-goal-state.js";
 
 
 export const MAX_STEPS = 60;
@@ -151,7 +152,8 @@ export type ThinkInput = {
 
 export type GoalStore = {
   load(id: string): Promise<ComputerGoal | null>;
-  update(id: string, values: Partial<ComputerGoal>, expect?: Partial<Pick<ComputerGoal, "status">>): Promise<ComputerGoal | null>;
+  progress(id: string, values: ComputerGoalProgress): Promise<ComputerGoal | null>;
+  command(id: string, command: ComputerGoalCommand): Promise<ComputerGoal | null>;
   computer(userId: string): Promise<Computer | null>;
   touchComputer(id: string, values: Partial<Computer>): Promise<unknown>;
 };
@@ -191,7 +193,7 @@ class Stop extends Error {
 export async function executeComputerGoal(goalId: string, signal: AbortSignal, deps: AgentDeps = realAgentDeps()) {
   const loaded = await deps.store.load(goalId);
   if (!loaded || loaded.status !== "queued") return;
-  const claim = () => deps.store.update(goalId, { status: "running" }, { status: "queued" }).catch(() => null);
+  const claim = () => deps.store.command(goalId, { type: "start" }).catch(() => null);
   let goal = (await claim())!;
   const queuedAt = deps.now();
   while (!goal) {
@@ -203,11 +205,12 @@ export async function executeComputerGoal(goalId: string, signal: AbortSignal, d
     const latest = await deps.store.load(goalId);
     if (!latest || latest.status !== "queued") return;
     if (latest.cancelRequested) {
-      await deps.store.update(goalId, { status: "cancelled" }, { status: "queued" });
+      await deps.store.command(goalId, { type: "cancel-queued" });
       return;
     }
     if (deps.now() - queuedAt > WAIT_LIMIT_MS) {
-      await deps.store.update(goalId, { status: "failed", error: "The computer was busy with another task for too long. Try again." }, { status: "queued" });
+      const failed = await deps.store.command(goalId, { type: "fail-queued", error: "The computer was busy with another task for too long. Try again." });
+      if (!failed) await deps.store.command(goalId, { type: "cancel-queued" });
       await deps.announce(goalId);
       return;
     }
@@ -236,13 +239,15 @@ export async function executeComputerGoal(goalId: string, signal: AbortSignal, d
 
   const step = async (text: string) => {
     steps.push({ at: new Date(deps.now()).toISOString(), label: text.slice(0, 100) });
-    goal = (await deps.store.update(goalId, { steps: steps.slice(-STEPS_KEPT) })) ?? goal;
+    const latest = await deps.store.progress(goalId, { steps: steps.slice(-STEPS_KEPT) });
+    if (!latest) throw new Cancelled();
+    goal = latest;
     await desktop?.caption(`${mateName} · ${text.slice(0, 90)}`);
   };
   const checkCancel = async () => {
     if (signal.aborted) throw new Cancelled();
     const latest = await deps.store.load(goalId);
-    if (!latest || latest.cancelRequested) throw new Cancelled();
+    if (!latest || latest.cancelRequested || (latest.status !== "running" && latest.status !== "waiting")) throw new Cancelled();
     return latest;
   };
 
@@ -254,8 +259,9 @@ export async function executeComputerGoal(goalId: string, signal: AbortSignal, d
   };
 
   const waitForUser = async (waitingFor: ComputerWaitingFor, question: string | null) => {
-    goal = (await deps.store.update(goalId, { status: "waiting", waitingFor, question, reply: null })) ?? goal;
-    if (waitingFor !== "user_control") await deps.notify(goal);
+    const waiting = await deps.store.command(goalId, { type: "wait", waitingFor, question });
+    goal = waiting ?? await checkCancel();
+    if (waiting && waitingFor !== "user_control") await deps.notify(goal);
     await desktop?.caption(waitingFor === "user_control" ? "You have the mouse" : `${mateName} is waiting for you`);
     const started = deps.now();
     for (;;) {
@@ -263,7 +269,9 @@ export async function executeComputerGoal(goalId: string, signal: AbortSignal, d
       await stayOn();
       const latest = await checkCancel();
       if (latest.status === "running") {
-        goal = (await deps.store.update(goalId, { reply: null, question: null })) ?? latest;
+        const resumed = await deps.store.command(goalId, { type: "consume-reply", reply: latest.reply });
+        if (!resumed) continue;
+        goal = resumed;
         if (computer) await deps.store.touchComputer(computer.id, { controller: "mate" });
         return latest.reply ?? "continue";
       }
@@ -346,7 +354,7 @@ export async function executeComputerGoal(goalId: string, signal: AbortSignal, d
         const kind = (["login", "approval", "question"].includes(String(action.args.kind)) ? action.args.kind : "question") as Exclude<ComputerWaitingFor, "user_control">;
         await step(stepLabel);
         const reply = await waitForUser(kind, String(action.args.message ?? "Can you help?").slice(0, 400));
-        if (kind === "approval" && reply === "approve" && action.args.intent) goal = (await deps.store.update(goalId, { approvals: [...goal.approvals, normalise(String(action.args.intent))] })) ?? goal;
+        if (kind === "approval" && reply === "approve" && action.args.intent) goal = (await deps.store.progress(goalId, { approvals: [...goal.approvals, normalise(String(action.args.intent))] })) ?? goal;
         history.push(`Asked the user (${kind}): ${String(action.args.message).slice(0, 160)} → they replied: ${reply === "approve" ? "approved" : reply === "decline" ? "declined, do not do it" : reply === "continue" ? `done, continue${kind === "login" ? SIGNED_IN : ""}` : reply}`);
         continue;
       }
@@ -360,7 +368,7 @@ export async function executeComputerGoal(goalId: string, signal: AbortSignal, d
         await step(verdict.ask === "approval" ? "Waiting for your OK" : "Waiting for you to sign in");
         const reply = await waitForUser(verdict.ask, verdict.message);
         if (verdict.ask === "approval" && reply === "approve" && verdict.intent) {
-          goal = (await deps.store.update(goalId, { approvals: [...goal.approvals, verdict.intent] })) ?? goal;
+          goal = (await deps.store.progress(goalId, { approvals: [...goal.approvals, verdict.intent] })) ?? goal;
           history.push(`The user approved "${verdict.intent}". Do it now if it's still right.`);
         } else if (verdict.ask === "approval") {
           history.push(`The user declined "${verdict.intent}". Do not do it; find another way or stop.`);
@@ -422,19 +430,19 @@ export async function executeComputerGoal(goalId: string, signal: AbortSignal, d
     await desktop?.caption(null);
     if (pc) await desktop?.end?.().catch(() => undefined);
     if (computer) await deps.store.touchComputer(computer.id, { lastActiveAt: afterGoalActivity(deps.now()), controller: "mate" }).catch(() => undefined);
-    await deps.store.update(goalId, {
-      status: outcome ? outcome.status : "cancelled",
-      waitingFor: null,
-      question: null,
-      ...(outcome?.detail.summary ? { summary: outcome.detail.summary } : {}),
-      ...(outcome?.detail.evidence ? { evidence: outcome.detail.evidence } : {}),
-      ...(outcome?.detail.error ? { error: outcome.detail.error } : {}),
+    const progress: ComputerGoalProgress = {
       steps: steps.slice(-STEPS_KEPT),
       ...(files.length ? { files } : {}),
       recordingPath,
       model,
       costUsd: Math.round(costUsd * 10_000) / 10_000,
+    };
+    const finished = await deps.store.command(goalId, { type: "finish", progress, outcome: outcome?.status === "done"
+      ? { status: "done", summary: outcome.detail.summary ?? "Done.", evidence: outcome.detail.evidence ?? [] }
+      : outcome ? { status: "failed", error: outcome.detail.error ?? "Something went wrong on the computer." }
+        : { status: "cancelled" },
     });
+    if (!finished) await deps.store.command(goalId, { type: "finish", outcome: { status: "cancelled" }, progress });
     await deps.announce(goalId).catch(() => undefined);
   }
 }
@@ -578,12 +586,8 @@ export async function think(input: ThinkInput): Promise<Thought> {
 
 const dbGoalStore: GoalStore = {
   load: async (id) => (await getDb().select().from(computerGoals).where(eq(computerGoals.id, id)))[0] ?? null,
-  async update(id, values, expect) {
-    const where = [eq(computerGoals.id, id)];
-    if (expect?.status) where.push(eq(computerGoals.status, expect.status));
-    const [row] = await getDb().update(computerGoals).set({ ...values, updatedAt: new Date() }).where(and(...where)).returning();
-    return row ?? null;
-  },
+  progress: updateComputerGoalProgress,
+  command: commandComputerGoal,
   computer: (userId) => dbComputerStore.byUser(userId),
   touchComputer: (id, values) => dbComputerStore.update(id, values),
 };

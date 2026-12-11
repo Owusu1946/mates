@@ -1,5 +1,5 @@
 import { tasks } from "@trigger.dev/sdk";
-import { and, desc, eq, inArray, lt } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { computerConfigured, dbComputerStore, findPcDevice, type ComputerGoal } from "./computers.js";
 import { getDb } from "./db/client.js";
@@ -8,6 +8,7 @@ import { pushReturnTripToUser } from "./delivery.js";
 import type { WorkflowCard } from "./integrations.js";
 import { assertComputerUsage, userPlan } from "./usage/gate.js";
 import { canUseComputer } from "./usage/plans.js";
+import { commandComputerGoal, expireComputerGoals } from "./computer-goal-state.js";
 
 
 export const ACTIVE_GOAL: ComputerGoal["status"][] = ["queued", "running", "waiting"];
@@ -95,9 +96,7 @@ export async function ownedGoal(userId: string, id: string) {
 }
 
 export async function cancelComputerGoal(userId: string, id: string) {
-  const [row] = await getDb().update(computerGoals).set({ cancelRequested: true, updatedAt: new Date() })
-    .where(and(eq(computerGoals.id, id), eq(computerGoals.clerkUserId, userId), inArray(computerGoals.status, ACTIVE_GOAL))).returning();
-  return row ?? null;
+  return commandComputerGoal(id, { type: "request-cancel" }, userId);
 }
 
 export const replySchema = z.union([
@@ -107,9 +106,7 @@ export const replySchema = z.union([
 
 export async function replyToGoal(userId: string, id: string, reply: z.infer<typeof replySchema>) {
   const value = "choice" in reply ? reply.choice : reply.text;
-  const [row] = await getDb().update(computerGoals).set({ reply: value, status: "running", waitingFor: null, updatedAt: new Date() })
-    .where(and(eq(computerGoals.id, id), eq(computerGoals.clerkUserId, userId), eq(computerGoals.status, "waiting"), inArray(computerGoals.waitingFor, ["login", "approval", "question"]))).returning();
-  return row ?? null;
+  return commandComputerGoal(id, { type: "reply", reply: value }, userId);
 }
 
 export async function announceGoal(id: string) {
@@ -155,12 +152,8 @@ export async function notifyWaiting(goal: ComputerGoal) {
 }
 
 export async function recoverStalledGoals(now = Date.now()) {
-  const stalled = await getDb().update(computerGoals)
-    .set({ status: "failed", error: "The computer stopped responding. Try again.", waitingFor: null, updatedAt: new Date() })
-    .where(and(eq(computerGoals.status, "running"), lt(computerGoals.updatedAt, new Date(now - STALE_RUNNING_MS)))).returning();
-  const expired = await getDb().update(computerGoals)
-    .set({ status: "failed", error: "Nobody answered in time, so I stopped.", waitingFor: null, updatedAt: new Date() })
-    .where(and(eq(computerGoals.status, "waiting"), lt(computerGoals.updatedAt, new Date(now - WAIT_LIMIT_MS - 5 * 60_000)))).returning();
+  const stalled = await expireComputerGoals({ type: "expire", status: "running", before: new Date(now - STALE_RUNNING_MS), error: "The computer stopped responding. Try again." });
+  const expired = await expireComputerGoals({ type: "expire", status: "waiting", before: new Date(now - WAIT_LIMIT_MS - 5 * 60_000), error: "Nobody answered in time, so I stopped." });
   for (const goal of [...stalled, ...expired]) await announceGoal(goal.id).catch(() => undefined);
   return stalled.length + expired.length;
 }

@@ -7,6 +7,7 @@ import { PcDesktopError } from "./desktop/pc.js";
 import { PcError } from "./pc/pc-link.logic.js";
 import type { Desktop, ScreenElement } from "./desktop/types.js";
 import { COMPUTER_HARD_MODEL, COMPUTER_MODEL } from "./models.js";
+import { applyComputerGoalCommand } from "./computer-goal-state.js";
 
 vi.mock("@trigger.dev/sdk", () => ({ tasks: { trigger: vi.fn() } }));
 vi.mock("./db/client.js", () => ({ getDb: () => { throw new Error("no database in tests"); } }));
@@ -67,11 +68,16 @@ function harness(script: (Action | Error | ((input: ThinkInput) => Action))[], o
     deps: {
       store: {
         load: async () => goal,
-        update: async (_id, values, expect) => {
-          if (expect?.status && goal.status !== expect.status) return null;
-          if (values.status === "running" && expect?.status === "queued" && busy > 0) { busy--; return null; }
+        progress: async (_id, values) => {
+          if (!["running", "waiting"].includes(goal.status) || goal.cancelRequested) return null;
           goal = { ...goal, ...values };
           return goal;
+        },
+        command: async (_id, command) => {
+          if (command.type === "start" && busy > 0) { busy--; return null; }
+          const next = applyComputerGoalCommand(goal, command, new Date(clock));
+          if (next) goal = next;
+          return next;
         },
         computer: async () => computer,
         touchComputer: async (_id, values) => { touched.push(values); },
@@ -143,6 +149,10 @@ describe("executeComputerGoal", () => {
     expect(h.goal.evidence).toHaveLength(1);
     expect(h.goal.costUsd).toBe(0.03);
     expect(h.announced).toEqual(["g1"]);
+    const completed = h.goal;
+    expect(await h.deps.store.command("g1", { type: "finish", outcome: { status: "failed", error: "A stale worker failed" } })).toBeNull();
+    expect(await h.deps.store.progress("g1", { steps: [] })).toBeNull();
+    expect(h.goal).toEqual(completed);
   });
 
   it("refuses a done without evidence once", async () => {

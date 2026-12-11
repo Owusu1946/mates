@@ -10,6 +10,7 @@ import { computerUsageLeft, userPlan } from "./usage/gate.js";
 import { canUseComputer, type PlanId } from "./usage/plans.js";
 import { perMinute } from "./usage/prices.js";
 import { recordUsage } from "./usage/record.js";
+import { commandComputerGoal, type ComputerGoalCommand } from "./computer-goal-state.js";
 
 
 export type Computer = typeof computers.$inferSelect;
@@ -38,7 +39,7 @@ export type ComputerStore = {
   create(userId: string): Promise<Computer>;
   update(id: string, values: Partial<Computer>, expect?: Partial<Pick<Computer, "state" | "controller">>): Promise<Computer | null>;
   liveGoal(computerId: string): Promise<ComputerGoal | null>;
-  updateGoal(id: string, values: Partial<ComputerGoal>, expect?: Partial<Pick<ComputerGoal, "status" | "waitingFor">>): Promise<ComputerGoal | null>;
+  commandGoal(id: string, command: ComputerGoalCommand): Promise<ComputerGoal | null>;
   idleSince(before: Date, onBefore: Date): Promise<Computer[]>;
   running(): Promise<Computer[]>;
 };
@@ -83,13 +84,7 @@ export const dbComputerStore: ComputerStore = {
   },
   liveGoal: async (computerId) =>
     (await getDb().select().from(computerGoals).where(and(eq(computerGoals.computerId, computerId), eq(computerGoals.place, "cloud"), inArray(computerGoals.status, LIVE_GOAL))))[0] ?? null,
-  async updateGoal(id, values, expect) {
-    const where = [eq(computerGoals.id, id)];
-    if (expect?.status) where.push(eq(computerGoals.status, expect.status));
-    if (expect?.waitingFor) where.push(eq(computerGoals.waitingFor, expect.waitingFor));
-    const [row] = await getDb().update(computerGoals).set({ ...values, updatedAt: new Date() }).where(and(...where)).returning();
-    return row ?? null;
-  },
+  commandGoal: commandComputerGoal,
   idleSince: (before, onBefore) =>
     getDb().select().from(computers).where(and(
       eq(computers.state, "on"),
@@ -361,7 +356,7 @@ export async function takeOver(userId: string, deps = realComputerDeps()) {
   if (!computer || computer.state !== "on") throw new ComputerError("The computer is off. Turn it on first.");
   await deps.store.update(computer.id, { controller: "user", lastActiveAt: new Date(deps.now()) }, { controller: "mate" });
   const goal = await deps.store.liveGoal(computer.id);
-  if (goal?.status === "running") await deps.store.updateGoal(goal.id, { status: "waiting", waitingFor: "user_control", question: null }, { status: "running" });
+  if (goal?.status === "running") await deps.store.commandGoal(goal.id, { type: "wait", waitingFor: "user_control", question: null });
   return computerView(userId, deps, { watching: true });
 }
 
@@ -372,7 +367,7 @@ export async function handBack(userId: string, deps = realComputerDeps()) {
   if (!goal) return computerView(userId, deps, { watching: true });
   const claimed = await deps.store.update(computer.id, { controller: "mate", lastActiveAt: new Date(deps.now()) }, { controller: "user" });
   if (claimed) await dropLiveUrls(claimed, deps, "control");
-  if (goal.waitingFor === "user_control") await deps.store.updateGoal(goal.id, { status: "running", waitingFor: null, reply: "handback" }, { waitingFor: "user_control" });
+  if (goal.waitingFor === "user_control") await deps.store.commandGoal(goal.id, { type: "hand-back" });
   return computerView(userId, deps, { watching: true });
 }
 
@@ -392,7 +387,7 @@ export async function stopFromApp(userId: string, deps = realComputerDeps()) {
   const computer = await deps.store.byUser(userId);
   if (!computer) return computerView(userId, deps);
   const goal = await deps.store.liveGoal(computer.id);
-  if (goal) await deps.store.updateGoal(goal.id, { cancelRequested: true });
+  if (goal) await deps.store.commandGoal(goal.id, { type: "request-cancel" });
   if (computer.state === "starting") {
     const running = inFlight.get(userId);
     if (running) void running.then(({ computer: on }) => stopComputer(on, deps)).catch(() => undefined);
