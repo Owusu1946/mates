@@ -65,7 +65,6 @@ export function SocialAuthButtons({
   return (
     <View style={{ gap: 12 }}>
       {providers.map((provider, index) => {
-        // The platform's own provider leads as the solid button; the other sits on glass.
         const primary = index === 0;
         const ink = primary ? colors.buttonText : colors.text;
         const Surface = primary ? View : AuthGlass;

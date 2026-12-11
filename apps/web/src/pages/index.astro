@@ -1,11 +1,9 @@
 ---
+import Team from "../components/Team.astro";
 import Roles from "../components/Roles.astro";
 import Platforms from "../components/Platforms.astro";
 import Capabilities from "../components/Capabilities.astro";
 import Memory from "../components/Memory.astro";
-import ImportAssistants from "../components/ImportAssistants.astro";
-import Faq from "../components/Faq.astro";
-import LocalEdge from "../components/LocalEdge.astro";
 import Footer from "../components/Footer.astro";
 import Logo from "../components/Logo.astro";
 import MobileMenu from "../components/MobileMenu.astro";
@@ -38,7 +36,7 @@ const api = import.meta.env.PUBLIC_API_URL ?? "https://mates-production.up.railw
       {nav.map((item) => <a href={item.href}>{item.label}</a>)}
     </nav>
     <div class="nav-action"><Waitlist client:load api={api} /></div>
-    <MobileMenu items={[...nav, { label: "FAQs", href: "#faq" }]} />
+    <MobileMenu items={nav} />
   </header>
 
   <main id="main-content" tabindex="-1">
@@ -51,11 +49,9 @@ const api = import.meta.env.PUBLIC_API_URL ?? "https://mates-production.up.railw
       <div class="hero-phones"><HeroStage /></div>
     </section>
 
-    <ImportAssistants />
+    <Team />
 
     <Roles />
-
-    <LocalEdge />
 
     <Calls />
 
@@ -70,10 +66,6 @@ const api = import.meta.env.PUBLIC_API_URL ?? "https://mates-production.up.railw
     <Memory />
 
     <Pricing />
-
-    <Faq />
-
-
   </main>
 
   <Footer />
@@ -98,6 +90,7 @@ const api = import.meta.env.PUBLIC_API_URL ?? "https://mates-production.up.railw
 </Base>
 
 <style>
+  :global([data-demo-surface]) { pointer-events: none; user-select: none; }
   .nav {
     position: sticky;
     top: 0;

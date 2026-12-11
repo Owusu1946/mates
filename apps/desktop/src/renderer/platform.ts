@@ -1,4 +1,4 @@
-type DesktopPreferences = { openAtLogin: boolean; keepRunning: boolean; summonShortcut: string; notch: boolean };
+type DesktopPreferences = Parameters<Window["mates"]["setDesktopPrefs"]>[0];
 type Bounds = { x: number; y: number; width: number; height: number };
 type PageState = { url: string; title: string; loading: boolean; canGoBack: boolean; canGoForward: boolean; error?: string };
 
@@ -14,6 +14,17 @@ export const platform = {
   get hasLiveComputerView() { return Boolean(native()); },
   setColorScheme(scheme: "system" | "light" | "dark") { native()?.setColorScheme(scheme); },
   setDesktopPreferences(preferences: DesktopPreferences) { native()?.setDesktopPrefs(preferences); },
+  setNotificationPreferences(preferences: Parameters<Window["mates"]["notifications"]["setPrefs"]>[0]) { native()?.notifications.setPrefs(preferences); },
+  notifications: {
+    setBadge(count: number) { native()?.notifications.setBadge(count); },
+    setCurrentChat(chatId: string | null) { native()?.notifications.setCurrentChat(chatId); },
+    onNotice(listener: () => void) { return native()?.notifications.onNotice(listener) ?? (() => {}); },
+  },
+  pc: {
+    status() { return native()?.pc.status() ?? Promise.resolve(null); },
+    onStatus(listener: (status: PcLinkStatus) => void) { return native()?.pc.onStatus(listener) ?? (() => {}); },
+    setPaused(paused: boolean) { return native()?.pc.setPaused(paused) ?? Promise.resolve(null); },
+  },
   appInfo() { return native()?.appInfo() ?? Promise.resolve(null); },
   onFullScreen(listener: (fullScreen: boolean) => void) { return native()?.onFullScreen(listener) ?? (() => {}); },
   takeHandoff() { return native()?.takeHandoff() ?? Promise.resolve(null); },

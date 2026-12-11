@@ -1,7 +1,7 @@
 import { useAuth } from "@clerk/expo";
 import { useQuery } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, Text } from "react-native";
 import { runRequest } from "../../src/chat/background-chat";
 import { useTheme } from "../../src/theme/provider";
 

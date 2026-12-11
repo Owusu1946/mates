@@ -1,17 +1,6 @@
 import { z } from "zod";
 
-/**
- * Mates' decks. A mate fills in a validated deck document; code we own lays every slide out as
- * shapes on a 1280×720 canvas, which the app, PowerPoint and HTML all draw. The look is editorial:
- * large regular-weight type, near-monochrome, thin rules, emphasis by inversion, and the mate's
- * colour as a single accent (highlighted chart marks, the wordmark's dot).
- *
- * Text limits are hard: text over them goes back to the model to tighten, it is never shrunk or
- * cut. Optional fields are nullable rather than absent, so the same shapes work as strict JSON
- * schemas for the model.
- */
 
-// ==== schema ===================================================================================
 
 export const LIMITS = {
   title: 60,
@@ -63,10 +52,8 @@ export const LIMITS = {
 const text = (max: number) => z.string().trim().min(1).max(max);
 const maybe = (max: number) => text(max).nullable();
 const list = <T extends z.ZodType>(item: T, [min, max]: readonly [number, number]) => z.array(item).min(min).max(max);
-/** Which item is emphasised (by inversion or the accent); null for none. */
 const highlight = z.number().int().min(0).nullable();
 
-/** Which sources back a figure, or that the user gave it; checked by `slideProblems`. */
 const evidence = { sourceIds: z.array(z.string().max(8)).max(4), fromUser: z.boolean() };
 
 export const slideContent = {
@@ -127,7 +114,6 @@ export const slideContent = {
 export type Layout = keyof typeof slideContent;
 export const LAYOUTS = Object.keys(slideContent) as Layout[];
 
-/** What each layout is for, told to the model when it plans the deck. */
 export const LAYOUT_GUIDE: Record<Layout, string> = {
   title: "the cover: a short, confident line (title), optionally a second short line shown in grey (muted), like \"Your staff prepare. You approve.\" + \"MoMo pays.\"",
   section: "a dark divider that opens a part of the deck (decks of 10+ slides: 2-4 sections)",
@@ -164,12 +150,10 @@ export type Source = z.infer<typeof sourceSchema>;
 
 export const themeSchema = z.strictObject({
   mode: z.enum(["light", "dark"]),
-  /** The mate's three-stop gradient (light, mid, deep); its mid stop is the deck's one accent. */
   gradient: z.tuple([z.string(), z.string(), z.string()]),
 });
 export type ThemeInput = z.infer<typeof themeSchema>;
 
-/** Deck-wide details shown on the cover and in the footer. */
 export const metaSchema = z.strictObject({
   wordmark: maybe(LIMITS.wordmark),
   event: maybe(LIMITS.event),
@@ -187,7 +171,6 @@ export const deckSchema = z.strictObject({
 });
 export type Deck = { title: string; theme: ThemeInput; meta: DeckMeta; slides: Slide[]; sources: Source[] };
 
-/** Plain-language problems with one slide, for the model to fix. Empty when the slide is fine. */
 export function slideProblems(slide: unknown, sources: Source[]): string[] {
   const parsed = slideSchema.safeParse(slide);
   if (!parsed.success) return parsed.error.issues.map((issue) => `${issue.path.join(".") || "slide"}: ${issue.message}`);
@@ -222,7 +205,6 @@ export function slideProblems(slide: unknown, sources: Source[]): string[] {
   return problems;
 }
 
-/** Problems across the deck: every slide, and ids unique. */
 export function deckProblems(deck: Deck): string[] {
   const problems = deck.slides.flatMap((slide, index) => slideProblems(slide, deck.sources).map((p) => `slide ${index + 1}: ${p}`));
   const ids = new Set<string>();
@@ -233,26 +215,20 @@ export function deckProblems(deck: Deck): string[] {
   return problems;
 }
 
-// ==== theme ====================================================================================
 
-/** Slide colours: neutrals carry the deck, the mate's colour is the one accent. */
 export type Palette = {
   paper: string;
   ink: string;
   muted: string;
   faint: string;
   rule: string;
-  /** Dark slides (cover, sections, closing) and inverted cards. */
   night: string;
   nightInk: string;
   nightMuted: string;
-  /** Body text on inverted cards. */
   nightSoft: string;
   nightRule: string;
   accent: string;
-  /** Chart series, strongest first. */
   series: string[];
-  /** Bars that aren't the highlighted one. */
   quiet: string;
 };
 
@@ -263,13 +239,11 @@ const channels = (hex: string) => {
 };
 const toHex = (rgb: number[]) => `#${rgb.map((c) => Math.round(Math.min(255, Math.max(0, c))).toString(16).padStart(2, "0")).join("").toUpperCase()}`;
 
-/** `amount` of `a` over `b` (0 → b, 1 → a). */
 export function mix(a: string, b: string, amount: number) {
   const [x, y] = [channels(a), channels(b)];
   return toHex(x.map((c, i) => c * amount + y[i]! * (1 - amount)));
 }
 
-/** Relative luminance (WCAG), for picking readable colours. */
 export function luminance(hex: string) {
   const [r, g, b] = channels(hex).map((c) => {
     const s = c / 255;
@@ -290,17 +264,15 @@ const NIGHT = { night: "#141416", nightInk: "#FAFAFA", nightMuted: "#8A8A93", ni
 export function palette(theme: ThemeInput): Palette {
   const [light, mid, deep] = theme.gradient;
   const neutrals = theme.mode === "dark" ? DARK : LIGHT;
-  // The accent must read on paper: the mid stop usually does; otherwise the stop that does.
   const candidates = theme.mode === "dark" ? [mid, light] : [mid, deep];
   const accent = candidates.find((c) => contrast(c, neutrals.paper) >= 3) ?? (theme.mode === "dark" ? light : deep);
   const series = theme.mode === "dark" ? [DARK.ink, DARK.muted, DARK.quiet] : [LIGHT.ink, LIGHT.faint, LIGHT.quiet];
   return { ...neutrals, ...NIGHT, night: theme.mode === "dark" ? "#0B0B0D" : NIGHT.night, accent, series };
 }
 
-// ==== scene ====================================================================================
 
 export const CANVAS = { width: 1280, height: 720 } as const;
-const M = 96; // side margin
+const M = 96;
 const W = CANVAS.width - 2 * M;
 
 export type Align = "left" | "center" | "right";
@@ -315,9 +287,7 @@ export type TextShape = Box & {
   bold?: boolean;
   align?: Align;
   valign?: VAlign;
-  /** Line height as a multiple of the font size. */
   leading: number;
-  /** Letter spacing in px (positive for small caps labels, negative for display type). */
   tracking?: number;
 };
 export type RectShape = Box & { kind: "rect"; fill: string | null; stroke?: string; radius?: number };
@@ -326,7 +296,6 @@ export type ChartShape = Box & { kind: "chart"; chart: ChartData; colors: { seri
 export type Shape = TextShape | RectShape | LineShape | ChartShape;
 export type Scene = { background: string; shapes: Shape[] };
 
-/** A text shape's plain text, for measuring and accessibility. */
 export const plainText = (shape: TextShape) => shape.runs.map((run) => run.text).join("");
 
 const t = (box: Box, value: string, color: string, style: Omit<TextShape, "kind" | "runs" | keyof Box | "leading"> & { leading?: number }): TextShape => ({
@@ -339,7 +308,6 @@ const t = (box: Box, value: string, color: string, style: Omit<TextShape, "kind"
 const rule = (x: number, y: number, w: number, color: string): LineShape => ({ kind: "line", x1: x, y1: y, x2: x + w, y2: y, color, width: 1 });
 const two = (n: number) => String(n).padStart(2, "0");
 
-/** Where a slide sits in the deck's sections: "02  Our solution" above its title. */
 function sectionOf(deck: Pick<Deck, "slides">, index: number) {
   let number = 0;
   let title: string | null = null;
@@ -381,10 +349,8 @@ function sourceLine(slide: Slide, sources: Source[]) {
   return slide.fromUser ? "Source: our data" : null;
 }
 
-/** Display figures fill their column; long values step down in size so they never wrap. */
 const fitDisplay = (value: string, width: number, max: number) => Math.min(max, Math.floor(width / (Math.max(value.length, 1) * 0.62)));
 
-/** The brand mark on dark slides: an accent dot and the wordmark in spaced capitals. */
 const wordmark = (name: string, p: Palette): Shape[] => [
   { kind: "rect", x: M, y: 80, w: 14, h: 14, fill: p.accent, radius: 7 },
   t({ x: M + 28, y: 74, w: 600, h: 28 }, name.toUpperCase(), p.nightInk, { size: 20, leading: 1.3, tracking: 6 }),
@@ -516,7 +482,6 @@ function body(deck: Pick<Deck, "slides" | "meta">, slide: Slide, index: number, 
         ];
       }
       const colW = (W - 40 * (n - 1)) / n;
-      // One size for the row (the tightest fit), so the figures line up.
       const size = Math.min(...slide.stats.map((s) => fitDisplay(s.value, colW, n === 2 ? 104 : 80)));
       const valueH = Math.ceil(size * 1.05);
       return [
@@ -569,7 +534,6 @@ function body(deck: Pick<Deck, "slides" | "meta">, slide: Slide, index: number, 
 
 const DARK_LAYOUTS: Layout[] = ["title", "section", "closing"];
 
-/** One slide of a deck as shapes, with its background. */
 export function sceneOf(deck: Pick<Deck, "theme" | "sources" | "slides" | "meta">, index: number): Scene {
   const slide = deck.slides[index]!;
   const p = palette(deck.theme);
@@ -580,7 +544,6 @@ export function sceneOf(deck: Pick<Deck, "theme" | "sources" | "slides" | "meta"
   return { background: dark ? p.night : p.paper, shapes: [...body(deck, slide, index, p, kicker), ...chrome] };
 }
 
-// ==== charts as shapes (for renderers without native charts) ===================================
 
 export type PathShape = { kind: "path"; d: string; fill: string };
 export type CircleShape = { kind: "circle"; cx: number; cy: number; r: number; fill: string };
@@ -589,7 +552,6 @@ export type VectorShape = RectShape | LineShape | TextShape | PathShape | Circle
 
 export const formatValue = (value: number) => (Math.abs(value) >= 1000 ? Math.round(value).toLocaleString("en-US") : String(Math.round(value * 100) / 100));
 
-/** Bar, line and pie charts drawn as simple shapes, matching the PowerPoint chart's styling. */
 export function chartShapes(shape: ChartShape): VectorShape[] {
   const { chart, colors } = shape;
   const out: VectorShape[] = [];
@@ -597,7 +559,6 @@ export function chartShapes(shape: ChartShape): VectorShape[] {
   const label = (box: Box, value: string, color: string, size = 15, align: Align = "center", bold = false) => out.push(t(box, value, color, { size, align, leading: 1.2, bold }));
 
   if (multi && chart.type !== "pie") {
-    // Legend, top right.
     let x = shape.x + shape.w;
     for (let i = chart.series.length - 1; i >= 0; i--) {
       const name = chart.series[i]!.name;
@@ -674,7 +635,6 @@ export function chartShapes(shape: ChartShape): VectorShape[] {
     return out;
   }
 
-  // Grouped bars.
   const group = step * 0.64;
   const bar = group / chart.series.length;
   chart.labels.forEach((_, i) => {
@@ -689,13 +649,7 @@ export function chartShapes(shape: ChartShape): VectorShape[] {
   return out;
 }
 
-// ==== measuring ================================================================================
 
-/**
- * A conservative estimate of how much space text takes, used by tests to prove that the longest
- * text the schema allows fits every box. Widths are average glyph widths for Arial/DM Sans as a
- * share of the font size, with word wrapping (a word never splits unless it's longer than the line).
- */
 const AVERAGE = 0.55;
 const BOLD = 0.6;
 
@@ -722,17 +676,14 @@ export function lines(value: string, width: number, size: number, bold = false, 
   return count;
 }
 
-/** The height a text shape needs, in px. */
 export function neededHeight(shape: TextShape) {
   return lines(plainText(shape), shape.w, shape.size, shape.bold, Math.max(0, shape.tracking ?? 0)) * shape.size * shape.leading;
 }
 
-/** Text shapes that would overflow their box. */
 export function overflowing(shapes: Shape[]) {
   return shapes.filter((shape): shape is TextShape => shape.kind === "text" && neededHeight(shape) > shape.h + 0.5);
 }
 
-// ==== HTML (previews, PDF, the meeting tile) ===================================================
 
 const esc = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -761,7 +712,6 @@ function vectorSvg(shape: VectorShape): string {
   }
 }
 
-/** A scene as a self-contained 1280×720 HTML fragment. */
 export function sceneHtml(scene: Scene, font = "Arial, Helvetica, sans-serif") {
   const vectors: VectorShape[] = [];
   const texts: TextShape[] = [];

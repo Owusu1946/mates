@@ -1,7 +1,4 @@
 import { Icon } from "../components/ui/Icon.tsx";
-import { Kbd, MOD } from "../components/ui/Kbd.tsx";
-import { platform } from "../platform.ts";
-import { Menu, MenuItem } from "../components/ui/Menu.tsx";
 import type { RunStatus } from "../code/runPlayer.logic.ts";
 import { REPOS, type Chat, type Mate } from "../data/sampleCrew.ts";
 import type { Run } from "../data/sampleRuns.ts";
@@ -23,30 +20,18 @@ type SidebarProps = {
   chats: Chat[];
   mates: Record<string, Mate>;
   unread: Record<string, boolean>;
-  /** Each repo's runs, newest first, with how they're doing. */
   runs: { run: Run; status: RunStatus }[];
-  /** Projects and their runs, only for people who code (settings/coding.logic.ts). */
   showProjects: boolean;
   selection: Selection;
   jumpTargets: Selection[];
   showJumpHints: boolean;
   onSelect: (selection: Selection) => void;
-  /** The New menu: a mate or a group. Ctrl/⌘ N opens it too. */
-  newMenuOpen: boolean;
-  onNewMenuOpenChange: (open: boolean) => void;
-  onNewMate: () => void;
-  onNewGroup: () => void;
-  /** How many things in each place need you: answers in What mates did, requests in Friends. */
   placeBadges: { activity: number; friends: number };
   onOpenSettings: () => void;
   onOpenUsage: () => void;
   onSignOut: () => void;
 };
 
-/**
- * The crew: New, the places, the mates you pinned on their shelf, then your mates and groups (and
- * projects, for people who code), with you at the bottom.
- */
 export function Sidebar({
   you,
   chats,
@@ -58,10 +43,6 @@ export function Sidebar({
   jumpTargets,
   showJumpHints,
   onSelect,
-  newMenuOpen,
-  onNewMenuOpenChange,
-  onNewMate,
-  onNewGroup,
   placeBadges,
   onOpenSettings,
   onOpenUsage,
@@ -72,7 +53,6 @@ export function Sidebar({
   const full = isShelfFull(pins);
   const mateChats = chats.filter((chat) => chat.kind === "mate" && !pins.includes(chat.id));
   const groups = chats.filter((chat) => chat.kind === "group" && !pins.includes(chat.id));
-  // Chats from before mates, folded away as on the phone.
   const earlier = chats.filter((chat) => chat.kind === "thread" && !pins.includes(chat.id));
   const groupMates = (chat: Chat) => chat.mateIds.flatMap((id) => (mates[id] ? [mates[id]] : []));
   const pinFor = (chat: Chat) => ({ full, onToggle: () => togglePinned(chat.id) });
@@ -83,31 +63,7 @@ export function Sidebar({
   return (
     <nav data-focus-area="sidebar" aria-label="Crew" className="flex h-full w-(--sidebar-width) shrink-0 flex-col border-r border-line bg-rail pt-13">
       <div className="sidebar-scroll flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-2 py-2">
-        <Menu
-          open={newMenuOpen}
-          onOpenChange={onNewMenuOpenChange}
-          trigger={
-            <button
-              type="button"
-              className="flex h-8 w-full shrink-0 items-center gap-2 rounded-control px-(--sidebar-row-inset) text-left text-sm font-medium text-ink/80 outline-none transition-colors duration-150 hover:bg-rail-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-inset data-popup-open:bg-rail-hover [&_svg]:size-4 [&_svg]:text-ink-soft"
-            >
-              <Icon name="plus" />
-              <span className="flex-1">New</span>
-              {platform.isDesktop && <Kbd>
-                {MOD} N
-              </Kbd>}
-            </button>
-          }
-        >
-          <MenuItem icon="plus" onClick={onNewMate}>
-            New mate
-          </MenuItem>
-          <MenuItem icon="users" onClick={onNewGroup}>
-            New group
-          </MenuItem>
-        </Menu>
-
-        <div className="-mt-2 flex flex-col gap-px">
+        <div className="flex flex-col gap-px">
           {(
             [
               { id: "activity", label: "What mates did", icon: "activity", badge: placeBadges.activity },

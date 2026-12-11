@@ -24,22 +24,12 @@ interface ComposerCameraSheetProps {
   isOpen: boolean;
   onClose: () => void;
   onCapture: (photo: { uri: string; width: number; height: number }) => void;
-  colors: {
-    foreground: string;
-    background: string;
-    muted: string;
-    mutedForeground: string;
-    border: string;
-    primary: string;
-    primaryForeground: string;
-  };
 }
 
 export function ComposerCameraSheet({
   isOpen,
   onClose,
   onCapture,
-  colors,
 }: ComposerCameraSheetProps) {
   const insets = useSafeAreaInsets();
   const [permission, requestPermission] = useCameraPermissions();
@@ -55,21 +45,16 @@ export function ComposerCameraSheet({
   openRef.current = isOpen;
 
   const handleCapture = async () => {
-    // One capture at a time: a second tap while the first photo saves would take another.
     if (capturingRef.current) return;
     capturingRef.current = true;
     setIsCapturing(true);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
 
-    // The flash is a blink on tap, not a cover: the full-resolution capture can take a second or
-    // more (longer with the flash on), and holding the white over it read as a blank sheet. The
-    // live preview stays visible meanwhile (expo-camera advises against capturing while paused).
     setIsShutterFlashing(true);
     setTimeout(() => setIsShutterFlashing(false), 60);
 
     let captured: { uri: string; width: number; height: number } | null = null;
     try {
-      // Full quality here: the composer downscales once, so re-encoding twice would blur text.
       const photo = await cameraRef.current?.takePictureAsync({ quality: 1 });
       if (photo?.uri) captured = { uri: photo.uri, width: photo.width, height: photo.height };
     } catch (err) {
@@ -79,9 +64,8 @@ export function ComposerCameraSheet({
       setIsCapturing(false);
     }
 
-    if (!captured) return; // Stay open so the user can try again.
-    if (!openRef.current) return; // Closed while it saved: the user backed out of this photo.
-    // Straight to the composer, which shows the photo at once while it uploads.
+    if (!captured) return;
+    if (!openRef.current) return;
     onCapture(captured);
     onClose();
   };
@@ -122,17 +106,14 @@ export function ComposerCameraSheet({
       <BottomSheet
         isPresented={isOpen}
         onDismiss={onClose}
-        // One detent, matching Finora's camera card; the camera fills it, so no strip.
         snapPoints={[{ fraction: 0.7 }]}
         contentPadding={0}
         showDragIndicator={false}
         containerColor="#000000"
         modifiers={sheetModifiers}
       >
-        {/* Sized by the sheet, so the camera fills whatever height the platform gives it. */}
         <RNHostView>
           <View style={styles.sheetContainer}>
-            {/* Permission Gate — per expo-native-ui media.md standards */}
             {!permission?.granted ? (
               <View style={styles.permissionContainer}>
                 <View style={styles.permissionIconBadge}>
@@ -154,9 +135,7 @@ export function ComposerCameraSheet({
                 </Pressable>
               </View>
             ) : (
-              /* Live Camera View */
               <View style={styles.cameraFillContainer}>
-                {/* Camera Preview - pointerEvents none guarantees it cannot intercept touches */}
                 <CameraView
                   ref={cameraRef}
                   style={StyleSheet.absoluteFill}
@@ -168,7 +147,6 @@ export function ComposerCameraSheet({
                   pointerEvents="none"
                 />
 
-                {/* Shutter blink: in on tap, straight back out, whatever the capture is doing */}
                 {isShutterFlashing && (
                   <Animated.View
                     pointerEvents="none"
@@ -178,7 +156,6 @@ export function ComposerCameraSheet({
                   />
                 )}
 
-                {/* Dismiss backdrop when options are expanded */}
                 {isOptionsExpanded && (
                   <Pressable
                     style={StyleSheet.absoluteFill}
@@ -186,9 +163,7 @@ export function ComposerCameraSheet({
                   />
                 )}
 
-                {/* Full-bleed Overlay Container for proper Hit-Testing of all controls */}
                 <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
-                  {/* Bottom Main Controls Row */}
                   <View
                     pointerEvents="box-none"
                     style={[
@@ -199,7 +174,6 @@ export function ComposerCameraSheet({
                       },
                     ]}
                   >
-                    {/* Left Slot: Back (<) button */}
                     <GlassButton
                       onPress={handleClose}
                       accessibilityLabel="Back"
@@ -207,7 +181,6 @@ export function ComposerCameraSheet({
                       <ChatIcon name="chevronLeft" color="#ffffff" size={22} />
                     </GlassButton>
 
-                    {/* Center Slot: Dual-ring Shutter button */}
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel="Take photo"
@@ -223,7 +196,6 @@ export function ComposerCameraSheet({
                       <View style={styles.shutterInnerCircle} />
                     </Pressable>
 
-                    {/* Right Slot: More (•••) button when collapsed, or placeholder when expanded */}
                     {!isOptionsExpanded ? (
                       <GlassButton
                         onPress={toggleOptions}
@@ -236,7 +208,6 @@ export function ComposerCameraSheet({
                     )}
                   </View>
 
-                  {/* Right Floating Stack: Expanded vertical stack directly inside full-bleed overlay */}
                   {isOptionsExpanded && (
                     <Animated.View
                       entering={FadeIn.duration(160)}
@@ -249,7 +220,6 @@ export function ComposerCameraSheet({
                         },
                       ]}
                     >
-                      {/* Flash Toggle */}
                       <GlassButton
                         onPress={toggleFlash}
                         accessibilityLabel={flash === "on" ? "Flash on" : "Flash off"}
@@ -262,7 +232,6 @@ export function ComposerCameraSheet({
                         />
                       </GlassButton>
 
-                      {/* Flip Camera */}
                       <GlassButton
                         onPress={toggleFlip}
                         accessibilityLabel="Flip camera"
@@ -270,7 +239,6 @@ export function ComposerCameraSheet({
                         <ChatIcon name="flip" color="#ffffff" size={22} />
                       </GlassButton>
 
-                      {/* Close / Collapse stack */}
                       <GlassButton
                         onPress={toggleOptions}
                         accessibilityLabel="Close camera options"
@@ -289,10 +257,6 @@ export function ComposerCameraSheet({
   );
 }
 
-/**
- * Liquid Glass circular button matching native iOS ChatGPT camera chrome.
- * Uses Pressable with continuous hit-slop and active press transforms.
- */
 function GlassButton({
   children,
   onPress,

@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { assertPushable, branchName, coderPrompt, detectChecks, pullRequestBody, readCoderEvent, resolveRepo, scrub } from "./code-plan.js";
+import { assertPushable, branchName, coderPrompt, detectChecks, pullRequestBody, resolveRepo, scrub } from "./code-plan.js";
 
 describe("code runs", () => {
   it("names branches by kind of change and a few key words", () => {
     const run = "3f9a1c2d-0000-4000-8000-000000000000";
     expect(branchName("Add dark mode to the Settings page!", run)).toBe("mates/feat/add-dark-mode-settings-page-3f9a");
-    // A long task keeps its first few meaningful words and is cut between words.
     expect(branchName("Update the README to mention the new installation steps and fix the typos in the contributing guide", run)).toBe("mates/docs/update-readme-mention-new-3f9a");
     expect(branchName("Fix the crash when the cart is empty", run)).toBe("mates/fix/crash-when-cart-empty-3f9a");
     expect(branchName("Add tests for the checkout total", run)).toBe("mates/test/add-tests-checkout-total-3f9a");
@@ -15,11 +14,8 @@ describe("code runs", () => {
     const run = "abcdef12-0000";
     expect(branchName("Something long the user said", run, "fix/Login redirect after sign-in!")).toBe("mates/fix/login-redirect-after-sign-abcd");
     expect(branchName("Something", run, "docs/README install steps")).toBe("mates/docs/readme-install-steps-abcd");
-    // "fix/fix-…" says it twice.
     expect(branchName("Something", run, "fix/fix login")).toBe("mates/fix/login-abcd");
-    // An unknown kind is just words; the kind then comes from the task.
     expect(branchName("Fix the header", run, "feature/dark header")).toBe("mates/fix/feature-dark-header-abcd");
-    // A kind with no words falls back to the task.
     expect(branchName("Add a pricing page", run, "feat/")).toBe("mates/feat/add-pricing-page-abcd");
   });
 
@@ -90,6 +86,16 @@ describe("code runs", () => {
     expect(prompt).toContain("grep and glob");
   });
 
+  it("reports blocked checks without also requiring them to run after an install failure", () => {
+    for (const continued of [false, true]) {
+      const prompt = coderPrompt({ task: "Fix sign-in", rules: null, checks: [{ command: "pnpm test" }], installFailed: true, continued, failures: [{ name: "test", command: "pnpm test", passed: false, output: "Missing dependencies" }] });
+      expect(prompt).toContain("Expected checks (blocked here): `pnpm test`");
+      expect(prompt).toContain("Never claim those checks passed");
+      expect(prompt).not.toContain("These must pass when you finish");
+      expect(prompt).not.toContain("Run each once before you finish");
+    }
+  });
+
   it("sends only the failures when a fix round continues the session", () => {
     const failures = [{ name: "test", command: "pnpm test", passed: false, output: "1 failed" }];
     const prompt = coderPrompt({ task: "Add a /health route", rules: "Long rules", checks: [{ command: "pnpm test" }], failures, continued: true });
@@ -103,28 +109,5 @@ describe("code runs", () => {
     const body = pullRequestBody({ task: "Add a /health route", summary: "Adds GET /health.", checks: [{ name: "test", command: "pnpm test", passed: true, output: "" }], requester: "Kenneth" });
     expect(body).toContain("✅ `pnpm test`");
     expect(body).toContain("on behalf of Kenneth");
-  });
-
-  it("turns the coder's events into lines a person can follow", () => {
-    const tool = (tool: string, input: Record<string, unknown>, status = "completed") => JSON.stringify({ type: "tool_use", part: { type: "tool", tool, state: { status, input } } });
-    expect(readCoderEvent(tool("edit", { filePath: "/work/repo/src/app.ts" }), "/work/repo")).toEqual({ activity: "Editing src/app.ts" });
-    expect(readCoderEvent(tool("bash", { command: "pnpm test\necho done" }), "/work/repo")).toEqual({ activity: "Running pnpm test" });
-    expect(readCoderEvent(tool("grep", { pattern: "useTheme" }), "/work/repo")).toEqual({ activity: "Searching for useTheme" });
-    expect(readCoderEvent(tool("read", { filePath: "/work/repo/README.md" }, "error"), "/work/repo")).toEqual({});
-    expect(readCoderEvent(tool("read", { path: "/work/repo/src/index.ts" }), "/work/repo")).toEqual({ activity: "Reading src/index.ts" });
-    expect(readCoderEvent(tool("mystery", {}), "/work/repo")).toEqual({ activity: "Using mystery" });
-    expect(readCoderEvent(JSON.stringify({ type: "text", part: { type: "text", text: "Added the toggle." } }), "/work/repo")).toEqual({ text: "Added the toggle." });
-    expect(readCoderEvent(JSON.stringify({ type: "step_start", part: { type: "step-start" } }), "/work/repo")).toEqual({ activity: "Thinking" });
-    expect(readCoderEvent("plain output", "/work/repo")).toEqual({ text: "plain output" });
-    expect(readCoderEvent("   ", "/work/repo")).toEqual({});
-    expect(readCoderEvent(tool("bash", { command: "x".repeat(200) }), "/work/repo").activity).toHaveLength("Running ".length + 80);
-  });
-
-  it("surfaces model retries and errors instead of going quiet", () => {
-    const retry = readCoderEvent(JSON.stringify({ type: "retry", attempt: 2, error: { message: "Insufficient credits" } }), "/work/repo");
-    expect(retry.retry).toEqual({ attempt: 2, message: "Insufficient credits" });
-    expect(retry.activity).toContain("Insufficient credits");
-    expect(readCoderEvent(JSON.stringify({ type: "error", error: { type: "unknown", message: "Model not found" } }), "/work/repo").failure).toBe("Model not found");
-    expect(readCoderEvent(JSON.stringify({ type: "error" }), "/work/repo").failure).toBe("The coder stopped with an error.");
   });
 });

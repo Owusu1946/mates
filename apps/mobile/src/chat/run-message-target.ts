@@ -6,7 +6,6 @@ type ChatMessage = {
   metadata?: { custom?: Record<string, unknown> };
 };
 
-/** The assistant message created by a durable run, if it is in the currently loaded history. */
 export function delegationMessageIndex(messages: readonly ChatMessage[], delegationId: string | undefined): number | null {
   if (!delegationId) return null;
   for (let i = messages.length - 1; i >= 0; i--) {
@@ -16,7 +15,6 @@ export function delegationMessageIndex(messages: readonly ChatMessage[], delegat
   return null;
 }
 
-/** A result card can be in a dedicated message or inside the run that created a deck. */
 export function notificationMessageIndex(messages: readonly ChatMessage[], target: { messageId?: string; deckId?: string; computerGoalId?: string }): number | null {
   if (!target.messageId && !target.deckId && !target.computerGoalId) return null;
   for (let i = messages.length - 1; i >= 0; i--) {

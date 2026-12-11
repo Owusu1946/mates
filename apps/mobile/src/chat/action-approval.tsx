@@ -14,11 +14,6 @@ const GREEN = "#30A46C";
 type Choice = "allow" | "always" | "decline";
 const ANSWER: Record<Choice, string> = { allow: "approve", always: "always", decline: "decline" };
 
-/**
- * A mate asking before it acts: money and permanent deletes always ask, and while you're away so
- * does anything that reaches other people. Allow runs it once, Always allow remembers it for that
- * app and person (never for money), Not now leaves it. The card keeps your answer afterwards.
- */
 export function ActionApproval({ state, preview = false }: { state: WorkflowCard; preview?: boolean }) {
   const aui = useAui();
   const running = useAuiState((s) => s.thread.isRunning);
@@ -64,7 +59,6 @@ export function ActionApproval({ state, preview = false }: { state: WorkflowCard
         </View>
       </View>
 
-      {/* Why it was held, when the outbound check stopped an action that would have run. */}
       {!!approval?.reason && !settled && (
         <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: 11, paddingVertical: 9, borderRadius: 12, borderCurve: "continuous", backgroundColor: colors.background }}>
           <View style={{ width: 6, height: 6, borderRadius: 3, marginTop: 7, backgroundColor: "#F5A524" }} />

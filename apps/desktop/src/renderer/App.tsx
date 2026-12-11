@@ -4,10 +4,10 @@ import { useEffect, useState } from "react";
 import { forgetAccount, OfflineAccountContext, saveAccount, savedAccount, useAuth, useOnline } from "./auth/account.ts";
 import { AuthProvider } from "./auth/AuthProvider.tsx";
 import { useLeaderSetup } from "./auth/useLeaderSetup.ts";
-import type { SampleProfile } from "./data/sampleCrew.ts";
 import { useCrew } from "./remote/crew.ts";
 import { DataProvider, useForgetData } from "./remote/DataProvider.tsx";
 import { forgetMessagePins } from "./remote/messagePins.ts";
+import { useSignOutPc } from "./remote/pc.ts";
 import { forgetSeen } from "./remote/seen.ts";
 import { preferenceFromOnboarding } from "./settings/coding.logic.ts";
 import { startCoding } from "./settings/coding.ts";
@@ -52,8 +52,6 @@ function Session() {
   const online = useOnline();
   const saved = isLoaded ? null : savedAccount();
   const account = isLoaded ? (isSignedIn ? userId : null) : (saved?.id ?? null);
-  // Clerk's script fails when it starts offline and doesn't try again: once back online, start again
-  // (from the saved copy, so nothing blinks). Only then: a slow start online just waits.
   const [missedClerk, setMissedClerk] = useState(false);
   if (!online && !isLoaded && !missedClerk) setMissedClerk(true);
   useEffect(() => {
@@ -76,7 +74,6 @@ function Session() {
       </>
     );
   }
-  // Each account gets its own data and cache, so switching accounts never shows the last one's.
   return (
     <OfflineAccountContext value={isLoaded ? null : account}>
       <DataProvider key={account} userId={account}>
@@ -86,25 +83,23 @@ function Session() {
   );
 }
 
-/** What setup told us that the crew itself doesn't: the introduction to show in Memory. */
-type Joined = { profile: SampleProfile };
-
 function SignedIn({ userId }: { userId: string }) {
   const { signOut } = useAuth();
   const { user } = useUser();
   const forget = useForgetData();
+  const signOutPc = useSignOutPc();
   const client = useQueryClient();
   const setup = useLeaderSetup();
-  const [joined, setJoined] = useState<Joined | null>(null);
+  // Set up just now: the new crew has no projects yet.
+  const [joined, setJoined] = useState(false);
   const saved = savedAccount();
   const email = user?.primaryEmailAddress?.emailAddress ?? (saved?.id === userId ? saved.email : undefined);
   const you = user?.firstName || user?.primaryEmailAddress?.emailAddress.split("@")[0] || (saved?.id === userId ? saved.name : "") || "there";
-  // Kept so the next launch can open without a connection.
   useEffect(() => {
     if (user) saveAccount({ id: userId, name: you, ...(email ? { email } : {}) });
   }, [user, userId, you, email]);
-  // Signing out leaves nothing of this account on this device: its cache, then its session.
   const leave = async () => {
+    await signOutPc();
     await forget();
     forgetAccount();
     forgetSeen(userId);
@@ -121,9 +116,8 @@ function SignedIn({ userId }: { userId: string }) {
           start="leader"
           onFinish={(result) => {
             startCoding(preferenceFromOnboarding(result.codes));
-            // Setup saved the lead mate's name and look: load the crew fresh, not from an older copy.
             void client.invalidateQueries({ queryKey: ["mates"] });
-            setJoined({ profile: result.profile });
+            setJoined(true);
           }}
         />
       )}
@@ -131,11 +125,21 @@ function SignedIn({ userId }: { userId: string }) {
   );
 }
 
-/** Your crew from the API: the saved copy at once when there is one, the loading sidebar otherwise. */
-function Workspace({ you, email, joined, onSignOut }: { you: string; email: string | undefined; joined: Joined | null; onSignOut: () => void }) {
+
+function Workspace({ you, email, joined, onSignOut }: { you: string; email: string | undefined; joined: boolean; onSignOut: () => void }) {
   const live = useCrew();
   const online = useOnline();
-  if (!live.crew) return <WorkspaceLoading error={online ? live.error : "You’re offline, and this account has nothing saved here yet."} onRetry={live.refresh} />;
+  const { isLoaded } = useClerkAuth();
+  if (!live.crew)
+    return (
+      <WorkspaceLoading
+        error={online ? live.error : "You’re offline, and this account has nothing saved here yet."}
+        onRetry={() => {
+          if (!isLoaded) window.location.reload();
+          else live.refresh();
+        }}
+      />
+    );
   return (
     <>
       {!online && (
@@ -143,7 +147,7 @@ function Workspace({ you, email, joined, onSignOut }: { you: string; email: stri
           Offline · showing what’s saved. Sending waits until you’re back.
         </p>
       )}
-      <AppLayout you={you} email={email} crew={live.crew} unread={live.unread} onSeen={live.markSeen} profile={joined?.profile} hasProjects={joined ? false : undefined} onSignOut={onSignOut} />
+      <AppLayout you={you} email={email} crew={live.crew} unread={live.unread} onSeen={live.markSeen} hasProjects={joined ? false : undefined} onSignOut={onSignOut} />
     </>
   );
 }

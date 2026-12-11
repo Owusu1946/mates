@@ -1,7 +1,6 @@
 import { createHmac } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 
-// A test signing secret in Linq's format: "whsec_" + base64 key (Standard Webhooks, D/guides/webhooks).
 const key = Buffer.from("mates-test-signing-key-32-bytes!").toString("base64");
 vi.stubEnv("LINQ_WEBHOOK_SECRET", `whsec_${key}`);
 vi.stubEnv("LINQ_API_V3_API_KEY", "test");

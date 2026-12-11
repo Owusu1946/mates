@@ -1,10 +1,3 @@
-/**
- * Pointing at things on the user's screen (cooper_point_screen): rings around the controls the
- * answer is about, drawn over their real screen by the desktop app, and for "how do I…" a few
- * steps the user walks with Next. It never clicks or types. Offered only when the message came with
- * their screen, whose "Screen details.json" lists the window's controls by id (e1, e2…).
- */
-
 export type ScreenBox = { image: "Front window.jpg" | "Whole screen.jpg" | "Selected area.jpg"; x: number; y: number; width: number; height: number };
 export type ScreenMark = { label: string; element?: string; box?: ScreenBox };
 export type ScreenPoint = { marks: ScreenMark[]; steps: { text: string; marks: ScreenMark[] }[] };
@@ -81,7 +74,6 @@ function parseMark(value: unknown): ScreenMark | null {
   return { label: name, ...(id ? { element: id } : {}), ...(place ? { box: place } : {}) };
 }
 
-/** The mate's call, checked: at least one mark somewhere, or why not. */
 export function parsePointScreen(args: Record<string, unknown>): ScreenPoint | { error: string } {
   const marks = (Array.isArray(args.marks) ? args.marks : []).flatMap((mark) => parseMark(mark) ?? []).slice(0, MAX_MARKS);
   const steps = (Array.isArray(args.steps) ? args.steps : [])
@@ -97,6 +89,5 @@ export function parsePointScreen(args: Record<string, unknown>): ScreenPoint | {
   return { marks, steps };
 }
 
-/** What the card says in the chat. */
 export const pointLabel = (point: ScreenPoint) =>
   point.steps.length ? `Showed ${point.steps.length} step${point.steps.length === 1 ? "" : "s"} on your screen` : `Pointed at ${point.marks.map((mark) => mark.label).filter(Boolean).join(", ") || "it"} on your screen`;

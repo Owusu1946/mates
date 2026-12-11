@@ -1,7 +1,12 @@
 ---
-// The phone itself: titanium frame, status bar, glass header and composer. Conversations go in
-// the default slot and use the classes below (.me, .mate, .card, .stamp, .event, .note, .in).
-// Styles are global but scoped under .device so pages can reuse the app look without clashing.
+import CellularNetworkIcon from "@hugeicons/core-free-icons/CellularNetworkIcon";
+import Add01Icon from "@hugeicons/core-free-icons/Add01Icon";
+import ArrowUp02Icon from "@hugeicons/core-free-icons/ArrowUp02Icon";
+import Call02Icon from "@hugeicons/core-free-icons/Call02Icon";
+import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
+import Wifi01Icon from "@hugeicons/core-free-icons/Wifi01Icon";
+import SVG from "@mhaadi/svg/astro";
+import { iconSource } from "@muse-clone/client-core/svg";
 import type { PolygonState } from "@muse-clone/mascot";
 import type { ShapeName } from "../shapes";
 import Mascot from "./Mascot";
@@ -11,12 +16,8 @@ export type Face = { gradient: [string, string, string]; state?: PolygonState; s
 interface Props {
   title?: string;
   faces?: Face[];
-  /** "stack": faces above the title, like a group. "pill": one face beside it in a glass pill. */
   header?: "stack" | "pill";
-  /** "full": the slot owns the whole screen under the status bar (no chat header or composer),
-   * and the phone is reachable by keyboard and screen readers, for screens people can use. */
   screen?: "chat" | "full";
-  /** Screen colour behind the status bar, for full screens with their own background. */
   background?: string;
 }
 
@@ -24,7 +25,7 @@ const { title = "", faces = [], header = "stack", screen = "chat", background } 
 const full = screen === "full";
 ---
 
-<div class:list={["device", { full }]} aria-hidden={full ? undefined : "true"} style={background ? `--screen-bg: ${background}` : undefined}>
+<div data-demo-surface inert class:list={["device", { full }]} aria-hidden={full ? undefined : "true"} style={background ? `--screen-bg: ${background}` : undefined}>
   <span class="btn action"></span>
   <span class="btn vol-up"></span>
   <span class="btn vol-down"></span>
@@ -36,8 +37,8 @@ const full = screen === "full";
         <span class="time">9:41</span>
         <span class="island"></span>
         <span class="icons">
-          <svg width="18" height="12" viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1" /><rect x="5" y="5.5" width="3" height="6.5" rx="1" /><rect x="10" y="3" width="3" height="9" rx="1" /><rect x="15" y="0" width="3" height="12" rx="1" /></svg>
-          <svg width="16" height="12" viewBox="0 0 16 12"><path d="M8 2.6c2.2 0 4.2.8 5.7 2.2l1.2-1.2A9.7 9.7 0 0 0 8 .9 9.7 9.7 0 0 0 1.1 3.6l1.2 1.2A8 8 0 0 1 8 2.6zm0 3.4c1.3 0 2.5.5 3.3 1.3l1.2-1.2A6.3 6.3 0 0 0 8 4.3a6.3 6.3 0 0 0-4.5 1.8l1.2 1.2C5.5 6.5 6.7 6 8 6zm0 3.4c.5 0 .9.2 1.2.5L8 11.1 6.8 9.9c.3-.3.7-.5 1.2-.5z" /></svg>
+          <SVG src={iconSource(CellularNetworkIcon)} width="18" height="12" />
+          <SVG src={iconSource(Wifi01Icon)} width="16" height="12" />
           <span class="battery"><span></span></span>
         </span>
       </div>
@@ -50,7 +51,7 @@ const full = screen === "full";
       <>
       <header class="bar">
         <span class="glass round">
-          <svg width="10" height="16" viewBox="0 0 10 16"><path d="M8.5 1.5 2 8l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+          <SVG src={iconSource(ArrowLeft01Icon)} width="10" height="16" />
         </span>
         {
           header === "stack" ? (
@@ -66,7 +67,7 @@ const full = screen === "full";
           )
         }
         <span class="glass round call">
-          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z" /></svg>
+          <SVG src={iconSource(Call02Icon)} width="19" height="19" />
         </span>
       </header>
 
@@ -76,11 +77,11 @@ const full = screen === "full";
 
       <div class="composer">
         <span class="glass round plus">
-          <svg width="14" height="14" viewBox="0 0 14 14"><path d="M7 1v12M1 7h12" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
+          <SVG src={iconSource(Add01Icon)} width="14" height="14" />
         </span>
         <span class="glass field">Ask your mates…</span>
         <span class="send">
-          <svg width="14" height="16" viewBox="0 0 14 16"><path d="M7 14V2M1.5 7.5 7 2l5.5 5.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+          <SVG src={iconSource(ArrowUp02Icon)} width="14" height="16" />
         </span>
       </div>
       </>
@@ -93,7 +94,6 @@ const full = screen === "full";
 <style is:global>
 
   .device {
-    /* The screen speaks the page palette, so phone and page read as one. */
     --ink: var(--text);
     --sub: var(--muted);
     --mute: var(--muted);
@@ -103,7 +103,6 @@ const full = screen === "full";
     height: 760px;
     padding: 4px;
     border-radius: 64px;
-    /* Titanium band: light catches the top-left edge. */
     background: linear-gradient(145deg, #d6d6d8 0%, #8a8a8f 18%, #3d3d40 50%, #8a8a8f 82%, #c9c9cc 100%);
     box-shadow:
       0 50px 100px -30px rgba(15, 23, 42, 0.45),
@@ -138,7 +137,6 @@ const full = screen === "full";
     display: flex;
     flex-direction: column;
   }
-  /* A full screen: the slot takes everything between the status bar and the home bar. */
   .device .fill {
     position: relative;
     flex: 1;
@@ -204,7 +202,6 @@ const full = screen === "full";
     background: rgba(15, 23, 42, 0.4);
   }
 
-  /* Liquid Glass stand-in: frosted fill, hairline rim, soft lift. */
   .device .glass {
     background: rgba(255, 255, 255, 0.72);
     -webkit-backdrop-filter: blur(18px) saturate(180%);
@@ -429,7 +426,6 @@ const full = screen === "full";
     transform: translateX(-50%);
   }
 
-  /* Messages arrive in order, then the work keeps ticking. */
   .device .in {
     opacity: 0;
     animation: arrive 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) var(--d) forwards;

@@ -8,8 +8,8 @@ type Shortcuts = {
   onSearch: () => void;
   onNewChat: () => void;
   onSettings: () => void;
+  onToggleSidebar: () => void;
   onCycleFocus: (backwards: boolean) => void;
-  /** In a run: the Diff panel and the terminal drawer (T3 Code's mod+D and terminal.toggle, mod+J). */
   onToggleDiff: () => void;
   onToggleTerminal: () => void;
 };
@@ -17,15 +17,8 @@ type Shortcuts = {
 const MOD_KEY = platform.usesMetaKey ? "Meta" : "Control";
 const isMod = (event: KeyboardEvent) => (platform.usesMetaKey ? event.metaKey : event.ctrlKey);
 
-/**
- * The window's shortcuts, caught in the capture phase so a focused field can't swallow them
- * (T3 Code's keybindings): Ctrl/⌘ 1–9 jump, K searches, N starts a chat, comma opens settings,
- * D and J toggle a run's Diff and terminal, F6 moves between areas. Holding Ctrl/⌘ shows the jump
- * numbers after a beat.
- */
 export function useGlobalShortcuts(shortcuts: Shortcuts): { showJumpHints: boolean } {
   const [showJumpHints, setShowJumpHints] = useState(false);
-  // The listener is added once; it always calls the latest handlers.
   const latest = useRef(shortcuts);
   useLayoutEffect(() => {
     latest.current = shortcuts;
@@ -59,6 +52,14 @@ export function useGlobalShortcuts(shortcuts: Shortcuts): { showJumpHints: boole
         return;
       }
       if (!isMod(event) || event.altKey) return;
+      if (event.key.toLowerCase() === "b" && !event.shiftKey) {
+        const target = event.target;
+        if (target instanceof HTMLElement && target.closest('input, textarea, [contenteditable="true"], [role="textbox"], [role="dialog"], [role="alertdialog"], [role="menu"], [data-focus-area="terminal"]')) return;
+        event.preventDefault();
+        if (!event.repeat) latest.current.onToggleSidebar();
+        hideHints();
+        return;
+      }
       const jump = jumpIndexForKey(event.key);
       const key = event.key.toLowerCase();
       if (jump !== null) latest.current.onJump(jump);
@@ -67,7 +68,6 @@ export function useGlobalShortcuts(shortcuts: Shortcuts): { showJumpHints: boole
       else if (key === "d") latest.current.onToggleDiff();
       else if (key === "j") latest.current.onToggleTerminal();
       else {
-        // Any other combination (Ctrl+C…) isn't a jump: hide the numbers.
         hideHints();
         return;
       }

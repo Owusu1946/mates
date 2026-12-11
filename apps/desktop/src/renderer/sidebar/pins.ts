@@ -1,7 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { parsePins, reorderPins, togglePin, type PinPlace } from "./pins.logic.ts";
 
-/** Pinned chats, saved on this device. `hopped` is the one just pinned, so only it plays its hop. */
 
 const KEY = "mates.pins";
 const listeners = new Set<() => void>();
@@ -21,7 +20,6 @@ function commit(pins: string[], hopped: string | null) {
   try {
     localStorage.setItem(KEY, JSON.stringify(pins));
   } catch {
-    // Not saved, but it still holds for this session.
   }
   for (const listener of listeners) listener();
 }

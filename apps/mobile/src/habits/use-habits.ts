@@ -25,7 +25,6 @@ export type Habits = { available: boolean; habits: Habit[]; topics: { topic: str
 
 const key = (userId: string | null | undefined) => ["habits", userId];
 
-/** What the mates have noticed, and the switches; for "What I've noticed". */
 export function useHabits() {
   const { getToken, userId } = useAuth();
   const api = useMemo(() => createApiClient(getToken), [getToken]);
@@ -46,7 +45,6 @@ async function ok<R extends { ok: boolean; json(): Promise<unknown> }>(response:
   throw new Error(body?.error?.message ?? message);
 }
 
-/** Every change on the page or a card, each refreshing the list after. */
 export function useHabitActions() {
   const { getToken, userId } = useAuth();
   const api = useMemo(() => createApiClient(getToken), [getToken]);
@@ -70,7 +68,6 @@ export function useHabitActions() {
   };
 }
 
-/** "seen 5 Mondays", "seen 4 times". */
 export function evidenceText(habit: Pick<Habit, "evidence" | "trigger">) {
   const { count } = habit.evidence;
   if (habit.trigger.type === "time" && habit.trigger.dows.length === 1) {

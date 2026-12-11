@@ -3,7 +3,6 @@ import type { MeterContext } from "./usage/openrouter.js";
 import { recordUsage, usdToMicros } from "./usage/record.js";
 
 export const EMBEDDING_MODEL = process.env.OPENROUTER_EMBEDDING_MODEL ?? "openai/text-embedding-3-small";
-/** Fixed by the model; the vector columns are declared with the same size. */
 export const EMBEDDING_DIMENSIONS = 1536;
 const MAX_INPUT_CHARS = 8_000;
 
@@ -11,10 +10,8 @@ const responseSchema = z.object({
   data: z.array(z.object({ index: z.number(), embedding: z.array(z.number()) })),
   usage: z.object({ prompt_tokens: z.number().optional(), cost: z.number().optional() }).optional(),
 });
-/** text-embedding-3-small, $0.02 per million tokens, for when the response carries no cost. */
 const EMBEDDING_USD_PER_TOKEN = 0.02 / 1_000_000;
 
-/** One batched OpenRouter call; returns vectors in input order. */
 export async function embed(texts: string[], timeoutMs = 15_000, meter?: MeterContext): Promise<number[][]> {
   if (!texts.length) return [];
   const response = await fetch("https://openrouter.ai/api/v1/embeddings", {

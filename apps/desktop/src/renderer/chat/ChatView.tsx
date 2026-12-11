@@ -1,3 +1,4 @@
+import type { ComposerEditorHandle } from "./ComposerEditor.tsx";
 import type { Dispatch, ReactNode, Ref } from "react";
 import { RightPanel } from "../code/RightPanel.tsx";
 import { PanelBoundary } from "../components/PanelBoundary.tsx";
@@ -24,18 +25,16 @@ import { useThread } from "../remote/thread.ts";
 import { usableApps } from "../settings/apps.logic.ts";
 import { useAppList } from "../remote/apps.ts";
 import { useCompactLayout } from "../hooks/useCompactLayout.ts";
+import { uploadAttachment } from "../remote/attachments.ts";
 
 type ChatViewProps = {
   chat: Chat;
-  /** Mates as they are right now (a reply in progress shows in the header). */
   mates: Record<string, Mate>;
-  /** Mates for the timeline, which don't change while a reply streams. */
   timelineMates: Record<string, Mate>;
   flow: ChatFlow;
   dispatch: Dispatch<ChatAction>;
-  composerRef: Ref<HTMLTextAreaElement>;
+  composerRef: Ref<ComposerEditorHandle>;
   quiet: boolean;
-  /** The Call or Computer panel beside the chat, drawn by the layout. */
   side: SidePanel;
   sidePanel: ReactNode;
   inCall: boolean;
@@ -44,29 +43,22 @@ type ChatViewProps = {
   onEdit: () => void;
 };
 
-/**
- * One chat: header, timeline and composer, with the Call or Computer panel beside it. Keyed by
- * chat, so switching starts fresh and fades in.
- */
 export function ChatView({ chat, mates, timelineMates, flow, dispatch, composerRef, quiet, side, sidePanel, inCall, computerBusy, onSide, onEdit }: ChatViewProps) {
   const compact = useCompactLayout();
   const lead = mates[chat.leadId]!;
-  // The chat's real history, with what you send and what streams back (remote/thread.ts, send.ts).
   const thread = useThread(chat.id, chat.leadId);
   const actions = useChatActions(chat.id);
   useRunWatch(chat.id);
   useWatching(chat.id);
   const feedback = useFeedback();
-  const { userId } = useAuth();
+  const { userId, getToken } = useAuth();
   const pins = useMessagePins(userId, chat.id);
   const togglePin = (message: Message) => userId && toggleMessagePin(userId, chat.id, message.sourceId ?? message.id);
-  // What only this device knows about a row: a send that didn't go, your thumbs on a reply, your pins.
   const cardActions = useCardActions(chat.id);
   const fromApi = thread.rows.map((message) => {
     const rating = message.author !== "me" ? feedback.ratings[message.sourceId ?? message.id] : undefined;
     const failed = actions.failed.get(message.id);
     const pinned = pins.includes(message.sourceId ?? message.id);
-    // Answers to its cards in flight here, while each card still waits (cardAnswers.logic.ts).
     const statuses = message.cards ? Object.fromEntries(message.cards.flatMap((card, index) => {
       const status = shownStatus(card, cardActions.statuses[cardKey(message.id, index)]);
       return status ? [[index, status]] : [];
@@ -74,24 +66,22 @@ export function ChatView({ chat, mates, timelineMates, flow, dispatch, composerR
     const answering = Object.keys(statuses).length > 0;
     return failed || rating || pinned || answering ? { ...message, ...(failed ? { failed: true, failedReason: failed } : {}), ...(rating ? { rating } : {}), ...(pinned ? { pinned } : {}), ...(answering ? { cardStatuses: statuses } : {}) } : message;
   });
-  // Notes only this window made (a call's summary, a hand-off from the summon bar) follow the real messages.
-  // Rows that didn't change stay the same objects, so a streamed word draws only its own row.
   const messages = stableRows(chat.id, [...fromApi, ...(flow.messages[chat.id] ?? [])]);
-  // One reply at a time per chat, as the API allows.
   const busy = messages.some((message) => message.live);
   const replying = flow.replying[chat.id];
   const nameOf = (author: string) => (author === "me" ? "You" : (mates[author]?.name ?? ""));
-  // The @ menu offers the apps you've connected.
   const apps = useAppList("", true).apps;
   const connected = usableApps(apps);
-  // The draft goes to the API; the composer clears at once, and a send that fails stays in the chat to try again.
-  const sendDraft = (text = flow.drafts[chat.id] ?? "") => {
-    if (!text.trim() || busy) return;
-    void actions.send(text.trim());
+  const sendDraft = async (text = flow.drafts[chat.id] ?? "", files: File[] = []) => {
+    if ((!text.trim() && !files.length) || busy) return;
+    const attachments = await Promise.all(files.map(async (file) => {
+      const uploaded = await uploadAttachment(() => getToken(), file, file.name || "image.png");
+      return { id: uploaded.id };
+    }));
+    void actions.send(text.trim(), { attachments });
     dispatch({ type: "draft", chatId: chat.id, text: "" });
     dispatch({ type: "reply", chatId: chat.id, quote: null });
   };
-  // The stored message a row shows, and the one it answers.
   const sourceOf = (message: Message) => message.sourceId ?? message.id;
   const parentOf = (message: Message) => thread.thread?.items.find((item) => item.message.id === sourceOf(message))?.parentId ?? null;
   const mentions = {
@@ -152,9 +142,8 @@ export function ChatView({ chat, mates, timelineMates, flow, dispatch, composerR
           dispatch({ type: "draft", chatId: chat.id, text });
           focusComposer();
         }}>
-        <AppSendContext value={(text) => sendDraft(text)}>
+        <AppSendContext value={(text) => void sendDraft(text)}>
         <AppQuoteContext value={({ page, text }) => {
-          // A quote from a live page goes above what you were writing, saying which page it's from.
           const draft = flow.drafts[chat.id] ?? "";
           const quote = `From ${page}:\n> ${text.replace(/\s+/g, " ")}\n\n`;
           dispatch({ type: "draft", chatId: chat.id, text: `${quote}${draft}` });
@@ -171,7 +160,6 @@ export function ChatView({ chat, mates, timelineMates, flow, dispatch, composerR
           onCardAction={(message, index, action) => {
             const card = message.cards?.[index];
             const resumeRunId = card && "resumeRunId" in card ? card.resumeRunId : undefined;
-            // A connection's run may need several apps: it carries on once they're all connected.
             const apps = message.cards?.flatMap((other) => (other.type === "connect" && other.resumeRunId === resumeRunId ? [other.app.slug] : []));
             void cardActions.answer({ rowId: message.id, replyId: message.sourceId ?? message.id, index, resumeRunId, ...(card?.type === "connect" ? { app: card.app.slug, apps } : {}) }, action);
           }}
@@ -185,11 +173,12 @@ export function ChatView({ chat, mates, timelineMates, flow, dispatch, composerR
               placeholder={chat.kind === "group" ? `Message ${chat.title}` : `Message ${lead.name}`}
               busy={busy}
               onDraft={(text) => dispatch({ type: "draft", chatId: chat.id, text })}
-              onSend={() => sendDraft()}
+              attachments
+              onSend={(files) => sendDraft(undefined, files)}
               mentions={mentions}
               replyingTo={replying && { quote: replying, mate: mates[replying.author], onCancel: () => dispatch({ type: "reply", chatId: chat.id, quote: null }) }}
               onStop={() => void actions.stop()}
-              voice={{ onSend: (text) => sendDraft(text) }}
+              voice={{ onSend: (text, files) => sendDraft(text, files) }}
             />
           )}
         />

@@ -2,7 +2,6 @@ import { Icon } from "../../components/ui/Icon.tsx";
 import type { Card } from "../../data/sampleCrew.ts";
 import { CardGlyph, CardSurface } from "./CardParts.tsx";
 
-/** How it stands, at a glance: working, done, waiting on you, or it hit a problem. */
 function StateMark({ state }: { state: Extract<Card, { type: "summary" }>["state"] }) {
   if (state === "running") return <span className="size-3 shrink-0 animate-spin rounded-full border-[1.5px] border-ink-soft border-r-transparent" aria-label="Working" />;
   if (state === "done") return <Icon name="check" size={14} className="shrink-0 text-ok-ink" />;
@@ -10,11 +9,6 @@ function StateMark({ state }: { state: Extract<Card, { type: "summary" }>["state
   return <span className="size-1.5 shrink-0 rounded-full bg-caution" aria-label="Needs you" />;
 }
 
-/**
- * Everything else a mate shows (a task on its computer, a deck, a page, a ride, a call, who it
- * handed work to): what it is and how it stands, in one compact row. When it's waiting for you and
- * the desktop can't answer it yet, it says to open your phone.
- */
 export function SummaryCard({ card }: { card: Extract<Card, { type: "summary" }> }) {
   return (
     <CardSurface>

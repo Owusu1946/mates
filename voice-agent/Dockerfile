@@ -1,5 +1,4 @@
 # syntax=docker/dockerfile:1
-# LiveKit's Node.js agent template: LiveKit Cloud builds this when you run `lk agent deploy`.
 
 ARG NODE_VERSION=24
 FROM node:${NODE_VERSION}-slim AS base

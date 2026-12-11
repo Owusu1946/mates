@@ -1,6 +1,5 @@
 import { useTheme } from "./provider";
 
-// Auth-only tokens keep the signed-in product's current theme unchanged.
 const light = {
   background: "#F8F7F4",
   text: "#222522",

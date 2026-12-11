@@ -20,26 +20,13 @@ import { PolygonAvatar } from "../components/polygon-avatar/polygon-avatar";
 import { CIRCLE as CIRCLE_SHAPE, SHAPE, TRIANGLE as TRIANGLE_SHAPE, type PolygonShape } from "../components/polygon-avatar/polygon-avatar-core";
 import { CIRCLE, HEXAGON, OUTLINE_POINTS, TRIANGLE } from "@muse-clone/mascot/outlines";
 
-/**
- * The hand-off from the native splash. It starts on the same honeycomb in the same spot; the
- * cells part and melt into their own shapes, wake up as mates and look at each other, then
- * part to reveal the app.
- *
- * Up to the shapes, everything runs on the UI thread. The mascot engine draws through JS, so it
- * takes over only if this phone kept up during the morph; otherwise the shapes breathe on the
- * UI thread until the app is ready.
- */
 
-/** Matches `imageWidth` for expo-splash-screen in app.json, so the first frame lines up. */
 export const SPLASH_SIZE = 200;
 export const SPLASH_BACKGROUND = { light: "#ffffff", dark: "#09090b" };
 
-// Geometry from brand/generate.mjs: cells laid out in a 200-unit box, drawn into the
-// 1024px splash image at 5.632x with a -51.2 offset, shown at SPLASH_SIZE.
 const PX = SPLASH_SIZE / 1024;
 const toPx = (unit: number) => (unit * 5.632 - 51.2) * PX;
 const CELL = 200 * 0.405 * 5.632 * PX;
-// The engine fits the same 200-unit artwork into its 258.541-unit view box at 1.183782x, centred.
 const AVATAR = (CELL * 258.541) / (200 * 1.183782);
 
 type Cell = { x: number; y: number; colors: [string, string, string]; outline: number[]; shape: PolygonShape; gaze: { x: number; y: number } };
@@ -50,18 +37,17 @@ const CELLS: Cell[] = [
 ];
 const MID = { x: SPLASH_SIZE / 2, y: (CELLS[0]!.y + CELLS[1]!.y) / 2 };
 
-const WAKE = 120; // ms of plain honeycomb before anything moves
+const WAKE = 120;
 const MORPH = 460;
-const SPREAD = 0.3; // how far the cells part while morphing, relative to their offset from the middle
+const SPREAD = 0.3;
 const EYES_IN = 160;
-const ALIVE = 1100; // the least time the mates spend alive, looking at each other
-const MAX_WAIT = 4000; // never hold the app hostage to a slow network
+const ALIVE = 1100;
+const MAX_WAIT = 4000;
 const EXIT = 420;
 
 const ease = Easing.bezier(0.22, 1, 0.36, 1);
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 
-/** Where a cell sits: parted from the middle by `spread`, shrinking a touch as it leaves; `breath` (1 = rest) gently scales it. */
 function usePlacement(cell: Cell, spread: SharedValue<number>, fade: SharedValue<number>, breath?: SharedValue<number>) {
   return useAnimatedStyle(() => ({
     opacity: fade.value,
@@ -103,7 +89,6 @@ function MorphingCell({ cell, index, morph, spread, fade, breath }: { cell: Cell
   );
 }
 
-/** The same silhouette drawn by the mascot engine: eyes fade in and the mates look at each other. */
 function LivingMate({ cell, cheer, spread, fade }: { cell: Cell; cheer: boolean; spread: SharedValue<number>; fade: SharedValue<number> }) {
   const placement = usePlacement(cell, spread, fade);
   return (
@@ -113,10 +98,6 @@ function LivingMate({ cell, cheer, spread, fade }: { cell: Cell; cheer: boolean;
   );
 }
 
-/**
- * Whether the JS thread holds ~24 fps over `ms` (null until measured), which the engine needs.
- * Dev builds run JS several times slower than release, so there it always says yes.
- */
 function useJsKeepsUp(ms: number, enabled: boolean) {
   const [keepsUp, setKeepsUp] = useState<boolean | null>(__DEV__ ? enabled : null);
   useEffect(() => {
@@ -135,10 +116,8 @@ function useJsKeepsUp(ms: number, enabled: boolean) {
   return keepsUp;
 }
 
-/** "alive": the engine has the mates. "shaped": they stay plain shapes (slow phone or Reduce Motion). */
 type Phase = "morphing" | "alive" | "shaped" | "leaving" | "gone";
 
-/** Covers the app until it's ready and the intro has played, then fades out and unmounts. */
 export function AnimatedSplash({ ready }: { ready: boolean }) {
   const scheme = useColorScheme() === "dark" ? "dark" : "light";
   const motion = !useReducedMotion();
@@ -163,8 +142,6 @@ export function AnimatedSplash({ ready }: { ready: boolean }) {
     if (!motion) return () => clearTimeout(max);
     morph.value = withDelay(WAKE, withTiming(1, { duration: MORPH, easing: ease }));
     spread.value = withDelay(WAKE, withTiming(SPREAD, { duration: MORPH, easing: ease }));
-    // Shaped: wake up straight away if this phone can afford the engine. Loading carries on
-    // underneath; it's mostly network, so the JS thread has room.
     const morphed = setTimeout(() => setPhase(keepsUpRef.current === false ? "shaped" : "alive"), WAKE + MORPH);
     return () => {
       clearTimeout(max);
@@ -189,7 +166,6 @@ export function AnimatedSplash({ ready }: { ready: boolean }) {
       };
     }
     if (phase === "shaped" && motion) {
-      // Plain shapes breathe on the UI thread while the app finishes loading.
       breath.value = withRepeat(withSequence(withTiming(1.035, { duration: 700, easing: Easing.inOut(Easing.sin) }), withTiming(1, { duration: 700, easing: Easing.inOut(Easing.sin) })), -1);
       setIntroDone(true);
     }
@@ -206,8 +182,6 @@ export function AnimatedSplash({ ready }: { ready: boolean }) {
     }
   }, [phase, motion, mates, shapes, spread, veil, breath]);
 
-  // The intro always plays in full; then go in once the app knows where to send the user.
-  // The cap only stops a slow network holding the splash, never the mates mid-intro.
   useEffect(() => {
     if ((phase === "alive" || phase === "shaped") && introDone && (ready || timedOut)) setPhase("leaving");
   }, [phase, introDone, ready, timedOut]);
@@ -217,7 +191,6 @@ export function AnimatedSplash({ ready }: { ready: boolean }) {
   if (phase === "gone") return null;
   return (
     <Animated.View
-      // The native splash hides only once this identical first frame is on screen.
       onLayout={() => void SplashScreen.hideAsync().catch(() => undefined)}
       pointerEvents={phase === "leaving" ? "none" : "auto"}
       style={[StyleSheet.absoluteFill, styles.center, { backgroundColor: SPLASH_BACKGROUND[scheme] }, cover]}

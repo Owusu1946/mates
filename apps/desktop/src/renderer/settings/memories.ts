@@ -1,41 +1,82 @@
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
-import { SAMPLE_MEMORIES } from "../data/sampleMemories.ts";
-import type { SampleProfile } from "../data/sampleCrew.ts";
+import { useAuth } from "../auth/account.ts";
+import { apiFetch, read } from "../lib/api.ts";
 import type { Memory } from "./memory.logic.ts";
 
-/**
- * The memories for this session, the way the phone's Memory screen changes them through the API
- * (PATCH /v1/memories/:id, DELETE /v1/memories/:id, DELETE /v1/memories).
- */
 
-let memories = SAMPLE_MEMORIES;
-let seeded = false;
+export const FORGET_AFTER_MS = 10_000;
+
+type Served = { id: string; text: string; category: string; source: string; mateId: string | null; updatedAt: string };
+type Link = { getToken: () => Promise<string | null>; client: QueryClient; key: readonly unknown[] };
+
+let link: Link | null = null;
+const pending = new Map<string, ReturnType<typeof setTimeout>>();
 const listeners = new Set<() => void>();
-
-function commit(next: Memory[]) {
-  memories = next;
+let hiddenVersion = 0;
+const changed = () => {
+  hiddenVersion++;
   for (const listener of listeners) listener();
+};
+
+const toMemory = (served: Served): Memory => ({ ...served, updatedAt: Date.parse(served.updatedAt) || Date.now() });
+
+async function call(path: string, init?: RequestInit) {
+  if (!link) throw new Error("Not signed in.");
+  return read(await apiFetch(link.getToken, path, init), "Couldn’t save that. Try again.");
 }
 
-/** Adds what you imported in onboarding, once, before anything reads the list. */
-export function seedFromProfile(profile: SampleProfile | undefined) {
-  if (seeded || !profile) return;
-  seeded = true;
-  const now = Date.now();
-  memories = [...profile.memories.map((text, index) => ({ id: `onboarding-${index}`, text, category: "other", source: "import:chatgpt", mateId: null, updatedAt: now })), ...memories];
+function change(update: (list: Memory[]) => Memory[], save: () => Promise<unknown>) {
+  const current = link;
+  if (!current) return;
+  current.client.setQueryData<Memory[]>(current.key, (list) => update(list ?? []));
+  void save()
+    .catch((error) => console.warn("memory_save_failed", error instanceof Error ? error.message : error))
+    .finally(() => void current.client.invalidateQueries({ queryKey: current.key }));
 }
 
-export const editMemory = (id: string, text: string) => commit(memories.map((memory) => (memory.id === id ? { ...memory, text, updatedAt: Date.now() } : memory)));
-export const shareMemory = (id: string) => commit(memories.map((memory) => (memory.id === id ? { ...memory, mateId: null } : memory)));
-export const forgetMemory = (id: string) => commit(memories.filter((memory) => memory.id !== id));
-export const restoreMemory = (memory: Memory) => commit([...memories, memory]);
-export const forgetAllMemories = () => commit([]);
+const json = (body: unknown): RequestInit => ({ method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+
+export const editMemory = (id: string, text: string) =>
+  change((list) => list.map((memory) => (memory.id === id ? { ...memory, text, updatedAt: Date.now() } : memory)), () => call(`/v1/memories/${encodeURIComponent(id)}`, json({ text })));
+
+export const shareMemory = (id: string) =>
+  change((list) => list.map((memory) => (memory.id === id ? { ...memory, mateId: null } : memory)), () => call(`/v1/memories/${encodeURIComponent(id)}`, json({ mateId: null })));
+
+export function forgetMemory(id: string) {
+  clearTimeout(pending.get(id));
+  pending.set(id, setTimeout(() => {
+    pending.delete(id);
+    change((list) => list.filter((memory) => memory.id !== id), () => call(`/v1/memories/${encodeURIComponent(id)}`, { method: "DELETE" }));
+    changed();
+  }, FORGET_AFTER_MS));
+  changed();
+}
+
+export function restoreMemory(memory: Memory) {
+  clearTimeout(pending.get(memory.id));
+  pending.delete(memory.id);
+  changed();
+}
+
+export const forgetAllMemories = () => change(() => [], () => call("/v1/memories", { method: "DELETE" }));
 
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
   return () => listeners.delete(listener);
 };
 
-export function useMemories() {
-  return useSyncExternalStore(subscribe, () => memories);
+export function useMemories(): Memory[] {
+  const { userId, getToken } = useAuth();
+  const client = useQueryClient();
+  const key = ["memories", userId] as const;
+  link = { getToken: () => getToken(), client, key };
+  const query = useQuery({
+    queryKey: key,
+    enabled: Boolean(userId),
+    queryFn: async ({ signal }) => (await read<{ memories: Served[] }>(await apiFetch(() => getToken(), "/v1/memories", { signal }), "Couldn’t load your memories.")).memories.map(toMemory),
+    refetchInterval: 60_000,
+  });
+  useSyncExternalStore(subscribe, () => hiddenVersion);
+  return (query.data ?? []).filter((memory) => !pending.has(memory.id));
 }

@@ -18,19 +18,12 @@ import { ShimmerText } from "./shimmer-text";
 
 const ACTIVE = ["queued", "running", "waiting"];
 
-/**
- * A goal on the mates' computer, kept live by polling. A shimmer line says what it's doing; while it
- * runs, a small live view shows the desktop with Take over and Stop. When it needs you (an OK, a
- * sign-in, a question) the card asks right here. When it ends, it shows the receipt and evidence.
- */
 export function ComputerCard({ state, preview = false }: { state: WorkflowCard; preview?: boolean }) {
   const { colors } = useTheme();
   const { getToken, userId } = useAuth();
   const client = useQueryClient();
   const router = useRouter();
   const { width } = useWindowDimensions();
-  // Hidden under the full-screen computer (or another screen), the card drops its stream: one
-  // viewer at a time, and only a visible stream counts as watching.
   const focused = useIsFocused();
   const initial = state.computer;
   const cached = client.getQueryData<ComputerStatus>(["computer", userId]);
@@ -43,7 +36,6 @@ export function ComputerCard({ state, preview = false }: { state: WorkflowCard; 
     initialData: state,
     queryFn: async () => (await runRequest<{ card: WorkflowCard }>(getToken, `computer/goals/${initial!.goalId}`)).card,
     refetchInterval: (query) => (ACTIVE.includes(query.state.data?.computer?.status ?? "done") ? 2_000 : false),
-    // A finished goal never changes, so a card scrolled back into view doesn't fetch it again.
     staleTime: (query) => (ACTIVE.includes(query.state.data?.computer?.status ?? "done") ? 0 : Infinity),
   });
   const card = live.data ?? state;
@@ -51,7 +43,6 @@ export function ComputerCard({ state, preview = false }: { state: WorkflowCard; 
   if (!goal) return null;
   const outcome = computerOutcome(goal);
   const active = ACTIVE.includes(goal.status);
-  // This card's goal is the one on the computer right now, so its live view is this task's.
   const onScreen = active && focused && computer.view?.state === "on" && computer.view.goal?.id === goal.goalId;
   const liveHeight = Math.round(((width - 48) * 3) / 4 * 0.55);
   const lineStyle = { fontFamily: "DMSans_500Medium", fontSize: 14.5, letterSpacing: 0.1 } as const;

@@ -1,3 +1,8 @@
+import { taskSettings } from "./model-settings.js";
+import { conversationCache } from "./prompt-cache.js";
+import { PLAIN_CHAT_MODEL } from "./models.js";
+import { seeingModel } from "./vision.js";
+import { plainChatInstructions } from "./chat-instructions.js";
 import { z } from "zod";
 import { createAgentResponse } from "./agent-chat.js";
 import { attachmentRefSchema, expandAttachments } from "./attachments.js";
@@ -12,12 +17,10 @@ const turnSchema = z
     content: z.string().trim().max(8_000),
     attachments: z.array(attachmentRefSchema).max(4).optional(),
   })
-  // A photo or file alone is a complete message.
   .refine((turn) => turn.content.length > 0 || !!turn.attachments?.length, "A message needs text or an attachment");
 
 export const chatRequestSchema = z.object({
   messages: z.array(turnSchema).min(1).max(40),
-  /** The phone's IANA timezone, so times are read and written in the user's local time. */
   timezone: z.string().max(64).regex(/^[A-Za-z_]+(\/[A-Za-z0-9_+-]+)*$/).optional(),
   resumeRunId: z.string().uuid().optional(),
   choice: z.string().min(1).max(200).optional(),
@@ -68,8 +71,10 @@ export async function requestChatCompletion(
   const query = userId && lastUser.trim() ? await embedOne(lastUser).catch(() => null) : null;
   const memory = userId ? await memoryContext(userId, query).catch(() => null) : null;
   const recalled = userId && memory?.enabled && memory.settings.historyRecall ? await recallContext(userId, query).catch(() => null) : null;
-  const model = "openai/gpt-5.6-luna";
+  const model = await seeingModel(PLAIN_CHAT_MODEL, expanded);
+  const settings = await taskSettings("plain_chat", model);
   onModelStart?.();
+  const modelStartedAt = performance.now();
   const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
     signal,
@@ -79,22 +84,16 @@ export async function requestChatCompletion(
     },
     body: JSON.stringify({
       model,
+      ...settings,
       stream: true,
       usage: { include: true },
-      messages: [
-        {
-          role: "system",
-          content:
-            preamble + " Be helpful and concise. When the user shares photos or files, look at them carefully, read any text in them, and use them as context. Do not claim to have browsed, used tools, saved information, or completed actions unless you actually have." +
-            (connectionsUnavailable
-              ? " App integrations are unavailable because the server connection setup needs attention. For a task requiring an app, explain that honestly. Normal conversation still works."
-              : ""),
-        },
+      ...conversationCache(model, [
+        { role: "system", content: plainChatInstructions(preamble, connectionsUnavailable) },
         ...(memory?.context ? [{ role: "system", content: memory.context }] : []),
         ...(recalled ? [{ role: "system", content: recalled }] : []),
         ...expanded,
-      ],
+      ], userId),
     }),
   });
-  return meterStream(response, { userId, source: "chat" }, model);
+  return meterStream(response, { userId, source: "chat" }, model, modelStartedAt);
 }

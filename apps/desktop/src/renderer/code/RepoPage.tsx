@@ -1,3 +1,4 @@
+import type { ComposerEditorHandle } from "../chat/ComposerEditor.tsx";
 import { useState, type Ref } from "react";
 import { ChatComposer } from "../chat/ChatComposer.tsx";
 import { Icon } from "../components/ui/Icon.tsx";
@@ -15,10 +16,9 @@ type RepoPageProps = {
   onDraft: (text: string) => void;
   onStart: (where: Run["where"]) => void;
   onOpenRun: (runId: string) => void;
-  composerRef: Ref<HTMLTextAreaElement>;
+  composerRef: Ref<ComposerEditorHandle>;
 };
 
-/** A repo's home: ask the mate for something, and its runs so far. */
 export function RepoPage({ repo, runs, mateName, draft, onDraft, onStart, onOpenRun, composerRef }: RepoPageProps) {
   const [where, setWhere] = useState(repo.where);
   return (

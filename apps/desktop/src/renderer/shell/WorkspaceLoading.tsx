@@ -1,11 +1,6 @@
 import { Button } from "../components/ui/Button.tsx";
 import { TitleBar } from "./TitleBar.tsx";
 
-/**
- * The window before your crew is known, which only happens on the very first load on this device:
- * after that the saved copy paints at once. The sidebar's shape holds still while rows load, or a
- * message and Try again when the API can't be reached.
- */
 export function WorkspaceLoading({ error, onRetry }: { error: string | null; onRetry: () => void }) {
   return (
     <>

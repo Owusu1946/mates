@@ -5,13 +5,13 @@ import { Group, Row, SettingsPage } from "./SettingsParts.tsx";
 import { platform } from "../platform.ts";
 
 const SHORTCUTS = [
+  { label: "Toggle sidebar (outside text editing)", keys: `${MOD} B` },
   { label: "Search and commands", keys: `${MOD} K` },
   ...(platform.isDesktop ? [{ label: "New mate", keys: `${MOD} N` }] : []),
   { label: "Settings", keys: `${MOD} ,` },
   ...(platform.isDesktop ? [{ label: "Move between areas", keys: "F6" }] : []),
 ];
 
-/** Talking to your mates, and the keys worth knowing. */
 export function VoiceSettings() {
   const { voice } = usePreferences();
   return (

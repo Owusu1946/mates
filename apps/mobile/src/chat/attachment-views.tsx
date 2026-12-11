@@ -8,7 +8,6 @@ import { attachmentUrl, localPreview } from "./attachments";
 
 type Colors = { foreground: string; muted: string; mutedForeground: string; border: string };
 
-/** Own uploads show from the device; everything else streams once, then lives in the disk cache. */
 function useAttachmentSource(id: string | undefined) {
   const { getToken } = useAuth();
   const local = id ? localPreview(id) : undefined;
@@ -50,7 +49,6 @@ function fileKind(name: string) {
   return extension && extension !== name ? extension.toUpperCase() : "File";
 }
 
-/** A composer chip: photo thumbnail or file card, with a spinner while it uploads. */
 export function ComposerAttachmentChip({
   id, uri, name, image, uploading = false, onRemove, colors,
 }: {
@@ -63,7 +61,6 @@ export function ComposerAttachmentChip({
   colors: Colors;
 }) {
   return (
-    // Padding leaves room for the remove badge, which overhangs the corner.
     <View style={{ paddingTop: 6, paddingRight: 6 }}>
       <View
         accessibilityLabel={uploading ? `Uploading ${name}` : name}
@@ -108,7 +105,6 @@ export function ComposerAttachmentChip({
   );
 }
 
-/** Photos and files on a sent message, above its bubble. */
 export function MessageAttachments({ colors }: { colors: Colors }) {
   const attachments = useAuiState((state) => state.message.attachments) ?? [];
   if (!attachments.length) return null;

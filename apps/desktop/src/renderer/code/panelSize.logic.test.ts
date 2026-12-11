@@ -5,7 +5,6 @@ import { clampSize, drawerMaxHeight, PANEL, panelMaxWidth, parseSavedSize } from
 test("the panel takes at most 70% of the window and leaves the chat 360px", () => {
   assert.equal(panelMaxWidth(1600), 1120);
   assert.equal(panelMaxWidth(1600, 1000), 640);
-  // Never below its own minimum, even in a narrow window.
   assert.equal(panelMaxWidth(500, 500), PANEL.minWidth);
 });
 

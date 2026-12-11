@@ -1,9 +1,5 @@
 import { cn } from "../lib/utils.ts";
 
-/**
- * An edit's change, small, inside its timeline row: the hunk lines coloured by what they do.
- * The full, highlighted diff lives in the Diff panel; this stays cheap.
- */
 export function PatchPreview({ patch }: { patch: string }) {
   const lines = patch.split("\n").filter((line) => line && !line.startsWith("---") && !line.startsWith("+++"));
   return (

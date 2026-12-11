@@ -1,9 +1,5 @@
 const SVG_NS = "http://www.w3.org/2000/svg";
 
-/**
- * Just enough of the SVG DOM for the polygon engine to draw into without a browser.
- * The native renderer walks the resulting tree and mirrors it with react-native-svg.
- */
 export class MockSvgElement {
   tagName: string;
   namespaceURI: string;
@@ -59,7 +55,6 @@ export class MockSvgElement {
     this.children = parseSvgMarkup(markup);
   }
 
-  /** Supports the only selector form the engine uses: `:scope > tag`. */
   querySelector(selector: string): MockSvgElement | null {
     return this.querySelectorAll(selector)[0] ?? null;
   }
@@ -70,7 +65,6 @@ export class MockSvgElement {
   }
 }
 
-/** Stands in for `document`; the engine is typed against the DOM it normally runs on. */
 export function createMockSvgDocument(): Pick<Document, "createElementNS"> {
   return {
     createElementNS(_ns: string, tag: string) {
@@ -79,7 +73,6 @@ export function createMockSvgDocument(): Pick<Document, "createElementNS"> {
   } as unknown as Pick<Document, "createElementNS">;
 }
 
-/** Parses the flat, self-closing markup used by shapes and glyphs (`<path d="…"/>`). */
 export function parseSvgMarkup(markup: string): MockSvgElement[] {
   const nodes: MockSvgElement[] = [];
   for (const [, tag, rest] of markup.matchAll(/<([a-zA-Z]+)\b([^>]*?)\/?>/g)) {
@@ -90,9 +83,4 @@ export function parseSvgMarkup(markup: string): MockSvgElement[] {
     nodes.push(node);
   }
   return nodes;
-}
-
-export function pathDataFromMarkup(markup: string) {
-  const match = markup.match(/\sd=\"([^\"]+)\"/);
-  return match?.[1] ?? "";
 }

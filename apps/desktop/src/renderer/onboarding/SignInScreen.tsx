@@ -6,7 +6,6 @@ import { isEmail, type SocialProvider } from "./OnboardingFlow.logic.ts";
 import { OnboardingScreen } from "./OnboardingScreen.tsx";
 import { SocialButtons } from "./SocialButtons.tsx";
 
-/** For people who already use Mates: Apple, Google or email. */
 export function SignInScreen({ email: initialEmail, onBack, onEmail, onSocial, onCreateAccount }: { email: string; onBack: () => void; onEmail: (email: string) => void; onSocial: (provider: SocialProvider) => void; onCreateAccount: () => void }) {
   const [email, setEmail] = useState(initialEmail);
   const [error, setError] = useState<string | null>(null);

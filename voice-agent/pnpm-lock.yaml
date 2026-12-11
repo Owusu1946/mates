@@ -11,6 +11,9 @@ importers:
       '@livekit/agents':
         specifier: 1.9.5
         version: 1.9.5(@livekit/rtc-node@0.13.35)(@types/node@24.19.2)(typescript@5.9.3)(zod@4.6.7)
+      '@livekit/agents-plugin-elevenlabs':
+        specifier: 1.9.5
+        version: 1.9.5(@livekit/agents@1.9.5(@livekit/rtc-node@0.13.35)(@types/node@24.19.2)(typescript@5.9.3)(zod@4.6.7))(@livekit/rtc-node@0.13.35)
       '@livekit/rtc-node':
         specifier: ^0.13.35
         version: 0.13.35
@@ -206,6 +209,12 @@ packages:
 
   '@jridgewell/sourcemap-codec@1.6.0':
     resolution: {integrity: sha512-T7jf+5zgsZHwNJ4lvQ7/aezbyk0nNX+zJVWpmHA7VYsEx7a7qr5Rg5IbtJFqkgze5Y2sruq1RUY8Q837Od7iFw==}
+
+  '@livekit/agents-plugin-elevenlabs@1.9.5':
+    resolution: {integrity: sha512-EwlTVINC73Eb7m5RS2qjcEH9nB5D2g9ueiCwAFat0fL34DdopJ+g9RZQlAox0idtb5LEfZ5gBJsPLFmMPv8WSA==}
+    peerDependencies:
+      '@livekit/agents': 1.9.5
+      '@livekit/rtc-node': ^1.1.0
 
   '@livekit/agents@1.9.5':
     resolution: {integrity: sha512-Tza6Ks1PkEA+mUiKSNwMPOtWfqbeo/YdLV8pMAC/BSBNJRc4BWN68TOS8Iy5HhuCU0HcyVr57gPZQShE31+3cg==}
@@ -1482,6 +1491,16 @@ snapshots:
     optional: true
 
   '@jridgewell/sourcemap-codec@1.6.0': {}
+
+  '@livekit/agents-plugin-elevenlabs@1.9.5(@livekit/agents@1.9.5(@livekit/rtc-node@0.13.35)(@types/node@24.19.2)(typescript@5.9.3)(zod@4.6.7))(@livekit/rtc-node@0.13.35)':
+    dependencies:
+      '@livekit/agents': 1.9.5(@livekit/rtc-node@0.13.35)(@types/node@24.19.2)(typescript@5.9.3)(zod@4.6.7)
+      '@livekit/mutex': 1.1.1
+      '@livekit/rtc-node': 0.13.35
+      ws: 8.22.2
+    transitivePeerDependencies:
+      - bufferutil
+      - utf-8-validate
 
   '@livekit/agents@1.9.5(@livekit/rtc-node@0.13.35)(@types/node@24.19.2)(typescript@5.9.3)(zod@4.6.7)':
     dependencies:

@@ -5,14 +5,8 @@ import { revealWords, splitThought, wordCount } from "./thought.logic.ts";
 import { ThoughtText } from "./ThoughtText.tsx";
 import { WorkLogDetails } from "./WorkLog.tsx";
 
-/** Time kept back at the end, so the whole thought sits on screen a beat before the next step. */
 const SETTLE_MS = 300;
 
-/**
- * The mate thinking out loud (T3 Code's live reasoning row): "Thinking" with a light passing
- * over it until the thought's heading arrives, then the heading, and the reasoning streaming in
- * underneath, following the newest line. Only this row re-renders as the words arrive.
- */
 export function LiveThought({ thought, ms }: { thought: string; ms: number }) {
   const total = wordCount(thought);
   const [shown, setShown] = useState(0);
@@ -24,7 +18,6 @@ export function LiveThought({ thought, ms }: { thought: string; ms: number }) {
   }, [ms, total]);
 
   const { heading, body } = splitThought(revealWords(thought, shown));
-  // A heading still arriving ("**Underst") isn't shown as text.
   const visibleBody = heading === null && body.startsWith("**") ? "" : body;
   const streaming = shown < total;
 

@@ -1,4 +1,3 @@
-// Unknown tools and executable workbenches require consent, even for a claimed read.
 export function isReadOnlyComposioCall(name: string, batch: { tool_slug?: string }[]) {
   if (["COMPOSIO_SEARCH_TOOLS", "COMPOSIO_GET_TOOL_SCHEMAS"].includes(name)) return true;
   return name === "COMPOSIO_MULTI_EXECUTE_TOOL" && batch.length > 0 && batch.every(tool => isReadSlug(tool.tool_slug ?? ""));
@@ -8,11 +7,6 @@ const isReadSlug = (slug: string) =>
   /_(GET|FETCH|LIST|SEARCH|QUERY|READ|FIND|RETRIEVE|CHECK|LOOKUP|EXTRACT|DESCRIBE|COUNT)(_|$)/.test(slug) &&
   !/_(CREATE|UPDATE|UPSERT|SEND|DELETE|REMOVE|INSERT|ADD|EDIT|WRITE|POST|PATCH|EXECUTE|RUN|APPEND|MOVE|COPY|UPLOAD|PURCHASE|PAY|INVITE|SHARE|ASSIGN|ARCHIVE|MARK|SET|IMPORT)(_|$)/.test(slug);
 
-/**
- * Owner decision (2026-11-06): Cooper acts without asking, sends and replies included, as
- * long as the action comes from the user's own request. Reads run quietly; writes are listed
- * on the reply's Done card, with Undo wherever an inverse exists.
- */
 export type ActionTier = "read" | "write";
 
 export function actionTier(slug: string): ActionTier {
@@ -23,10 +17,6 @@ export function batchTier(slugs: string[]): ActionTier {
   return slugs.length && slugs.every(isReadSlug) ? "read" : "write";
 }
 
-/**
- * Drops empty optional values the model fills in by habit (`start_date: ""` beside a real
- * `start_datetime`), which apps reject or treat as conflicting.
- */
 export function cleanArguments(args: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(args)) {
@@ -61,7 +51,6 @@ function when(start: unknown, end: unknown, timezone: unknown) {
   return `${format(start, true)}${typeof end === "string" ? `–${format(end, false)}` : ""}${zone ? ` (${zone})` : ""}`;
 }
 
-/** Plain-language title and details for an app action; never raw arguments. */
 export function describeAction(slug: string, args: Record<string, unknown>, done = false): { title: string; details: { label: string; value: string }[] } {
   const details: { label: string; value: string }[] = [];
   const add = (label: string, value: unknown) => {
@@ -91,7 +80,6 @@ export function describeAction(slug: string, args: Record<string, unknown>, done
   return { title: humanize(slug), details };
 }
 
-/** Plain-language progress line for the activity status. */
 export function activityLabel(slug: string) {
   const known: Record<string, string> = {
     COMPOSIO_SEARCH_TOOLS: "Finding the right app",
@@ -126,7 +114,6 @@ export function activityLabel(slug: string) {
   return known[slug] ?? (slug.startsWith("COMPOSIO_") ? "Working with your apps" : humanize(slug) || "Working on it");
 }
 
-/** The inverse of a safe action, from its result, so the card can offer Undo. */
 export function undoFor(slug: string, args: Record<string, unknown>, result: unknown): { tool_slug: string; arguments: Record<string, unknown> } | null {
   const find = (value: unknown, keys: string[]): string | null => {
     if (!value || typeof value !== "object") return null;

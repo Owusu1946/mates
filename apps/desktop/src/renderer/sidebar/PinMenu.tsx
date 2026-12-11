@@ -1,21 +1,15 @@
+import { Icon } from "../components/ui/Icon.tsx";
 import { ContextMenu } from "@base-ui/react/context-menu";
 import type { ReactNode } from "react";
 import { cn } from "../lib/utils.ts";
 
-/** The pin, drawn here so the sidebar's glyph is its own. */
 export function PinGlyph({ className, filled = false }: { className?: string; filled?: boolean }) {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" className={cn("size-3.5", className)} fill={filled ? "currentColor" : "none"} stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-      <path d="M12 16.5V21M8.5 3.5h7l-1 5.5 3 3v2h-11v-2l3-3z" />
-    </svg>
-  );
+  return <Icon name="pin" className={cn("size-3.5", filled && "fill-current", className)} />;
 }
 
-/**
- * Right-click a chat in the sidebar for Pin or Unpin, as a desktop app would. A full shelf says so
- * instead of offering a pin it can't take.
- */
-export function PinMenu({ children, pinned, full, onToggle }: { children: ReactNode; pinned: boolean; full: boolean; onToggle: () => void }) {
+export function PinMenu({ children, pinned, full, onToggle,
+}: { children: ReactNode; pinned: boolean; full: boolean; onToggle: () => void;
+}) {
   const disabled = !pinned && full;
   return (
     <ContextMenu.Root>

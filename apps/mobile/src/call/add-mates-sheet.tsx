@@ -3,7 +3,6 @@ import BottomSheet, { BottomSheetView } from "@expo/ui/community/bottom-sheet";
 import { type BotMate, type CallMember } from "./call-model";
 import { font, GlassIconButton, GlassPillButton, MateAvatar, useCallColors } from "./call-ui";
 
-/** Native sheet: SwiftUI sheet on iOS, Material 3 ModalBottomSheet on Android. */
 export function AddMatesSheet({
   visible, available, members, onInvite, onRemove, onClose,
 }: {

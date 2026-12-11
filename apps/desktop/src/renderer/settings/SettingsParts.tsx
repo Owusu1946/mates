@@ -1,18 +1,18 @@
 import type { ReactNode } from "react";
 import { cn } from "../lib/utils.ts";
 
-/**
- * The pieces every Settings page is made of, so they all read the same and stay quiet: a page with
- * a title and one line on what it's for, groups of rows, and rows with a label, an optional hint
- * and a control on the right.
- */
+export { Select } from "../components/ui/Select.tsx";
 
-export function SettingsPage({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
+
+export function SettingsPage({ title, description, children, actions, className }: { title: string; description?: string; children: ReactNode; actions?: ReactNode; className?: string }) {
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-7 px-5 py-5 min-[850px]:px-7">
-      <header>
-        <h2 className="text-base font-semibold">{title}</h2>
-        {description && <p className="mt-0.5 text-sm text-ink-soft">{description}</p>}
+    <div className={cn("mx-auto flex max-w-2xl flex-col gap-7 px-5 py-5 min-[850px]:px-7", className)}>
+      <header className="flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <h2 className="text-base font-semibold">{title}</h2>
+          {description && <p className="mt-0.5 text-sm text-ink-soft">{description}</p>}
+        </div>
+        {actions}
       </header>
       {children}
     </div>
@@ -42,23 +42,5 @@ export function Row({ label, hint, children }: { label: ReactNode; hint?: ReactN
       </div>
       {children && <div className="flex shrink-0 items-center gap-2">{children}</div>}
     </div>
-  );
-}
-
-/** A compact choice for a row, like a shortcut or a time. */
-export function Select<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: string }[]; onChange: (value: T) => void; label: string }) {
-  return (
-    <select
-      aria-label={label}
-      value={value}
-      onChange={(event) => onChange(event.target.value as T)}
-      className="h-8 cursor-pointer rounded-control border border-field-line bg-raised px-2 text-sm outline-none focus:border-brand"
-    >
-      {options.map((option) => (
-        <option key={option.value} value={option.value}>
-          {option.label}
-        </option>
-      ))}
-    </select>
   );
 }

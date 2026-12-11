@@ -66,13 +66,13 @@
 }
 
 .wl-mascot {
+  pointer-events: none;
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   height: 120px;
 }
-/* A soft amber halo behind the mascot that blooms when you're in. */
 .wl-glow {
   position: absolute;
   width: 150px;
@@ -259,7 +259,6 @@
   outline-offset: 2px;
 }
 
-/* Phones: a bottom sheet that rises from the edge. */
 @media (max-width: 520px) {
   .wl-overlay {
     align-items: flex-end;

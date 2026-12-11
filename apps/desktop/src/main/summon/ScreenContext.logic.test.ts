@@ -11,7 +11,6 @@ test("the helper's answer becomes the front window, or nothing", () => {
     bounds: { x: 10, y: 20, width: 800, height: 600 },
     handle: "197536",
   });
-  // No friendly name: the process will do.
   assert.equal(parseFrontWindow('{"app":"","process":"Code","title":"","x":0,"y":0,"width":900,"height":700}')?.app, "Code");
   assert.equal(parseFrontWindow("{}"), null);
   assert.equal(parseFrontWindow('{"x":0,"y":0,"width":0,"height":10}'), null);
@@ -26,7 +25,6 @@ test("password managers and private windows are never looked at", () => {
   assert.equal(privateWindow({ app: "Microsoft Edge", process: "msedge", title: "New tab - [InPrivate] - Microsoft Edge" }), "a private window");
   assert.equal(privateWindow({ app: "Firefox", process: "firefox", title: "Mozilla Firefox Private Browsing" }), "a private window");
   assert.equal(privateWindow({ app: "Google Chrome", process: "chrome", title: "Inbox - Gmail" }), null);
-  // "Passwords" only as the whole app's name, not a page about them.
   assert.equal(privateWindow({ app: "Passwords", process: "Passwords", title: "" }), "Passwords");
   assert.equal(privateWindow({ app: "Google Chrome", process: "chrome", title: "Change your passwords" }), null);
 });
@@ -38,16 +36,12 @@ test("a display is captured at its real pixels, up to the cap", () => {
 });
 
 test("the window's place in the capture follows the display's scale and offset", () => {
-  // A 1.5x display to the right of the main one.
   const display = { x: 1920, y: 0, width: 1707, height: 960 };
   const image = { width: 2560, height: 1440 };
   assert.deepEqual(cropOf({ x: 2020, y: 100, width: 800, height: 600 }, display, image), { x: 150, y: 150, width: 1200, height: 900 });
-  // Hanging off the edge: only the part on this display.
   assert.deepEqual(cropOf({ x: 1820, y: -50, width: 400, height: 400 }, display, image), { x: 0, y: 0, width: 450, height: 525 });
-  // On another display entirely, or a sliver: nothing to crop.
   assert.equal(cropOf({ x: 0, y: 0, width: 800, height: 600 }, display, image), null);
   assert.equal(cropOf({ x: 3600, y: 0, width: 400, height: 400 }, display, image), null);
-  // A picked area may be small.
   assert.deepEqual(cropOf({ x: 1920, y: 0, width: 20, height: 20 }, display, image, 16), { x: 0, y: 0, width: 30, height: 30 });
 });
 
@@ -93,7 +87,6 @@ test("a picked area is kept on the display, and a click isn't one", () => {
 
 test("a look's fingerprint says whether the screen changed, ignoring small things", async () => {
   const { screenHash, screenChanged } = await import("./ScreenContext.logic.ts");
-  // 9×8 BGRA: a bright left half, then the same with a dark window opened across it.
   const bitmap = (dark: (x: number, y: number) => boolean) => {
     const data = new Uint8Array(9 * 8 * 4);
     for (let y = 0; y < 8; y++) for (let x = 0; x < 9; x++) data.fill(dark(x, y) ? 20 : 220 - x * 20, (y * 9 + x) * 4, (y * 9 + x) * 4 + 3);

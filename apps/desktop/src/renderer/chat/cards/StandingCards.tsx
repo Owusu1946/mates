@@ -7,10 +7,6 @@ import { cn } from "../../lib/utils.ts";
 import { CardAnswerLine, CardGlyph, CardSurface, QuietAction } from "./CardParts.tsx";
 import { watchCadence } from "./cards.logic.ts";
 
-/**
- * Things a mate keeps doing after the chat moves on (a routine, a watch) and the one thing it
- * needs from you to carry on (an app). Compact, with the controls in quiet words.
- */
 
 export function ScheduleCard({ card, onChange }: { card: Extract<Card, { type: "schedule" }>; onChange: (card: Card) => void }) {
   const cancelled = card.status === "cancelled";
@@ -97,10 +93,6 @@ export function WatchCard({ card, onChange }: { card: Extract<Card, { type: "wat
   );
 }
 
-/**
- * An app a mate needs: connect it in your browser, and the mate carries on. It signs in through the
- * API and waits for the app (remote/cardActions.ts); a card with no run waiting just says how it stands.
- */
 export function ConnectCard({ card, mateName, onAction, status }: { card: Extract<Card, { type: "connect" }>; mateName: string; onAction?: (action: CardAction) => void; status?: CardStatus }) {
   const real = Boolean(onAction && card.resumeRunId);
 

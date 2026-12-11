@@ -1,13 +1,8 @@
 import type * as Electron from "electron";
 
-/**
- * The menus, built only from Electron's standard roles so each shortcut is the one the system
- * expects (⌘ on macOS, Ctrl elsewhere) and labels follow the system's language.
- */
 
 export function applicationMenuTemplate(platform: NodeJS.Platform, isDev: boolean, openWebsite: () => void): Electron.MenuItemConstructorOptions[] {
   return [
-    // macOS apps open with the app menu (About, Hide, Quit); elsewhere File holds Quit.
     platform === "darwin" ? { role: "appMenu" } : { role: "fileMenu" },
     { role: "editMenu" },
     {
@@ -28,7 +23,6 @@ export function applicationMenuTemplate(platform: NodeJS.Platform, isDev: boolea
 
 type TextContext = Pick<Electron.ContextMenuParams, "isEditable" | "selectionText" | "editFlags">;
 
-/** Right-click on text gets the system's own Cut, Copy and Paste; anywhere else, nothing. */
 export function textContextMenuTemplate({ isEditable, selectionText, editFlags }: TextContext): Electron.MenuItemConstructorOptions[] | null {
   if (isEditable) {
     return [

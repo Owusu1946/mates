@@ -2,7 +2,6 @@ import { Collapsible } from "@base-ui/react/collapsible";
 import type { ReactNode } from "react";
 import { Icon } from "../components/ui/Icon.tsx";
 
-/** A labelled group of rows that folds away when you click its label; `defaultOpen={false}` starts folded. */
 export function SidebarSection({ label, defaultOpen = true, children }: { label: string; defaultOpen?: boolean; children: ReactNode }) {
   return (
     <Collapsible.Root defaultOpen={defaultOpen} render={<section />} className="flex flex-col gap-px">

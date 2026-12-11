@@ -20,17 +20,9 @@ function remember(userId: string) {
   try {
     localStorage.setItem(readyKey(userId), "1");
   } catch {
-    // Only a shortcut for the next launch.
   }
 }
 
-/**
- * Whether this account still has to set up its lead mate, as on the phone
- * (apps/mobile/src/onboarding/leader-gate.tsx): a new account's lead mate has no setupAt until the
- * setup screen saves it. However the account was made (email, Apple or Google), this one rule
- * decides. Once known, this device remembers it, so a relaunch opens straight into the app. If the
- * mates can't load, the app opens anyway rather than blocking.
- */
 export function useLeaderSetup(): LeaderSetup {
   const { userId } = useAuth();
   const api = useApi();

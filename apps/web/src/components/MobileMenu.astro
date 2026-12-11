@@ -1,7 +1,8 @@
 ---
-// The phone menu: a button in the header and a full-screen sheet with the page's sections. Plain
+import Menu01Icon from "@hugeicons/core-free-icons/Menu01Icon";
+import SVG from "@mhaadi/svg/astro";
+import { iconSource } from "@muse-clone/client-core/svg";
 // HTML and a small script (no framework), written for Safari 14+. The sheet is moved under <body>
-// on load, because the sticky header's backdrop-filter would trap a fixed panel inside it.
 import Logo from "./Logo.astro";
 
 interface Props {
@@ -20,9 +21,7 @@ const { items } = Astro.props;
   <div class="menu-top">
     <a href="/" class="menu-brand" aria-label="Mates home"><Logo size={28} /><span>mates</span></a>
     <button type="button" class="menu-close" aria-label="Close menu" data-menu-close>
-      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
-        <path d="M4 4l10 10M14 4 4 14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
-      </svg>
+      <SVG src={iconSource(Menu01Icon)} width="18" height="18" aria-hidden="true" />
     </button>
   </div>
   <nav class="menu-links" aria-label="Sections">
@@ -36,13 +35,11 @@ const { items } = Astro.props;
     }
   </nav>
   <div class="menu-foot" style={`--i: ${items.length}`}>
-    <a href="#download" class="pill-button dark menu-cta" data-waitlist data-menu-link>Notify me</a>
+    <a href="#download" class="pill-button dark menu-cta" data-waitlist data-menu-link>Join the waitlist</a>
   </div>
 </div>
 
 <script>
-  // Open, close, Escape, a focus trap, and a scroll lock. Closes by itself if the window grows
-  // past the phone layout. ES2019-safe for older iPhones.
   const sheet = document.getElementById("mobile-menu");
   const opener = document.querySelector<HTMLButtonElement>("[data-menu-open]");
   if (sheet && opener) {
@@ -57,7 +54,6 @@ const { items } = Astro.props;
       if (isOpen) return;
       isOpen = true;
       sheet.hidden = false;
-      // Next frame, so the entrance transition runs from the hidden state.
       window.requestAnimationFrame(() => { if (isOpen) sheet.classList.add("open"); });
       opener.setAttribute("aria-expanded", "true");
       previousOverflow = document.documentElement.style.overflow;
@@ -76,7 +72,6 @@ const { items } = Astro.props;
 
     opener.addEventListener("click", open);
     sheet.querySelector("[data-menu-close]")?.addEventListener("click", () => close());
-    // A link closes the sheet, then the browser scrolls to its section (or the waitlist opens).
     sheet.querySelectorAll("[data-menu-link]").forEach((link) => link.addEventListener("click", () => close(false)));
     document.addEventListener("keydown", (event) => {
       if (!isOpen) return;
@@ -135,7 +130,6 @@ const { items } = Astro.props;
     }
   }
 
-  /* The sheet: moved under <body> by the script, so these are global. */
   :global(.menu-sheet) {
     position: fixed;
     top: 0;
@@ -223,7 +217,6 @@ const { items } = Astro.props;
     outline-offset: -2px;
     border-radius: 8px;
   }
-  /* Each link settles in a beat after the one above. */
   :global(.menu-sheet.open .menu-links a),
   :global(.menu-sheet.open .menu-foot) {
     -webkit-animation: menu-in 0.35s ease both;

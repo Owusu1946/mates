@@ -6,7 +6,6 @@ import { isEmail, type SocialProvider } from "./OnboardingFlow.logic.ts";
 import { OnboardingScreen } from "./OnboardingScreen.tsx";
 import { SocialButtons } from "./SocialButtons.tsx";
 
-/** A new account: Apple, Google or email, as on the phone. */
 export function SignUpScreen({ email: initialEmail, onBack, onEmail, onSocial, onSignIn }: { email: string; onBack: () => void; onEmail: (email: string) => void; onSocial: (provider: SocialProvider) => void; onSignIn: () => void }) {
   const [email, setEmail] = useState(initialEmail);
   const [error, setError] = useState<string | null>(null);

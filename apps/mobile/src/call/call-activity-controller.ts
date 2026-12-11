@@ -12,7 +12,6 @@ type Factory<Props> = {
 export const callActivityURL = (callId: string) =>
   `mates:///call?activityCallId=${encodeURIComponent(callId)}`;
 
-/** Serializes the native lifecycle while invalidating work for a call that has already ended. */
 export function createCallActivityController<Props extends { callId: string }>(
   getFactory: () => Factory<Props> | null,
   prepare: (props: Props) => Promise<Props> = async (props) => props,
@@ -24,7 +23,6 @@ export function createCallActivityController<Props extends { callId: string }>(
   let operations = Promise.resolve();
 
   function serialize(operation: () => Promise<void>) {
-    // The native bridge can throw synchronously as well as reject a promise.
     const next = operations.then(operation).catch((error) => report("operation", error));
     operations = next;
     return next;
@@ -48,6 +46,7 @@ export function createCallActivityController<Props extends { callId: string }>(
 
   return {
     getCallId: () => callId,
+    getActivityId: () => callId === null ? null : active?.getId() ?? null,
     start(props: Props) {
       callId = props.callId;
       const attempt = ++generation;
@@ -84,7 +83,6 @@ export function createCallActivityController<Props extends { callId: string }>(
       const attempt = generation;
       if (callId !== null) return Promise.resolve();
       return serialize(async () => {
-        // A call may have started between mounting the provider and native enumeration.
         if (attempt !== generation || callId !== null) return;
         const factory = getFactory();
         if (factory) await endInstances(factory);

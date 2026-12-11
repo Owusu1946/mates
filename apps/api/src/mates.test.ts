@@ -49,9 +49,7 @@ describe("group routing", () => {
     expect(directCollaborationPlan("@Scout, you take this", scout.id, [scout, ama])).toBeNull();
     expect(directCollaborationPlan("@Ama, what does this cost?", scout.id, [scout, ama])?.mentioned.map((m) => m.id)).toEqual(["m2"]);
     expect(directCollaborationPlan("ask @Chief of Staff", scout.id, [scout, ama])).toMatchObject({ chief: true, mentioned: [] });
-    // One mate asked: that mate's answer is the reply; nobody adds a second one.
     expect(collaborationAssignments([ama], scout.id).assignments.map((a) => a.mateId)).toEqual(["m2"]);
-    // Two or more: they answer, then the chat's own mate adds one short takeaway.
     expect(collaborationAssignments([ama, amaLee], scout.id).assignments).toEqual([
       { mateId: "m2", task: "" },
       { mateId: "m3", task: "" },
@@ -63,7 +61,6 @@ describe("group routing", () => {
     expect(stripSpeakerPrefix("Ama: Hello again! 👋 What can I help with?", ["Ama"])).toBe("Hello again! 👋 What can I help with?");
     expect(stripSpeakerPrefix("**Ama Lee:** Here's the budget.", ["Ama Lee"])).toBe("Here's the budget.");
     expect(stripSpeakerPrefix("ama:   hi", ["Ama"])).toBe("hi");
-    // Only a leading name and colon of someone else; names in the middle and the speaker's own text stay.
     expect(stripSpeakerPrefix("I agree with Ama: cut transport first.", ["Ama"])).toBe("I agree with Ama: cut transport first.");
     expect(stripSpeakerPrefix("Note: rent is due Friday.", ["Ama"])).toBe("Note: rent is due Friday.");
     expect(stripSpeakerPrefix("Ama: hi", [])).toBe("Ama: hi");
@@ -131,7 +128,6 @@ describe("group routing", () => {
     const members = [scout, ama, amaLee];
     const plan = normalisePlan({ needs_work: true, handoff: "On it", assignments: [{ mate_id: "m1", task: "price it" }] }, members, "m1", "Work out a careful money budget");
     expect(plan.assignments).toEqual([{ mateId: "m3", task: "Work out a careful money budget" }]);
-    // Conversation stays with the leader.
     expect(normalisePlan({ needs_work: false, handoff: "", assignments: [{ mate_id: "m1", task: "say thanks" }] }, members, "m1", "thanks!").assignments).toEqual([{ mateId: "m1", task: "say thanks" }]);
   });
 });
@@ -143,7 +139,6 @@ describe("handoff relay", () => {
     expect(working.handoff!.items.map((i) => [i.mate.name, i.status])).toEqual([["Ama", "done"], ["Ama Lee", "working"]]);
     expect(working.handoff!.from.gradient).toHaveLength(3);
     expect(handoffCard(scout, [{ mate: ama, task: "x", status: "done" }]).label).toBe("Scout handed off");
-    // Mates the user tagged: "You asked …", and the card says so for the app.
     const asked = handoffCard(scout, [{ mate: ama, task: "", status: "done" }, { mate: amaLee, task: "", status: "working" }, { mate: scout, task: "Combine their answers into one short takeaway", status: "queued" }], undefined, true);
     expect(asked.label).toBe("You asked Ama and Ama Lee");
     expect(asked.handoff!.asked).toBe(true);
@@ -152,7 +147,6 @@ describe("handoff relay", () => {
   });
 
   it("names a new lead mate for the day it arrives, in Akan", () => {
-    // 2026-11-08 was a Sunday.
     const days = Array.from({ length: 7 }, (_, i) => dayName(new Date(Date.UTC(2026, 10, 8 + i, 12))));
     expect(days).toEqual(["Kwesi", "Kojo", "Kwabena", "Kweku", "Yaw", "Kofi", "Kwame"]);
     expect(DAY_NAMES).toHaveLength(7);

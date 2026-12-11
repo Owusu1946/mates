@@ -3,10 +3,6 @@ import { sql } from "drizzle-orm";
 import { getDb } from "./db/client.js";
 import { siteVisits } from "./db/schema.js";
 
-/**
- * Page views for the landing site, counted without cookies or stored IPs. A visitor is a salted
- * hash of IP, browser and day, so the same person counts once a day and can't be traced back.
- */
 
 export type Device = "mobile" | "tablet" | "desktop";
 
@@ -19,7 +15,6 @@ export function deviceOf(ua: string): Device {
   return "desktop";
 }
 
-/** Where the visit came from, as a bare host. Visits from the site itself, or with no referrer, are direct. */
 export function referrerHost(referrer: string | undefined, siteHost: string): string | null {
   if (!referrer) return null;
   try {
@@ -34,7 +29,6 @@ export function visitorId(ip: string, ua: string, day: string, salt: string) {
   return createHash("sha256").update(`${salt}|${ip}|${ua}|${day}`).digest("hex").slice(0, 24);
 }
 
-/** A clean path: starts with "/", no query or fragment, at most 200 characters. */
 export function cleanPath(raw: unknown): string | null {
   if (typeof raw !== "string" || !raw.startsWith("/")) return null;
   const path = raw.split(/[?#]/)[0]!.slice(0, 200);
@@ -43,7 +37,6 @@ export function cleanPath(raw: unknown): string | null {
 
 export const dayKey = (date: Date) => date.toISOString().slice(0, 10);
 
-/** One entry per day for the last `days` days, oldest first, zero where nothing was recorded. */
 export function fillDays(rows: { day: string; views: number; visitors: number }[], days: number, now: Date) {
   const byDay = new Map(rows.map((row) => [row.day, row]));
   return Array.from({ length: days }, (_, i) => {

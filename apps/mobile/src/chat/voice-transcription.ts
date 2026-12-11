@@ -1,12 +1,7 @@
-/**
- * Voice typing on the web build, through the browser's Web Speech API with a live microphone
- * level. Phones use `useDictation` (recorded clip, transcribed by the API with Deepgram) instead.
- */
-
 export interface VoiceTranscriptionOptions {
   onInterim?: (transcript: string) => void;
   onFinal?: (transcript: string) => void;
-  onAudioLevel?: (level: number) => void; // 0 to 1
+  onAudioLevel?: (level: number) => void;
   onError?: (error: string) => void;
   onStatusChange?: (status: "idle" | "listening" | "transcribing") => void;
 }
@@ -74,7 +69,6 @@ export function startVoiceTranscription(options: VoiceTranscriptionOptions = {})
     }
   }
 
-  // The waveform follows the real microphone level where the browser allows it.
   if (typeof navigator !== "undefined" && navigator.mediaDevices?.getUserMedia && typeof AudioContext !== "undefined") {
     navigator.mediaDevices
       .getUserMedia({ audio: true })

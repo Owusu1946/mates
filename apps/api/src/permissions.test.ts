@@ -58,7 +58,6 @@ describe("act or ask", () => {
 
   it("never asks before mail to yourself", () => {
     expect(decide({ ...base, category: "send", targets: ["ken@me.com"], origin: "unattended" }).decision).toBe("act");
-    // Yourself plus someone else still asks, for the someone else only.
     const mixed = decide({ ...base, category: "send", targets: ["ken@me.com", "ama@x.com"], origin: "unattended" });
     expect(mixed).toEqual({ decision: "ask", keys: [grantKey("send", "gmail", "ama@x.com")] });
   });

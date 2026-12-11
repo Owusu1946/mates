@@ -22,14 +22,9 @@ export async function enqueueRunFollowups(delegationId: string) {
     concurrencyKey: run.userId,
     ttl: "1h",
   });
-  // Mark only after Trigger accepts the task. If this write fails, the stable key returns the same task on sweep retry.
   await getDb().update(delegations).set({ followupsQueuedAt: new Date() }).where(and(eq(delegations.id, delegationId), isNull(delegations.followupsQueuedAt)));
 }
 
-/**
- * Retries follow-ups whose enqueue failed. Only runs this code executed (it stamps started_at when it
- * claims one): a run the previous worker finished did its follow-ups inline, and must not repeat them.
- */
 export async function enqueuePendingRunFollowups() {
   const pending = await getDb().select({ id: delegations.id }).from(delegations)
     .innerJoin(runTimings, eq(runTimings.delegationId, delegations.id))
@@ -53,7 +48,6 @@ export async function processRunFollowups(delegationId: string, userId: string) 
       const settings = await memorySettings(userId).catch(() => null);
       if (settings?.memoryEnabled) {
         if (settings.historyRecall)
-          // Recall shows mentions as people read them ("@Selorm"), not the stored "@Selorm{id}" token.
           await recordExchange({ delegationId, userId, chatId: run.chatId, userText: visibleMentionText(last.content), assistantText }).catch(() => console.warn("recall_index_failed", { id: delegationId }));
         if (!run.chatId?.startsWith("routine_")) {
           try {

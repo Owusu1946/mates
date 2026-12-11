@@ -1,7 +1,16 @@
 ---
-// "A mate in your meeting": a Google Meet call with a mate on it, wide like the Team scene, so
-// visitors watch it listen, answer when named, and send the notes when the call ends.
 import MeetDemo from "./MeetDemo";
+import SVG from "@mhaadi/svg/astro";
+import googleMeet from "../assets/svg/google-meet.svg?raw";
+import zoom from "../assets/svg/zoom.svg?raw";
+import microsoftTeams from "../assets/svg/microsoft-teams.svg?raw";
+
+// Brand assets from svgl.app (pheralb/svgl), kept local for rendering without external requests.
+const platforms = [
+  { name: "Google Meet", logo: googleMeet },
+  { name: "Zoom", logo: zoom },
+  { name: "Microsoft Teams", logo: microsoftTeams },
+];
 
 const facts = [
   { title: "Slides, presented", body: "Ask for a deck and let your mate present it. Screen sharing depends on the meeting host’s permissions." },
@@ -13,12 +22,20 @@ const facts = [
 
 <section class="meet" id="meet">
   <div class="intro">
-    <div class="eyebrow">Google Meet · Zoom · Teams</div>
+    <ul class="platforms" aria-label="Meeting platforms">
+      {platforms.map(platform => (
+        <li>
+          <span role="img" aria-label={platform.name}>
+            <SVG src={platform.logo} size={28} aria-hidden="true" />
+          </span>
+        </li>
+      ))}
+    </ul>
     <h2>A mate in your meeting.</h2>
     <p>Your mate takes notes, answers questions, and can build slides to present in the meeting.</p>
   </div>
 
-  <div class="stage">
+  <div data-demo-surface inert class="stage">
     <MeetDemo client:visible />
   </div>
 
@@ -42,24 +59,21 @@ const facts = [
   .intro {
     text-align: center;
   }
-  .eyebrow {
-    display: inline-flex;
+  .platforms {
+    display: flex;
     align-items: center;
-    gap: 10px;
-    color: var(--muted);
-    font-size: 13px;
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
+    justify-content: center;
+    gap: 24px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
   }
-  .soon {
-    padding: 3px 9px;
-    border-radius: 999px;
-    background: var(--accent-soft);
-    color: var(--accent-deep);
-    font-size: 11.5px;
-    letter-spacing: 0.02em;
-    text-transform: none;
+  .platforms span {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
   }
   h2 {
     margin: 14px 0 0;

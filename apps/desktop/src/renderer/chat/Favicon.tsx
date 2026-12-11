@@ -2,7 +2,6 @@ import { memo, useState } from "react";
 import { cn } from "../lib/utils.ts";
 import { platform } from "../platform.ts";
 
-/** Hosts whose icon didn't load this session, so they go straight to their letter (T3 Code's failedFaviconHosts). */
 const failed = new Set<string>();
 
 /**
@@ -12,10 +11,6 @@ export const faviconFor = (domain: string) => platform.isDesktop
   ? `mates://app/favicon/${encodeURIComponent(domain.replace(/^www\./, ""))}`
   : `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain.replace(/^www\./, ""))}&sz=64`;
 
-/**
- * A site's icon, or its first letter when there isn't one: in citations, links and the sources
- * list. Loads lazily and never blocks the text around it.
- */
 export const Favicon = memo(function Favicon({ domain, size = 14, className }: { domain: string; src?: string; size?: number; className?: string }) {
   const [broken, setBroken] = useState(() => failed.has(domain));
   const box = { width: size, height: size };

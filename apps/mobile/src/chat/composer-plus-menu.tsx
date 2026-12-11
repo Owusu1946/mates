@@ -1,4 +1,3 @@
-import React from "react";
 import { View, Text, Pressable, StyleSheet, TouchableWithoutFeedback } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import * as Haptics from "expo-haptics";
@@ -59,7 +58,6 @@ export function ComposerPlusMenu({
 
   return (
     <>
-      {/* Invisible backdrop to dismiss menu on tap outside */}
       <TouchableWithoutFeedback onPress={onClose}>
         <View
           style={{
@@ -73,7 +71,6 @@ export function ComposerPlusMenu({
         />
       </TouchableWithoutFeedback>
 
-      {/* Floating Liquid Glass Menu */}
       <Animated.View
         entering={FadeIn.duration(180)}
         exiting={FadeOut.duration(120)}
@@ -130,7 +127,6 @@ function MenuContent({
             transform: [{ scale: pressed ? 0.98 : 1 }],
           })}
         >
-          {/* Circular icon pill */}
           <View
             style={{
               width: 38,
@@ -144,7 +140,6 @@ function MenuContent({
             <ChatIcon name={item.icon} color={colors.foreground} size={20} />
           </View>
 
-          {/* Option label */}
           <Text
             style={{
               fontFamily: "DMSans_500Medium",

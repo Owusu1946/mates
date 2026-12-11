@@ -1,7 +1,6 @@
 import { Tooltip as BaseTooltip } from "@base-ui/react/tooltip";
 import type { ReactElement, ReactNode } from "react";
 
-/** A tooltip on Base UI. Wrap the app in TooltipProvider so neighbouring tips open without a fresh delay. */
 export function TooltipProvider({ children }: { children: ReactNode }) {
   return <BaseTooltip.Provider delay={400}>{children}</BaseTooltip.Provider>;
 }

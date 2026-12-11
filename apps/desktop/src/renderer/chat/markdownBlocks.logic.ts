@@ -1,8 +1,3 @@
-/**
- * A reply's markdown in blocks, so a streaming reply re-renders only its last block (T3 Code's
- * stream-block splitter, docs/desktop/stack.md): blocks end at a blank line, except inside a code
- * fence, which stays one block however many blank lines it holds, even while it's still open.
- */
 export function splitBlocks(text: string): string[] {
   const blocks: string[] = [];
   let current: string[] = [];

@@ -4,7 +4,7 @@ import * as Electron from "electron";
 import * as NodeURL from "node:url";
 import { applyAppIdentity } from "./app/DesktopAppIdentity.ts";
 import { startLifecycle } from "./app/DesktopLifecycle.ts";
-import { installDesktopPrefs } from "./app/DesktopPrefs.ts";
+import { installDesktopPrefs, launchedHidden } from "./app/DesktopPrefs.ts";
 import { APP_HOST, APP_ORIGIN, APP_SCHEME } from "./app/DesktopScheme.logic.ts";
 import { registerDevProtocolClient, serveRenderer } from "./app/DesktopScheme.ts";
 import { installTray } from "./app/DesktopTray.ts";
@@ -17,20 +17,22 @@ import { installApplicationMenu } from "./window/DesktopApplicationMenu.ts";
 import { createMainWindow, followAppearance } from "./window/DesktopWindow.ts";
 import { installPageView, isPageContents } from "./window/DesktopPageView.ts";
 import { installComputerView, isComputerContents } from "./window/DesktopComputerView.ts";
+import { installDeviceLink } from "./pc/DeviceLink.ts";
+import { installBadge } from "./app/DesktopBadge.ts";
+import { installNotifications, readNotificationPrefs } from "./app/DesktopNotifications.ts";
 
-/** Where the app is put together. Each module owns one concern; this only wires them in order. */
 
 const preload = NodeURL.fileURLToPath(new URL("../preload/index.cjs", import.meta.url));
 const rendererRoot = NodeURL.fileURLToPath(new URL("../renderer", import.meta.url));
-// The dev server in development; installed, the bundled pages on mates://app.
 const url = process.env.ELECTRON_RENDERER_URL ?? APP_ORIGIN;
 // Packaged Linux builds take their icon from the .desktop entry; unpackaged ones need it on the window.
 const icon = !Electron.app.isPackaged && process.platform === "linux" ? NodeURL.fileURLToPath(new URL("../../build/icon.png", import.meta.url)) : undefined;
 
 applyAppIdentity();
 
-// Settings' choices about the app itself, applied once everything they touch exists.
 let prefs: ReturnType<typeof installDesktopPrefs> | null = null;
+
+let notifications: ReturnType<typeof installNotifications> | null = null;
 
 const primary = startLifecycle({
   onReady: ({ showMain }) => {
@@ -42,15 +44,25 @@ const primary = startLifecycle({
     followAppearance();
     const handoffs = installHandoffs();
     const openInMates = (handoff: Parameters<typeof handoffs.deliver>[1]) => handoffs.deliver(showMain(), handoff);
-    // On a MacBook with a notch, the shortcut opens the notch on that screen; elsewhere, the pill.
-    // "Look at my screen" from the bar or the notch: their pages, on the app's own origins, only.
-    installScreenCapture([...new Set([APP_ORIGIN, url].map((origin) => { const parsed = new URL(origin); return `${parsed.protocol}//${parsed.host}`; }))]);
+    const appOrigins = [...new Set([APP_ORIGIN, url].map((origin) => { const parsed = new URL(origin); return `${parsed.protocol}//${parsed.host}`; }))];
+    installScreenCapture(appOrigins);
+
+
+
+    const link = installDeviceLink(appOrigins, { notifyOn: () => (notifications?.prefs() ?? readNotificationPrefs()).show });
+
+    const native = installNotifications({ appOrigins, onNotify: link.onNotify, openInMates: (target) => openInMates({ mateId: null, target }) });
+    notifications = native;
+
+    installBadge(appOrigins, { badgeOn: () => native.prefs().badge, onChange: (listener) => native.onPrefs(listener) });
     const notch = installNotch({ preload, url }, { openInMates });
     const summon = installSummon({ preload, url }, { openInMates, intercept: notch.toggle });
-    installTray({ showMain, summon: summon.toggle, summonLabel: summon.shortcut && shortcutLabel(summon.shortcut, process.platform) });
+    void installTray({ showMain, summon: summon.toggle, summonLabel: summon.shortcut && shortcutLabel(summon.shortcut, process.platform) });
     prefs = installDesktopPrefs({ summon, notch });
   },
   quitOnClose: () => prefs?.quitOnClose() ?? false,
+  startHidden: launchedHidden,
+  openLink: (link) => notifications?.openLink(link),
   openWindow: () => createMainWindow({ preload, url, icon }),
 });
 

@@ -1,18 +1,7 @@
-/**
- * Bringing an open chat up to date without redrawing it. assistant-ui's `thread.import()` replaces
- * the whole thread, so the import is everything on screen with only what changed swapped in: new
- * messages, messages whose content changed, and messages whose parent is now known. Unchanged
- * messages keep their objects, so their rows don't redraw.
- *
- * Pure, so it runs and is tested anywhere (node --test). From apps/mobile/src/chat/history-merge.ts;
- * the phone moves onto this copy in a later change.
- */
-
 export type HistoryMessage = { id: string };
 export type HistoryItem<M extends HistoryMessage = HistoryMessage> = { message: M; parentId: string | null };
 export type HistoryRepository<M extends HistoryMessage = HistoryMessage> = { headId?: string | null; messages: HistoryItem<M>[] };
 
-/** JSON with object keys sorted and dates as ISO strings, so two copies of one message compare equal. */
 export function canonical(value: unknown): string {
   if (value instanceof Date) return JSON.stringify(value.toISOString());
   if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
@@ -26,103 +15,119 @@ export function canonical(value: unknown): string {
 export const sameMessage = (a: unknown, b: unknown) => canonical(a) === canonical(b);
 
 export type MergeOptions = {
-  /** Every message's parent as the server knows it (pages arrive with their top re-rooted). */
   realParents: Map<string, string | null>;
-  /** The server's newest message; the chat moves to it only if that extends what's on screen. */
   serverHead?: string | null;
-  /** Never move the chat to another message (loading older history). */
   keepHead?: boolean;
   same?: (a: unknown, b: unknown) => boolean;
 };
 
-/**
- * The thread to import to bring `current` up to date with `incoming` (server rows, with their
- * real parents), or null when nothing would change. `changed` lists the messages that differ, and
- * `connected` says whether the incoming rows join onto what's on screen (a refresh that fell too
- * far behind doesn't, and needs a bigger page).
- *
- * - A new message joins under its parent once that parent is on screen or arriving; one whose
- *   parent is older than anything loaded starts a branch at the top (paging fills in above later).
- * - A message already on screen is sent again only if its content or parent changed.
- * - A message shown at the top (its parent wasn't loaded yet) is linked under that parent once it
- *   arrives, which is how "load earlier" joins the pages up.
- * - The head only moves forward along the branch on screen, so a chat the user switched to another
- *   branch, or moved on since, is never yanked back.
- */
-export function planMerge<M extends HistoryMessage>(current: HistoryRepository<M>, incoming: HistoryItem<M>[], options: MergeOptions): { headId: string | null; messages: HistoryItem<M>[]; changed: string[]; connected: boolean } | null {
-  const same = options.same ?? sameMessage;
-  const known = new Map(current.messages.map((item) => [item.message.id, item]));
-  const incomingIds = new Set(incoming.map((item) => item.message.id));
-  const parents = new Map<string, string | null>(current.messages.map((item) => [item.message.id, item.parentId]));
-  const accepted = new Set<string>();
-  const out = new Map<string, HistoryItem<M>>();
-  const ready = (id: string | null) => id === null || known.has(id) || accepted.has(id);
+type HistoryMerge<M extends HistoryMessage> = {
+  currentById: Map<string, HistoryItem<M>>;
+  incomingIds: Set<string>;
+  parentById: Map<string, string | null>;
+  addedIds: Set<string>;
+  replacementsById: Map<string, HistoryItem<M>>;
+  same: (a: unknown, b: unknown) => boolean;
+};
 
-  // Parents first: keep passing over what's left until nothing more can be placed.
-  let pending = incoming.filter((item) => item.message?.id);
-  for (let progress = true; pending.length && progress; ) {
-    progress = false;
-    const next: HistoryItem<M>[] = [];
-    for (const item of pending) {
-      const id = item.message.id;
-      const real = item.parentId ?? null;
-      const existing = known.get(id);
-      if (!ready(real) && incomingIds.has(real!) && real !== id) {
-        next.push(item); // its parent is arriving too; place that first
-        continue;
-      }
-      // Parent on screen or arriving: use it. Otherwise keep where it is, or start at the top.
-      const parent = ready(real) ? real : existing ? existing.parentId : null;
-      if (existing) {
-        if (!same(existing.message, item.message) || existing.parentId !== parent) {
-          out.set(id, { message: item.message, parentId: parent });
-          parents.set(id, parent);
-        }
-      } else {
-        accepted.add(id);
-        out.set(id, { message: item.message, parentId: parent });
-        parents.set(id, parent);
-      }
-      progress = true;
-    }
-    pending = next;
-  }
-
-  const isAncestor = (ancestor: string, of: string) => {
-    for (let id: string | null | undefined = of, n = 0; id && n < 10_000; n++) {
-      if (id === ancestor) return true;
-      id = parents.get(id);
-    }
-    return false;
-  };
-
-  // Messages shown at the top whose real parent has now arrived: link them under it.
-  for (const item of current.messages) {
-    const id = item.message.id;
-    if ((out.get(id)?.parentId ?? item.parentId) !== null) continue;
-    const real = options.realParents.get(id);
-    if (!real || real === id || !ready(real) || isAncestor(id, real)) continue;
-    out.set(id, { message: out.get(id)?.message ?? item.message, parentId: real });
-    parents.set(id, real);
-  }
-
-  const currentHead = current.headId ?? current.messages.at(-1)?.message.id ?? null;
-  let headId = currentHead;
-  const candidate = options.serverHead && (known.has(options.serverHead) || accepted.has(options.serverHead)) ? options.serverHead : null;
-  if (!options.keepHead && candidate) {
-    if (!currentHead) headId = candidate;
-    else if (candidate !== currentHead && isAncestor(currentHead, candidate)) headId = candidate;
-  }
-  if (!headId && !currentHead) headId = [...accepted].at(-1) ?? null;
-  if (!out.size && headId === currentHead) return null;
-  // Incoming rows join on if any of them sits under a message that was already on screen.
-  const connected = !current.messages.length || incoming.some((item) => item.parentId === null || known.has(item.message.id) || (item.parentId !== null && known.has(item.parentId)));
-  const messages = current.messages.map((item) => out.get(item.message.id) ?? item);
-  for (const id of accepted) messages.push(out.get(id)!);
-  return { headId, messages, changed: [...out.keys()], connected };
+function hasLoadedMessage<M extends HistoryMessage>(merge: HistoryMerge<M>, id: string) {
+  return merge.currentById.has(id) || merge.addedIds.has(id);
 }
 
-/** A page as a chat on its own: messages whose parent isn't in the page start at the top. */
+function hasLoadedParent<M extends HistoryMessage>(merge: HistoryMerge<M>, parentId: string | null) {
+  return parentId === null || hasLoadedMessage(merge, parentId);
+}
+
+function replaceItem<M extends HistoryMessage>(merge: HistoryMerge<M>, message: M, parentId: string | null) {
+  merge.replacementsById.set(message.id, { message, parentId });
+  merge.parentById.set(message.id, parentId);
+}
+
+function mergeIncomingMessages<M extends HistoryMessage>(merge: HistoryMerge<M>, incoming: HistoryItem<M>[]) {
+  let pending = incoming.filter((item) => item.message?.id);
+  let attachedAny = true;
+  while (pending.length && attachedAny) {
+    attachedAny = false;
+    const waitingForParent: HistoryItem<M>[] = [];
+    for (const item of pending) {
+      const id = item.message.id;
+      const reportedParentId = item.parentId ?? null;
+      const existing = merge.currentById.get(id);
+      const parentIsLoaded = hasLoadedParent(merge, reportedParentId);
+      const parentIsArriving = reportedParentId !== null && merge.incomingIds.has(reportedParentId);
+      if (!parentIsLoaded && parentIsArriving && reportedParentId !== id) {
+        waitingForParent.push(item);
+        continue;
+      }
+      let resolvedParentId = reportedParentId;
+      if (!parentIsLoaded) resolvedParentId = existing ? existing.parentId : null;
+      if (!existing) {
+        merge.addedIds.add(id);
+        replaceItem(merge, item.message, resolvedParentId);
+      } else if (!merge.same(existing.message, item.message) || existing.parentId !== resolvedParentId) {
+        replaceItem(merge, item.message, resolvedParentId);
+      }
+      attachedAny = true;
+    }
+    pending = waitingForParent;
+  }
+}
+
+function isAncestor(parentById: Map<string, string | null>, ancestorId: string, descendantId: string) {
+  const maxParentHops = 10_000;
+  let id: string | null | undefined = descendantId;
+  for (let hops = 0; id && hops < maxParentHops; hops++) {
+    if (id === ancestorId) return true;
+    id = parentById.get(id);
+  }
+  return false;
+}
+
+function restoreLoadedParents<M extends HistoryMessage>(merge: HistoryMerge<M>, current: HistoryItem<M>[], realParents: MergeOptions["realParents"]) {
+  for (const item of current) {
+    const id = item.message.id;
+    const replacement = merge.replacementsById.get(id);
+    if ((replacement?.parentId ?? item.parentId) !== null) continue;
+    const reportedParentId = realParents.get(id);
+    if (!reportedParentId || reportedParentId === id || !hasLoadedParent(merge, reportedParentId)) continue;
+    if (isAncestor(merge.parentById, id, reportedParentId)) continue;
+    replaceItem(merge, replacement?.message ?? item.message, reportedParentId);
+  }
+}
+
+function selectMergedHead<M extends HistoryMessage>(merge: HistoryMerge<M>, currentHead: string | null, options: MergeOptions) {
+  const serverHead = options.serverHead && hasLoadedMessage(merge, options.serverHead) ? options.serverHead : null;
+  if (!options.keepHead && serverHead) {
+    if (!currentHead) return serverHead;
+    if (serverHead !== currentHead && isAncestor(merge.parentById, currentHead, serverHead)) return serverHead;
+  }
+  return currentHead || [...merge.addedIds].at(-1) || null;
+}
+
+export function planMerge<M extends HistoryMessage>(current: HistoryRepository<M>, incoming: HistoryItem<M>[], options: MergeOptions) {
+  const merge: HistoryMerge<M> = {
+    currentById: new Map(current.messages.map((item) => [item.message.id, item])),
+    incomingIds: new Set(incoming.map((item) => item.message.id)),
+    parentById: new Map(current.messages.map((item) => [item.message.id, item.parentId])),
+    addedIds: new Set(),
+    replacementsById: new Map(),
+    same: options.same ?? sameMessage,
+  };
+  mergeIncomingMessages(merge, incoming);
+  restoreLoadedParents(merge, current.messages, options.realParents);
+
+  const currentHead = current.headId ?? current.messages.at(-1)?.message.id ?? null;
+  const headId = selectMergedHead(merge, currentHead, options);
+  if (!merge.replacementsById.size && headId === currentHead) return null;
+
+  const connected = !current.messages.length || incoming.some((item) =>
+    item.parentId === null || merge.currentById.has(item.message.id) || (item.parentId !== null && merge.currentById.has(item.parentId)),
+  );
+  const messages = current.messages.map((item) => merge.replacementsById.get(item.message.id) ?? item);
+  for (const id of merge.addedIds) messages.push(merge.replacementsById.get(id)!);
+  return { headId, messages, changed: [...merge.replacementsById.keys()], connected };
+}
+
 export function rootPage<M extends HistoryMessage>(items: HistoryItem<M>[]): HistoryItem<M>[] {
   const ids = new Set(items.map((item) => item.message.id));
   return items.map((item) => (item.parentId && !ids.has(item.parentId) ? { ...item, parentId: null } : item));

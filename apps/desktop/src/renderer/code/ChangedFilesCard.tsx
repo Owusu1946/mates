@@ -8,14 +8,12 @@ import { fileTree, patchStat, totalStat, type TreeNode } from "./diffStat.logic.
 
 type ChangedFilesCardProps = {
   patchIds: string[];
-  /** Opens a file in the Diff panel; without it (coding tools off) the list is just a summary. */
   onOpenFile?: (path: string) => void;
 };
 
 const rowClass =
   "group flex h-7 w-full items-center gap-2 rounded-md pe-2 text-left outline-none transition-colors hover:bg-hover-fill focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand";
 
-/** What a turn changed, as a folder tree with counts (T3 Code's ChangedFilesTree). A file opens in the Diff panel. */
 export const ChangedFilesCard = memo(function ChangedFilesCard({ patchIds, onOpenFile }: ChangedFilesCardProps) {
   const [closed, setClosed] = useState<string[]>([]);
   const files = patchIds.flatMap((id) => (PATCHES[id] ? [patchStat(PATCHES[id].path, PATCHES[id].patch)] : []));

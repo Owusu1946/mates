@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CommandExitError, GuestUnresponsiveError, NotFoundError, RateLimitError, ServiceBusyError } from "e2b";
 
-/** A fake E2B: records commands, answers them from `replies`, and lets each test script the API. */
 const fake = vi.hoisted(() => ({
   commands: [] as string[],
   replies: [] as [RegExp, { exitCode: number; stdout: string; stderr: string }][],
@@ -23,7 +22,6 @@ vi.mock("e2b", async (importOriginal) => {
 
 const { createDesktopSandbox, desktopError, desktopState, expireLiveUrl, keyCombo, liveUrl, liveViewUrl, livePassword, run, sandboxIdempotencyKey, shellQuote, startDesktop, stopDesktop, wrap, xdotoolKey } = await import("./e2b.js");
 
-/** A connected sandbox whose commands answer from fake.replies (exit 0 and no output otherwise). */
 function sandbox() {
   return {
     sandboxId: "sbx1",
@@ -227,7 +225,6 @@ describe("creating a desktop", () => {
   it("builds a key E2B accepts from a Clerk id with capitals", () => {
     const key = sandboxIdempotencyKey("user_3MMWYVm8nGUI2El8FlgNlCMvRxE", 1_764_000_000_000);
     expect(key).toMatch(VALID);
-    // The last 24 characters of the id, as before, now lowercased.
     expect(key).toBe(`mates-wyvm8ngui2el8flgnlcmvrxe-${(1_764_000_000_000).toString(36)}`);
   });
 
@@ -262,7 +259,6 @@ describe("setup", () => {
     for (const error of [status(400, "400: Timeout cannot be greater than 1 hours"), status(404, "404: template 'x' not found"), new AuthenticationError("Unauthorized")]) {
       expect(desktopError(error)).toMatch(/isn't set up right on our side/);
     }
-    // A desktop that's gone, and a busy service, keep their own messages.
     expect(desktopError(new NotFoundError("sandbox not found"))).toMatch(/no longer exists/);
     expect(desktopError(status(500, "500: internal"))).toMatch(/had a problem/);
   });

@@ -14,7 +14,6 @@ type ShareMate = { id: string; name: string; chatId: string };
 
 const storage = Platform.OS === "ios" ? new ExtensionStorage(APP_GROUP) : null;
 
-/** Writes only the mate fields the iOS share extension needs. */
 export function writeShareMates(userId: string, mates: ShareMate[]) {
   if (Platform.OS !== "ios") return;
   try {
@@ -27,7 +26,6 @@ export function writeShareMates(userId: string, mates: ShareMate[]) {
   }
 }
 
-/** Remove account-specific data from the shared container after sign-out. */
 export function clearShareContext() {
   if (!storage) return;
   try {
@@ -36,7 +34,7 @@ export function clearShareContext() {
       try {
         const path = (JSON.parse(pending) as { filePath?: unknown }).filePath;
         if (typeof path === "string") new File(`file://${path}`).delete();
-      } catch { /* A malformed entry must not prevent sign-out cleanup. */ }
+      } catch {   }
     }
     storage.remove(PENDING_KEY);
     storage.remove(MATES_KEY);

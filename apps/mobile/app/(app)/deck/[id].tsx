@@ -12,7 +12,6 @@ import { deckBusy, deckKey, shareDeck, useDeck, type DeckView } from "../../../s
 import { haptic } from "../../../src/haptics";
 import { useTheme } from "../../../src/theme/provider";
 
-/** A deck full screen: swipe through the slides with their notes, change one, undo, or share it. */
 export default function DeckScreen() {
   const { id, slide } = useLocalSearchParams<{ id: string; slide?: string }>();
   const { colors } = useTheme();
@@ -30,7 +29,6 @@ export default function DeckScreen() {
   const list = useRef<FlatList>(null);
   const slideWidth = width - 32;
 
-  // Opening a deck is something read, for habit learning; once per visit.
   const reported = useRef(false);
   useEffect(() => {
     if (!deck || reported.current) return;
@@ -38,7 +36,6 @@ export default function DeckScreen() {
     reportRead(getToken, { type: "deck", ref: deck.id, label: deck.title });
   }, [deck, getToken]);
 
-  // Keep the current slide in range when an edit or undo changes how many there are.
   useEffect(() => {
     if (deck && index > deck.slides.length - 1) setIndex(Math.max(0, deck.slides.length - 1));
   }, [deck, index]);
@@ -198,7 +195,6 @@ export default function DeckScreen() {
   );
 }
 
-/** A quiet round icon button: the viewer's only button style. */
 function RoundButton({ icon, label, size = 36, disabled, loading, onPress, colors }: { icon: "close" | "share" | "undo"; label: string; size?: number; disabled?: boolean; loading?: boolean; onPress: () => void; colors: ReturnType<typeof useTheme>["colors"] }) {
   return (
     <Pressable

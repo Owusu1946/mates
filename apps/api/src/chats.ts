@@ -35,7 +35,6 @@ export type SavedMessage = z.infer<typeof savedMessageSchema>;
 
 export type CollaboratorRow = { mateId: string; position: number; removedAt: Date | null };
 
-/** Which mentions to persist. A removal newer than the message wins over this run. */
 export function collaboratorAttachPlan(input: {
   requestedIds: string[];
   primaryId: string;
@@ -61,26 +60,17 @@ export function collaboratorAttachPlan(input: {
   return { insert, revive };
 }
 
-/** Whether an attach write may still clear or skip a removal, using the row's current timestamp rather than the one read earlier. */
 export function mayApplyAttach(currentRemovedAt: Date | null, sentAt: Date | null) {
   if (currentRemovedAt === null) return true;
   return sentAt !== null && currentRemovedAt.getTime() <= sentAt.getTime();
 }
 
-/** The newest leaf, not the newest row: rows saved with a skewed clock can sort a reply before its question. */
 export function headOf(nodes: { id: string; parentId: string | null }[]) {
   const parents = new Set(nodes.map((node) => node.parentId));
   const leaves = nodes.filter((node) => !parents.has(node.id));
   return (leaves.at(-1) ?? nodes.at(-1))?.id ?? null;
 }
 
-/**
- * Which messages make up one page of a chat, newest first. A page is the last `limit` messages on
- * the current branch, plus every branch that splits off inside that span, so the branch picker
- * still works for what's on screen: everything below the page's top message's parent. With
- * `before` (the oldest message the app has), it's the span above that, without what the app already
- * holds. `nodes` are in saved order.
- */
 export function historyPageIds(nodes: { id: string; parentId: string | null }[], options: { limit: number; before?: string | null }) {
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const children = new Map<string | null, string[]>();
@@ -124,7 +114,6 @@ export function createChatStore() {
   const owned = (userId: string, id: string) =>
     and(eq(chats.id, id), eq(chats.clerkUserId, userId));
   return {
-    /** Every chat with its mate or members and newest message; Cooper always exists. */
     async list(userId: string) {
       await ensureDefaultMate(userId);
       const rows = await getDb()
@@ -206,7 +195,6 @@ export function createChatStore() {
       await getDb().batch(writes as [(typeof writes)[number], ...(typeof writes)[number][]]);
       return { ok: true as const, mateIds };
     },
-    /** Adds owned mates to a direct chat without removing the ones already attached. */
     async attachCollaborators(userId: string, id: string, requestedMateIds: string[], sentAt: Date | null = null) {
       const chat = await this.get(userId, id);
       if (!chat || chat.kind !== "mate" || !chat.mateId) return { ok: false as const, reason: "NOT_FOUND" as const };
@@ -217,7 +205,6 @@ export function createChatStore() {
       if (ownedMates.length !== mateIds.length) return { ok: false as const, reason: "INVALID_MATES" as const };
       const existing = await getDb().select({ mateId: chatCollaborators.mateId, position: chatCollaborators.position, removedAt: chatCollaborators.removedAt }).from(chatCollaborators).where(eq(chatCollaborators.chatId, id));
       const plan = collaboratorAttachPlan({ requestedIds: mateIds, primaryId: chat.mateId, rows: existing, sentAt });
-      // The guard re-checks removed_at in the write. A removal that landed after the read does not match, so it is not cleared.
       const stillYours = sentAt
         ? or(isNull(chatCollaborators.removedAt), lte(chatCollaborators.removedAt, sentAt))
         : isNull(chatCollaborators.removedAt);
@@ -250,10 +237,6 @@ export function createChatStore() {
         message: row.message,
       }));
     },
-    /**
-     * One page of a chat (see historyPageIds): the ids and parents are read first, which is cheap,
-     * then only the page's messages in full.
-     */
     async historyPage(userId: string, id: string, options: { limit: number; before?: string | null }) {
       if (!(await this.get(userId, id))) return null;
       const nodes = await getDb()
@@ -272,7 +255,7 @@ export function createChatStore() {
       if (!(await this.get(userId, id))) return false;
       if (item.message.role === "assistant" && process.env.COOPER_BACKGROUND_ENABLED === "true") {
         const [serverOwned] = await getDb().select({ id: delegations.id }).from(delegations).where(and(eq(delegations.chatId, id), eq(delegations.assistantMessageId, item.message.id), eq(delegations.clerkUserId, userId))).limit(1);
-        if (serverOwned) return true; // A disconnected client's stale snapshot cannot overwrite worker output.
+        if (serverOwned) return true;
       }
       const text =
         item.message.role === "user"
@@ -286,7 +269,6 @@ export function createChatStore() {
           : "";
       const initialTitle =
         text.length > 42 ? `${text.slice(0, 42).trimEnd()}…` : text;
-      // Both statements commit together: a message and the drawer's updated time.
       await getDb().batch([
         getDb()
           .insert(chatMessages)

@@ -13,11 +13,6 @@ type RightPanelProps = {
   children: ReactNode;
 };
 
-/**
- * The panel beside a run (T3 Code's ChatRightPanel and RightPanelTabs): tabs on top, its left
- * edge drags to resize. CSS caps it at 70% of the window and always leaves the chat 360px; the
- * same caps clamp a drag.
- */
 export function RightPanel({ open, tabs, active, onClose, children }: RightPanelProps) {
   const { hostStyle, handleProps, dragging } = useResizable({
     storageKey: "mates.panel-width",

@@ -13,6 +13,5 @@
     "types": ["node"]
   },
   "include": ["src/**/*.ts"],
-  // The tests are plain node --test files ported from the phone.
   "exclude": ["src/**/*.test.ts"]
 }

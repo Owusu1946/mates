@@ -1,23 +1,22 @@
+import { createHash, randomUUID } from "node:crypto";
 import type { UsageSource } from "../db/schema.js";
 import { recordUsage, usdToMicros } from "./record.js";
 
-/** OpenRouter's usage block, sent on a response (or a stream's last chunk) when asked for. */
 export type OpenRouterUsage = {
-  prompt_tokens?: number;
-  completion_tokens?: number;
-  cost?: number;
-  is_byok?: boolean;
-  prompt_tokens_details?: { cached_tokens?: number };
-  cost_details?: { upstream_inference_cost?: number };
+  prompt_tokens?: number | null;
+  completion_tokens?: number | null;
+  cost?: number | null;
+  is_byok?: boolean | null;
+  prompt_tokens_details?: { cached_tokens?: number | null; cache_write_tokens?: number | null } | null;
+  completion_tokens_details?: { reasoning_tokens?: number | null } | null;
+  cost_details?: { upstream_inference_cost?: number | null } | null;
 };
 
-/** Asks OpenRouter to report what the request cost, in the response or a stream's final chunk. */
 export function metered<T extends Record<string, unknown>>(body: T): T & { usage: { include: true } } {
   return { ...body, usage: { include: true } };
 }
 
 export function readUsage(usage: OpenRouterUsage | null | undefined) {
-  // With our own provider key OpenRouter's fee is `cost` and the provider's bill is upstream.
   const usd = (usage?.cost ?? 0) + (usage?.is_byok ? (usage.cost_details?.upstream_inference_cost ?? 0) : 0);
   return {
     costMicros: usdToMicros(usd),
@@ -27,46 +26,131 @@ export function readUsage(usage: OpenRouterUsage | null | undefined) {
   };
 }
 
-export type MeterContext = { userId: string | null | undefined; source: UsageSource; ref?: string | null; key?: string };
+const nonnegative = (value: unknown): number | null => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+const tokens = (value: unknown) => Number.isInteger(value) ? nonnegative(value) : null;
 
-/** Records one OpenRouter response's cost against the person it was for. */
-export async function meterOpenRouter(context: MeterContext, model: string, usage: OpenRouterUsage | null | undefined) {
-  if (!context.userId || !usage) return;
+export function readMeasurements(usage: OpenRouterUsage | null | undefined) {
+  const routerCostUsd = nonnegative(usage?.cost);
+  const upstreamCostUsd = nonnegative(usage?.cost_details?.upstream_inference_cost);
+  const byok = typeof usage?.is_byok === "boolean" ? usage.is_byok : null;
+  return {
+    usageReported: usage != null,
+    inputTokens: tokens(usage?.prompt_tokens),
+    outputTokens: tokens(usage?.completion_tokens),
+    cacheReadTokens: tokens(usage?.prompt_tokens_details?.cached_tokens),
+    cacheWriteTokens: tokens(usage?.prompt_tokens_details?.cache_write_tokens),
+    reasoningTokens: tokens(usage?.completion_tokens_details?.reasoning_tokens),
+    byok,
+    routerCostUsd,
+    upstreamCostUsd,
+    totalCostUsd: byok === null || routerCostUsd === null || (byok === true && upstreamCostUsd === null)
+      ? null : routerCostUsd + (byok === true ? upstreamCostUsd! : 0),
+  };
+}
+
+export type MeterContext = { userId: string | null | undefined; source: UsageSource; ref?: string | null; key?: string };
+export type ModelObservation = {
+  startedAt?: number;
+  firstTokenAt?: number;
+  response?: unknown;
+  outcome?: "completed" | "interrupted";
+};
+
+const hash = (value: string | null | undefined) => value ? createHash("sha256").update(value).digest("hex") : null;
+const elapsed = (start: number | undefined, end: number | undefined) => {
+  if (start === undefined || end === undefined) return null;
+  const ms = nonnegative(end - start);
+  return ms === null ? null : Math.round(ms);
+};
+const label = (value: unknown) => typeof value === "string" && /^[a-zA-Z0-9_./:@ -]{1,160}$/.test(value) ? value : null;
+
+export function responseIdentity(response: unknown) {
+  const body = response && typeof response === "object" ? response as Record<string, unknown> : {};
+  return { resolvedModel: label(body.model), upstreamProvider: label(body.provider) };
+}
+
+export async function meterOpenRouter(context: MeterContext, model: string, usage: OpenRouterUsage | null | undefined, observation: ModelObservation = {}) {
+  if (!context.userId) return;
+  try {
+    console.info(JSON.stringify({
+      event: "openrouter_measurement",
+      version: 1,
+      attemptId: randomUUID(),
+      userHash: hash(context.userId),
+      refHash: hash(context.ref),
+      source: context.source,
+      requestedModel: model,
+      ...responseIdentity(observation.response),
+      outcome: observation.outcome ?? "completed",
+      durationMs: elapsed(observation.startedAt, performance.now()),
+      firstTokenMs: elapsed(observation.startedAt, observation.firstTokenAt),
+      ...readMeasurements(usage),
+    }));
+  } catch {
+    // Observability must not prevent recording the charge or delivering the response.
+  }
+  if (!usage) return;
   await recordUsage({ userId: context.userId, source: context.source, provider: "openrouter", model, ref: context.ref, key: context.key, ...readUsage(usage) });
 }
 
-/**
- * Passes a streamed OpenRouter response through untouched while watching for the final usage chunk,
- * then records it. For streams that go straight to a consumer rather than through our own parser.
- */
-export function meterStream(response: Response, context: MeterContext, model: string): Response {
+export function meterStream(response: Response, context: MeterContext, model: string, startedAt?: number): Response {
   if (!response.ok || !response.body || !context.userId) return response;
+  const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
   let usage: OpenRouterUsage | undefined;
+  let identity: Record<string, unknown> = {};
+  let firstTokenAt: number | undefined;
+  let finished = false;
+  let streamFailed = false;
   const scan = (final: boolean) => {
     const lines = buffer.split(/\r?\n/);
     buffer = final ? "" : (lines.pop() ?? "");
     for (const line of lines) {
-      if (!line.startsWith("data:") || !line.includes('"usage"')) continue;
+      if (!line.startsWith("data:")) continue;
       try {
-        const chunk = JSON.parse(line.slice(5).trim()) as { usage?: OpenRouterUsage };
+        const chunk = JSON.parse(line.slice(5).trim());
+        if (chunk.error) streamFailed = true;
         if (chunk.usage) usage = chunk.usage;
+        if (chunk.model) identity.model = chunk.model;
+        if (chunk.provider) identity.provider = chunk.provider;
+        const delta = chunk.choices?.[0]?.delta;
+        if (firstTokenAt === undefined && (delta?.content || delta?.tool_calls?.length)) firstTokenAt = performance.now();
       } catch {}
     }
   };
-  const body = response.body.pipeThrough(
-    new TransformStream<Uint8Array, Uint8Array>({
-      transform(chunk, controller) {
-        buffer += decoder.decode(chunk, { stream: true });
-        scan(false);
-        controller.enqueue(chunk);
-      },
-      flush() {
-        scan(true);
-        void meterOpenRouter(context, model, usage);
-      },
-    }),
-  );
+  const finish = (outcome: "completed" | "interrupted") => {
+    if (finished) return;
+    finished = true;
+    buffer += decoder.decode();
+    scan(true);
+    void meterOpenRouter(context, model, usage, { startedAt, firstTokenAt, response: identity, outcome: streamFailed ? "interrupted" : outcome });
+  };
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const { done, value } = await reader.read();
+        if (finished) return;
+        if (done) {
+          finish("completed");
+          reader.releaseLock();
+          controller.close();
+        } else {
+          buffer += decoder.decode(value, { stream: true });
+          scan(false);
+          controller.enqueue(value);
+        }
+      } catch (error) {
+        if (finished) return;
+        finish("interrupted");
+        reader.releaseLock();
+        controller.error(error);
+      }
+    },
+    async cancel(reason) {
+      finish("interrupted");
+      try { await reader.cancel(reason); } finally { reader.releaseLock(); }
+    },
+  });
   return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers });
 }

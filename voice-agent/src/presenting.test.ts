@@ -13,7 +13,6 @@ describe('presenting in a meeting', () => {
   it('hears slide cues without the mate being named, and ignores ordinary talk', () => {
     for (const cue of ['next slide', 'Next', 'go back', 'previous slide', 'slide 4', 'go to slide three', 'stop presenting', "that's enough"]) expect(isSlideCue(cue)).toBe(true);
     expect(isSlideCue('Revenue is up this month')).toBe(false);
-    // A loose match only lets the line reach the mate, which then decides; it doesn't move a slide.
     expect(isSlideCue('the next quarter looks good')).toBe(true);
   });
 

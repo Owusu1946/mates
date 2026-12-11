@@ -2,17 +2,11 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { BarSession } from "./BarSession.tsx";
 import { SummonPanel } from "./SummonPanel.tsx";
 
-/**
- * The summon bar as a floating pill: Alt+Space (⌥Space on a Mac) from any app opens it, centred
- * near the top of the screen. Escape clears the answer, then hides the bar; each clear starts a
- * fresh conversation. On a MacBook with a notch, the same panel lives in the notch instead.
- */
 export function SummonBar() {
   const [session, setSession] = useState(0);
   const [shown, setShown] = useState(0);
   const root = useRef<HTMLDivElement>(null);
 
-  // The window is as tall as what's in it.
   useLayoutEffect(() => {
     const element = root.current!;
     const observer = new ResizeObserver(() => window.mates.summon.resize(element.offsetHeight));

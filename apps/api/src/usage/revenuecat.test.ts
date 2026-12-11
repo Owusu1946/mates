@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const db = vi.hoisted(() => ({ results: [] as unknown[][], executes: [] as unknown[][], writes: [] as string[] }));
 const mocks = vi.hoisted(() => ({ apply: vi.fn(async () => ({ applied: true, plan: "starter", source: "revenuecat", recheckAt: null })), record: vi.fn(async () => {}) }));
 
-// Every query builder method returns the chain; awaiting it (or .returning()) takes the next queued result.
 const chain = (): Record<string, unknown> => {
   const take = () => Promise.resolve(db.results.shift() ?? []);
   const self: Record<string, unknown> = {};

@@ -5,13 +5,6 @@ import { getDb } from "./db/client.js";
 import { calls, decks, type MeetingInfo } from "./db/schema.js";
 import { meetingById, pageTokenMatches, sharePageUrl, startScreenshare, stopScreenshare } from "./meetings.js";
 
-/**
- * A mate presenting a deck in a meeting. The bot shares a page of ours as its screen (`/meet-share`)
- * that shows the current slide; the mate narrates from the speaker notes and moves through the
- * slides with the agent routes here. When the meeting won't let the bot share, the slides show on
- * its tile instead (`mode: "tile"`). State lives on the meeting (`calls.meeting.presentation`), so
- * the pages only have to read it.
- */
 
 export type Presentation = NonNullable<MeetingInfo["presentation"]>;
 
@@ -21,7 +14,6 @@ export class PresentError extends Error {
   }
 }
 
-// ---- The share page's token: reads this meeting's presentation, nothing else ------------------
 
 const SHARE_MS = 4 * 60 * 60_000;
 const shareKey = () => createHmac("sha256", process.env.CALL_TOKEN_SECRET ?? process.env.CLERK_SECRET_KEY ?? "").update("mates-share-token").digest();
@@ -45,7 +37,6 @@ export function verifyShareToken(token: string | undefined, callId: string, now 
   }
 }
 
-// ---- What the mate can do ---------------------------------------------------------------------
 
 const ENDED = ["ended", "failed"];
 const BUILDING = ["queued", "outlining", "writing"];
@@ -57,11 +48,9 @@ async function liveMeeting(userId: string, callId: string) {
   return call;
 }
 
-/** One field of the meeting at a time, so Recall's status updates and this never undo each other. */
 const savePresentation = (callId: string, value: Presentation | null) =>
   getDb().update(calls).set({ meeting: sql`jsonb_set(coalesce(${calls.meeting}, '{}'::jsonb), '{presentation}', ${JSON.stringify(value)}::jsonb)` }).where(eq(calls.id, callId));
 
-/** The owner's decks a mate might present: this chat's newest first, optionally matching a name. */
 export async function findDecks(userId: string, callId: string, query?: string) {
   const call = await liveMeeting(userId, callId);
   const name = query?.trim().slice(0, 80);
@@ -76,11 +65,6 @@ export async function findDecks(userId: string, callId: string, query?: string) 
 
 const slideTitle = (slide: object) => ("title" in slide && typeof slide.title === "string" ? slide.title : "");
 
-/**
- * Shows a slide (1-based) of one of the owner's decks. The first time, the bot starts sharing its
- * screen; if the meeting refuses, the slides go on its tile instead. Returns what the mate needs to
- * narrate: the slide's title and speaker notes, and where it is in the deck.
- */
 export async function present(userId: string, callId: string, input: { deckId: string; slide: number }) {
   const call = await liveMeeting(userId, callId);
   if (!z.string().uuid().safeParse(input.deckId).success) throw new PresentError("NOT_FOUND", "That deck wasn’t found.");
@@ -114,7 +98,6 @@ export async function present(userId: string, callId: string, input: { deckId: s
   };
 }
 
-/** Stops presenting: the screen share ends (the camera and voice carry on). */
 export async function stopPresenting(userId: string, callId: string) {
   const call = await liveMeeting(userId, callId);
   const current = call.meeting?.presentation;
@@ -124,9 +107,7 @@ export async function stopPresenting(userId: string, callId: string) {
   return { stopped: !!current };
 }
 
-// ---- What the pages read ----------------------------------------------------------------------
 
-/** The share page proves itself with the share token; the camera page (tile fallback) with its page token. */
 async function readableMeeting(callId: string, auth: { share?: string; page?: string }) {
   const call = await meetingById(callId);
   if (!call || ENDED.includes(call.status)) return null;
@@ -134,7 +115,6 @@ async function readableMeeting(callId: string, auth: { share?: string; page?: st
   return allowed ? call : null;
 }
 
-/** Polled by the pages: which deck, which slide, and how it's shown. Small, so polling stays cheap. */
 export async function presentationState(callId: string, auth: { share?: string; page?: string }) {
   const call = await readableMeeting(callId, auth);
   if (!call) return null;
@@ -142,7 +122,6 @@ export async function presentationState(callId: string, auth: { share?: string; 
   return { presentation: p ? { deckId: p.deckId, slide: p.slide, mode: p.mode, version: p.version } : null };
 }
 
-/** The deck being presented, fetched once (and again when it changes) to draw its slides. */
 export async function presentationDeck(callId: string, auth: { share?: string; page?: string }) {
   const call = await readableMeeting(callId, auth);
   const p = call?.meeting?.presentation;

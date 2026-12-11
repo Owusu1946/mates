@@ -14,16 +14,10 @@ import { ShimmerText } from "./shimmer-text";
 
 type Slot = { start: string; end: string; reason: string };
 
-/** "Tue 25 Nov · 12:30" in this phone's own timezone. */
 const slotDay = (iso: string) => new Date(iso).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
 const slotTime = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 const duration = (minutes: number) => (minutes % 60 === 0 ? `${minutes / 60}h` : minutes > 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${minutes} min`);
 
-/**
- * A request between your mate and a friend's, kept live while it waits. Sent: what you asked, told
- * or proposed, and the answer or booking when it lands. Received: the question with your mate's
- * draft to send as is, edit or pass on; three times to pick from; or an update from a friend's mate.
- */
 export function FriendRequestCard({ state }: { state: WorkflowCard }) {
   const { colors } = useTheme();
   const { getToken, userId } = useAuth();
@@ -36,7 +30,6 @@ export function FriendRequestCard({ state }: { state: WorkflowCard }) {
     initialData: state,
     queryFn: async () => (await runRequest<{ card: WorkflowCard }>(getToken, `requests/${initial!.id}`)).card,
     refetchInterval: (query) => (query.state.data?.friendRequest?.status === "waiting" ? 3_000 : false),
-    // An answered request never changes, so a card scrolled back into view doesn't fetch it again.
     staleTime: (query) => (query.state.data?.friendRequest?.status === "waiting" ? 0 : Infinity),
   });
   const card = live.data ?? state;

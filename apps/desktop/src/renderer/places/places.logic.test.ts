@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { checkInvite, dayLabel, grantSummary, groupActivity, nextRun, scheduleText, timeAgo } from "./places.logic.ts";
 
-// Tuesday 24 November 2026, 10:00 local time.
 const now = new Date(2026, 10, 24, 10, 0).getTime();
 const minutesAgo = (minutes: number) => now - minutes * 60_000;
 
@@ -49,12 +48,9 @@ test("what a friend's mate may do, in one line", () => {
   assert.equal(grantSummary({ freeTime: true, updates: true, answers: true }), "Can see when you're free, pass on updates and get answers from your mate");
 });
 
-test("inviting by email catches the cases the phone does", () => {
-  const people = { me: "ama@mates.app", friends: ["efua@mail.com"], asked: ["kojo@mail.com"], onMates: ["nana@mail.com"] };
-  assert.equal(checkInvite("nope", people), "invalid");
-  assert.equal(checkInvite("AMA@mates.app", people), "yourself");
-  assert.equal(checkInvite("efua@mail.com", people), "friends");
-  assert.equal(checkInvite("kojo@mail.com", people), "asked");
-  assert.equal(checkInvite("nana@mail.com", people), "ok");
-  assert.equal(checkInvite("someone@new.com", people), "notOnMates");
+test("an invite is checked here only for what the API needn't be asked", () => {
+  assert.equal(checkInvite("nope", "ama@mates.app"), "invalid");
+  assert.equal(checkInvite("AMA@mates.app", "ama@mates.app"), "yourself");
+  assert.equal(checkInvite(" someone@new.com ", "ama@mates.app"), null);
+  assert.equal(checkInvite("someone@new.com", ""), null);
 });

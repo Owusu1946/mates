@@ -15,36 +15,23 @@ import { ReplyQuote } from "./ReplyQuote.tsx";
 
 type MessageRowProps = {
   message: Message;
-  /** The mate who wrote it; none for your own messages. */
   mate?: Mate;
-  /** Name the mate above its words: in groups, when the speaker changes. */
   showAuthor: boolean;
   onAnswer: (messageId: string, state: "allowed" | "skipped") => void;
-  /** A card's new state, for cards that change (a plan running, a routine paused); `index` is its place in the reply. */
   onCard?: (messageId: string, card: Card, index: number) => void;
-  /** Answers one of its cards (by its place in the reply). */
   onCardAction?: (message: Message, index: number, action: CardAction) => void;
-  /** Copy, reply, pin and the rest. Without it (previews, a streaming reply), the row has none. */
   actions?: RowActions;
-  /** Who wrote a quoted message, for its face, name and colour. */
   mateOf?: (author: string) => Mate | undefined;
-  /** Saves an edit to your message; the mate answers again. */
   onEdit?: (message: Message, text: string) => void;
 };
 
-/**
- * A reply's cards for one place in the row, keeping each card's place in the reply: progress goes
- * above the words, everything else below, and the sources last.
- */
 function cardsIn(message: Message, place: "before" | "after") {
   const cards = (message.cards ?? (message.card ? [message.card] : [])).map((card, index) => ({ card, index }));
-  // What the mate did on the way (its steps, who it checked with) sits above the answer.
   const before = (card: Card) => card.type === "activity" || card.type === "consult";
   if (place === "before") return cards.filter(({ card }) => before(card));
   return [...cards.filter(({ card }) => !before(card) && card.type !== "sources"), ...cards.filter(({ card }) => card.type === "sources")];
 }
 
-/** Scrolls a message into view and flashes it, for quotes and pins. */
 export function jumpToMessage(id: string) {
   const element = document.getElementById(`message-${id}`);
   if (!element) return;
@@ -53,11 +40,6 @@ export function jumpToMessage(id: string) {
   setTimeout(() => delete element.dataset.flash, 1200);
 }
 
-/**
- * One message. Yours sit in a bubble on the right (T3 Code's TimelineUserMessageRow); a mate's
- * words sit plainly on the canvas. Under each, its actions. Memoised so a streaming reply
- * re-renders only its own row.
- */
 export const MessageRow = memo(function MessageRow({ message, mate, showAuthor, onAnswer, onCard, onCardAction, actions, mateOf, onEdit }: MessageRowProps) {
   const [editing, setEditing] = useState<string | null>(null);
   const mine = message.author === "me";
@@ -79,8 +61,6 @@ export const MessageRow = memo(function MessageRow({ message, mate, showAuthor, 
           <span className="h-px flex-1 bg-line" />
         </div>
       )}
-      {/* Off screen, the browser skips drawing the row (content-visibility), so long chats stay fast;
-          while being written it's always drawn, so following the newest words never jumps. */}
       <div id={`message-${message.id}`} className={`group/message message-flash -mx-2 rounded-xl px-2 ${message.live ? "" : "[content-visibility:auto] [contain-intrinsic-size:auto_6rem]"}`}>
         {mine ? (
           <div className="flex flex-col items-end gap-1.5">
@@ -146,7 +126,6 @@ export const MessageRow = memo(function MessageRow({ message, mate, showAuthor, 
             ) : (
               message.text && (
                 <div className={`max-w-[80%] rounded-2xl bg-bubble px-4 py-2.5 ${message.replyTo ? "min-w-60 pt-2" : ""} ${message.failed ? "opacity-70 ring-1 ring-danger/40" : ""}`}>
-                  {/* The quote takes the bubble's width without widening it; the message sets the size. */}
                   {message.replyTo && (
                     <div className="mb-1 w-0 min-w-full">
                       <ReplyQuote
@@ -157,7 +136,7 @@ export const MessageRow = memo(function MessageRow({ message, mate, showAuthor, 
                       />
                     </div>
                   )}
-                  <p className="leading-relaxed wrap-anywhere whitespace-pre-wrap select-text">{message.text}</p>
+                  <MarkdownText text={message.text} breaks />
                 </div>
               )
             )}
@@ -187,7 +166,6 @@ export const MessageRow = memo(function MessageRow({ message, mate, showAuthor, 
                 {mate.name}
               </div>
             )}
-            {/* What it's doing comes first, then its words, then what it needs or found, sources last. */}
             {cardsIn(message, "before").map(({ card, index }) => (
               <MessageCard key={index} card={card} authorId={message.author} onAnswer={(state) => onAnswer(message.id, state)} onChange={(next) => onCard?.(message.id, next, index)} onAction={(action) => onCardAction?.(message, index, action)} status={message.cardStatuses?.[index]} />
             ))}
@@ -208,7 +186,6 @@ export const MessageRow = memo(function MessageRow({ message, mate, showAuthor, 
   );
 }, sameRow);
 
-/** Rows get a fresh `actions` object each render; what matters is what's in it. */
 function sameRow(before: MessageRowProps, after: MessageRowProps) {
   const a = before.actions;
   const b = after.actions;

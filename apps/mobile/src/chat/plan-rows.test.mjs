@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { doneHeadline, planRows, withoutOwnZone } from "./plan-rows.ts";
+import { doneHeadline, planRows, withoutOwnZone, receiptControls, receiptStatus } from "./plan-rows.ts";
 
 const action = (id, over = {}) => ({ id, title: "Created an event", kind: "app", app: "Google Calendar", details: [], status: "done", ...over });
 const event = (id, when) => action(id, { details: [{ label: "When", value: when }] });
@@ -39,7 +39,25 @@ test("the timezone stays when it isn't the person's own", () => {
 });
 
 test("the headline counts what got done", () => {
-  assert.equal(doneHeadline([action("a"), action("b")]), "Did 2 things");
-  assert.equal(doneHeadline([action("a"), action("b", { status: "failed" })]), "Did 1 of 2 things");
-  assert.equal(doneHeadline([action("a")]), "Did 1 thing");
+  assert.equal(doneHeadline([action("a"), action("b")]), "2 actions completed");
+  assert.equal(doneHeadline([action("a"), action("b", { status: "failed" })]), "1 action completed · 1 not confirmed");
+  assert.equal(doneHeadline([action("a")]), "1 action completed");
+});
+
+test("failed and unconfirmed receipts cannot expose success controls", () => {
+  const done = action("a", { links: [{ label: "Open", url: "https://example.test/event" }], undo: { kind: "app", id: "undo", expiresAt: "2030-12-07T09:00:00Z" } });
+  assert.equal(receiptControls(done, 0).undoable, true);
+  assert.deepEqual(receiptControls({ ...done, verification: "unconfirmed" }, 0), { links: [], undoable: false });
+  assert.equal(receiptStatus({ ...done, verification: "unconfirmed" }), "Not confirmed");
+  assert.equal(doneHeadline([{ ...done, verification: "unconfirmed" }]), "No actions completed · 1 not confirmed");
+});
+test("Undo expires and unsafe links are omitted without hiding supported links", () => {
+  const done = action("a", { links: [{ label: "Open", url: "https://example.test/event" }, { label: "Unsafe", url: "javascript:bad" }], undo: { kind: "app", id: "undo", expiresAt: "2030-12-07T09:00:00Z" } });
+  assert.equal(receiptControls(done, Date.parse("2030-12-08T00:00:00Z")).undoable, false);
+  assert.equal(receiptControls(done, 0).links.length, 1);
+  assert.equal(receiptControls({ ...done, undo: { ...done.undo, expiresAt: "invalid" } }, 0).undoable, false);
+});
+test("requested details retain their qualifier and all-skipped work has no success headline", () => {
+  assert.equal(planRows([action("a", { details: [{ label: "Requested time", value: "Tomorrow at 9" }] })], { group: false })[0].secondary, "Requested time: Tomorrow at 9");
+  assert.equal(doneHeadline([action("a", { status: "skipped" })]), "No actions completed · 1 skipped");
 });

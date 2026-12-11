@@ -14,19 +14,11 @@ const hostOf = (url: string) => {
   }
 };
 
-/** An open dialog draws under the page (a native view is always on top), so the page steps aside while one is up. */
 const dialogOpen = () => document.querySelector('[role="dialog"], [role="alertdialog"]') !== null;
 
-/**
- * A web page beside the chat, opened from a citation or a source: back, forward, reload, the page's
- * title and site, and Open in browser. The page itself is a sandboxed view the app lays over the
- * space below the toolbar (main/window/DesktopPageView.ts); this keeps it on that space as the
- * panel slides open or is resized, and hides it when the panel goes or a dialog opens.
- */
 export function PagePanel({ url }: { url: string }) {
   const space = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<PageState>({ url, title: "", loading: true, canGoBack: false, canGoForward: false });
-  // A page that failed steps aside for the panel's own message; read when placing.
   const failed = useRef(false);
   const place = useRef(() => {});
 
@@ -51,7 +43,6 @@ export function PagePanel({ url }: { url: string }) {
     placeNow();
     const resized = new ResizeObserver(placeNow);
     resized.observe(element);
-    // Dialogs and popovers mount straight into the page's body.
     const dialogs = new MutationObserver(placeNow);
     dialogs.observe(document.body, { childList: true });
     window.addEventListener("resize", placeNow);

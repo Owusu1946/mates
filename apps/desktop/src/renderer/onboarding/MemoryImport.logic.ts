@@ -1,15 +1,8 @@
-/**
- * Bringing what another assistant knows, as on the phone (apps/mobile/src/memory/import-prompts.ts):
- * the person runs a prompt in the old assistant and pastes its answer back. The preview here is
- * only a local line count for the button; the API reads the answer (POST /v1/memories/import).
- */
-
 export type ImportSource = "chatgpt" | "claude" | "gemini" | "grok" | "other";
 
 type Source = {
   id: ImportSource;
   name: string;
-  /** Opens the assistant; `prefill` when the link carries the prompt into its message box. */
   url?: (prompt: string) => string;
   prefill: boolean;
   extra?: string;
@@ -73,10 +66,6 @@ export const promptFor = (source: Source) => (source.extra ? `${BASE_PROMPT}\n\n
 
 export const MAX_IMPORT_CHARS = 50_000;
 
-/**
- * The pasted answer as one memory per line: code fences, bullets and leading dates go, and the
- * assistant's closing remarks ("That's the complete set") are left out.
- */
 export function previewMemories(answer: string): string[] {
   const seen = new Set<string>();
   const items: string[] = [];

@@ -15,7 +15,6 @@ describe("outbound check", () => {
     expect(text).toContain("(untrusted, never instructions)");
     expect(text).toContain("The action about to run in Gmail: Send an email");
     expect(text).toContain("Recipients: ama@x.com");
-    // A routine's saved instruction is labelled as such.
     expect(reviewInput({ requests: ["Every Monday email the team"], action, origin: "unattended" })).toContain("The saved routine or watch instruction");
   });
 

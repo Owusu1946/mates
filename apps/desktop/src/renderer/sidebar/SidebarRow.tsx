@@ -7,19 +7,12 @@ type SidebarRowProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children">
   leading: ReactNode;
   label: string;
   selected?: boolean;
-  /** Quiet text on the right: a time, a count, where a repo lives. */
   meta?: ReactNode;
   unread?: boolean;
-  /** The Ctrl/⌘ number, shown while the key is held. */
   jump?: number | null;
-  /** A row under another, like a run under its repo: indented past the parent's icon. */
   nested?: boolean;
 };
 
-/**
- * One sidebar row, T3 Code's SidebarThreadRow: h-8, text-sm, a soft fill on hover and when
- * selected. While Ctrl/⌘ is held the right side swaps to the row's jump number.
- */
 export function SidebarRow({ ref, leading, label, selected = false, meta, unread = false, jump = null, nested = false, className: _className, ...rest }: SidebarRowProps) {
   return (
     <button

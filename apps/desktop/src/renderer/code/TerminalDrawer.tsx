@@ -14,11 +14,6 @@ type TerminalDrawerProps = {
   onClose: () => void;
 };
 
-/**
- * The run's terminals in a drawer under the timeline (T3 Code's ThreadTerminalDrawer): a tab
- * each, its top edge drags, and its height leaves room for the thread header and composer. Every
- * terminal stays mounted so switching tabs keeps its scrollback.
- */
 export function TerminalDrawer({ open, terminals, output, onClose }: TerminalDrawerProps) {
   const [active, setActive] = useState(terminals[0]?.id ?? "");
   const { hostStyle, handleProps, dragging } = useResizable({

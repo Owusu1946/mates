@@ -1,4 +1,4 @@
-import { SvgXml } from "react-native-svg";
+import { SVG } from "@mhaadi/svg/react-native";
 import type { ColorValue } from "react-native";
 export type SocialProvider = "google" | "apple" | "facebook" | "microsoft";
 const XML: Record<SocialProvider, string> = {
@@ -7,4 +7,6 @@ const XML: Record<SocialProvider, string> = {
   facebook: '<svg viewBox="0 0 24 24"><path fill="#1877F2" d="M24 12a12 12 0 1 0-13.88 11.86v-8.4H7.08V12h3.04V9.36c0-3 1.79-4.66 4.52-4.66 1.31 0 2.68.24 2.68.24v2.95h-1.51c-1.49 0-1.95.92-1.95 1.87V12h3.32l-.53 3.46h-2.79v8.4A12 12 0 0 0 24 12Z"/></svg>',
   microsoft: '<svg viewBox="0 0 24 24"><path fill="#f25022" d="M2 2h9.5v9.5H2z"/><path fill="#7fba00" d="M12.5 2H22v9.5h-9.5z"/><path fill="#00a4ef" d="M2 12.5h9.5V22H2z"/><path fill="#ffb900" d="M12.5 12.5H22V22h-9.5z"/></svg>',
 };
-export function SocialIcon({ provider, size = 20, color }: { provider: SocialProvider; size?: number; color?: ColorValue }) { return <SvgXml xml={XML[provider]} width={size} height={size} color={color as string | undefined} />; }
+export function SocialIcon({ provider, size = 20, color,
+}: { provider: SocialProvider; size?: number; color?: ColorValue;
+}) { return <SVG src={XML[provider]} width={size} height={size} color={color as string | undefined} />; }

@@ -3,9 +3,7 @@ import { getDb } from "./db/client.js";
 import { slackInstalls, slackLinks, type mates } from "./db/schema.js";
 import { decryptToken, encryptToken, signState, slackConfigured, verifyState } from "./slack-security.js";
 
-/** The bot's permissions; kept in step with slack/manifest.json. */
 const BOT_SCOPES = ["app_mentions:read", "channels:history", "chat:write", "chat:write.customize", "commands", "files:read", "groups:history", "im:history", "im:read", "im:write", "reactions:write", "users:read"];
-/** Where the mates' pictures are served (the mascot pack, in apps/web/public/mates). */
 const SITE = () => process.env.SITE_URL ?? "https://agents.askorin.app";
 
 export class SlackApiError extends Error {
@@ -14,7 +12,6 @@ export class SlackApiError extends Error {
   }
 }
 
-/** One Web API call as the bot. JSON in, JSON out; Slack reports errors as `ok: false`, not HTTP codes. */
 export async function slackApi<T = Record<string, unknown>>(token: string, method: string, body: Record<string, unknown> = {}): Promise<T> {
   const response = await fetch(`https://slack.com/api/${method}`, {
     method: "POST",
@@ -28,15 +25,12 @@ export async function slackApi<T = Record<string, unknown>>(token: string, metho
   return value as T;
 }
 
-/** How a mate appears in Slack: its own name and face, posted through the one Mates bot. */
 export const mateIdentity = (mate: Pick<typeof mates.$inferSelect, "name" | "shape" | "color">) => ({
   username: mate.name,
   icon_url: `${SITE()}/mates/${mate.shape}-${mate.color}.png`,
 });
 
-// ── Install ─────────────────────────────────────────────────────────────────────
 
-/** Slack's "Add to Slack" page, carrying who started it. Slack returns to the app's one registered redirect. */
 export function installUrl(userId: string, returnTo: string) {
   const state = signState("install", { u: userId, r: returnTo });
   const query = new URLSearchParams({ client_id: process.env.SLACK_CLIENT_ID ?? "", scope: BOT_SCOPES.join(","), state });
@@ -50,10 +44,6 @@ export const verifyInstallState = (state: string) => {
 
 type OAuthAccess = { ok: boolean; error?: string; access_token?: string; bot_user_id?: string; team?: { id: string; name: string }; authed_user?: { id: string } };
 
-/**
- * Finishes an install: swaps the code for the workspace's bot token, stores it encrypted, and links the
- * person who installed it to the Mates account that started the install.
- */
 export async function completeInstall(userId: string, code: string) {
   const response = await fetch("https://slack.com/api/oauth.v2.access", {
     method: "POST",
@@ -69,30 +59,25 @@ export async function completeInstall(userId: string, code: string) {
   return { team: access.team.name };
 }
 
-/** The workspace's install with its bot token decrypted, or null if it isn't (or no longer) installed. */
 export async function installFor(teamId: string) {
   const [row] = await getDb().select().from(slackInstalls).where(eq(slackInstalls.teamId, teamId));
   return row ? { ...row, token: decryptToken(row.botTokenEnc) } : null;
 }
 
-/** Slack told us the app was removed or its token revoked: forget the workspace (links and runs go with it). */
 export async function uninstall(teamId: string) {
   await getDb().delete(slackInstalls).where(eq(slackInstalls.teamId, teamId));
 }
 
-// ── Linking people ──────────────────────────────────────────────────────────────
 
 async function linkUser(teamId: string, slackUserId: string, clerkUserId: string) {
   await getDb().insert(slackLinks).values({ teamId, slackUserId, clerkUserId }).onConflictDoUpdate({ target: [slackLinks.teamId, slackLinks.slackUserId], set: { clerkUserId, createdAt: new Date() } });
 }
 
-/** The Mates account behind a Slack user, if they've linked one. */
 export async function linkedUser(teamId: string, slackUserId: string) {
   const [row] = await getDb().select().from(slackLinks).where(and(eq(slackLinks.teamId, teamId), eq(slackLinks.slackUserId, slackUserId)));
   return row?.clerkUserId ?? null;
 }
 
-/** A link the bot hands an unlinked Slack user; the signed-in app redeems it with `completeLink`. */
 export const linkUrl = (teamId: string, slackUserId: string) =>
   `mates://slack-link?token=${encodeURIComponent(signState("link", { t: teamId, s: slackUserId }, Date.now(), 30 * 60_000))}`;
 
@@ -107,7 +92,6 @@ export async function completeLink(clerkUserId: string, token: string) {
   return { team: install.teamName };
 }
 
-/** The workspaces this person is linked in, for the app's Connections screen. */
 export async function listLinks(clerkUserId: string) {
   return getDb()
     .select({ teamId: slackLinks.teamId, teamName: slackInstalls.teamName })

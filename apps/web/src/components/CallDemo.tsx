@@ -1,3 +1,15 @@
+import Mic01Icon from "@hugeicons/core-free-icons/Mic01Icon";
+import MicOff01Icon from "@hugeicons/core-free-icons/MicOff01Icon";
+import VolumeHighIcon from "@hugeicons/core-free-icons/VolumeHighIcon";
+import VolumeOffIcon from "@hugeicons/core-free-icons/VolumeOffIcon";
+import ClosedCaptionIcon from "@hugeicons/core-free-icons/ClosedCaptionIcon";
+import UserAdd01Icon from "@hugeicons/core-free-icons/UserAdd01Icon";
+import CallEnd01Icon from "@hugeicons/core-free-icons/CallEnd01Icon";
+import Call02Icon from "@hugeicons/core-free-icons/Call02Icon";
+import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
+import ArrowDown01Icon from "@hugeicons/core-free-icons/ArrowDown01Icon";
+import { SVG } from "@mhaadi/svg/react";
+import { iconSource } from "@muse-clone/client-core/svg";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { PolygonState } from "@muse-clone/mascot";
 import { mate, type Gradient } from "../palette";
@@ -5,14 +17,10 @@ import type { ShapeName } from "../shapes";
 import Mascot from "./Mascot";
 import "./CallDemo.css";
 
-/**
- * The app's call screen (apps/mobile/app/(app)/call.tsx), playable on the page: pick mates, start
- * a call, and the mates take turns talking with live captions while every control works. Like the
- * app today, the voices are simulated; the flow, timings and states are the app's own.
- */
 
 type Phase = "lobby" | "connecting" | "live" | "ended";
-type BotMate = { id: string; name: string; role: string; gradient: Gradient; shape?: ShapeName; lines: string[] };
+type BotMate = { id: string; name: string; role: string; gradient: Gradient; shape?: ShapeName; lines: string[];
+};
 type Member = BotMate & { joining: boolean; speaking: boolean };
 type Caption = { id: number; speaker: string; text: string };
 
@@ -21,12 +29,17 @@ const LEAD: BotMate = {
   name: "Cooper",
   role: "Companion",
   gradient: mate("amber"),
-  lines: ["Hey! I’m here. What are we planning?", "Got it. I’ll pull it together while we talk.", "Nova, can you check flights for Friday?"],
+  lines: ["Hey! I’m here. What are we planning?", "Got it. I’ll pull it together while we talk.", "Nova, can you check flights for Friday?",
+  ],
 };
 const OTHERS: BotMate[] = [
-  { id: "nova", name: "Nova", role: "Research", gradient: mate("blue"), shape: "triangle", lines: ["Three options. The 9am is the cheapest.", "Prices dropped this morning, I’ll hold that one."] },
-  { id: "ivy", name: "Ivy", role: "Planning", gradient: mate("green"), shape: "circle", lines: ["Thursday afternoon is free to pack.", "I’ll put the trip on your calendar."] },
-  { id: "sol", name: "Sol", role: "Creative", gradient: mate("teal"), lines: ["I can draft your out-of-office note.", "Here’s a warmer version of it."] },
+  { id: "nova", name: "Nova", role: "Research", gradient: mate("blue"), shape: "triangle", lines: ["Three options. The 9am is the cheapest.", "Prices dropped this morning, I’ll hold that one.",
+    ],
+  },
+  { id: "ivy", name: "Ivy", role: "Planning", gradient: mate("green"), shape: "circle", lines: ["Thursday afternoon is free to pack.", "I’ll put the trip on your calendar."],
+  },
+  { id: "sol", name: "Sol", role: "Creative", gradient: mate("teal"), lines: ["I can draft your out-of-office note.", "Here’s a warmer version of it."],
+  },
 ];
 
 const CONNECT_MS = 1800;
@@ -35,7 +48,8 @@ const SPEAK_MS = 2400;
 const AUTOSTART_MS = 3500;
 
 const duration = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-const avatarState = (m: Member, listening: boolean): PolygonState => (m.joining ? "waking" : m.speaking ? "humming" : listening ? "listening" : "idle");
+const avatarState = (m: Member, listening: boolean): PolygonState =>
+  m.joining ? "waking" : m.speaking ? "humming" : listening ? "listening" : "idle";
 const asMember = (m: BotMate, joining: boolean): Member => ({ ...m, joining, speaking: false });
 
 export default function CallDemo() {
@@ -69,11 +83,11 @@ export default function CallDemo() {
   }, []);
   useEffect(() => clearTimers, [clearTimers]);
 
-  // Only run while someone can see it.
   useEffect(() => {
     const node = root.current;
     if (!node) return;
-    const observer = new IntersectionObserver(([entry]) => setVisible(!!entry?.isIntersecting), { threshold: 0.35 });
+    const observer = new IntersectionObserver(([entry]) => setVisible(!!entry?.isIntersecting), { threshold: 0.35,
+    });
     observer.observe(node);
     return () => observer.disconnect();
   }, []);
@@ -81,7 +95,8 @@ export default function CallDemo() {
   const join = useCallback(
     (m: BotMate, delay: number) => {
       setMembers((list) => (list.some((x) => x.id === m.id) ? list : [...list, asMember(m, true)]));
-      later(delay, () => setMembers((list) => list.map((x) => (x.id === m.id ? { ...x, joining: false } : x))));
+      later(delay, () => setMembers((list) => list.map((x) => (x.id === m.id ? { ...x, joining: false } : x))),
+      );
     },
     [later],
   );
@@ -102,7 +117,6 @@ export default function CallDemo() {
     [join, later],
   );
 
-  // A visitor who just watches still sees a call: after a moment, Cooper calls with Nova along.
   useEffect(() => {
     if (!visible || phase !== "lobby" || touched.current) return;
     const id = setTimeout(() => {
@@ -113,7 +127,6 @@ export default function CallDemo() {
     return () => clearTimeout(id);
   }, [visible, phase, start]);
 
-  // The conversation: one mate speaks at a time, captions follow.
   useEffect(() => {
     if (phase !== "live" || !visible) return;
     const clock = setInterval(() => setElapsed((s) => s + 1), 1000);
@@ -124,8 +137,11 @@ export default function CallDemo() {
       const line = speaker.lines[Math.floor(turn.current / ready.length) % speaker.lines.length]!;
       turn.current++;
       setMembers((list) => list.map((m) => ({ ...m, speaking: m.id === speaker.id })));
-      setCaptions((list) => [...list.slice(-2), { id: Date.now(), speaker: speaker.name, text: line }]);
-      later(SPEAK_MS, () => setMembers((list) => list.map((m) => (m.id === speaker.id ? { ...m, speaking: false } : m))));
+      setCaptions((list) => [...list.slice(-2), { id: Date.now(), speaker: speaker.name, text: line },
+      ]);
+      later(SPEAK_MS, () => setMembers((list) => list.map((m) => (m.id === speaker.id ? { ...m, speaking: false } : m)),
+        ),
+      );
     }, TURN_MS);
     return () => {
       clearInterval(clock);
@@ -139,7 +155,8 @@ export default function CallDemo() {
   };
   const end = () => {
     clearTimers();
-    setSummary({ duration: elapsed, members: membersRef.current.map(({ joining: _j, speaking: _s, ...m }) => m) });
+    setSummary({ duration: elapsed, members: membersRef.current.map(({ joining: _j, speaking: _s, ...m }) => m),
+    });
     setMembers([]);
     setPhase("ended");
   };
@@ -179,7 +196,8 @@ export default function CallDemo() {
                     role="checkbox"
                     aria-checked={on}
                     className={`cd-chip${on ? " on" : ""}`}
-                    onClick={act(() => setInvited((list) => (on ? list.filter((x) => x !== m.id) : [...list, m.id])))}
+                    onClick={act(() => setInvited((list) => (on ? list.filter((x) => x !== m.id) : [...list, m.id])),
+                    )}
                   >
                     <Mascot size={30} state="idle" gradient={m.gradient} shape={m.shape} />
                     <span>
@@ -208,7 +226,10 @@ export default function CallDemo() {
             Calling {LEAD.name}…
           </div>
           {invited.length > 0 && (
-            <div className="cd-sub">{OTHERS.filter((m) => invited.includes(m.id)).map((m) => m.name).join(", ")} will join once you’re connected</div>
+            <div className="cd-sub">
+              {OTHERS.filter((m) => invited.includes(m.id)).map((m) => m.name).join(", ")}{" "}
+              will join once you’re connected
+            </div>
           )}
           <div className="cd-cancel">
             <Control icon="callEnd" label="Cancel" danger onClick={act(() => (clearTimers(), setMembers([]), setPhase("lobby")))} />
@@ -244,7 +265,8 @@ export default function CallDemo() {
           </div>
           <h3>Call ended</h3>
           <div className="cd-sub">
-            {duration(summary?.duration ?? 0)} · with {(summary?.members ?? [LEAD]).map((m) => m.name).join(", ")}
+            {duration(summary?.duration ?? 0)} · with{" "}
+            {(summary?.members ?? [LEAD]).map((m) => m.name).join(", ")}
           </div>
           <div className="cd-endactions">
             <button type="button" className="cd-pill prominent" onClick={act(() => (reset(), start(invited)))}>
@@ -327,7 +349,9 @@ function Live(props: {
             ))}
           </div>
         ) : (
-          <div className="cd-hint">{muted ? "You’re muted" : speaking ? `${speaking.name} is talking` : "Listening…"}</div>
+          <div className="cd-hint">
+            {muted ? "You’re muted" : speaking ? `${speaking.name} is talking` : "Listening…"}
+          </div>
         )}
       </div>
 
@@ -342,7 +366,9 @@ function Live(props: {
   );
 }
 
-function Glass({ label, onClick, children, disabled }: { label: string; onClick: () => void; children: ReactNode; disabled?: boolean }) {
+function Glass({ label, onClick, children, disabled,
+}: { label: string; onClick: () => void; children: ReactNode; disabled?: boolean;
+}) {
   return (
     <button type="button" className="cd-glass" aria-label={label} onClick={onClick} disabled={disabled}>
       {children}
@@ -350,7 +376,9 @@ function Glass({ label, onClick, children, disabled }: { label: string; onClick:
   );
 }
 
-function Control({ icon, label, onClick, active, danger, disabled }: { icon: IconName; label: string; onClick: () => void; active?: boolean; danger?: boolean; disabled?: boolean }) {
+function Control({ icon, label, onClick, active, danger, disabled,
+}: { icon: IconName; label: string; onClick: () => void; active?: boolean; danger?: boolean; disabled?: boolean;
+}) {
   return (
     <div className="cd-control">
       <button type="button" aria-label={label} aria-pressed={danger ? undefined : !!active} onClick={onClick} disabled={disabled} className={`cd-round${active ? " active" : ""}${danger ? " danger" : ""}`}>
@@ -361,36 +389,21 @@ function Control({ icon, label, onClick, active, danger, disabled }: { icon: Ico
   );
 }
 
-type IconName = "mic" | "micOff" | "speaker" | "speakerOff" | "captions" | "addUser" | "callEnd" | "call" | "close" | "chevronDown";
-const PHONE =
-  "M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z";
-const ICONS: Record<IconName, ReactNode> = {
-  mic: (
-    <>
-      <rect x="9" y="3" width="6" height="11" rx="3" />
-      <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
-    </>
-  ),
-  micOff: (
-    <>
-      <rect x="9" y="3" width="6" height="11" rx="3" />
-      <path d="M5 11a7 7 0 0 0 14 0M12 18v3M4 4l16 16" />
-    </>
-  ),
-  speaker: <path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4zM16 9a4.2 4.2 0 0 1 0 6M18.6 6.5a7.8 7.8 0 0 1 0 11" />,
-  speakerOff: <path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4zM16.5 9.5l5 5M21.5 9.5l-5 5" />,
-  captions: <path d="M5 5h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM7 11h4M13 11h4M7 15h6" />,
-  addUser: <path d="M9 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c.8-3.4 3.4-5.5 6.5-5.5s5.7 2.1 6.5 5.5M19 8v6M16 11h6" />,
-  callEnd: <path d={PHONE} transform="rotate(135 12 12)" />,
-  call: <path d={PHONE} />,
-  close: <path d="M6 6l12 12M18 6 6 18" />,
-  chevronDown: <path d="m6 9 6 6 6-6" />,
-};
+type IconName =
+  | "mic" | "micOff" | "speaker" | "speakerOff" | "captions" | "addUser" | "callEnd" | "call" | "close" | "chevronDown";
+const ICONS = {
+  mic: Mic01Icon,
+  micOff: MicOff01Icon,
+  speaker: VolumeHighIcon,
+  speakerOff: VolumeOffIcon,
+  captions: ClosedCaptionIcon,
+  addUser: UserAdd01Icon,
+  callEnd: CallEnd01Icon,
+  call: Call02Icon,
+  close: Cancel01Icon,
+  chevronDown: ArrowDown01Icon,
+} as const;
 
 function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      {ICONS[name]}
-    </svg>
-  );
+  return <SVG src={iconSource(ICONS[name])} width={size} height={size} aria-hidden="true" />;
 }

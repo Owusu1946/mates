@@ -6,7 +6,6 @@ const text = (value: string) => new TextEncoder().encode(value);
 const PDF = bytes(0x25, 0x50, 0x44, 0x46, 0x2d, 0x31);
 const ZIP = bytes(0x50, 0x4b, 0x03, 0x04, 0x14);
 
-/** A desktop whose `find` lists `files` and whose disk holds `disk`; `links` resolve elsewhere. */
 function fakeDesktop(listing: string, disk: Record<string, Uint8Array>, links: string[] = []) {
   const read: string[] = [];
   return {
@@ -43,7 +42,6 @@ describe("files from the computer", () => {
     expect(fileType("run.sh")).toBeNull();
     expect(fileType("noextension")).toBeNull();
     expect(looksLike("application/pdf", PDF)).toBe(true);
-    // A program renamed to .pdf is not a PDF.
     expect(looksLike("application/pdf", bytes(0x7f, 0x45, 0x4c, 0x46))).toBe(false);
     expect(looksLike(fileType("a.docx")!, ZIP)).toBe(true);
     expect(looksLike("text/csv", text("city,price\nMalé,450"))).toBe(true);
@@ -83,7 +81,6 @@ describe("files from the computer", () => {
       { name: "setup.sh", size: 100, skipped: "type" },
       { name: "video.png", size: MAX_FILE_BYTES + 1, skipped: "too_big" },
     ]);
-    // A file reached through a link is never read.
     expect(read).not.toContain("/home/user/Shared/link.xlsx");
   });
 

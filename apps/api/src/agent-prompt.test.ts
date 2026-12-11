@@ -31,7 +31,6 @@ describe("agent prompt cache prefix", () => {
 
   it("never treats a possible yes as trivial, since it may approve an action", () => {
     for (const reply of ["ok", "Okay", "got it", "great", "cool", "nice", "yes", "sure", "do it"]) expect(isTrivialChatMessage(reply)).toBe(false);
-    // Anything answering the mate's question keeps its tools, even a thank-you.
     expect(isTrivialChatMessage("thanks", "Want me to email Kofi the invoice?")).toBe(false);
     expect(isTrivialChatMessage("thanks", "Shall I book it? 🙂")).toBe(false);
     expect(isTrivialChatMessage("thanks", "Done. The invoice is on its way.")).toBe(true);
@@ -40,6 +39,10 @@ describe("agent prompt cache prefix", () => {
   it("selects ride tools for travel requests", () => {
     expect(isTravelRequest("How do I get from Accra to Tema?")).toBe(true);
     expect(isTravelRequest("What is on my calendar today?")).toBe(false);
+    expect(isTravelRequest("Compare courier quotes")).toBe(true);
+    expect(isTravelRequest("Send a package to Kofi")).toBe(true);
+    expect(isTravelRequest("Can you deliver flowers?")).toBe(true);
+    expect(isTravelRequest("Upgrade the npm package")).toBe(false);
   });
 
   it("keeps ride tools for the rest of a ride conversation", () => {

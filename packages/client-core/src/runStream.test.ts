@@ -33,7 +33,7 @@ test("parses replayable events across split UTF-8 and SSE frame boundaries", asy
 test("rejects malformed events and mismatched SSE cursors", async () => {
   const invalid = `id: 2\ndata: ${JSON.stringify(event(1))}\n\n`;
   await assert.rejects(async () => {
-    for await (const _ of readRunStreamEvents(streamFromBytes([new TextEncoder().encode(invalid)]))) { /* consume */ }
+    for await (const _ of readRunStreamEvents(streamFromBytes([new TextEncoder().encode(invalid)]))) {   }
   }, /invalid event/i);
 });
 

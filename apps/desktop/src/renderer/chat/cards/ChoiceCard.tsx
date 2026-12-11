@@ -4,10 +4,6 @@ import type { Card, CardStatus } from "../../data/sampleCrew.ts";
 import type { CardAction } from "./cardAnswers.logic.ts";
 import { CardAnswerLine, CardSurface } from "./CardParts.tsx";
 
-/**
- * Pick one: which account, which app. Picking carries the reply on with that option (the phone's
- * AppResponseCard); once it has, the card shows the question answered.
- */
 export function ChoiceCard({ card, onAction, status }: { card: Extract<Card, { type: "choice" }>; onAction?: (action: CardAction) => void; status?: CardStatus }) {
   const open = card.state === "open" && Boolean(onAction && card.resumeRunId);
   const pending = status && "pending" in status;

@@ -6,16 +6,8 @@ import type { Card } from "../../data/sampleCrew.ts";
 import { deckBusy, useDeck, useDeckControls, type DeckContent } from "../../remote/decks.ts";
 import { SlideView } from "./SlideView.tsx";
 
-/** What the deck is doing while it's made (the phone's decks/deck-card.tsx wording). */
 const STATUS: Record<string, string> = { queued: "Getting started", outlining: "Planning the story", writing: "Writing slides", editing: "Updating slides" };
 
-/**
- * A deck in the chat, as on the phone: the real slide as its cover. While it's being made, the
- * cover is the newest slide as each one lands, with what it's doing and a bar for slides written;
- * ready, it's the first slide. Clicking opens the viewer. The reply's card is written once, so
- * the live deck comes from the API (remote/decks.ts). Stop while it's made; save as PowerPoint
- * when it's ready.
- */
 export function DeckCard({ card: written }: { card: Extract<Card, { type: "deck" }> }) {
   const [viewing, setViewing] = useState<number | null>(null);
   const live = useDeck(written.deckId).data;
@@ -74,10 +66,6 @@ export function DeckCard({ card: written }: { card: Extract<Card, { type: "deck"
   );
 }
 
-/**
- * The deck large, as the phone's viewer: one slide at a time with ← and → (keys or buttons), where
- * you are, and every slide below to jump to. It follows the deck live while it's still being made.
- */
 function DeckViewer({ title, deck, start, onClose }: { title: string; deck: DeckContent; start: number; onClose: () => void }) {
   const [index, setIndex] = useState(start);
   const count = deck.slides.length;

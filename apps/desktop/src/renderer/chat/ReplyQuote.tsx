@@ -1,14 +1,10 @@
+import { Tooltip } from "../components/ui/Tooltip.tsx";
 import type { CSSProperties } from "react";
 import type { Mate, Quote } from "../data/sampleCrew.ts";
 import { cn } from "../lib/utils.ts";
 import { MATE_PALETTE } from "../theme/matePalette.ts";
 import { MateAvatar } from "./MateAvatar.tsx";
 
-/**
- * Who you're answering, in their own colours: their face, their name in their colour, and one
- * line of what they said. Inside your bubble once sent (clicking it goes back there), and above
- * the box while you write.
- */
 export function ReplyQuote({ quote, mate, name, onClick, className }: { quote: Quote; mate?: Mate; name: string; onClick?: () => void; className?: string }) {
   const tint = { "--tint": mate ? MATE_PALETTE[mate.color][1] : "var(--color-ink-soft)" } as CSSProperties;
   const body = (
@@ -20,9 +16,11 @@ export function ReplyQuote({ quote, mate, name, onClick, className }: { quote: Q
   );
   const shape = cn("flex min-w-0 items-center gap-1.5 text-xs leading-5", className);
   return onClick ? (
-    <button type="button" style={tint} onClick={onClick} title={quote.text} className={cn(shape, "w-full cursor-pointer rounded-md text-left outline-none hover:[&>span:last-child]:text-ink focus-visible:ring-2 focus-visible:ring-brand")}>
+    <Tooltip content={quote.text} side="top">
+      <button type="button" style={tint} onClick={onClick} className={cn(shape, "w-full cursor-pointer rounded-md text-left outline-none hover:[&>span:last-child]:text-ink focus-visible:ring-2 focus-visible:ring-brand")}>
       {body}
-    </button>
+      </button>
+    </Tooltip>
   ) : (
     <span style={tint} className={shape}>
       {body}

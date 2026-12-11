@@ -1,29 +1,27 @@
 import * as Electron from "electron";
+import { findOpenLink, parseOpenLink } from "./DesktopOpenLink.logic.ts";
+import { HIDDEN_ARG } from "./DesktopPrefs.logic.ts";
 
 export type AppControls = {
-  /** Brings the main window forward, opening it again if it was closed. */
   showMain: () => Electron.BrowserWindow;
 };
 
-/**
- * One running copy, and each system's own habits for windows. With the tray and the hidden
- * summon bar, closing the main window leaves Mates running, so the bar still opens from any app;
- * Quit in the tray or the app menu ends it. `onReady` runs once Electron is ready and before the
- * first window, so guards, menus and the tray cover it. Returns whether this is the copy that keeps
- * running, so the caller can set up what has to exist before Electron is ready.
- */
+
 export function startLifecycle({
   onReady,
   openWindow,
   quitOnClose = () => false,
+  startHidden = () => false,
+  openLink = () => {},
 }: {
   onReady: (controls: AppControls) => void;
   openWindow: () => Electron.BrowserWindow;
-  /** Settings → This computer: closing the window quits, instead of leaving Mates in the tray. */
   quitOnClose?: () => boolean;
+  startHidden?: () => boolean;
+
+  openLink?: (link: string) => void;
 }): boolean {
   if (!Electron.app.requestSingleInstanceLock()) {
-    // Another copy runs; it brings its window forward (second-instance below).
     Electron.app.quit();
     return false;
   }
@@ -47,9 +45,28 @@ export function startLifecycle({
     return mainWindow;
   };
 
-  // A second launch brings the running window forward instead of opening another app.
-  Electron.app.on("second-instance", showMain);
-  // The Dock icon on a Mac reopens the window; the hidden summon bar doesn't count as one.
+
+  let ready = false;
+  const waiting: string[] = [];
+  const takeLink = (link: string) => {
+    if (ready) openLink(link);
+    else waiting.push(link);
+  };
+
+
+
+
+  Electron.app.on("second-instance", (_event, argv) => {
+    const link = findOpenLink(argv);
+    if (link) takeLink(link);
+    else if (!argv.includes(HIDDEN_ARG)) showMain();
+  });
+
+  Electron.app.on("open-url", (event, url) => {
+    if (!parseOpenLink(url)) return;
+    event.preventDefault();
+    takeLink(url);
+  });
   Electron.app.on("activate", () => {
     if (!mainWindow) open();
   });
@@ -59,7 +76,11 @@ export function startLifecycle({
 
   void Electron.app.whenReady().then(() => {
     onReady({ showMain });
-    open();
+    if (!startHidden()) open();
+    ready = true;
+    const started = findOpenLink(process.argv);
+    for (const link of started ? [...waiting, started] : waiting) openLink(link);
+    waiting.length = 0;
   });
   return true;
 }

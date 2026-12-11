@@ -65,7 +65,6 @@ export const choiceTool = {
   },
 };
 
-/** Keep each app's evidence separate when Composio executes a mixed-app batch. */
 export function appSourceGroups(slugs: string[], value: unknown): { toolkit: string; result: unknown }[] {
   const toolkits = [...new Set(slugs.map(slug => slug.split("_")[0]!.toLowerCase()))];
   if (!slugs.length) return [];
@@ -181,7 +180,6 @@ export function groundedItems(
     };
   });
 }
-/** Extract text before truncating fallback email bodies. The client also handles historic cards. */
 function emailText(value: string | undefined) {
   return value
     ?.replace(/<!--[\s\S]*?(?:-->|$)/g, " ")
@@ -210,6 +208,7 @@ export function fallbackItems(
       string(record.subject) ??
       string(record.text) ??
       string(record.title) ??
+      (toolkit === "googlecalendar" ? string(record.summary) : undefined) ??
       string(record.name);
     if (toolkit === "gmail" && !string(record.subject)) continue;
     if (["twitter", "x"].includes(toolkit) && !string(record.text)) continue;
@@ -244,7 +243,7 @@ export function fallbackItems(
       preview: (toolkit === "gmail" ? emailText(preview) : preview)?.slice(0, 700),
       subtitle,
       metrics,
-      url: string(record.url) ?? string(record.html_url),
+      url: string(record.url) ?? string(record.html_url) ?? (toolkit === "googlecalendar" ? string(record.htmlLink) : undefined),
     });
     if (items.length === 5) break;
   }

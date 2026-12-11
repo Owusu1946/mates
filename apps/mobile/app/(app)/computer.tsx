@@ -14,7 +14,6 @@ import { NEEDS_YOU, useComputer, type ComputerKey } from "../../src/computer/use
 import { haptic } from "../../src/haptics";
 import { useTheme } from "../../src/theme/provider";
 
-/** The desktop is 4:3 (1024×768). */
 const RATIO = 3 / 4;
 const KEYS: { key: ComputerKey; label: string }[] = [
   { key: "Enter", label: "Enter" }, { key: "Tab", label: "Tab" }, { key: "Backspace", label: "⌫" }, { key: "Escape", label: "Esc" },
@@ -23,11 +22,6 @@ const KEYS: { key: ComputerKey; label: string }[] = [
 
 const message = (error: unknown) => (error instanceof Error ? error.message : "Try again.");
 
-/**
- * The mates' computer, full screen: turn it on, watch it live, use it yourself, take the mouse from
- * a mate and hand it back. One computer per person, shared by all their mates, so this screen isn't
- * tied to a chat.
- */
 export default function ComputerScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -44,7 +38,6 @@ export default function ComputerScreen() {
   const goal = view?.goal ?? null;
   const mate = computer.driver?.name ?? "Your mate";
 
-  // A small tap when it comes on, so you can look away while it starts.
   const previous = useRef(state);
   useEffect(() => {
     if (previous.current === "starting" && state === "on") haptic.success();
@@ -118,7 +111,6 @@ export default function ComputerScreen() {
           {!computer.available && !computer.loading ? (
             <Placeholder title="The computer comes with Pro and Max" body="A desktop of your own in the cloud, with Chrome, documents and files. Your mates use it for you, and you can too." />
           ) : on && theater ? (
-            // One stream at a time: two viewers on one desktop can bump each other off.
             <Placeholder title="Showing full screen" body="Close full screen to come back here." />
           ) : on ? (
             <LiveView url={view?.liveUrl ?? null} interactive={computer.userHasControl} height={stageHeight - (computer.userHasControl ? 4 : 0)} onStale={() => void computer.refresh()} />
@@ -190,7 +182,6 @@ export default function ComputerScreen() {
   );
 }
 
-/** Off: one big button. */
 function PowerOn({ onPress, busy }: { onPress: () => void; busy: boolean }) {
   return (
     <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 14, paddingHorizontal: 24 }}>
@@ -221,7 +212,6 @@ const BOOT_STEPS = [
   { at: 45, label: "Almost there" },
 ];
 
-/** Starting: a breathing ring, what it's doing, and how long it's been, so the wait feels short and honest. */
 function Boot({ since, setup }: { since: string | null; setup: boolean }) {
   const reducedMotion = useReducedMotion();
   const pulse = useSharedValue(0);
@@ -264,7 +254,6 @@ function Placeholder({ title, body, spinner, children }: { title: string; body: 
   );
 }
 
-/** A mate is waiting on you: approve, sign in, or answer, right here. */
 function Waiting({ goalId, kind, question, onTakeOver, userHasControl }: {
   goalId: string; kind: "login" | "approval" | "question" | "user_control" | null; question: string | null; onTakeOver: () => void; userHasControl: boolean;
 }) {
@@ -322,7 +311,6 @@ function Waiting({ goalId, kind, question, onTakeOver, userHasControl }: {
   );
 }
 
-/** Typing into the computer: straight to the focused field, never saved or shown to a mate. */
 function Keyboard({ privateByDefault, type }: { privateByDefault: boolean; type: (input: { text?: string; key?: ComputerKey }) => Promise<unknown> }) {
   const { colors } = useTheme();
   const [text, setText] = useState("");
@@ -379,14 +367,9 @@ function Keyboard({ privateByDefault, type }: { privateByDefault: boolean; type:
   );
 }
 
-/**
- * The screen as big as the phone allows: turned on its side across the whole display, without
- * needing the app itself to rotate. Touches still land in the right place.
- */
 function Theater({ url, interactive, onClose, onStale, caption }: { url: string | null; interactive: boolean; onClose: () => void; onStale: () => void; caption: string | null }) {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  // Sideways, the phone's height is the stage's width; fit 4:3 inside it.
   const long = height - insets.top - insets.bottom;
   const stageWidth = Math.min(long, Math.round(width / RATIO));
   const stageHeight = Math.round(stageWidth * RATIO);

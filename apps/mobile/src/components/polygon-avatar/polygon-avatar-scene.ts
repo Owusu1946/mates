@@ -31,10 +31,6 @@ const el = (tag: string, attrs: Record<string, string | undefined> = {}, childre
   return node;
 };
 
-/**
- * The same tree the web component renders, built from mock nodes so the shared engine can
- * draw into it on native. Keep the structure in step with PolygonAvatar's JSX.
- */
 export function createPolygonAvatarScene(uid: string, options: PolygonSceneOptions = {}): PolygonScene {
   const {
     shape = SHAPE,
@@ -88,7 +84,6 @@ export function createPolygonAvatarScene(uid: string, options: PolygonSceneOptio
     ]),
   ]);
 
-  // The engine is typed against DOM nodes; the mock implements the subset it touches.
   const layers = {
     eye0, eye1, mouth, bodyGroup, bodyContent, trailLayer, trailFrontLayer,
     confettiLayer, glyphLayer, overlayLayer, dotsLayer, faceLayer,

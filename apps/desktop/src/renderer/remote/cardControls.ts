@@ -5,15 +5,9 @@ import { isConnectUrl } from "../chat/cards/cardAnswers.logic.ts";
 import { apiFetch, ensureOk, type GetToken } from "../lib/api.ts";
 import { platform } from "../platform.ts";
 
-/**
- * What a card does straight through the API, without the reply carrying on: undoing what a plan
- * did, connecting an app, pausing a routine or a watch, taking back a memory. Each resolves on the
- * card itself, which says how it went.
- */
 
 type Undo = { kind: "app" | "reminder"; id: string };
 
-/** Undoing a plan's done actions (POST /v1/undo/:id, or /v1/reminders/:id/cancel for a reminder), per action. */
 export function usePlanUndo() {
   const { getToken } = useAuth();
   const [state, setState] = useState<Record<string, "busy" | "done">>({});
@@ -36,17 +30,9 @@ export function usePlanUndo() {
   return { state, error, run };
 }
 
-/** How often a connection in progress is checked, as the phone does; coming back to the window checks at once. */
 const CHECK_MS = 3500;
-/** Giving up waiting after this long; Connect starts again. */
 const GIVE_UP_MS = 10 * 60_000;
 
-/**
- * Connecting an app the way the phone does (app-connection.tsx): the API gives a sign-in link
- * (POST /v1/apps/:slug/connect, coming back to mates://app/connected), it opens in your browser,
- * and the app is checked (GET /v1/apps/:slug) until it's connected, you give up, or it's been too
- * long. Resolves with "connected", "cancelled", or why it couldn't.
- */
 export async function connectApp(getToken: GetToken, slug: string, signal: AbortSignal): Promise<"connected" | "cancelled" | string> {
   let popup: Window | null = null;
   try {
@@ -86,7 +72,6 @@ export async function connectApp(getToken: GetToken, slug: string, signal: Abort
   }
 }
 
-/** Waits `ms`, or until the window has focus again (you're back from the browser), or until cancelled. */
 function waitOrFocus(ms: number, signal: AbortSignal) {
   return new Promise<void>((resolve) => {
     const done = () => {
@@ -104,11 +89,6 @@ function waitOrFocus(ms: number, signal: AbortSignal) {
 type RoutineRow = { id: string; version: number; status: string; nextRunAt?: string | null };
 type WatchState = { watchId: string; version: number; status: string; lastNote: string | null; lastCheckedAt: string | null };
 
-/**
- * A routine set up in chat, kept current from your schedules (GET /v1/schedules, as the phone
- * polls it), and paused, resumed or cancelled through its control (POST /v1/schedules/:id/control
- * with the version it's at, so a change made elsewhere isn't overwritten).
- */
 export function useRoutine(routineId: string | undefined) {
   const { userId, getToken } = useAuth();
   const client = useQueryClient();
@@ -141,7 +121,6 @@ export function useRoutine(routineId: string | undefined) {
   return { routine, error, control };
 }
 
-/** A watch, kept current from your watches (GET /v1/watches) and controlled with its version (POST /v1/watches/:id/control). */
 export function useWatch(watchId: string | undefined) {
   const { userId, getToken } = useAuth();
   const client = useQueryClient();
@@ -175,7 +154,6 @@ export function useWatch(watchId: string | undefined) {
   return { watch, error, control };
 }
 
-/** Taking back a memory a mate just saved (DELETE /v1/memories/:id); one already gone counts as undone. */
 export function useMemoryUndo() {
   const { getToken } = useAuth();
   const [undone, setUndone] = useState(false);

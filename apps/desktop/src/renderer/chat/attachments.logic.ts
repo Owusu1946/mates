@@ -1,17 +1,11 @@
-/**
- * Files you add to a message: picked, dropped or pasted. These rules decide what kind each one is
- * (for its chip), how its size reads, and which ones fit.
- */
-
 export type AttachmentKind = "image" | "pdf" | "file";
 
-export type Attachment = { id: string; name: string; size: number; kind: AttachmentKind; /** An object URL, for an image's thumbnail. */ preview?: string };
+export type Attachment = { id: string; name: string; size: number; kind: AttachmentKind; file: File;   preview?: string };
 
-/** What a sent message keeps of its files; `id`: stored with the API, shown from it (images as pictures). */
 export type SentFile = { name: string; kind: AttachmentKind; id?: string };
 
-export const MAX_FILES = 10;
-export const MAX_FILE_BYTES = 20 * 1024 * 1024;
+export const MAX_FILES = 4;
+export const MAX_FILE_BYTES = 4 * 1024 * 1024;
 
 export function kindOf(name: string, type: string): AttachmentKind {
   if (type.startsWith("image/")) return "image";
@@ -19,7 +13,6 @@ export function kindOf(name: string, type: string): AttachmentKind {
   return "file";
 }
 
-/** 820 B · 14 KB · 3.2 MB */
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
@@ -27,10 +20,6 @@ export function formatBytes(bytes: number): string {
   return `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB`;
 }
 
-/**
- * Which of the new files to add: not too big, not already there (same name and size), and only as
- * many as still fit. `skipped` says why any were left out, in words.
- */
 export function admitFiles<T extends { name: string; size: number }>(current: { name: string; size: number }[], incoming: T[]): { added: T[]; skipped: string | null } {
   const seen = new Set(current.map((file) => `${file.name}:${file.size}`));
   const room = MAX_FILES - current.length;

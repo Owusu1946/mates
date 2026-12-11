@@ -18,7 +18,6 @@ export const runStreamEventSchema = z.object({
   payload: z.record(z.string(), z.unknown()),
 });
 export type RunStreamEvent = z.infer<typeof runStreamEventSchema>;
-export type RunEventType = z.infer<typeof runEventTypeSchema>;
 
 export function parseRunEventCursor(query: string | undefined, lastEventId: string | undefined): number | null {
   const value = lastEventId?.trim() || query || "0";

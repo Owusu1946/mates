@@ -5,10 +5,6 @@ import { getDb } from "../db/client.js";
 import { activityEvents, agentRuns, type ActivityKind } from "../db/schema.js";
 import { learningFor, localParts, SENSITIVE, structured, userTimezone } from "./shared.js";
 
-/**
- * The activity log habits are learned from. Metadata only (a normalised task, labels, tool names,
- * a topic), never message bodies. Every write is best-effort: learning must never break the work.
- */
 
 const KEEP_DAYS = 90;
 
@@ -58,7 +54,6 @@ export async function recordActivity(rows: ActivityInput[]) {
   }
 }
 
-/** The tool slugs a run used: plain tool calls and the apps called through Composio. */
 export function toolsUsed(messages: Record<string, unknown>[]) {
   const slugs: string[] = [];
   for (const message of messages) {
@@ -86,7 +81,6 @@ const ASK_SCHEMA = {
   additionalProperties: false,
 };
 
-/** The user's recent task keys, so the same task keeps the same key over time. */
 async function knownKeys(userId: string) {
   const rows = await getDb()
     .select({ taskKey: activityEvents.taskKey, uses: sql<number>`count(*)::int` })
@@ -98,10 +92,6 @@ async function knownKeys(userId: string) {
   return rows.map((r) => r.taskKey!).filter(Boolean);
 }
 
-/**
- * After a run the user asked for: one small call names the task ("plan_week") so repeats line up,
- * plus a topic if the ask was about one; and each app action the mates took is logged.
- */
 export async function recordRunActivity(input: { userId: string; runId: string; agentRunId: string | null; chatId: string | null; mateId?: string | null; userText: string; timezone?: string | null; at?: Date }) {
   const learning = await learningFor(input.userId).catch(() => null);
   if (!learning?.habits || input.userText.trim().length < 3) return;
@@ -137,7 +127,6 @@ export async function recordRunActivity(input: { userId: string; runId: string; 
   ]);
 }
 
-/** What the app reports the user opened: feed results, decks, notes, links. */
 export const readEventSchema = z.object({
   type: z.enum(["feed", "deck", "call_notes", "meeting_notes", "link", "watch", "nudge"]),
   ref: z.string().max(200).optional(),
@@ -153,7 +142,6 @@ export async function recordReads(userId: string, events: z.infer<typeof readEve
   await recordActivity(events.slice(0, 50).map((e) => ({ userId, kind: "read" as const, slug: e.type, ref: e.ref ?? null, label: e.label, topic: e.topic ?? null, chatId: e.chatId ?? null, at: e.at ? new Date(e.at) : undefined })));
 }
 
-/** Whether a task was already done today in the user's timezone (so a nudge would be pointless). */
 export async function doneToday(userId: string, taskKey: string, timezone: string, now = new Date()) {
   const { DateTime } = await import("luxon");
   const start = DateTime.fromJSDate(now).setZone(timezone).startOf("day").toJSDate();
@@ -165,7 +153,6 @@ export async function doneToday(userId: string, taskKey: string, timezone: strin
   return !!row;
 }
 
-/** Drops activity older than 90 days (the dispatcher calls it now and then). */
 export async function pruneActivity(now = new Date()) {
   await getDb().delete(activityEvents).where(lt(activityEvents.at, new Date(now.getTime() - KEEP_DAYS * 86_400_000)));
 }

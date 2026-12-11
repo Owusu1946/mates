@@ -15,7 +15,6 @@ import { useOpenChat, useRefreshCrew } from "./open-chat";
 import { StatusPill, type Status } from "./relay";
 
 export type MissionNote = { id: string; title: string; version: number; author: string | null; updatedAt: string; content: string };
-/** One task on the team's board: who owns it, where it is, what they're doing right now. */
 export type BoardTask = {
   id: string;
   title: string;
@@ -35,16 +34,13 @@ export type Mission = {
   summary: string | null;
   working: string | null;
   workingTask: string | null;
-  /** Older servers don't send the board. */
   tasks?: BoardTask[];
-  /** What the leader is doing right now (reviewing, planning), while no mate is working. */
   leaderStep?: string | null;
   notes: MissionNote[];
 };
 
 const ACTIVE = ["running", "needs_input"];
 
-/** A group's latest mission: polled quickly while the team works, slowly while it waits on the user. */
 export function useMission(chatId: string | undefined) {
   const { getToken, userId } = useAuth();
   return useQuery({
@@ -55,7 +51,6 @@ export function useMission(chatId: string | undefined) {
   });
 }
 
-/** Ticks once a second while something on the board is running, for live timers. */
 function useNow(active: boolean) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -74,7 +69,6 @@ const clock = (ms: number) => {
   return h ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
 };
 
-/** "Nova", "Nova and Sol", "Nova, Sol and Ivy". */
 const listNames = (names: string[]) => (names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 
 function TaskRow({ task, now, onPress }: { task: BoardTask; now: number; onPress: () => void }) {
@@ -107,7 +101,6 @@ function TaskRow({ task, now, onPress }: { task: BoardTask; now: number; onPress
   );
 }
 
-/** What the team is doing right now, in a few words. */
 function statusOf(data: Mission, tasks: BoardTask[], working: BoardTask[]) {
   if (data.status === "needs_input") return `Needs you: ${data.question ?? "reply to continue"}`;
   if (data.status === "paused") return "Mission paused";
@@ -117,10 +110,6 @@ function statusOf(data: Mission, tasks: BoardTask[], working: BoardTask[]) {
   return tasks.some((t) => t.status === "review") ? "Reviewing the team’s work" : "Lining up the next step";
 }
 
-/**
- * The mission above a group chat, as one line: who's working, what the team is doing, and
- * progress. Tapping it opens the full board in a bottom sheet.
- */
 export function MissionBanner({ chatId }: { chatId: string }) {
   const { colors } = useTheme();
   const mission = useMission(chatId);
@@ -180,7 +169,6 @@ export function MissionBanner({ chatId }: { chatId: string }) {
   );
 }
 
-/** The team's live board: progress, every task with its owner, step and timer, and the controls. */
 function MissionSheet({ chatId, data, tasks, working, done, status, visible, onClose }: { chatId: string; data: Mission; tasks: BoardTask[]; working: BoardTask[]; done: number; status: string; visible: boolean; onClose: () => void }) {
   const { colors } = useTheme();
   const { getToken } = useAuth();
@@ -269,14 +257,11 @@ function MissionSheet({ chatId, data, tasks, working, done, status, visible, onC
   );
 }
 
-/** "Team assembled": who the leader created, with a way into their group. */
-/** Opens a chat a mate just created, refreshing the lists first; says so if it can't. */
 function useSafeOpen() {
   const open = useOpenChat();
   return (chatId: string) => open(chatId).catch(() => Alert.alert("Couldn’t open this chat", "Try again."));
 }
 
-/** A team (with a mission) or a group (to talk in) the lead just made. */
 export function TeamCard({ state }: { state: WorkflowCard }) {
   const { colors } = useTheme();
   const open = useSafeOpen();
@@ -302,13 +287,8 @@ export function TeamCard({ state }: { state: WorkflowCard }) {
   );
 }
 
-/** New mate cards that already faded in this session: scrolling back shows them still. */
 const shownMates = new Set<string>();
 
-/**
- * A mate the lead just created, without a box: a slanted "New mate" caption (like the memory
- * line), the mate's face (still), name and job, and two small actions. It fades up once.
- */
 export function MateCard({ state }: { state: WorkflowCard }) {
   const { colors } = useTheme();
   const router = useRouter();

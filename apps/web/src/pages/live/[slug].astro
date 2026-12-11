@@ -1,6 +1,4 @@
 ---
-// A shared live page: a slim bar saying whose it is, and the page itself in its sandboxed frame
-// (scripts/app-shell.ts). Reached by rewrite from [slug].ts, so the address stays pages.askorin.app/<slug>.
 export const prerender = false;
 
 const API = import.meta.env.PUBLIC_API_URL ?? "https://mates-production.up.railway.app";
@@ -13,7 +11,6 @@ try {
   const body = response.ok ? ((await response.json()) as Partial<LivePage>) : null;
   if (body?.format === "app") page = body as LivePage;
 } catch {
-  // Shown as unavailable below.
 }
 if (!page) return Astro.redirect(`/${slug}`);
 

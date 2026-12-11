@@ -1,3 +1,4 @@
+import { Tooltip } from "../components/ui/Tooltip.tsx";
 import { useEffect, useState } from "react";
 import { AppLogo } from "../components/AppLogo.tsx";
 import { Button } from "../components/ui/Button.tsx";
@@ -8,14 +9,8 @@ import { useAppControls, useAppList, useConnecting } from "../remote/apps.ts";
 import { appState, STATE_LABEL, type AppConnection } from "./apps.logic.ts";
 import { SettingsPage } from "./SettingsParts.tsx";
 
-/** Typing settles this long before the search goes to the API. */
 const SEARCH_DELAY_MS = 250;
 
-/**
- * The apps your mates can use for you, as the phone's Settings → Apps: find one (searched by the
- * API, across every app Composio has), connect it in your browser, disconnect it. What needs you
- * (a sign-in that expired) comes first. A reply's Connect card is the same connection.
- */
 export function AppsSettings() {
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
@@ -182,7 +177,7 @@ function AppTile({ app, connecting, disconnecting, error, onConnect, onCancel, o
           {state === "connecting" && <span className="size-3 animate-spin rounded-full border-[1.5px] border-current border-r-transparent" />}
           {disconnecting ? "Disconnecting…" : STATE_LABEL[state]}
         </p>
-        {error && <p className="truncate text-xs text-danger-ink" title={error}>{error}</p>}
+        {error && <Tooltip content={error} side="top"><p className="truncate text-xs text-danger-ink">{error}</p></Tooltip>}
       </div>
       {state === "available" && (
         <Button size="xs" variant="outline" onClick={onConnect}>

@@ -8,7 +8,6 @@ const ids = {
   receipt: "00000000-0000-4000-8000-000000000004",
 };
 
-/** Pre-filled so expansion never reaches the database. */
 function cached(...files: { id: string; name: string; contentType: string; data: string; analyzed?: boolean }[]) {
   const cache = attachmentCache();
   for (const f of files) {

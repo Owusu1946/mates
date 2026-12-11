@@ -10,10 +10,7 @@ import type { BotMate, CallMember, CallRoster, CallSession } from "./call-types"
 
 export type { BotMate, CallMember, CallPhase, Caption, CallRoster } from "./call-types";
 
-// The screens talk to one session interface. Real calls run on LiveKit, which needs the native
-// module in the Mates app build; Expo Go gets the demo session instead.
 
-/** Lines the Expo Go demo speaks per role; real calls use the mates' own words. */
 const ROLE_LINES: Record<string, string[]> = {
   companion: ["Hey! I'm here. What should we work on?", "Got it. I'll pull the details together while we talk."],
   research: ["I found three good sources on that.", "Prices changed this morning, I'll flag it."],
@@ -28,7 +25,6 @@ export function toCallMate(mate: { id: string; name: string; role: string; gradi
   return { id: mate.id, name: mate.name, role: mate.role, gradient: mate.gradient, shape: mate.shape, lines: ROLE_LINES[mate.role] ?? ROLE_LINES.companion! };
 }
 
-/** Until mates load, a call is with the lead mate in its original look. */
 const FALLBACK_ROSTER: CallRoster = { lead: toCallMate({ id: "lead", name: "Your mate", role: "companion", gradient: DEFAULT_GRADIENT }), others: [], group: [] };
 
 export function avatarState(member: CallMember, listening: boolean): PolygonState {
@@ -43,15 +39,11 @@ export function formatDuration(seconds: number) {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
-/** Real calls need LiveKit's native module: present in the app build, absent in Expo Go. */
 const liveCalls = Constants.executionEnvironment !== ExecutionEnvironment.StoreClient && NativeModules.LivekitReactNativeModule != null;
-// Chosen once, so the provider always calls the same hook.
 const useCallSession: (roster: CallRoster) => CallSession = liveCalls ? useLiveCallSession : useSimCallSession;
 
-// Lives above the stack so a minimized call keeps running while the user browses.
 const CallContext = createContext<CallSession | null>(null);
 
-/** The open chat decides the call: its mate leads (a group's leader), everyone else can join. */
 function useRoster(): CallRoster {
   const mates = useMates();
   const chat = useCurrentChat();
@@ -63,7 +55,6 @@ function useRoster(): CallRoster {
     const leadId = chat?.kind === "mate" ? chat.mate?.id : chat?.kind === "group" ? chat.leaderMateId ?? chat.members[0]?.id : cooperId;
     const lead = all.find((m) => m.id === leadId) ?? all.find((m) => m.id === cooperId) ?? all[0]!;
     const group = chat?.kind === "group" ? chat.members.map((m) => m.id).filter((id) => id !== lead.id) : [];
-    // A routine's chat isn't a conversation; its calls go to the lead's own chat.
     const chatId = chat && chat.kind !== "routine" ? chat.id : list.find((m) => m.id === lead.id)?.chatId;
     return { lead, others: all.filter((m) => m.id !== lead.id), group, chatId };
   }, [chat, mates.data]);

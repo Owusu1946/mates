@@ -2,10 +2,8 @@ import type { ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useTheme } from "../theme/provider";
 
-/** Pieces the Memory screens share, so Import looks like the screen it opens from. */
 export const font = { regular: "DMSans_400Regular", medium: "DMSans_500Medium", semibold: "DMSans_600SemiBold" };
 
-/** Rows on one rounded surface, separated by hairlines: no box per row. */
 export function Group({ children }: { children: ReactNode }) {
   const { colors } = useTheme();
   const rows = (Array.isArray(children) ? children : [children]).flat().filter(Boolean);

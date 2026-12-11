@@ -1,4 +1,3 @@
-/** Phase 1 only permits explicitly configured, read-only system servers. */
 export const sailServer = {
   id: "sail",
   name: "Sail",

@@ -11,10 +11,6 @@ import { cn } from "../lib/utils.ts";
 
 export type Leader = { name: string; shape: ShapeName; color: MateColor };
 
-/**
- * Right after sign-up, as on the phone: name the lead mate (today's day name to start, a
- * shuffle for the other six, or your own), pick a shape and a colour, and watch it react.
- */
 export function LeaderScreen({ onDone }: { onDone: (leader: Leader) => Promise<string | null> }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -29,7 +25,6 @@ export function LeaderScreen({ onDone }: { onDone: (leader: Leader) => Promise<s
 
   useEffect(() => () => clearTimeout(moodTimer.current), []);
 
-  // A happy face whenever something about it changes; no hop, since the app avoids bouncy motion.
   function react() {
     setMood("happy");
     clearTimeout(moodTimer.current);
@@ -52,7 +47,6 @@ export function LeaderScreen({ onDone }: { onDone: (leader: Leader) => Promise<s
             if (!valid || saving) return;
             setSaving(true);
             setError(null);
-            // Saved, the flow moves on; failed, the message shows here and Create tries again.
             void onDone({ name: name.trim(), shape, color }).then((failed) => {
               setError(failed);
               setSaving(false);

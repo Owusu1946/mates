@@ -1,4 +1,3 @@
-/* The app's call screen, light palette (apps/mobile/src/call/call-ui.tsx), drawn for the web. */
 .cd {
   --cd-bg: #f7f6f3;
   --cd-tile: #ffffff;
@@ -70,7 +69,6 @@
   line-height: 1.45;
 }
 
-/* Glass: a frosted round button, the web stand-in for the app's Liquid Glass. */
 .cd-glass {
   display: grid;
   place-items: center;
@@ -84,7 +82,6 @@
     0 6px 14px -6px rgba(0, 0, 0, 0.18);
 }
 
-/* Lobby */
 .cd-top {
   display: flex;
 }
@@ -182,7 +179,6 @@
   transform: scale(0.96);
 }
 
-/* Connecting */
 .cd-ringwrap {
   position: relative;
   display: grid;
@@ -199,7 +195,6 @@
   bottom: 12px;
 }
 
-/* The breathing ring that marks whoever is talking. */
 .cd-ring {
   position: absolute;
   top: 0;
@@ -232,7 +227,6 @@
   }
 }
 
-/* Live */
 .cd-livehead {
   display: flex;
   align-items: center;
@@ -421,7 +415,6 @@
   height: 60px;
 }
 
-/* Ended */
 .cd-faces {
   display: flex;
 }

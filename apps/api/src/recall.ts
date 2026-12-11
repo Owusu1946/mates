@@ -3,13 +3,11 @@ import { getDb } from "./db/client.js";
 import { chats, recallEntries } from "./db/schema.js";
 import { embedOne } from "./embeddings.js";
 
-/** Only close matches are offered unprompted; anything looser needs Cooper to ask via the tool. */
 const AUTO_DISTANCE = 0.55;
 const AUTO_LIMIT = 4;
 const TOOL_LIMIT = 8;
 const ENTRY_CHARS = 2_000;
 
-/** Indexes one finished exchange so later chats can recall it. Idempotent per run. */
 export async function recordExchange(input: { delegationId: string; userId: string; chatId: string | null; userText: string; assistantText: string }) {
   const user = input.userText.trim();
   const reply = input.assistantText.trim();
@@ -22,7 +20,6 @@ export async function recordExchange(input: { delegationId: string; userId: stri
     .onConflictDoNothing();
 }
 
-/** Indexes a shared file from its saved analysis, so "the ID card I sent last week" works anywhere. */
 export async function recordAttachment(input: { attachmentId: string; userId: string; chatId: string | null; name: string; description: string; text: string }) {
   const content = `Shared file "${input.name}": ${input.description}${input.text ? `\nText: ${input.text.slice(0, 1_200)}` : ""}`.slice(0, ENTRY_CHARS);
   const embedding = await embedOne(content);
@@ -32,7 +29,6 @@ export async function recordAttachment(input: { attachmentId: string; userId: st
     .onConflictDoNothing();
 }
 
-/** A file is usually analyzed before it is sent, so its chat is filled in when it is. */
 export async function linkRecallAttachments(userId: string, chatId: string, attachmentIds: string[]) {
   if (!attachmentIds.length) return;
   await getDb()
@@ -49,7 +45,6 @@ async function search(userId: string, query: number[], options: { excludeChatId?
     .leftJoin(chats, eq(chats.id, recallEntries.chatId))
     .where(and(
       eq(recallEntries.clerkUserId, userId),
-      // The current chat is already in context; recall is for everything else.
       options.excludeChatId ? or(isNull(recallEntries.chatId), ne(recallEntries.chatId, options.excludeChatId)) : undefined,
       options.maxDistance ? sql`${distance} < ${options.maxDistance}` : undefined,
     ))
@@ -61,7 +56,6 @@ async function search(userId: string, query: number[], options: { excludeChatId?
 const format = (rows: Awaited<ReturnType<typeof search>>) =>
   rows.map((row) => `- ${row.createdAt.toISOString().slice(0, 10)}${row.chatTitle ? ` in "${row.chatTitle}"` : ""} (${row.kind}):\n${row.content}`).join("\n");
 
-/** Closely related moments from other chats, added to the system prompt when there are any. */
 export async function recallContext(userId: string, query: number[] | null, currentChatId?: string) {
   if (!query) return null;
   const rows = await search(userId, query, { excludeChatId: currentChatId, limit: AUTO_LIMIT, maxDistance: AUTO_DISTANCE });

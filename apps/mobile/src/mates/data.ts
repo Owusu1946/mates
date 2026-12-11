@@ -7,9 +7,7 @@ import { readCache, writeCache } from "../data/offline-cache";
 import { writeShareMates } from "../share/shared-context";
 
 export type Gradient = [string, string, string];
-/** `shape` is the mascot silhouette (see SHAPE_NAMES in @muse-clone/mascot); older payloads may lack it. */
 export type MateSummary = { id: string; name: string; role: string; color: string; shape?: string; gradient: Gradient };
-/** `setupAt` is null for a lead mate whose setup screen is still due. */
 export type Mate = MateSummary & { roleDescription: string; isDefault: boolean; chatId: string; setupAt?: string | null };
 export type Group = { chatId: string; name: string; mateIds: string[]; leaderMateId: string | null };
 export type Presets = { palette: { key: string; gradient: Gradient }[]; roles: { key: string; label: string; brief: string }[]; shapes?: string[]; dayNames?: string[] };
@@ -18,16 +16,13 @@ export type ChatSummary = {
   title: string;
   kind: "legacy" | "mate" | "group" | "routine";
   updatedAt: string;
-  /** Set only for pinned direct mate chats; older cached entries may not have it yet. */
   pinnedAt?: string | null;
   mate: MateSummary | null;
   members: MateSummary[];
-  /** Added with direct-chat collaboration; optional for cached payloads from older app sessions. */
   collaborators?: MateSummary[];
   leaderMateId: string | null;
   preview: { from: string; text: string; at: string } | null;
 };
-/** Leave `shape` out to let the server pick one at random. */
 export type MateInput = { name: string; role: string; roleDescription: string; color: string; shape?: string };
 export type GroupInput = { name: string; mateIds: string[]; leaderMateId?: string };
 type MatesData = { mates: Mate[]; groups: Group[]; presets: Presets };
@@ -39,7 +34,6 @@ export type MateNotificationSettings = {
   timezone: string;
 };
 
-/** Cooper's original look; used until mates load. */
 export const DEFAULT_GRADIENT: Gradient = ["#e5c59e", "#d27e41", "#9A3412"];
 
 async function read<T>(response: { ok: boolean; json(): Promise<unknown> }, fallback: string): Promise<T> {
@@ -48,7 +42,6 @@ async function read<T>(response: { ok: boolean; json(): Promise<unknown> }, fall
   return body;
 }
 
-/** Starts a query from its device copy (if any), dated so it still refreshes once stale. */
 function fromCache<T>(key: string) {
   const entry = readCache<T>(key);
   return entry ? { initialData: entry.data, initialDataUpdatedAt: entry.at } : {};
@@ -59,7 +52,6 @@ function useApi() {
   return useMemo(() => createApiClient(getToken), [getToken]);
 }
 
-/** Mates, groups and the presets for creating them, all from the server. */
 export function useMates() {
   const api = useApi();
   const { userId } = useAuth();
@@ -76,7 +68,6 @@ export function useMates() {
   });
 }
 
-/** Every chat with who it's with and its newest message, for the sidebar and the header. */
 export function useChats() {
   const api = useApi();
   const { userId } = useAuth();
@@ -92,10 +83,6 @@ export function useChats() {
   });
 }
 
-/**
- * Who the open chat is with, from the sidebar's data. A chat that isn't in the list yet (created
- * moments ago, e.g. by a mate) triggers one refresh, so it never stays shown as the lead mate.
- */
 export function useCurrentChat() {
   const remoteId = useAuiState((state) => state.threadListItem.remoteId);
   const chats = useChats();
@@ -110,20 +97,17 @@ export function useCurrentChat() {
   return chat;
 }
 
-/** The open thread's own title, for a chat the list hasn't caught up with yet. */
 export function useThreadTitle() {
   const remoteId = useAuiState((state) => state.threadListItem.remoteId);
   const title = useAuiState((state) => state.threadListItem.title);
   return remoteId ? title || null : null;
 }
 
-/** The lead mate's name, for text that names the user's assistant; "Mates" until mates load. */
 export function useLeaderName() {
   const mates = useMates();
   return mates.data?.mates.find((mate) => mate.isDefault)?.name ?? "Mates";
 }
 
-/** Who the open chat is with: its mate, a group's leader, otherwise the lead mate. */
 export function useMateName() {
   const chat = useCurrentChat();
   const leader = useLeaderName();
@@ -198,7 +182,6 @@ export function useMateActions() {
   };
 }
 
-/** Notification policy for a single mate, including the user's current device timezone. */
 export function useMateNotificationSettings(mateId: string) {
   const api = useApi();
   const { userId } = useAuth();
@@ -212,7 +195,6 @@ export function useMateNotificationSettings(mateId: string) {
   });
 }
 
-/** Saves a mate's notification policy and refreshes the matching settings cache. */
 export function useSaveMateNotificationSettings() {
   const api = useApi();
   const { userId } = useAuth();

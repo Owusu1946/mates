@@ -1,63 +1,42 @@
-import { beta, inference, llm, voice } from '@livekit/agents';
+import { beta, llm, voice } from '@livekit/agents';
 import { z } from 'zod';
 import type { CallApi, CallContext, CallMate, TranscriptLine } from './api.ts';
 import { goToSlide, isSlideCue, presentDeck, type Presenting, stopPresentingTool } from './presenting.ts';
 import { addressedReply, greeting, mateInstructions, meetingInstructions } from './prompts.ts';
+import { ttsFor } from './voices.ts';
 
-/**
- * One agent per mate on the call, each speaking in its own Inworld voice. The session holds one
- * call state; the mates pass the conversation between themselves with handoffs.
- */
 
-/** Who's on the call and how to reach the outside world; the session's single source of state. */
 export type CallState = {
   api: CallApi;
   context: Pick<CallContext, 'memories' | 'recent' | 'chatTitle' | 'brief'>;
   userName?: string;
-  /** Everyone who has joined, by id. */
   roster: Map<string, CallMate>;
-  /** Who's on the call now, lead first. */
   present: string[];
   leadId: string;
   agents: Map<string, MateAgent>;
   previous?: MateAgent;
-  /** Tells the app who's speaking and who's present (room attributes); a no-op in tests. */
   publish: (attributes: Record<string, string>) => void;
   publishEnding?: () => Promise<void>;
-  /** In someone's meeting: speak only when addressed, never greet, take notes. */
   meeting?: boolean;
-  /** When the mate last spoke, so a follow-up to its own answer doesn't need its name again. */
   lastSpokeAt?: number;
-  /** What's been said so far, so tasks from a meeting carry it (a deck "on what we've covered"). */
   transcript?: { readonly lines: readonly TranscriptLine[]; add?(speaker: string, text: string): void };
-  /** What the user just said to a mate by name, for that mate to answer as it takes over. */
   pendingTurn?: string;
-  /** The deck being presented in a meeting, and which slide is up. */
   presenting?: Presenting;
-  /** A deck still being built that the mate will present once it's ready. */
   waitingFor?: { deckId: string; timer: ReturnType<typeof setInterval> };
 };
 
-/** Transcript lines sent with a task from a meeting; the API keeps the newest that fit. */
 const TASK_CONTEXT_LINES = 150;
 
-/** After the mate answers, people can follow up for this long without saying its name. */
 export const FOLLOW_UP_MS = 25_000;
 
-/** Whether a line in a meeting is for this mate: its name (or "Mates") said as a word. */
 export function addressed(text: string, name: string) {
   const words = [name, ...name.split(/\s+/), 'mates'].filter((w) => w.length > 1).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   return new RegExp(`\\b(${words.join('|')})\\b`, 'i').test(text);
 }
 
-/** Words people say before turning to someone by name: "hey", "okay so", "and". */
 const LEAD_IN = String.raw`(?:(?:hey|hi|hello|ok|okay|so|and|now|right|alright|yo)[\s,]+)*`;
 const escapeName = (name: string) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/**
- * The mate the user is talking to by name, if any: "Hello Kojo", "Kojo, what do you think?" or
- * "…what do you think, Kojo?". A passing mention ("I told Kojo yesterday") isn't talking to them.
- */
 export function addressedMate(text: string, mates: CallMate[]): CallMate | undefined {
   const clean = text.trim();
   return mates.find((mate) => {
@@ -74,11 +53,10 @@ export class MateAgent extends voice.Agent<CallState> {
   constructor(mate: CallMate, state: CallState) {
     super({
       instructions: instructionsFor(mate, state),
-      tts: new inference.TTS({ model: 'inworld/inworld-tts-2', voice: mate.voice, language: 'en' }),
+      tts: ttsFor(mate.voice),
       tools: [
         ...(state.meeting ? [] : [passTo]),
         startTask,
-        // In a meeting the mate can put a deck on screen and talk through it.
         ...(state.meeting ? [presentDeck, goToSlide, stopPresentingTool] : []),
         beta.createEndCallTool({
           deleteRoom: false,
@@ -90,10 +68,6 @@ export class MateAgent extends voice.Agent<CallState> {
     this.mate = mate;
   }
 
-  /**
-   * On a call, the user talking to another mate by name hands over before this mate's model runs,
-   * so it can't answer as them first. In a meeting, the mate stays quiet unless it's spoken to.
-   */
   override async onUserTurnCompleted(_chatCtx: llm.ChatContext, newMessage: llm.ChatMessage): Promise<void> {
     const state = this.session.userData;
     if (!state.meeting) {
@@ -102,15 +76,12 @@ export class MateAgent extends voice.Agent<CallState> {
       if (!target) return;
       state.previous = this;
       state.pendingTurn = newMessage.textContent ?? '';
-      // StopResponse keeps the line out of this mate's history, so the transcript gets it here.
       state.transcript?.add?.('You', state.pendingTurn);
-      // After this hook returns, so the switch doesn't wait on the turn it's ending.
       setTimeout(() => this.session.updateAgent(agentFor(state, target.id)), 0);
       throw new voice.StopResponse();
     }
     const followUp = state.lastSpokeAt !== undefined && Date.now() - state.lastSpokeAt < FOLLOW_UP_MS;
     const text = newMessage.textContent ?? '';
-    // While presenting, "next", "go back" or "stop" are for the mate without its name.
     const cue = !!state.presenting && isSlideCue(text);
     if (!followUp && !cue && !addressed(text, this.mate.name)) throw new voice.StopResponse();
   }
@@ -118,16 +89,13 @@ export class MateAgent extends voice.Agent<CallState> {
   override async onEnter(): Promise<void> {
     const state = this.session.userData;
     state.publish({ 'mates.speaker': this.mate.id, ...presentAttributes(state) });
-    // Walking into a meeting, the mate doesn't interrupt; the chat hello already said who it is.
     if (state.meeting) return;
     const handedOver = state.previous && state.previous !== this;
     if (handedOver) {
-      // Bring the conversation so far, without the previous mate's instructions.
       const chatCtx = this.chatCtx.copy();
       const known = new Set(chatCtx.items.map((item) => item.id));
       const carried = state.previous!.chatCtx.copy({ excludeInstructions: true }).truncate(12);
       chatCtx.items.push(...carried.items.filter((item) => !known.has(item.id)));
-      // Spoken to by name: their words are this mate's to answer.
       const spokenTo = state.pendingTurn;
       state.pendingTurn = undefined;
       if (spokenTo) chatCtx.addMessage({ role: 'user', content: spokenTo });
@@ -147,7 +115,6 @@ export function instructionsFor(mate: CallMate, state: CallState) {
   return mateInstructions(mate, others, state.context, state.userName);
 }
 
-/** The mate's agent, made on first use; existing ones are reused so their history stays. */
 export function agentFor(state: CallState, mateId: string) {
   let agent = state.agents.get(mateId);
   if (!agent) {
@@ -157,17 +124,14 @@ export function agentFor(state: CallState, mateId: string) {
   return agent;
 }
 
-/** After someone joins or leaves, every mate's instructions name the right people. */
 export async function refreshInstructions(state: CallState) {
   await Promise.all([...state.agents.values()].map((agent) => agent.updateInstructions(instructionsFor(agent.mate, state))));
 }
 
-/** The lead and up to three others on the call at once. */
 export const MAX_PRESENT = 4;
 
 export type RosterChange = { ok: true; present: string[] } | { ok: false; error: string };
 
-/** The user added a mate from the app: they join, and whoever is talking welcomes them. */
 export async function inviteMate(session: voice.AgentSession<CallState>, mateId: string): Promise<RosterChange> {
   const state = session.userData;
   if (state.present.includes(mateId)) return { ok: true, present: state.present };
@@ -183,7 +147,6 @@ export async function inviteMate(session: voice.AgentSession<CallState>, mateId:
   return { ok: true, present: state.present };
 }
 
-/** The user removed a mate. The lead stays; if the removed mate was talking, the lead takes over. */
 export async function removeMate(session: voice.AgentSession<CallState>, mateId: string): Promise<RosterChange> {
   const state = session.userData;
   if (mateId === state.leadId) return { ok: false, error: 'The mate you called stays on the call.' };
@@ -229,7 +192,6 @@ export const startTask = llm.tool({
       await state.api.startTask(current.mate.id, task, state.meeting ? state.transcript?.lines.slice(-TASK_CONTEXT_LINES) : undefined);
       return 'Started. It is running in the chat now; the result will appear there.';
     } catch {
-      // A fact, not a guess at the cause, so the mate tells the user plainly and never claims success.
       return 'Not started: Mates could not be reached just now. Nothing was done.';
     }
   },

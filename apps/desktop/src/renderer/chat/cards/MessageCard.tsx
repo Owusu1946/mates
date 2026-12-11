@@ -19,18 +19,13 @@ import { ComputerCard } from "./ComputerCard.tsx";
 
 type MessageCardProps = {
   card: Card;
-  /** Who posted it, for "Kofi is carrying on" and "Kofi's take". */
   authorId: string;
   onAnswer: (state: "allowed" | "skipped") => void;
-  /** A card that changes (a plan running, a routine paused) saves its new state here. */
   onChange: (card: Card) => void;
-  /** Answers it: the reply's run carries on with the answer (remote/cardActions.ts). */
   onAction?: (action: CardAction) => void;
-  /** The answer in flight, or why it couldn't go. */
   status?: CardStatus;
 };
 
-/** The card a message carries, whichever kind it is. */
 export function MessageCard({ card, authorId, onAnswer, onChange, onAction, status }: MessageCardProps) {
   const mates = use(CardMatesContext);
   switch (card.type) {

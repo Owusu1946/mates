@@ -4,29 +4,34 @@ import { Icon } from "../../components/ui/Icon.tsx";
 import type { CardStatus, Mate } from "../../data/sampleCrew.ts";
 import { cn } from "../../lib/utils.ts";
 
-/**
- * What every chat card is made of, so they read as one family: a hairline surface, a quiet
- * header, plain rows, and small text actions. Cards only box what you can act on; everything
- * else sits in the chat like words.
- */
 
-/** The chat's mates, for cards that show who said what. */
 export const CardMatesContext = createContext<Record<string, Mate>>({});
 
-/** Puts words in the chat's composer, for a card's follow-ups ("Reply to Ama"); none in previews. */
 export const ComposeContext = createContext<((text: string) => void) | null>(null);
 
-export function CardSurface({ children, className, tone }: { children: ReactNode; className?: string; tone?: "caution" }) {
-  return <section className={cn("overflow-hidden rounded-xl border bg-raised transition-colors duration-200", tone === "caution" ? "border-caution/40" : "border-line", className)}>{children}</section>;
+export function CardSurface({ children, className, tone,
+}: { children: ReactNode; className?: string; tone?: "caution";
+}) {
+  return (
+    <section className={cn("overflow-hidden rounded-xl border bg-raised transition-colors duration-200", tone === "caution" ? "border-caution/40" : "border-line", className,
+      )}
+    >
+      {children}
+    </section>
+  );
 }
 
-/** A square for an icon at the start of a header, in the same grey as the rest of the app. */
 export function CardGlyph({ children }: { children: ReactNode }) {
-  return <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-soft text-ink-soft [&_svg]:size-4">{children}</span>;
+  return (
+    <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-soft text-ink-soft [&_svg]:size-4">
+      {children}
+    </span>
+  );
 }
 
-/** A text action: Pause, Undo, Open. Quieter than a button, and still a real button. */
-export function QuietAction({ children, onClick, tone }: { children: ReactNode; onClick: () => void; tone?: "danger" }) {
+export function QuietAction({ children, onClick, tone,
+}: { children: ReactNode; onClick: () => void; tone?: "danger";
+}) {
   return (
     <button
       type="button"
@@ -41,8 +46,9 @@ export function QuietAction({ children, onClick, tone }: { children: ReactNode; 
   );
 }
 
-/** A small popover from a quiet trigger, for the details behind a line (sources, a memory). */
-export function CardPopover({ trigger, children, label }: { trigger: ReactElement; children: ReactNode; label: string }) {
+export function CardPopover({ trigger, children, label,
+}: { trigger: ReactElement; children: ReactNode; label: string;
+}) {
   return (
     <Popover.Root>
       <Popover.Trigger render={trigger} />
@@ -57,16 +63,10 @@ export function CardPopover({ trigger, children, label }: { trigger: ReactElemen
   );
 }
 
-/** The four-pointed sparkle that marks what a mate remembers. */
 export function Sparkle({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" className={cn("size-3.5", className)} fill="currentColor">
-      <path d="M12 2.5c.5 4.6 2.4 6.9 7 9.5-4.6 2.6-6.5 4.9-7 9.5-.5-4.6-2.4-6.9-7-9.5 4.6-2.6 6.5-4.9 7-9.5z" />
-    </svg>
-  );
+  return <Icon name="sparkles" className={cn("size-3.5", className)} />;
 }
 
-/** How a card's answer stands: "Doing it now…" with a spinner while it goes, or why it couldn't. */
 export function CardAnswerLine({ status }: { status: CardStatus | undefined }) {
   if (!status) return null;
   if ("pending" in status)

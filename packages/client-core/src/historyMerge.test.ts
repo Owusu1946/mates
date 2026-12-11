@@ -28,13 +28,11 @@ test("the import is the whole thread, with only the changed and new messages swa
   assert.deepEqual(plan.changed, ["m2", "m3"]);
   assert.deepEqual(plan.messages.map((i) => i.message.id), ["m1", "m2", "m3"]);
   assert.equal(plan.headId, "m3");
-  // The unchanged message is the very same object, so its row doesn't redraw.
   assert.equal(plan.messages[0], current.messages[0]);
   assert.equal(plan.messages[1].message.content[0].text, "Here's the plan");
 });
 
 test("the head never jumps away from a branch the user is on", () => {
-  // The user regenerated m3 as r3 and is reading r3; the server's newest is still on the old branch.
   const current = repo([item("m1", null), item("m2", "m1"), item("m3", "m2"), item("r3", "m2")], "r3");
   const incoming = [item("m3", "m2", "edited"), item("m4", "m3")];
   const plan = planMerge(current, incoming, { realParents: realOf(incoming), serverHead: "m4" });
@@ -45,7 +43,6 @@ test("the head never jumps away from a branch the user is on", () => {
 
 test("a tail refresh adds new replies under messages already on screen", () => {
   const current = repo([item("m1", null), item("m2", "m1"), item("m3", "m2")]);
-  // The server's last few: its top (m2) has a parent the page doesn't include.
   const tail = [item("m2", "m1"), item("m3", "m2"), item("m4", "m3"), item("m5", "m4")];
   const plan = planMerge(current, tail, { realParents: realOf(tail), serverHead: "m5" });
   assert.deepEqual(plan.changed, ["m4", "m5"]);
@@ -60,12 +57,10 @@ test("a refresh that fell too far behind says it doesn't join on", () => {
   const tail = [item("m8", "m7"), item("m9", "m8")];
   const plan = planMerge(current, tail, { realParents: realOf(tail), serverHead: "m9" });
   assert.equal(plan.connected, false);
-  // Kept off the branch on screen until the gap is filled.
   assert.equal(plan.headId, "m2");
 });
 
 test("loading earlier history links the old top of the chat under the page above it, without moving the head", () => {
-  // On screen: m51…m53, shown with m51 at the top (its parent m50 wasn't loaded).
   const current = repo([item("m51", null), item("m52", "m51"), item("m53", "m52")]);
   const realParents = new Map([["m51", "m50"], ["m52", "m51"], ["m53", "m52"]]);
   const older = [item("m49", "m48"), item("m50", "m49")];
@@ -76,7 +71,6 @@ test("loading earlier history links the old top of the chat under the page above
   assert.equal(parentOf(plan, "m50"), "m49");
   assert.equal(parentOf(plan, "m51"), "m50");
   assert.equal(plan.headId, "m53");
-  // The relinked message is the same message object, so its row isn't rebuilt.
   assert.equal(plan.messages[0].message, current.messages[0].message);
   assert.equal(plan.messages[1], current.messages[1]);
 });

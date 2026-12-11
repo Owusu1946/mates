@@ -6,7 +6,6 @@ import { Text, View } from "react-native";
 import { useTheme } from "../theme/provider";
 import { CardButton } from "./card-button";
 
-/** Ask first; the user reviews the platform-geocoded address before sending it in chat. */
 export function RideLocationCard({ state }: { state: WorkflowCard }) {
   const trip = state.rideLocation;
   const { colors } = useTheme();
@@ -55,7 +54,7 @@ export function RideLocationCard({ state }: { state: WorkflowCard }) {
         return;
       }
       const place = parts.join(", ");
-      const request = `Check ${trip.mode === "transit" ? "public transport" : trip.mode === "rides" ? "ride prices" : "rides and public transport"} from ${place} to ${trip.destination} in ${trip.country === "gh" ? "Ghana" : "Great Britain"}.`;
+      const request = `Check ${trip.service === "delivery" ? "package delivery quotes" : trip.mode === "transit" ? "public transport" : trip.mode === "rides" ? "ride prices" : "rides and public transport"} from ${place} to ${trip.destination} in ${trip.country === "gh" ? "Ghana" : "Great Britain"}.`;
       const current = latestDraft.current;
       aui.thread.composer().setText(current.trim() ? `${current}\n${request}` : request);
       setPrepared(true);

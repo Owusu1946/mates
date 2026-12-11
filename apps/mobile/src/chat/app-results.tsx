@@ -13,6 +13,8 @@ import { CardButton } from "./card-button";
 import { appResultSubtitle } from "./app-result-format";
 import { MateAvatar } from "../mates/mate-avatar";
 import { useMates } from "../mates/data";
+import { LookupScopeDetails } from "./lookup-scope-details";
+import { lookupEmptyState } from "./lookup-scope-format";
 
 export function AppResponseCard({ state }: { state: WorkflowCard }) {
   const { isDark } = useTheme();
@@ -32,6 +34,7 @@ export function AppResponseCard({ state }: { state: WorkflowCard }) {
   const items = state.items?.filter(item => !/^(string|null|undefined)$/i.test(item.title.trim())) ?? [];
   const emails = isEmailResult(state.toolkit, items);
   const correctedEmailLabel = emails && state.toolkit !== "gmail";
+  const empty = lookupEmptyState(state.lookupScopes);
   const foreground = isDark ? "#fafafa" : "#18181b";
   const muted = isDark ? "#a1a1aa" : "#71717a";
   const border = isDark ? "#353538" : "#e9e9ec";
@@ -59,6 +62,7 @@ export function AppResponseCard({ state }: { state: WorkflowCard }) {
         </Text>
       </View>
       {!!state.detail && state.detail !== "From the records checked for this request." && <Text style={text}>{state.detail}</Text>}
+      {!!state.lookupScopes?.length && <LookupScopeDetails scopes={state.lookupScopes} />}
       {state.kind === "choice" ? (
         state.options?.map((option) => (
           <Pressable
@@ -128,10 +132,10 @@ export function AppResponseCard({ state }: { state: WorkflowCard }) {
                   color: foreground,
                 }}
               >
-                Nothing found
+                {empty.title}
               </Text>
               <Text style={text}>
-                Try a different date range or a broader search.
+                {empty.detail}
               </Text>
             </View>
           )}
@@ -226,7 +230,6 @@ export function AppResponseCard({ state }: { state: WorkflowCard }) {
                     key={action.label}
                     accessibilityRole="button"
                     disabled={running}
-                    // The chat's own composer: inside a message, aui.composer is that message's edit composer.
                     onPress={() => aui.thread.composer().setText(action.prompt)}
                     style={({ pressed }) => ({
                       paddingHorizontal: 13,

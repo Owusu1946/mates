@@ -19,10 +19,6 @@ export function StatusPill({ status }: { status: Status }) {
   );
 }
 
-/**
- * The round's relay: the leader hands work out, then each mate's task with its live status,
- * joined by a line so it reads as work passing from one mate to the next.
- */
 export function HandoffCard({ state }: { state: WorkflowCard }) {
   const { colors } = useTheme();
   const handoff = state.handoff;
@@ -33,7 +29,6 @@ export function HandoffCard({ state }: { state: WorkflowCard }) {
       style={{ marginVertical: 8, padding: 14, borderRadius: 20, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, gap: 12 }}
     >
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        {/* The user tagged these mates themselves: it's their ask, not the lead mate's hand-off. */}
         {!handoff.asked && <MateAvatar gradient={handoff.from.gradient} shape={handoff.from.shape} size={22} still />}
         <Text style={{ color: colors.textMuted, fontSize: 12, fontFamily: "DMSans_600SemiBold" }}>
           {handoff.round ? `ROUND ${handoff.round} · ` : ""}
@@ -71,7 +66,6 @@ export function HandoffCard({ state }: { state: WorkflowCard }) {
   );
 }
 
-/** A note a mate just wrote, so progress shows in the chat; opens the team's notes. */
 export function NoteChip({ state }: { state: WorkflowCard }) {
   const { colors } = useTheme();
   const router = useRouter();

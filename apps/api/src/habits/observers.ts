@@ -7,15 +7,9 @@ import { onActivityEvent } from "./nudges.js";
 import { syncPreps, PREP_PLANS } from "./prep.js";
 import { learningFor } from "./shared.js";
 
-/**
- * "Learn from my apps": one broad Composio trigger per app, created only when the user turns it
- * on (Plus and up), and removed when they turn it off. Mail you send and calendar changes come in
- * on the same webhook as app watches; only metadata is kept (who it went to, never the content).
- */
 
 type Observer = { toolkit: string; slug: string; triggerId: string };
 
-/** What each app is watched for: the trigger is picked from the app's real list by name. */
 const OBSERVED: { toolkit: string; pick: RegExp; config: Record<string, unknown> }[] = [
   { toolkit: "gmail", pick: /^GMAIL_NEW_GMAIL_MESSAGE$|^GMAIL_NEW_MESSAGE/, config: { labelIds: "SENT", userId: "me", interval: 5 } },
   { toolkit: "googlecalendar", pick: /^GOOGLECALENDAR_.*EVENT.*(CREATED|CHANGE|UPDATED)/, config: { calendarId: "primary" } },
@@ -26,7 +20,6 @@ async function observersOf(userId: string): Promise<Observer[]> {
   return profile?.observerTriggers ?? [];
 }
 
-/** Turns learning from apps on: a trigger for each connected app that has one. Apps not connected are skipped. */
 export async function startObserving(userId: string) {
   const existing = await observersOf(userId);
   const created: Observer[] = [...existing];
@@ -39,7 +32,6 @@ export async function startObserving(userId: string) {
       const { triggerId } = await getComposio().triggers.create(userId, type.slug, { triggerConfig: app.config });
       created.push({ toolkit: app.toolkit, slug: type.slug, triggerId });
     } catch (error) {
-      // Usually "not connected": that app is simply not learned from.
       console.warn("observer_create_skipped", { toolkit: app.toolkit, message: error instanceof Error ? error.message : String(error) });
     }
   }
@@ -47,7 +39,6 @@ export async function startObserving(userId: string) {
   return created.map((o) => o.toolkit);
 }
 
-/** Turns it off: every observer trigger goes, and what came from apps is forgotten. */
 export async function stopObserving(userId: string) {
   for (const observer of await observersOf(userId))
     await getComposio().triggers.delete(observer.triggerId).catch((error: unknown) => console.warn("observer_delete_failed", { triggerId: observer.triggerId, message: error instanceof Error ? error.message : String(error) }));
@@ -57,7 +48,6 @@ export async function stopObserving(userId: string) {
 
 const CONSUMER_MAIL = /^(gmail|googlemail|yahoo|outlook|hotmail|live|icloud|me|proton|protonmail|aol)\./;
 
-/** "email_acme" for someone at acme.com; "email_ama" for ama@gmail.com. Never the message itself. */
 export function mailTaskKey(address: string) {
   const email = address.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/)?.[0]?.toLowerCase();
   if (!email) return null;
@@ -66,10 +56,6 @@ export function mailTaskKey(address: string) {
   return `email_${who.replace(/[^a-z0-9]/g, "").slice(0, 30)}`;
 }
 
-/**
- * An event on the Composio webhook that no watch owned: if it's one of the user's observers, it's
- * logged as metadata, follow-up habits are offered, and calendar changes refresh meeting prep.
- */
 export async function recordAppEvent(event: { triggerId: string; eventId: string; slug: string; payload: Record<string, unknown> }) {
   const [owner] = await getDb()
     .select({ clerkUserId: profiles.clerkUserId, plan: profiles.plan })
@@ -77,7 +63,6 @@ export async function recordAppEvent(event: { triggerId: string; eventId: string
     .where(sql`${profiles.observerTriggers} @> ${JSON.stringify([{ triggerId: event.triggerId }])}::jsonb`);
   if (!owner) return { handled: false };
   const learning = await learningFor(owner.clerkUserId);
-  // A redelivered event is logged once.
   const [seen] = await getDb().select({ id: activityEvents.id }).from(activityEvents).where(and(eq(activityEvents.clerkUserId, owner.clerkUserId), eq(activityEvents.ref, event.eventId))).limit(1);
   if (seen) return { handled: true };
 

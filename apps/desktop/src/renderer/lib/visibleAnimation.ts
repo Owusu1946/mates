@@ -1,9 +1,3 @@
-/**
- * Runs an element's CSS animation only while it's on screen, the window is visible and the
- * system allows motion (T3 Code's lib/visibleAnimation). Use as a ref callback; the animation
- * reads `--visible-animation-state` (see the `live-shine` utility in styles.css).
- */
-
 type Observed = { element: HTMLElement; intersecting: boolean };
 
 const animations = new Map<Element, Observed>();

@@ -1,5 +1,4 @@
 ---
-// A small, public dashboard of landing-site visits, read from the API's /site/stats.
 import Logo from "../components/Logo.astro";
 import Base from "../layouts/Base.astro";
 
@@ -114,7 +113,6 @@ const api = import.meta.env.PUBLIC_API_URL ?? "https://mates-production.up.railw
     });
   }
 
-  /** Bars for daily visitors on one y-scale, with three recessive gridlines and a hover tooltip. */
   function renderChart(daily: Stats["daily"]) {
     const box = $("chart");
     const svg = $("chart-svg") as unknown as SVGSVGElement;
@@ -126,7 +124,6 @@ const api = import.meta.env.PUBLIC_API_URL ?? "https://mates-production.up.railw
     const plotW = width - left;
     const plotH = height - bottom - top;
     const peak = Math.max(1, Math.max.apply(null, daily.map((d) => d.visitors)));
-    // A round top for the axis: 1, 2, 5 or 10 times a power of ten.
     const pow = Math.pow(10, Math.floor(Math.log10(peak)));
     const nice = [1, 2, 5, 10].map((m) => m * pow).filter((v) => v >= peak)[0] || peak;
     const step = plotW / daily.length;
@@ -142,7 +139,6 @@ const api = import.meta.env.PUBLIC_API_URL ?? "https://mates-production.up.railw
       const x = left + i * step + (step - barW) / 2;
       const h = Math.max(d.visitors ? 2 : 0, y(0) - y(d.visitors));
       const r = Math.min(4, barW / 2, h);
-      // Rounded at the data end only, square on the baseline.
       const path = h
         ? `M${x},${y(0)}V${y(0) - h + r}Q${x},${y(0) - h} ${x + r},${y(0) - h}H${x + barW - r}Q${x + barW},${y(0) - h} ${x + barW},${y(0) - h + r}V${y(0)}Z`
         : "";
@@ -222,7 +218,6 @@ const api = import.meta.env.PUBLIC_API_URL ?? "https://mates-production.up.railw
     });
   });
   window.addEventListener("resize", () => last && renderChart(last.daily));
-  // Refresh every minute, only while the tab is visible.
   const schedule = () => {
     window.clearInterval(timer);
     if (!document.hidden) timer = window.setInterval(() => void load(), 60_000);

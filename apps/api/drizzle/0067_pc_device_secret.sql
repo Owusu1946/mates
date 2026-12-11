@@ -1,0 +1,1 @@
+ALTER TABLE "pc_devices" ADD COLUMN "secret_hash" text;

@@ -1,3 +1,4 @@
+import { Checkbox } from "../components/ui/Checkbox.tsx";
 import { useState } from "react";
 import { gradientOf } from "../theme/matePalette.ts";
 import { Button } from "../components/ui/Button.tsx";
@@ -12,10 +13,6 @@ import { messageOf, type ImportItem, type useSetupApi } from "./useSetupApi.ts";
 
 type ImportApi = Pick<ReturnType<typeof useSetupApi>, "previewImport" | "confirmImport">;
 
-/**
- * The last step: bring what ChatGPT, Claude, Gemini or Grok knows, so the new mate doesn't start
- * from zero. The API reads the answer and saves what you tick (useSetupApi).
- */
 export function ImportScreen({ leader, api, onDone }: { leader: Leader; api: ImportApi; onDone: (memories: string[]) => void }) {
   const [source, setSource] = useState<ImportSource | null>(null);
 
@@ -80,7 +77,6 @@ function ImportFlow({ leader, source: sourceId, api, onBack, onDone }: { leader:
     }
   }
 
-  // The API reads the answer; sensitive facts and ones that change a memory start unticked, as on the phone.
   const review = () =>
     attempt(async () => {
       const found = await api.previewImport(source.id, answer.trim());
@@ -103,7 +99,6 @@ function ImportFlow({ leader, source: sourceId, api, onBack, onDone }: { leader:
     const prompt = promptFor(source);
     await navigator.clipboard.writeText(prompt).catch(() => undefined);
     setCopied(true);
-    // Opens in the system browser: the app never navigates away from its own pages.
     if (source.url) window.open(source.url(prompt), "_blank");
   }
 
@@ -143,12 +138,11 @@ function ImportFlow({ leader, source: sourceId, api, onBack, onDone }: { leader:
             {items.map((item, index) => (
               <li key={item.key}>
                 <label className="flex cursor-pointer items-start gap-2.5 rounded-lg px-2 py-2 text-sm select-text hover:bg-hover-fill">
-                  <input
-                    type="checkbox"
-                    className="mt-0.5 accent-brand"
+                  <Checkbox
+                    className="mt-0.5"
                     checked={item.on}
                     disabled={busy}
-                    onChange={() => setItems(items.map((other, i) => (i === index ? { ...other, on: !other.on } : other)))}
+                    onCheckedChange={(on) => setItems(items.map((other, i) => (i === index ? { ...other, on } : other)))}
                   />
                   <span>
                     {item.text}
@@ -167,7 +161,6 @@ function ImportFlow({ leader, source: sourceId, api, onBack, onDone }: { leader:
     );
   }
 
-  // The API reads at least 20 characters (memory-import.ts); the local count only hints at what's there.
   const lines = previewMemories(answer).length;
   const readable = answer.trim().length >= 20;
   return (

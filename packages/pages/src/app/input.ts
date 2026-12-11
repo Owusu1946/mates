@@ -1,28 +1,13 @@
-/**
- * What a mate sends to show or change an app (cooper_show_html, cooper_update_html), checked before
- * anything is saved. A change is find/replace edits when it can be, so a small change costs a few
- * hundred tokens instead of the whole page again.
- */
-
 export const APP_LIMITS = {
-  /** The page, UTF-8 bytes. Libraries come from a CDN; data is embedded sparingly. */
   htmlBytes: 256 * 1024,
   title: 80,
   heightMin: 80,
   heightMax: 720,
   edits: 40,
-  /** What setContext keeps for the mate, and what send may say. */
   contextText: 4_000,
   messageText: 4_000,
 } as const;
 
-/**
- * What a page may use. state: saved for whoever is looking (you in the app, each visitor in their
- * own browser on a shared link). shared: the same data for everyone with the link (an RSVP list, a
- * poll). ask: questions to the mate. data: snapshots the mate saved from your apps (your week's
- * calendar, a sheet), the same in the app and on a shared link. apps: your connected apps, live, in
- * the app only.
- */
 export const APP_USES = ["state", "shared", "ask", "data", "apps"] as const;
 export type AppUse = (typeof APP_USES)[number];
 export type AppAppUse = { app: string; tools: string[] };
@@ -37,7 +22,6 @@ export const utf8Bytes = (text: string) => encoder.encode(text).length;
 const record = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
-/** A page given as a fragment gets a document around it, so every app is one well-formed page. */
 export function wholeDocument(html: string): string {
   const trimmed = html.trim();
   if (/^<!doctype html/i.test(trimmed) || /^<html[\s>]/i.test(trimmed)) return trimmed;
@@ -124,11 +108,6 @@ export function parseUpdateHtml(input: unknown): Parsed<UpdateHtml> {
   return { ok: true, value: out };
 }
 
-/**
- * Applies edits in order, each on the text the one before left. Each `find` must be there exactly
- * once, so an edit can't land in the wrong place; the first that doesn't says which and why, and
- * nothing is changed.
- */
 export function applyEdits(html: string, edits: AppEdit[]): Parsed<string> {
   let text = html;
   for (const [index, edit] of edits.entries()) {
@@ -144,7 +123,6 @@ export function applyEdits(html: string, edits: AppEdit[]): Parsed<string> {
 
 const ENTITIES: Record<string, string> = { "&nbsp;": " ", "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": "\"", "&#39;": "'" };
 
-/** The words a person sees on the page, for the personal-data check before sharing. */
 export function visibleText(html: string): string {
   return html
     .replace(/<(script|style|template|noscript)\b[\s\S]*?<\/\1\s*>/gi, " ")

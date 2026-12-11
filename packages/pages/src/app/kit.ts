@@ -1,12 +1,3 @@
-/**
- * Mates UI: the kit every live page gets, so a page looks designed because the kit is, not because
- * each generation got it right. iOS-standard by default: the system font (SF on Apple devices), the
- * Dynamic Type sizes, inset grouped lists with hairline separators, 44px targets, the system
- * colours in light and dark, and quick, calm motion with no bounce. Tinted with the mate's colour
- * (--mates-accent from helper.ts). The page writes semantic HTML with these classes; anything it
- * styles itself should use these tokens.
- */
-
 export const KIT_CSS = `
 :root{
 --m-font:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,"Segoe UI Variable Text","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
@@ -113,41 +104,4 @@ button,input,select,textarea{font:inherit;color:inherit;letter-spacing:inherit}
   .replace(/\n/g, "")
   .trim();
 
-/** Icons, one stroke style: `<svg class="m-icon"><use href="#i-plus"/></svg>`. Never emoji. */
-const ICONS: Record<string, string> = {
-  plus: "M12 5v14M5 12h14",
-  minus: "M5 12h14",
-  x: "M18 6 6 18M6 6l12 12",
-  check: "M20 6 9 17l-5-5",
-  "chevron-right": "m9 18 6-6-6-6",
-  "chevron-left": "m15 18-6-6 6-6",
-  "chevron-down": "m6 9 6 6 6-6",
-  search: "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3",
-  trash: "M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6",
-  edit: "M17 3l4 4L8 20H4v-4L17 3z",
-  calendar: "M3 5h18v16H3zM16 3v4M8 3v4M3 10h18",
-  clock: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 3",
-  star: "M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z",
-  heart: "M19.5 13.6 12 21l-7.5-7.4A5 5 0 1 1 12 6.6a5 5 0 1 1 7.5 7z",
-  refresh: "M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5",
-  "arrow-up": "M12 19V5M5 12l7-7 7 7",
-  "arrow-down": "M12 5v14M19 12l-7 7-7-7",
-  wallet: "M3 7h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 7l13-3v3M17 13h.01",
-  cart: "M3 4h2l2.4 11h10.2L20 8H6.2M9 20h.01M17 20h.01",
-  bell: "M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a2 2 0 0 0 3.4 0",
-  info: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16v-4M12 8h.01",
-  alert: "M12 9v4M12 17h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z",
-  user: "M20 21a8 8 0 0 0-16 0M12 13a5 5 0 1 0 0-10 5 5 0 0 0 0 10z",
-  home: "M3 10l9-7 9 7v11h-6v-7H9v7H3z",
-  list: "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01",
-  chart: "M3 3v18h18M7 16v-5M12 16V8M17 16v-8",
-  share: "M12 3v13M7 8l5-5 5 5M5 14v6h14v-6",
-  copy: "M8 8h12v12H8zM16 8V4H4v12h4",
-  sliders: "M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6",
-};
-
-export const KIT_ICON_NAMES = Object.keys(ICONS);
-
-export const KIT_SPRITE = `<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">${Object.entries(ICONS)
-  .map(([name, d]) => `<symbol id="i-${name}" viewBox="0 0 24 24"><path d="${d}"/></symbol>`)
-  .join("")}</svg>`;
+export { KIT_ICON_NAMES, KIT_SPRITE } from "./icon-artwork.js";

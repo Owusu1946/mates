@@ -1,5 +1,4 @@
 ---
-// The source of public/og.png, the link-preview image: a 1200x630 card built from the site's own
 // parts, so the preview always matches the page. Regenerate with `pnpm --filter @muse-clone/web og`.
 import HeroStage from "../components/HeroStage.astro";
 import Logo from "../components/Logo.astro";
@@ -74,12 +73,10 @@ import Base from "../layouts/Base.astro";
     color: var(--muted);
     font-size: 26px;
   }
-  /* A still frame: every message already in place. */
   .card :global(.device .in) {
     opacity: 1;
     animation: none;
   }
-  /* The hero's three phones, rising from the bottom edge. */
   .phones {
     position: absolute;
     top: 268px;

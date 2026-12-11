@@ -1,10 +1,3 @@
-/**
- * How the app looks: a colour scheme (System follows the computer, or always Light or Dark) and
- * a theme. Nightly, after T3 Code's palette, is the default; Harmattan is the Mates look. Kakum,
- * Labadi and Volta adapt T3 Code's Grove, Ocean and Iris; Kente and Cocoa are our own. Each theme's
- * colours live in styles.css, light and dark.
- */
-
 export type ColorScheme = "system" | "light" | "dark";
 export type ThemeName = "nightly" | "harmattan" | "kakum" | "labadi" | "volta" | "kente" | "cocoa";
 export type Appearance = { scheme: ColorScheme; theme: ThemeName };
@@ -14,9 +7,7 @@ export const DEFAULT_APPEARANCE: Appearance = { scheme: "system", theme: "nightl
 export type ThemeOption = {
   name: ThemeName;
   label: string;
-  /** One line for Settings. */
   blurb: string;
-  /** The theme's own light colours, for previews drawn whatever theme is showing. */
   swatch: { canvas: string; brand: string; ink: string };
 };
 
@@ -30,12 +21,10 @@ export const THEMES: ThemeOption[] = [
   { name: "cocoa", label: "Cocoa", blurb: "Warm browns and caramel.", swatch: { canvas: "oklch(0.968 0.008 55)", brand: "oklch(0.52 0.1 45)", ink: "oklch(0.24 0.03 40)" } },
 ];
 
-/** Whether the app is dark right now. */
 export function isDark(scheme: ColorScheme, systemDark: boolean): boolean {
   return scheme === "dark" || (scheme === "system" && systemDark);
 }
 
-/** A saved appearance, with anything unreadable or unknown falling back to the default. */
 export function parseAppearance(saved: string | null): Appearance {
   if (!saved) return DEFAULT_APPEARANCE;
   try {

@@ -21,7 +21,7 @@ test("duplicates are dropped quietly; too big and too many say why", () => {
 
   const big = admitFiles([], [{ name: "huge.mov", size: MAX_FILE_BYTES + 1 }]);
   assert.deepEqual(big.added, []);
-  assert.equal(big.skipped, "Not added: 1 file is over 20 MB.");
+  assert.equal(big.skipped, "Not added: 1 file is over 4.0 MB.");
 
   const full = Array.from({ length: MAX_FILES - 1 }, (_, index) => ({ name: `f${index}`, size: 1 }));
   const over = admitFiles(full, [{ name: "x", size: 1 }, { name: "y", size: 1 }]);

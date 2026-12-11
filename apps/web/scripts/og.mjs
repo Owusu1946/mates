@@ -30,8 +30,6 @@ const browser = candidates.find((path) => existsSync(path));
 if (!browser) throw new Error("No Chrome or Edge found. Set BROWSER to its path.");
 
 const profile = mkdtempSync(join(tmpdir(), "mates-og-"));
-/** Screenshots `url` at a CSS viewport of width x height, scaled by `scale` into the output. */
-// Async on purpose: the static server below must keep answering while the browser loads.
 async function shot(url, out, width, height, scale = 1, wait = 4000) {
   await promisify(execFile)(browser, [
     "--headless=new",
@@ -50,7 +48,6 @@ async function shot(url, out, width, height, scale = 1, wait = 4000) {
 
 execSync("pnpm exec astro build", { cwd: web, stdio: "inherit" });
 
-// Just enough of a static server for dist/: files, and folder/index.html for routes.
 const dist = join(web, "dist");
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png" };
 const server = createServer((req, res) => {

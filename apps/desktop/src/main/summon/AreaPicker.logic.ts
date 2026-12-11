@@ -1,14 +1,8 @@
 import type { Rect } from "./ScreenContext.logic.ts";
 
-/**
- * Picking part of your screen to ask about (AreaPicker.ts): the display dims, you drag a box, and
- * that part is captured sharp. Esc, a right click or a box too small to mean anything cancels.
- */
 
-/** Smaller than this, a drag was a click. */
 export const MIN_AREA = 16;
 
-/** The picker's answer (in the page's points, from the display's top left), or null for none. */
 export function parsePicked(value: unknown, display: { width: number; height: number }): Rect | null {
   if (typeof value !== "object" || value === null) return null;
   const { x, y, width, height } = value as Record<string, unknown>;
@@ -21,7 +15,6 @@ export function parsePicked(value: unknown, display: { width: number; height: nu
   return { x: left, y: top, width: right - left, height: bottom - top };
 }
 
-/** The picker's page: the screen dimmed, the box clear, and `window.picked` settling with it. */
 export function areaPage(tint: string, cornerRadius: number): string {
   return `<!doctype html><html><head><meta charset="utf-8"><style>
 :root{--tint:${tint};--r:${cornerRadius}px;color-scheme:dark}

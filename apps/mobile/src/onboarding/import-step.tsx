@@ -13,10 +13,6 @@ import { useTheme } from "../theme/provider";
 
 const MARKS: ImportSource[] = ["chatgpt", "claude", "gemini", "grok"];
 
-/**
- * The last step of setup: bring what ChatGPT, Claude, Gemini or Grok knows, so the new mate
- * doesn't start from zero. Always skippable; the same import lives in Settings → Memory.
- */
 export function ImportStep({ mate, onDone }: { mate: { name: string; gradient: Gradient; shape?: string }; onDone: () => void }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -44,7 +40,6 @@ export function ImportStep({ mate, onDone }: { mate: { name: string; gradient: G
         ) : (
           <>
             <Animated.View entering={FadeIn.duration(300)} style={{ alignItems: "center", gap: 20 }}>
-              {/* Their old assistants, flowing into the new mate. */}
               <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
                 <View style={{ flexDirection: "row" }}>
                   {MARKS.map((mark, i) => (

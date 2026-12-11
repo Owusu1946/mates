@@ -11,11 +11,6 @@ import { MateAvatar } from "../MateAvatar.tsx";
 import { CardAnswerLine, CardMatesContext, CardSurface, ComposeContext, QuietAction } from "./CardParts.tsx";
 import { chosenActions, planSummary } from "./cards.logic.ts";
 
-/**
- * What a mate found in an app: a short list, newest first, the way the app itself would show it.
- * A result with a link opens it in your browser, and a follow-up ("Reply to Ama") puts its words in
- * the composer for you to send, as on the phone.
- */
 export function ResultsCard({ card }: { card: Extract<Card, { type: "results" }> }) {
   const compose = use(ComposeContext);
   return (
@@ -66,15 +61,8 @@ function StepMark({ action, state }: { action: PlanAction; state: Extract<Card, 
   return <span className="size-1.5 rounded-full bg-ink-soft/40" />;
 }
 
-/**
- * What a mate is about to do, for one OK: a line per action with its app, each one yours to untick.
- * Go ahead runs the ones still ticked (approve:<ids>, as on the phone) and Not now leaves them; once
- * it runs, the ticks become each action's progress, a failed one says why, and a done one can be
- * undone where the app allows it.
- */
 export function PlanCard({ card, onChange, onAction, status }: { card: Extract<Card, { type: "plan" }>; onChange: (card: Card) => void; onAction?: (action: CardAction) => void; status?: CardStatus }) {
   const real = Boolean(onAction && card.resumeRunId);
-  // Which actions you've ticked, on this card until you answer; a sample card keeps them in the chat.
   const [ticked, setTicked] = useState(() => new Set(card.actions.filter((action) => action.selected).map((action) => action.id)));
   const shown: typeof card = real ? { ...card, actions: card.actions.map((action) => ({ ...action, selected: ticked.has(action.id) })) } : card;
   const review = shown.state === "review";
@@ -166,7 +154,6 @@ export function PlanCard({ card, onChange, onAction, status }: { card: Extract<C
   );
 }
 
-/** The lead's call after several mates weighed in (the lead's name is already above it), with how each one saw it a click away. */
 export function ComparisonCard({ card }: { card: Extract<Card, { type: "comparison" }> }) {
   const mates = use(CardMatesContext);
   return (

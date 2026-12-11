@@ -1,8 +1,8 @@
 import { DateTime, IANAZone } from "luxon";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "./db/client.js";
-import { chats, deviceTokens, mateNotificationSettings, mates } from "./db/schema.js";
+import { chats, deviceTokens, mateNotificationSettings, mates, pcDevices } from "./db/schema.js";
 import { MateError } from "./mates.js";
 
 export const mateNotificationModes = ["normal", "urgent_only", "off"] as const;
@@ -28,7 +28,6 @@ export const USER_DAILY_UNPROMPTED_LIMIT = 3;
 
 export type ProactivePushDecision = "send" | "disabled" | "urgent_only" | "mate_daily_limit" | "user_daily_limit";
 
-/** Applies the opt-out and daily budgets. Urgent pushes bypass both budgets, but not mode=off. */
 export function proactivePushDecision(input: {
   mode: MateNotificationMode;
   urgent: boolean;
@@ -43,7 +42,6 @@ export function proactivePushDecision(input: {
   return "send";
 }
 
-/** Quiet intervals are local wall-clock times; equal endpoints mean quiet hours are disabled. */
 export function isWithinQuietHours(input: {
   now: Date;
   timezone: string;
@@ -62,7 +60,6 @@ export function isWithinQuietHours(input: {
   return start < end ? minute >= start && minute < end : minute >= start || minute < end;
 }
 
-/** The first end of this quiet interval after `now`, honoring timezone transitions. */
 export function nextQuietHoursEnd(now: Date, timezone: string, quietEnd: string): Date | null {
   if (!IANAZone.isValidZone(timezone) || !localTime.safeParse(quietEnd).success) return null;
   const local = DateTime.fromJSDate(now).setZone(timezone);
@@ -77,6 +74,12 @@ function timeToMinutes(value: string) {
   return hour! * 60 + minute!;
 }
 
+export const DEFAULT_TIMEZONE = "Africa/Accra";
+
+export function chooseTimezone(...zones: (string | null | undefined)[]) {
+  return zones.find((zone): zone is string => !!zone && IANAZone.isValidZone(zone)) ?? DEFAULT_TIMEZONE;
+}
+
 async function timezoneForUser(userId: string) {
   const [device] = await getDb()
     .select({ timezone: deviceTokens.timezone })
@@ -84,7 +87,14 @@ async function timezoneForUser(userId: string) {
     .where(and(eq(deviceTokens.clerkUserId, userId), eq(deviceTokens.enabled, true)))
     .orderBy(desc(deviceTokens.updatedAt))
     .limit(1);
-  return device?.timezone && IANAZone.isValidZone(device.timezone) ? device.timezone : "Africa/Accra";
+  if (device?.timezone && IANAZone.isValidZone(device.timezone)) return device.timezone;
+  const [pc] = await getDb()
+    .select({ timezone: pcDevices.timezone })
+    .from(pcDevices)
+    .where(and(eq(pcDevices.clerkUserId, userId), isNotNull(pcDevices.timezone)))
+    .orderBy(sql`${pcDevices.lastSeenAt} DESC NULLS LAST`)
+    .limit(1);
+  return chooseTimezone(pc?.timezone);
 }
 
 async function assertOwnedMate(userId: string, mateId: string) {
@@ -96,7 +106,6 @@ async function assertOwnedMate(userId: string, mateId: string) {
   if (!mate) throw new MateError("NOT_FOUND");
 }
 
-/** Resolve the sender mate from its chat; routine and group chats may use the leader mate column. */
 export async function resolveMateIdForChat(userId: string, chatId: string | null | undefined) {
   if (chatId) {
     const [chat] = await getDb()
@@ -122,7 +131,6 @@ export async function resolveMateIdForChat(userId: string, chatId: string | null
   return lead?.id ?? null;
 }
 
-/** Settings are lazily persisted; a new mate receives defaults without a migration backfill. */
 export async function getMateNotificationSettings(userId: string, mateId: string) {
   await assertOwnedMate(userId, mateId);
   const [saved] = await getDb()

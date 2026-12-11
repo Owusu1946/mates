@@ -7,22 +7,14 @@ import { embed } from "./embeddings.js";
 import { forgetMemory, MEMORY_CATEGORIES, MEMORY_MODEL, memorySettings } from "./memory.js";
 import { meterOpenRouter, type OpenRouterUsage } from "./usage/openrouter.js";
 
-/**
- * Bringing in what another assistant knows about the user, and taking out what Mates knows.
- * ChatGPT, Claude, Gemini and Grok keep memories out of their data exports, so the way across is
- * the one they all use: the user asks the old assistant with a prompt and pastes its answer here.
- */
 export const IMPORT_SOURCES = ["chatgpt", "claude", "gemini", "grok", "other"] as const;
 export type ImportSource = (typeof IMPORT_SOURCES)[number];
 export const SOURCE_NAMES: Record<ImportSource, string> = { chatgpt: "ChatGPT", claude: "Claude", gemini: "Gemini", grok: "Grok", other: "another assistant" };
 
 export const MAX_IMPORT_CHARS = 50_000;
-/** Facts one import can bring; a long list past this is mostly noise. */
 export const MAX_IMPORT_FACTS = 150;
-/** The Memory screen lists 500; an import never pushes anyone past what they can see. */
 const MAX_MEMORIES = 500;
 const MAX_FACT_CHARS = 500;
-/** Cosine distance under which a fact is one Mates already has (similarity above 0.9). */
 export const KNOWN_DISTANCE = 0.1;
 
 type Category = (typeof MEMORY_CATEGORIES)[number];
@@ -51,14 +43,9 @@ export class ImportError extends Error {
   }
 }
 
-/** Secrets never become memories, whatever the model returns: long number runs and credential words. */
 const SECRET_FACT = [/\d[\d\s-]{10,}\d/, /\b(passwords?|passcodes?|pins?|cvv|one[- ]time code|otp|social security|ssn)\b/i];
 const PREFIX = /^\s*(?:[-*•]\s*)?(?:\[[^\]]{0,40}\]\s*[-–—:]\s*)?/;
 
-/**
- * The model's facts, made safe: secrets dropped, categories and lengths fixed, ids kept only when
- * they name a memory the model was shown, repeats removed, at most MAX_IMPORT_FACTS.
- */
 export function cleanImported(raw: unknown[], shown: Set<string>): { facts: ImportedFact[]; truncated: boolean } {
   const seen = new Set<string>();
   const facts: ImportedFact[] = [];
@@ -91,7 +78,6 @@ export function cosineDistance(a: number[], b: number[]) {
   return na && nb ? 1 - dot / Math.sqrt(na * nb) : 1;
 }
 
-/** The existing memory each fact repeats, if any: the model's word, or a near-identical embedding. */
 export function findKnown(facts: ImportedFact[], vectors: (number[] | null)[], existing: { id: string; embedding: number[] | null }[]) {
   return facts.map((fact, i) => {
     if (fact.sameAs) return fact.sameAs;
@@ -140,7 +126,6 @@ const IMPORT_SCHEMA = {
   additionalProperties: false,
 };
 
-/** Reads the pasted text and returns a preview. Nothing is saved until the user confirms. */
 export async function previewImport(userId: string, input: z.infer<typeof importRequestSchema>) {
   if (!(await memorySettings(userId)).memoryEnabled) throw new ImportError("MEMORY_OFF", "Memory is off. Turn it on to bring facts in.");
   const existing = await getDb()
@@ -149,8 +134,8 @@ export async function previewImport(userId: string, input: z.infer<typeof import
     .where(eq(memories.clerkUserId, userId))
     .orderBy(desc(memories.importance), desc(memories.updatedAt))
     .limit(MAX_MEMORIES);
-  // The model checks repeats and contradictions against the most important and recent; embeddings cover the rest.
   const shown = existing.slice(0, MAX_IMPORT_FACTS);
+  const modelStartedAt = performance.now();
   const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
     signal: AbortSignal.timeout(90_000),
@@ -171,7 +156,7 @@ export async function previewImport(userId: string, input: z.infer<typeof import
   }).catch(() => null);
   if (!response?.ok) throw new ImportError("IMPORT_FAILED", "Couldn’t read that right now. Try again.");
   const result = (await response.json()) as { choices?: { message?: { content?: string } }[]; usage?: OpenRouterUsage };
-  void meterOpenRouter({ userId, source: "memory", ref: `import:${input.source}` }, MEMORY_MODEL, result.usage);
+  void meterOpenRouter({ userId, source: "memory", ref: `import:${input.source}` }, MEMORY_MODEL, result.usage, { startedAt: modelStartedAt, response: result });
   let raw: unknown[] = [];
   try {
     const parsed = JSON.parse(result.choices?.[0]?.message?.content ?? "null") as { items?: unknown };
@@ -182,7 +167,6 @@ export async function previewImport(userId: string, input: z.infer<typeof import
   const { facts, truncated } = cleanImported(raw, new Set(shown.map((m) => m.id)));
   if (!facts.length) throw new ImportError("NO_FACTS", "Couldn’t find facts about you in that.");
 
-  // A failed embedding only skips the second duplicate check; the model's own check still applies.
   const vectors = await embed(facts.map((fact) => fact.text), 20_000, { userId, source: "memory", ref: `import:${input.source}` }).catch(() => facts.map(() => null));
   const known = findKnown(facts, vectors, existing.map((m) => ({ id: m.id, embedding: m.embedding ?? null })));
   const textOf = new Map(existing.map((m) => [m.id, m.text]));
@@ -203,17 +187,11 @@ export async function previewImport(userId: string, input: z.infer<typeof import
   };
 }
 
-/**
- * Saves what the user ticked as shared memories tagged `import:<source>`, so they can be removed
- * together. Not through saveMemory: its paraphrase merge would overwrite a row and lose the tag,
- * and the preview has already set duplicates aside.
- */
 export async function confirmImport(userId: string, input: z.infer<typeof importConfirmSchema>) {
   if (!(await memorySettings(userId)).memoryEnabled) throw new ImportError("MEMORY_OFF", "Memory is off. Turn it on to bring facts in.");
   const seen = new Set<string>();
   const items = input.items.filter((item) => !seen.has(item.text.toLowerCase()) && seen.add(item.text.toLowerCase()));
   const [row] = await getDb().select({ total: count() }).from(memories).where(eq(memories.clerkUserId, userId));
-  // Each replacement frees the row it replaces.
   const room = Math.max(0, MAX_MEMORIES - (row?.total ?? 0) + items.filter((item) => item.replaces).length);
   if (!room) throw new ImportError("MEMORY_FULL", "Your memory is full. Remove some memories first.");
   const kept = items.slice(0, room);
@@ -221,13 +199,11 @@ export async function confirmImport(userId: string, input: z.infer<typeof import
   await getDb()
     .insert(memories)
     .values(kept.map((item, i) => ({ clerkUserId: userId, text: item.text, category: item.category, importance: item.importance, source: `import:${input.source}`, mateId: null, embedding: vectors[i] ?? null })));
-  // Old wording goes only once the new is saved; forgetMemory checks each id is the user's.
   let replaced = 0;
   for (const item of kept) if (item.replaces && (await forgetMemory(userId, item.replaces))) replaced++;
   return { imported: kept.length, replaced, skipped: items.length - kept.length };
 }
 
-/** Removes one import, all at once: "Remove everything imported from ChatGPT". */
 export async function forgetImported(userId: string, source: ImportSource) {
   const rows = await getDb().delete(memories).where(and(eq(memories.clerkUserId, userId), eq(memories.source, `import:${source}`))).returning({ id: memories.id });
   return rows.length;
@@ -242,10 +218,6 @@ const day = (date: Date) => date.toISOString().slice(0, 10);
 
 type ExportMemory = { text: string; category: string; mateId: string | null; updatedAt: Date };
 
-/**
- * Everything Mates remembers, as plain text. Lines are `[date] - memory`, the shape Claude's,
- * Gemini's and Grok's import boxes ask for, so the export pastes straight into any of them.
- */
 export function exportText(input: { memories: ExportMemory[]; mates: { id: string; name: string }[]; bio: string; now: Date }) {
   const lines = [`What my AI mates in Mates remember about me (exported ${day(input.now)})`];
   if (input.bio.trim()) lines.push("", "## In my own words", input.bio.trim());

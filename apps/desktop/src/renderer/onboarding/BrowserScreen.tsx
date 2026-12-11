@@ -8,15 +8,10 @@ import { PROVIDER_NAME, type SocialProvider } from "./OnboardingFlow.logic.ts";
 import { OnboardingScreen } from "./OnboardingScreen.tsx";
 import { platform } from "../platform.ts";
 
-/**
- * Apple or Google happen in your normal browser, where your accounts already are; this screen
- * waits for the mates://app/ link back (useSocialSignIn). Once signed in, the app replaces it.
- */
 export function BrowserScreen({ provider, onBack, onStart }: { provider: SocialProvider; onBack: () => void; onStart: (provider: SocialProvider) => Promise<ReadError | null> }) {
   const name = PROVIDER_NAME[provider];
   const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState<ReadError | null>(null);
-  // Which attempt opened the browser, so a remount in development doesn't open it twice.
   const opened = useRef(-1);
   const latest = useRef(0);
 
@@ -26,7 +21,6 @@ export function BrowserScreen({ provider, onBack, onStart }: { provider: SocialP
       opened.current = attempt;
       setError(null);
       void onStart(provider).then((failed) => {
-        // An older attempt, or one given up on with Cancel, has nothing left to say.
         if (latest.current === attempt) setError(failed);
       });
     }
