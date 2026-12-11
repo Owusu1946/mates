@@ -32,7 +32,7 @@ function change(update: (list: Memory[]) => Memory[], save: () => Promise<unknow
   current.client.setQueryData<Memory[]>(current.key, (list) => update(list ?? []));
   void save()
     .catch((error) => console.warn("memory_save_failed", error instanceof Error ? error.message : error))
-    .finally(() => void current.client.invalidateQueries({ queryKey: current.key }));
+    .finally(() => void Promise.all([current.client.invalidateQueries({ queryKey: current.key }), current.client.invalidateQueries({ queryKey: ["personal-memory", current.key[1]] })]));
 }
 
 const json = (body: unknown): RequestInit => ({ method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });

@@ -1,4 +1,3 @@
-import { Checkbox } from "../components/ui/Checkbox.tsx";
 import { useState } from "react";
 import { MateAvatar } from "../chat/MateAvatar.tsx";
 import { Button } from "../components/ui/Button.tsx";
@@ -56,26 +55,21 @@ function Row({ item, mate, now, onOpen, onRead }: { item: ActivityItem; mate: Ma
   );
 }
 
-export function ActivityPage({ mates, mateOf, onOpenChat }: { mates: Record<string, Mate>; mateOf: (chatId: string | null) => string | null; onOpenChat: (chatId: string) => void }) {
+export function ActivityPage({ mates, mateOf, onOpenChat, embedded = false }: { mates: Record<string, Mate>; mateOf: (chatId: string | null) => string | null; onOpenChat: (chatId: string) => void; embedded?: boolean }) {
   const [filter, setFilter] = useState<ActivityFilter>("all");
-  const [notify, setNotify] = useState(true);
   const activity = useActivity(mateOf);
   const now = Date.now();
   const groups = groupActivity(activity.items, filter, now);
   const needsYou = activity.items.filter((item) => item.status === "needsYou").length;
 
   return (
-    <div className="flex h-full animate-fade flex-col">
-      <header className="workspace-page-header flex h-13 shrink-0 items-center gap-3 border-b border-line px-6">
+    <div className={cn("flex animate-fade flex-col", !embedded && "h-full")}>
+      {!embedded && <header className="workspace-page-header flex h-13 shrink-0 items-center gap-3 border-b border-line px-6">
         <div className="min-w-0 flex-1">
-          <h2 className="text-sm font-semibold">What mates did</h2>
+          <h2 className="text-sm font-semibold">Updates</h2>
           <p className="text-2xs text-ink-soft">{needsYou ? `${needsYou} need${needsYou === 1 ? "s" : ""} your input` : "All caught up"}</p>
         </div>
-        <label className="flex cursor-pointer items-center gap-2 text-xs text-ink-soft">
-          <Checkbox checked={notify} onCheckedChange={setNotify} />
-          Notify me when a mate is done
-        </label>
-      </header>
+      </header>}
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-(--chat-max-width) flex-col gap-5 px-6 py-5">
           <div role="radiogroup" aria-label="Show" className="flex w-fit gap-0.5 rounded-lg bg-soft p-0.5">

@@ -2,7 +2,6 @@ import { useEffect, useId, useState } from "react";
 import { Button } from "../components/ui/Button.tsx";
 import { Icon } from "../components/ui/Icon.tsx";
 import { Menu, MenuItem, MenuSeparator } from "../components/ui/Menu.tsx";
-import { Switch } from "../components/ui/Switch.tsx";
 import type { Mate } from "../data/sampleCrew.ts";
 import { cn } from "../lib/utils.ts";
 import { timeAgo } from "../places/places.logic.ts";
@@ -25,7 +24,8 @@ import {
   sourceLabel,
   type Memory,
 } from "./memory.logic.ts";
-import { setPreference, usePreferences } from "./preferences.ts";
+import { MemoryControls } from "../personal/MemoryControls.tsx";
+import { usePersonalMemory } from "../personal/data.ts";
 import { Group, Row, SettingsPage } from "./SettingsParts.tsx";
 
 const categoryLabel = (category: string) => category.replace(/[_-]+/g, " ");
@@ -33,7 +33,7 @@ const UPDATED = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeSt
 
 
 export function MemorySettings({ mates }: { mates: Mate[] }) {
-  const { memory: settings } = usePreferences();
+  const { settings } = usePersonalMemory();
   const memories = useMemories();
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -97,37 +97,13 @@ export function MemorySettings({ mates }: { mates: Mate[] }) {
     >
       {controlsOpen && (
         <div id={controlsId} className="flex flex-col gap-5">
-          <Group>
-            <Row label="Use saved memories" hint="Your mates can use what’s saved here">
-              <Switch
-                label="Use saved memories"
-                on={settings.enabled}
-                onChange={(enabled) => setPreference("memory", { enabled })}
-              />
-            </Row>
-            <Row label="Save useful details" hint="Remember useful details from your chats">
-              <Switch
-                label="Save useful details"
-                on={settings.saveAutomatically}
-                disabled={!settings.enabled}
-                onChange={(saveAutomatically) => setPreference("memory", { saveAutomatically })}
-              />
-            </Row>
-            <Row label="Refer to past chats" hint="Look back when more context would help">
-              <Switch
-                label="Refer to past chats"
-                on={settings.referenceChats}
-                disabled={!settings.enabled}
-                onChange={(referenceChats) => setPreference("memory", { referenceChats })}
-              />
-            </Row>
-          </Group>
+          <MemoryControls />
         </div>
       )}
 
       <AboutYou />
 
-      {!settings.enabled && (
+      {settings?.memoryEnabled === false && (
         <p role="status" className="text-xs text-ink-soft">
           Memory is off. You can still review and manage what’s saved here.
         </p>
