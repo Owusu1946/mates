@@ -91,7 +91,7 @@ export function SettingsDialog({ open, onOpenChange, you, onSignOut, mates, acti
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Backdrop className="motion-backdrop fixed inset-0 z-50 bg-black/25 backdrop-blur-[2px] dark:bg-black/55" />
-        <Dialog.Popup initialFocus={false} className="motion-dialog fixed top-1/2 left-1/2 z-50 flex h-[min(42rem,calc(100dvh-3rem))] w-[min(60rem,calc(100vw-2.5rem))] -translate-1/2 flex-col overflow-hidden rounded-2xl border border-line bg-raised text-ink shadow-2xl shadow-black/20 outline-none">
+        <Dialog.Popup initialFocus={false} className="motion-dialog fixed top-1/2 left-1/2 z-50 flex h-[min(42rem,calc(100dvh-3rem))] w-[min(60rem,calc(100vw-2.5rem))] -translate-1/2 flex-col overflow-hidden rounded-2xl border border-line bg-rail text-ink shadow-2xl shadow-black/20 outline-none">
           <SettingsTabs key={open ? section : "closed"} {...{ you, onSignOut, mates, activityMode, onActivityMode, codingShown, section }} />
         </Dialog.Popup>
       </Dialog.Portal>
@@ -109,7 +109,7 @@ function SettingsTabs({ you, onSignOut, mates, activityMode, onActivityMode, cod
   const results = searchSettings(query);
   return (
     <Tabs.Root value={selected} onValueChange={(value) => { if (typeof value === "string") { setSelected(value); setQuery(""); } }} orientation={compact ? "horizontal" : "vertical"} className="flex min-h-0 flex-1 max-[700px]:flex-col">
-      <aside className="flex w-40 shrink-0 flex-col border-r border-line bg-rail min-[850px]:w-48 max-[700px]:w-full max-[700px]:border-r-0 max-[700px]:border-b">
+      <aside className="flex w-40 shrink-0 flex-col border-r border-line bg-raised min-[850px]:w-48 max-[700px]:w-full max-[700px]:border-r-0 max-[700px]:border-b">
         <div className="m-2 flex h-8 shrink-0 items-center gap-2 rounded-control px-2 text-ink-soft focus-within:bg-rail-hover focus-within:ring-2 focus-within:ring-brand">
           <Icon name="search" size={14} />
           <input
