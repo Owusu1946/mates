@@ -14,6 +14,7 @@ import { startCoding } from "./settings/coding.ts";
 import { Onboarding } from "./onboarding/Onboarding.tsx";
 import { AppLayout } from "./shell/AppLayout.tsx";
 import { TitleBar } from "./shell/TitleBar.tsx";
+import { LaunchScreen } from "./shell/LaunchScreen.tsx";
 import { WorkspaceLoading } from "./shell/WorkspaceLoading.tsx";
 import { isBrowser } from "./platform.ts";
 
@@ -63,7 +64,7 @@ function Session() {
       return (
         <>
           <TitleBar />
-          {!online && <p className="m-auto text-sm text-ink-soft">You’re offline. Connect to the internet to sign in.</p>}
+          <LaunchScreen caption={online ? "Opening your workspace…" : "You’re offline. Connect to the internet to sign in."} />
         </>
       );
     return (
@@ -110,6 +111,7 @@ function SignedIn({ userId }: { userId: string }) {
   return (
     <>
       <TitleBar />
+      {setup.status === "loading" && <LaunchScreen />}
       {setup.status === "needed" && (
         <Onboarding
           start="leader"
