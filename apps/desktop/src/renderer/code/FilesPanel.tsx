@@ -21,7 +21,7 @@ type FilesPanelProps = {
 const SIDE_BY_SIDE = 520;
 
 const rowClass =
-  "group flex h-7 w-full items-center gap-2 rounded-md pe-2 text-left outline-none transition-colors hover:bg-hover-fill focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand";
+  "group flex h-7 w-full items-center gap-2 rounded-full pe-2 text-left outline-none transition-colors hover:bg-hover-fill focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand";
 
 /**
  * A cloud project's files, as its last run left them (T3 Code's file explorer, beside the diff):

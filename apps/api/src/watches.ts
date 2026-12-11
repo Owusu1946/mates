@@ -349,7 +349,7 @@ async function expireWatches(now: Date) {
 
 
 export async function listWatches(userId: string) {
-  return getDb().select().from(watches).where(eq(watches.clerkUserId, userId)).orderBy(desc(watches.createdAt)).limit(100);
+  return getDb().select().from(watches).where(eq(watches.clerkUserId, userId)).orderBy(sql`case when ${watches.status} in ('active', 'paused') then 0 else 1 end`, desc(watches.createdAt)).limit(100);
 }
 
 export async function watchHistory(userId: string, id: string) {

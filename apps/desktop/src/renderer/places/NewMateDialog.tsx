@@ -61,7 +61,7 @@ function NewMateForm({ onCreate, initial }: { onCreate: SaveMate; initial?: NewM
       <div className="flex justify-center">
         <Mascot size={84} state={happy ? "happy" : "idle"} gradient={gradientOf(color)} shape={shape} />
       </div>
-      <TextField label="Name" placeholder="Efua" maxLength={MAX_NAME} value={name} onChange={(event) => setName(event.target.value)} onBlur={() => name.trim() && react()} autoFocus />
+      <TextField label="Name" placeholder="Efua" maxLength={MAX_NAME} value={name} onChange={(event) => setName(event.target.value)} onBlur={() => name.trim() && react()} />
       {name && hint.problem && <p className="-mt-2.5 text-xs text-danger-ink">{hint.text}</p>}
       <div className="flex flex-col gap-1.5">
         <TextField label="What they help with" placeholder="Personal assistant" maxLength={40} value={role} onChange={(event) => setRole(event.target.value)} />

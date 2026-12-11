@@ -1,14 +1,13 @@
 import type * as Electron from "electron";
 
 
-export function applicationMenuTemplate(platform: NodeJS.Platform, isDev: boolean, openWebsite: () => void): Electron.MenuItemConstructorOptions[] {
+export function applicationMenuTemplate(platform: NodeJS.Platform, _isDev: boolean, openWebsite: () => void): Electron.MenuItemConstructorOptions[] {
   return [
     platform === "darwin" ? { role: "appMenu" } : { role: "fileMenu" },
     { role: "editMenu" },
     {
       label: "View",
       submenu: [
-        ...(isDev ? ([{ role: "reload" }, { role: "forceReload" }, { role: "toggleDevTools" }, { type: "separator" }] as const) : []),
         { role: "resetZoom" },
         { role: "zoomIn" },
         { role: "zoomOut" },

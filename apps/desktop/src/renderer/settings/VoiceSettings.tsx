@@ -6,8 +6,9 @@ import { platform } from "../platform.ts";
 
 const SHORTCUTS = [
   ...(platform.isDesktop ? [{ label: "Toggle sidebar (outside text editing)", keys: `${MOD} B` }] : []),
-  { label: "Search and commands", keys: `${MOD} K` },
-  ...(platform.isDesktop ? [{ label: "New mate", keys: `${MOD} N` }] : []),
+  { label: "Find in conversation", keys: `${MOD} F` },
+  { label: "Recall earlier conversations", keys: `${MOD} K` },
+  ...(platform.isDesktop ? [{ label: "Other mates", keys: `${MOD} N` }] : []),
   { label: "Settings", keys: `${MOD} ,` },
   ...(platform.isDesktop ? [{ label: "Move between areas", keys: "F6" }] : []),
 ];

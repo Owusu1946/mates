@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { forgetAccount, OfflineAccountContext, saveAccount, savedAccount, useAuth, useOnline } from "./auth/account.ts";
 import { AuthProvider } from "./auth/AuthProvider.tsx";
-import { useLeaderSetup } from "./auth/useLeaderSetup.ts";
+import { rememberLeaderSetup, useLeaderSetup } from "./auth/useLeaderSetup.ts";
 import { useCrew } from "./remote/crew.ts";
 import { DataProvider, useForgetData } from "./remote/DataProvider.tsx";
 import { forgetMessagePins } from "./remote/messagePins.ts";
@@ -14,6 +14,7 @@ import { startCoding } from "./settings/coding.ts";
 import { Onboarding } from "./onboarding/Onboarding.tsx";
 import { AppLayout } from "./shell/AppLayout.tsx";
 import { TitleBar } from "./shell/TitleBar.tsx";
+import { LaunchScreen } from "./shell/LaunchScreen.tsx";
 import { WorkspaceLoading } from "./shell/WorkspaceLoading.tsx";
 import { isBrowser } from "./platform.ts";
 
@@ -49,7 +50,7 @@ function ConnectionComplete() {
 function Session() {
   const { isLoaded, isSignedIn, userId } = useClerkAuth();
   const online = useOnline();
-  const saved = isLoaded ? null : savedAccount();
+  const saved = savedAccount();
   const account = isLoaded ? (isSignedIn ? userId : null) : (saved?.id ?? null);
   const [missedClerk, setMissedClerk] = useState(false);
   if (!online && !isLoaded && !missedClerk) setMissedClerk(true);
@@ -63,13 +64,13 @@ function Session() {
       return (
         <>
           <TitleBar />
-          {!online && <p className="m-auto text-sm text-ink-soft">You’re offline. Connect to the internet to sign in.</p>}
+          <LaunchScreen caption={online ? "Opening your workspace…" : "You’re offline. Connect to the internet to sign in."} />
         </>
       );
     return (
       <>
         <TitleBar />
-        <Onboarding />
+        <Onboarding start={saved ? "signIn" : undefined} />
       </>
     );
   }
@@ -110,12 +111,14 @@ function SignedIn({ userId }: { userId: string }) {
   return (
     <>
       <TitleBar />
+      {setup.status === "loading" && <LaunchScreen />}
       {setup.status === "needed" && (
         <Onboarding
           start="leader"
           onFinish={(result) => {
             startCoding(preferenceFromOnboarding(result.codes));
             void client.invalidateQueries({ queryKey: ["mates"] });
+            rememberLeaderSetup(userId);
             setJoined(true);
           }}
         />

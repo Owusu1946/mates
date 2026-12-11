@@ -46,7 +46,7 @@ function SourceLink({ source }: { source: Extract<Card, { type: "sources" }>["so
       target="_blank"
       rel="noreferrer"
       onClick={open}
-      className="group flex items-start gap-2.5 rounded-lg px-2.5 py-2 outline-none transition-colors duration-100 hover:bg-hover-fill focus-visible:bg-hover-fill"
+      className="group flex items-start gap-2.5 rounded-surface px-2.5 py-2 outline-none transition-colors duration-100 hover:bg-hover-fill focus-visible:bg-hover-fill"
     >
       <Favicon domain={source.domain} src={source.favicon} size={18} className="mt-0.5 rounded-full" />
       <span className="min-w-0 flex-1">

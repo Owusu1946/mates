@@ -2,7 +2,6 @@ import { useEffect, useId, useState } from "react";
 import { Button } from "../components/ui/Button.tsx";
 import { Icon } from "../components/ui/Icon.tsx";
 import { Menu, MenuItem, MenuSeparator } from "../components/ui/Menu.tsx";
-import { Switch } from "../components/ui/Switch.tsx";
 import type { Mate } from "../data/sampleCrew.ts";
 import { cn } from "../lib/utils.ts";
 import { timeAgo } from "../places/places.logic.ts";
@@ -25,7 +24,8 @@ import {
   sourceLabel,
   type Memory,
 } from "./memory.logic.ts";
-import { setPreference, usePreferences } from "./preferences.ts";
+import { MemoryControls } from "../personal/MemoryControls.tsx";
+import { usePersonalMemory } from "../personal/data.ts";
 import { Group, Row, SettingsPage } from "./SettingsParts.tsx";
 
 const categoryLabel = (category: string) => category.replace(/[_-]+/g, " ");
@@ -33,7 +33,7 @@ const UPDATED = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeSt
 
 
 export function MemorySettings({ mates }: { mates: Mate[] }) {
-  const { memory: settings } = usePreferences();
+  const { settings } = usePersonalMemory();
   const memories = useMemories();
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -97,37 +97,13 @@ export function MemorySettings({ mates }: { mates: Mate[] }) {
     >
       {controlsOpen && (
         <div id={controlsId} className="flex flex-col gap-5">
-          <Group>
-            <Row label="Use saved memories" hint="Your mates can use what’s saved here">
-              <Switch
-                label="Use saved memories"
-                on={settings.enabled}
-                onChange={(enabled) => setPreference("memory", { enabled })}
-              />
-            </Row>
-            <Row label="Save useful details" hint="Remember useful details from your chats">
-              <Switch
-                label="Save useful details"
-                on={settings.saveAutomatically}
-                disabled={!settings.enabled}
-                onChange={(saveAutomatically) => setPreference("memory", { saveAutomatically })}
-              />
-            </Row>
-            <Row label="Refer to past chats" hint="Look back when more context would help">
-              <Switch
-                label="Refer to past chats"
-                on={settings.referenceChats}
-                disabled={!settings.enabled}
-                onChange={(referenceChats) => setPreference("memory", { referenceChats })}
-              />
-            </Row>
-          </Group>
+          <MemoryControls />
         </div>
       )}
 
       <AboutYou />
 
-      {!settings.enabled && (
+      {settings?.memoryEnabled === false && (
         <p role="status" className="text-xs text-ink-soft">
           Memory is off. You can still review and manage what’s saved here.
         </p>
@@ -183,7 +159,7 @@ export function MemorySettings({ mates }: { mates: Mate[] }) {
           )}
         </div>
         {memories.length > 0 && (
-          <label className="flex h-9 items-center gap-2 rounded-lg border border-field-line bg-canvas px-3 focus-within:ring-2 focus-within:ring-brand/20">
+          <label className="flex h-9 items-center gap-2 rounded-surface border border-field-line bg-canvas px-3 focus-within:ring-2 focus-within:ring-brand/20">
             <Icon name="search" size={15} className="text-ink-soft" />
             <input
               value={search}
@@ -212,7 +188,7 @@ export function MemorySettings({ mates }: { mates: Mate[] }) {
         {forgotten && (
           <div
             role="status"
-            className="flex items-center gap-3 rounded-lg bg-soft px-3 py-2 text-xs"
+            className="flex items-center gap-3 rounded-surface bg-soft px-3 py-2 text-xs"
           >
             <span className="min-w-0 flex-1 truncate">Memory forgotten.</span>
             <Button
@@ -253,7 +229,7 @@ export function MemorySettings({ mates }: { mates: Mate[] }) {
                     aria-pressed={memory.id === selected.id}
                     aria-controls={detailId}
                     onClick={() => setSelectedId(memory.id)}
-                    className="flex w-full flex-col gap-1 rounded-lg px-3 py-2.5 text-left outline-none transition-colors hover:bg-hover-fill focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand aria-pressed:bg-soft"
+                    className="flex w-full flex-col gap-1 rounded-surface px-3 py-2.5 text-left outline-none transition-colors hover:bg-hover-fill focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand aria-pressed:bg-soft"
                   >
                     <span className="line-clamp-2 text-sm wrap-anywhere">{memory.text}</span>
                     <span className="text-2xs text-ink-soft">
@@ -319,7 +295,7 @@ function AboutYou() {
       <Group title="About you" description="Your work, your people and how you like things done.">
         <div className="flex flex-col gap-2 p-3">
           <textarea
-            autoFocus
+
             aria-label="About you"
             value={draft}
             maxLength={MAX_BIO_CHARS}
@@ -334,7 +310,7 @@ function AboutYou() {
                 close();
               }
             }}
-            className="min-h-32 w-full resize-y rounded-lg border border-field-line bg-canvas p-3 text-sm leading-relaxed outline-none placeholder:text-ink-soft/80 focus:ring-2 focus:ring-brand/20"
+            className="min-h-32 w-full resize-y rounded-surface border border-field-line bg-canvas p-3 text-sm leading-relaxed outline-none placeholder:text-ink-soft/80 focus:ring-2 focus:ring-brand/20"
           />
           {failed && (
             <p role="alert" className="text-xs text-danger-ink">
@@ -437,7 +413,7 @@ function MemoryDetail({
       {editing ? (
         <div className="flex w-full flex-col gap-2">
           <textarea
-            autoFocus
+
             aria-label="Edit memory"
             value={draft}
             maxLength={MAX_MEMORY_CHARS}
@@ -451,7 +427,7 @@ function MemoryDetail({
                 save();
               }
             }}
-            className="min-h-28 w-full resize-y rounded-lg border border-field-line bg-canvas p-3 text-sm leading-relaxed outline-none focus:ring-2 focus:ring-brand/20"
+            className="min-h-28 w-full resize-y rounded-surface border border-field-line bg-canvas p-3 text-sm leading-relaxed outline-none focus:ring-2 focus:ring-brand/20"
           />
           <div className="flex items-center gap-2">
             <span

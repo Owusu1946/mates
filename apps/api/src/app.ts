@@ -9,6 +9,7 @@ import { secureHeaders } from "hono/secure-headers";
 import { trimTrailingSlash } from "hono/trailing-slash";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
+import { acquireHistorySearch, searchConversationHistory } from "./conversation-history.js";
 import { isIntegrationCallback } from "./integration-callbacks.js";
 import { validator } from "hono/validator";
 import {
@@ -43,7 +44,7 @@ import { changeRoutine, draftRoutine, editRoutine, listRoutines, routineHistory,
 import { briefSections, briefSettingsInput, getBriefSettings, markBriefLineNotUseful, putBriefSettings, restoreBriefSection, viewMorningBrief } from "./morning-brief.js";
 import { retryDelivery } from "./delivery.js";
 import { getMateNotificationSettings, mateNotificationSettingsInput, putMateNotificationSettings } from "./notification-settings.js";
-import { forgetAllMemories, forgetMemory, listMemories, memoryInputSchema, memorySettings, memorySettingsSchema, updateMemory, updateMemorySettings } from "./memory.js";
+import { forgetAllMemories, forgetMemory, listMemories, saveMemory, memoryInputSchema, memorySettings, memorySettingsSchema, updateMemory, updateMemorySettings } from "./memory.js";
 import { listGrants, removeGrant } from "./permissions.js";
 import { confirmImport, exportMemories, forgetImported, IMPORT_SOURCES, ImportError, importConfirmSchema, importRequestSchema, MAX_IMPORT_CHARS, previewImport } from "./memory-import.js";
 import { aboutSchema, getAbout, processBio, saveAbout } from "./about.js";
@@ -97,6 +98,7 @@ import { assertComputerUsage, assertUsage, enforcement, userPlan, UsageLimitErro
 import { PLAN_IDS } from "./usage/plans.js";
 import { perMinute } from "./usage/prices.js";
 import { recordUsage } from "./usage/record.js";
+import { listMessageReactions, reactionInputSchema, setMessageReaction } from "./message-reactions.js";
 import { deleteMessageFeedback, messageFeedbackInputSchema, saveMessageFeedback } from "./message-feedback.js";
 import { findDecks, present, presentationDeck, presentationState, PresentError, stopPresenting } from "./presentation.js";
 import { controlWatch, handleWatchEvent, listWatches, watchCard, watchHistory } from "./watches.js";
@@ -487,6 +489,19 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       return runEventResponse(c.get("userId"), c.req.param("id"), cursor, initial, c.req.raw.signal, dependencies.runSnapshot);
     })
     .post("/v1/runs/:id/cancel", auth, async c => (await cancelRun(c.get("userId"), c.req.param("id"))) ? c.json({ ok: true }) : c.json(failure("NOT_FOUND", "Run not found", c.get("requestId")), 404))
+    .get("/v1/chats/:id/reactions", auth, async c => {
+      const reactions = await listMessageReactions(c.get("userId"), c.req.param("id"));
+      return reactions ? c.json({ reactions }) : c.json(failure("NOT_FOUND", "Conversation not found", c.get("requestId")), 404);
+    })
+    .put("/v1/chats/:id/messages/:messageId/reaction", bodyLimit({ maxSize: 1_000 }), auth, validator("json", (value, c) => {
+      const parsed = reactionInputSchema.safeParse(value);
+      return parsed.success ? parsed.data : c.json(failure("INVALID_REACTION", "Choose an available reaction", c.get("requestId")), 400);
+    }), async c => {
+      const result = await setMessageReaction(c.get("userId"), c.req.param("id"), c.req.param("messageId"), c.req.valid("json"));
+      if (result === "NOT_FOUND") return c.json(failure("NOT_FOUND", "Message not found", c.get("requestId")), 404);
+      if (result === "MESSAGE_NOT_READY") return c.json(failure("MESSAGE_NOT_READY", "Wait for the reply to finish", c.get("requestId")), 409);
+      return c.json({ ok: true });
+    })
     .post("/v1/messages/:id/feedback", bodyLimit({ maxSize: 5_000 }), auth, validator("json", (value, c) => {
       const parsed = messageFeedbackInputSchema.safeParse(value);
       if (!parsed.success) return c.json(failure("INVALID_FEEDBACK", "Choose a rating and a reason for negative feedback", c.get("requestId")), 400);
@@ -570,7 +585,7 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       if (!userId) return c.json(failure("UNAUTHORIZED", "Invalid call token", c.get("requestId")), 401);
       return c.json(await stopPresenting(userId, c.req.param("id")));
     })
-    .get("/v1/watches", auth, async (c) => c.json({ watches: (await listWatches(c.get("userId"))).map(watchCard) }))
+    .get("/v1/watches", auth, async (c) => c.json({ watches: (await listWatches(c.get("userId"))).map((watch) => ({ ...watchCard(watch), chatId: watch.chatId, mateId: watch.mateId, nextCheckAt: watch.nextCheckAt })) }))
     .get("/v1/watches/:id/events", auth, async (c) => {
       const events = await watchHistory(c.get("userId"), c.req.param("id"));
       return events ? c.json({ events: events.map((e) => ({ kind: e.kind, met: e.met, note: e.note, evidence: e.evidence, at: e.at })) }) : c.json(failure("NOT_FOUND", "Watch not found", c.get("requestId")), 404);
@@ -1377,6 +1392,23 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
     .get("/v1/reminders", auth, async (c) => c.json({ reminders: await upcomingReminders(c.get("userId")) }))
     .post("/v1/reminders/:id/cancel", auth, async (c) =>
       (await cancelReminder(c.get("userId"), c.req.param("id"))) ? c.json({ ok: true }) : c.json(failure("NOT_FOUND", "Reminder not found", c.get("requestId")), 404))
+    .get("/v1/conversation-history", auth, async (c) => {
+      const query = z.string().trim().max(200).safeParse(c.req.query("q") ?? "");
+      if (!query.success) return c.json(failure("INVALID_QUERY", "Keep your search under 200 characters", c.get("requestId")), 400);
+      const lease = acquireHistorySearch(c.get("userId"));
+      if (!lease.allowed) {
+        c.header("retry-after", String(lease.retryAfter));
+        return c.json(failure("RATE_LIMITED", "Please wait before searching again", c.get("requestId")), 429);
+      }
+      try {
+        return c.json({ moments: await searchConversationHistory(c.get("userId"), query.data) });
+      } finally { lease.release(); }
+    })
+    .post("/v1/memories", auth, validator("json", (value, c) => {
+      const parsed = memoryInputSchema.safeParse(value);
+      if (!parsed.success) return c.json(failure("INVALID_MEMORY", "Write a short note, up to 500 characters", c.get("requestId")), 400);
+      return parsed.data;
+    }), async (c) => c.json({ memory: await saveMemory(c.get("userId"), { ...c.req.valid("json"), source: "explicit" }) }, 201))
     .get("/v1/memories", auth, async (c) => c.json({ memories: await listMemories(c.get("userId")), settings: await memorySettings(c.get("userId")) }))
     .get("/v1/about", auth, async (c) => c.json(await getAbout(c.get("userId"))))
     .put("/v1/about", auth, validator("json", (value, c) => {

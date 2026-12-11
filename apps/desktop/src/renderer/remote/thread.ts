@@ -1,7 +1,7 @@
 import { useAuth } from "../auth/account.ts";
 import { branchTo, cleanMessage, headOf, leafUnder, planMerge, rootPage, type StoredItem } from "@muse-clone/client-core";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toRows } from "../data/messages.logic.ts";
 import { emptyThread, type Thread } from "../data/threadEdit.logic.ts";
 import type { Message } from "../data/sampleCrew.ts";
@@ -52,7 +52,9 @@ export type ThreadState = {
   error: string | null;
   hasMore: boolean;
   loadingEarlier: boolean;
+  earlierError: string | null;
   loadEarlier: () => void;
+  retryEarlier: () => void;
   showVersion: (storedId: string) => void;
   refresh: () => void;
 };
@@ -62,7 +64,10 @@ export function useThread(chatId: string, defaultAuthor: string): ThreadState {
   const api = useApi();
   const client = useQueryClient();
   const key = threadKey(userId, chatId);
+  const blockedCursor = useRef<string | null>(null);
+  const loadingFor = useRef<string | null>(null);
   const [loadingEarlier, setLoadingEarlier] = useState(false);
+  const [earlierError, setEarlierError] = useState<string | null>(null);
   const query = useQuery({
     queryKey: key,
     queryFn: async () => mergeNewest(client.getQueryData<Thread>(key), await fetchPage(api, chatId)),
@@ -72,18 +77,33 @@ export function useThread(chatId: string, defaultAuthor: string): ThreadState {
   });
   const thread = query.data;
 
-  async function loadEarlier() {
+  async function loadEarlier(retry = false) {
     const top = thread && branchTo(thread.items, thread.headId)[0]?.message.id;
-    if (!top || !thread?.hasMore || loadingEarlier) return;
+    if (!top || !thread?.hasMore || loadingFor.current === chatId) return;
+    const cursor = `${chatId}:${top}`;
+    if (blockedCursor.current === cursor && !retry) return;
+    blockedCursor.current = null;
+    loadingFor.current = chatId;
     setLoadingEarlier(true);
+    setEarlierError(null);
     try {
       const page = await fetchPage(api, chatId, top);
+      let advanced = false;
       updateThread(client, key, (held) => {
         const plan = planMerge({ headId: held.headId, messages: held.items }, page.items, { realParents: page.realParents, keepHead: true });
-        return { ...held, items: plan?.messages ?? held.items, hasMore: page.hasMore };
+        const items = plan?.messages ?? held.items;
+        advanced = branchTo(items, held.headId)[0]?.message.id !== top;
+        return { ...held, items, hasMore: page.hasMore };
       });
-    } catch {
+      if (page.hasMore && !advanced) {
+        blockedCursor.current = cursor;
+        setEarlierError("Earlier history did not advance. Search is incomplete.");
+      }
+    } catch (cause) {
+      blockedCursor.current = cursor;
+      setEarlierError(cause instanceof Error ? cause.message : "Couldn’t load earlier messages.");
     } finally {
+      if (loadingFor.current === chatId) loadingFor.current = null;
       setLoadingEarlier(false);
     }
   }
@@ -95,7 +115,9 @@ export function useThread(chatId: string, defaultAuthor: string): ThreadState {
     error: !thread && query.error ? query.error.message : null,
     hasMore: Boolean(thread?.hasMore),
     loadingEarlier,
+    earlierError,
     loadEarlier: () => void loadEarlier(),
+    retryEarlier: () => void loadEarlier(true),
     showVersion: (storedId) => updateThread(client, key, (held) => ({ ...held, headId: leafUnder(held.items, storedId) })),
     refresh: () => void client.invalidateQueries({ queryKey: key }),
   };

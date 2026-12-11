@@ -12,7 +12,7 @@ type ChangedFilesCardProps = {
 };
 
 const rowClass =
-  "group flex h-7 w-full items-center gap-2 rounded-md pe-2 text-left outline-none transition-colors hover:bg-hover-fill focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand";
+  "group flex h-7 w-full items-center gap-2 rounded-full pe-2 text-left outline-none transition-colors hover:bg-hover-fill focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand";
 
 export const ChangedFilesCard = memo(function ChangedFilesCard({ patches, onOpenFile }: ChangedFilesCardProps) {
   const [closed, setClosed] = useState<string[]>([]);
@@ -45,7 +45,7 @@ export const ChangedFilesCard = memo(function ChangedFilesCard({ patches, onOpen
   };
 
   return (
-    <section className="rounded-lg bg-soft">
+    <section className="rounded-full bg-soft">
       <header className="flex items-center justify-between gap-2 px-3 py-2">
         <div className="flex items-center gap-3 text-xs font-medium">
           {files.length === 1 ? "1 file changed" : `${files.length} files changed`}

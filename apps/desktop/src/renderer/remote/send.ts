@@ -95,8 +95,6 @@ async function ask(client: QueryClient, getToken: GetToken, userId: string, requ
 
 export type ChatActions = {
   send: (text: string, options?: { attachments?: { id: string }[] }) => Promise<void>;
-  regenerate: (userMessageId: string) => Promise<void>;
-  edit: (messageId: string, text: string) => Promise<void>;
   retry: (messageId: string) => Promise<void>;
   stop: () => Promise<void>;
   resume: (replyId: string, resumeRunId: string, choice?: string) => Promise<string | null>;
@@ -118,12 +116,6 @@ export function useChatActions(chatId: string): ChatActions {
       const userMessage = id();
       const attachments = options?.attachments?.length ? { attachments: options.attachments } : {};
       return run({ chatId, user: { id: userMessage, text, parentId: thread()?.headId ?? null, ...attachments }, parentId: userMessage, replyId: id() });
-    },
-    regenerate: (userMessageId) => run({ chatId, user: null, parentId: userMessageId, replyId: id() }),
-    edit: (messageId, text) => {
-      const original = thread()?.items.find((item) => item.message.id === messageId);
-      const userMessage = id();
-      return run({ chatId, user: { id: userMessage, text, parentId: original?.parentId ?? null }, parentId: userMessage, replyId: id() });
     },
     retry: (messageId) => {
       const failure = failures.get(messageId);

@@ -1,5 +1,6 @@
 import {
   check,
+  foreignKey,
   index,
   jsonb,
   pgTable,
@@ -17,6 +18,7 @@ import {
   real,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
+import type { MessageReaction } from "../../../../packages/api-contract/src/message-reactions.js";
 import type { CodeCheck, CodeItem, CodeNote } from "@muse-clone/code-core";
 import type { DeckMeta, Slide, Source, ThemeInput } from "@muse-clone/decks";
 import type { AppAppUse, AppUse, PageDoc, PageKind } from "@muse-clone/pages";
@@ -109,6 +111,19 @@ export const chatMessages = pgTable(
     index("chat_messages_latest_idx").on(table.chatId, table.createdAt),
   ],
 );
+
+export const messageReactions = pgTable("message_reactions", {
+  clerkUserId: text("clerk_user_id").notNull(),
+  chatId: text("chat_id").notNull(),
+  messageId: text("message_id").notNull(),
+  participantId: text("participant_id").notNull(),
+  rowId: text("row_id").notNull(),
+  emoji: text("emoji").$type<MessageReaction>().notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.clerkUserId, table.chatId, table.messageId, table.rowId, table.participantId] }),
+  foreignKey({ columns: [table.chatId, table.messageId], foreignColumns: [chatMessages.chatId, chatMessages.id] }).onDelete("cascade"),
+]);
 
 export const messageFeedback = pgTable("message_feedback", {
   id: uuid("id").defaultRandom().primaryKey(),
