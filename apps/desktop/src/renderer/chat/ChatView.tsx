@@ -130,7 +130,7 @@ export function ChatView({ personal = false, onRecall, onChangeSubject, chat, ma
       <div className="chat-column relative flex min-w-0 flex-1 flex-col data-[covered]:hidden" data-has-pins={pinnedOf(messages).length > 0} inert={compact && side !== null} data-covered={(side !== null && sideMaximized) || undefined}>
         <div className="chat-header-overlay pointer-events-none absolute inset-x-0 top-0 z-20">
           <div aria-hidden="true" className="chat-header-blur pointer-events-none absolute inset-x-0 top-0 -bottom-4">
-            {[2, 4, 8, 16].map((blur, index) => (
+            {[3, 6, 12, 24].map((blur, index) => (
               <span key={blur} className="absolute inset-0" style={{ backdropFilter: `blur(${blur}px)`, maskImage: `linear-gradient(to bottom, black, transparent ${100 - index * 20}%)` }} />
             ))}
           </div>
