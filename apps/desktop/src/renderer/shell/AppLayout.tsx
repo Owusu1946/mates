@@ -122,7 +122,7 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
   };
   const composerRef = useRef<ComposerEditorHandle>(null);
   const [codeDrafts, setCodeDrafts] = useState<Record<string, string>>({});
-  const [panels, setPanels] = useState<CodePanels>({ diff: false, terminal: false, diffStyle: "unified", wrap: false, focusPath: null });
+  const [panels, setPanels] = useState<CodePanels>({ diff: false, tab: "diff", terminal: false, diffStyle: "unified", wrap: false, focusPath: null });
   const changePanels = (change: Partial<CodePanels>) => setPanels({ ...panels, ...change });
 
   const [editing, setEditing] = useState<string | null>(null);

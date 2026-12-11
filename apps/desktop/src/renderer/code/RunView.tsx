@@ -10,6 +10,7 @@ import { ContextTray, PermissionControl } from "./ContextStrip.tsx";
 import { shouldShowContextStrip, type PermissionMode } from "./contextStrip.logic.ts";
 import { DiffPanel, type DiffStyle } from "./DiffPanel.tsx";
 import { DiffSourcePicker } from "./DiffSourcePicker.tsx";
+import { FilesPanel } from "./FilesPanel.tsx";
 import { emptyText, THIS_RUN, type DiffSource } from "./diffSource.logic.ts";
 import { isActive, liveRun, runStatusOf } from "@muse-clone/code-core/timeline";
 import { RightPanel } from "./RightPanel.tsx";
@@ -20,7 +21,8 @@ import { TerminalDrawer } from "./TerminalDrawer.tsx";
 import { useDiffSource } from "./useDiffSource.ts";
 import { useFolderInfo } from "./useFolderInfo.ts";
 
-export type CodePanels = { diff: boolean; terminal: boolean; diffStyle: DiffStyle; wrap: boolean; focusPath: string | null };
+/** `diff` is whether the side panel is open; `tab` is what it shows: the diff, or a cloud project's files. */
+export type CodePanels = { diff: boolean; tab: "diff" | "files"; terminal: boolean; diffStyle: DiffStyle; wrap: boolean; focusPath: string | null };
 
 type RunViewProps = {
   runId: string;
@@ -72,7 +74,11 @@ export function RunView({ runId, row, placeName, mate, panels, onPanels, draft, 
   const gitProject = row && folder?.branch ? row.placeId : null;
   const [picked, setPicked] = useState<{ runId: string; source: DiffSource }>({ runId, source: THIS_RUN });
   const source = gitProject && picked.runId === runId ? picked.source : THIS_RUN;
-  const folderDiff = useDiffSource({ projectId: gitProject, runId, source, enabled: workbench && panels.diff, runDone: run.status === "done" });
+  // A cloud project's files, kept after each run: a Files tab beside the diff.
+  const filesProject = row && row.where === "cloud" && !row.placeId.startsWith("repo:") ? row.placeId : null;
+  const tab = filesProject && panels.tab === "files" ? "files" : "diff";
+  const togglePanel = (next: "diff" | "files") => onPanels(panels.diff && tab === next ? { diff: false } : { diff: true, tab: next });
+  const folderDiff = useDiffSource({ projectId: gitProject, runId, source, enabled: workbench && panels.diff && tab === "diff", runDone: run.status === "done" });
   const [base, setBase] = useState<string | null>(null);
   useEffect(() => {
     if (folderDiff.diff && source.kind === "branch") setBase(folderDiff.diff.base);
@@ -106,10 +112,11 @@ export function RunView({ runId, row, placeName, mate, panels, onPanels, draft, 
           run={row ?? { title: "Run", branch: "", where: "cloud", pr: null }}
           repoName={placeName}
           status={status}
-          diffOpen={panels.diff}
+          diffOpen={panels.diff && tab === "diff"}
           terminalOpen={panels.terminal && hasTerminal}
           hasTerminal={hasTerminal}
-          onToggleDiff={() => onPanels({ diff: !panels.diff })}
+          onToggleDiff={() => togglePanel("diff")}
+          files={workbench && filesProject ? { open: panels.diff && tab === "files", onToggle: () => togglePanel("files") } : undefined}
           onToggleTerminal={() => onPanels({ terminal: !panels.terminal })}
           workbench={workbench}
           undo={undoable ? { state: undone || row?.undone ? "undone" : "ready", onUndo: () => setUndoing("confirm") } : undefined}
@@ -137,7 +144,7 @@ export function RunView({ runId, row, placeName, mate, panels, onPanels, draft, 
             mate={mate}
             onAnswer={(approvalId, allow) => void attempt(() => run.answer(approvalId, allow))}
             working={active}
-            onOpenFile={workbench ? (path) => onPanels({ diff: true, focusPath: path }) : undefined}
+            onOpenFile={workbench ? (path) => onPanels({ diff: true, tab: "diff", focusPath: path }) : undefined}
             composer={
               <ChatComposer
                 ref={composerRef}
@@ -158,8 +165,17 @@ export function RunView({ runId, row, placeName, mate, panels, onPanels, draft, 
         )}
         {hasTerminal && <TerminalDrawer key={`terminal:${runId}`} open={panels.terminal} terminals={COMMANDS} output={{ commands }} onClose={() => onPanels({ terminal: false })} />}
       </div>
-      <RightPanel open={workbench && panels.diff} tabs={[{ id: "diff", label: "Diff", icon: "columns" }]} active="diff" onClose={() => onPanels({ diff: false })}>
-        <PanelBoundary key={runId}>
+      <RightPanel
+        open={workbench && panels.diff}
+        tabs={[{ id: "diff", label: "Diff", icon: "columns" }, ...(filesProject ? [{ id: "files", label: "Files", icon: "folder" as const }] : [])]}
+        active={tab}
+        onTab={(id) => onPanels({ tab: id === "files" ? "files" : "diff" })}
+        onClose={() => onPanels({ diff: false })}
+      >
+        <PanelBoundary key={`${runId}:${tab}`}>
+        {tab === "files" && filesProject ? (
+          <FilesPanel projectId={filesProject} open={workbench && panels.diff} runDone={run.status === "done"} wrap={panels.wrap} />
+        ) : (
         <DiffPanel
           patches={folderDiff.diff?.patches ?? (source.kind === "run" ? view.patches : [])}
           source={gitProject ? <DiffSourcePicker projectId={gitProject} source={source} base={base} onSource={(next) => setPicked({ runId, source: next })} /> : undefined}
@@ -173,6 +189,7 @@ export function RunView({ runId, row, placeName, mate, panels, onPanels, draft, 
           onDiffStyle={(diffStyle) => onPanels({ diffStyle })}
           onWrap={(wrap) => onPanels({ wrap })}
         />
+        )}
         </PanelBoundary>
       </RightPanel>
     </div>

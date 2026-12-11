@@ -9,6 +9,8 @@ type RightPanelProps = {
   open: boolean;
   tabs: { id: string; label: string; icon: IconName }[];
   active: string;
+  /** With more than one tab: switch to another. */
+  onTab?: (id: string) => void;
   onClose: () => void;
   /** T3 Code's maximize: the panel covers the chat until you restore it. */
   maximized?: boolean;
@@ -16,7 +18,7 @@ type RightPanelProps = {
   children: ReactNode;
 };
 
-export function RightPanel({ open, tabs, active, onClose, maximized = false, onMaximize, children }: RightPanelProps) {
+export function RightPanel({ open, tabs, active, onTab, onClose, maximized = false, onMaximize, children }: RightPanelProps) {
   const { hostStyle, handleProps, dragging } = useResizable({
     storageKey: "mates.panel-width",
     property: "--panel-width",
@@ -32,15 +34,18 @@ export function RightPanel({ open, tabs, active, onClose, maximized = false, onM
         {!maximized && <div {...handleProps} aria-label="Resize the panel" className="absolute inset-y-0 left-0 z-10 w-2 cursor-col-resize" />}
         <div className="workspace-panel-header flex h-10 shrink-0 items-center gap-1 border-b border-line px-2" role="tablist">
           {tabs.map((tab) => (
-            <span
+            <button
               key={tab.id}
+              type="button"
               role="tab"
               aria-selected={tab.id === active}
-              className="flex h-6 items-center gap-1 rounded-md ps-1.5 pe-2 text-xs text-ink-soft aria-selected:bg-hover-fill aria-selected:text-ink"
+              disabled={!onTab || tabs.length < 2}
+              onClick={() => onTab?.(tab.id)}
+              className="flex h-6 items-center gap-1 rounded-md ps-1.5 pe-2 text-xs text-ink-soft outline-none transition-colors enabled:hover:text-ink focus-visible:ring-2 focus-visible:ring-brand aria-selected:bg-hover-fill aria-selected:text-ink"
             >
               <Icon name={tab.icon} size={14} />
               {tab.label}
-            </span>
+            </button>
           ))}
           <div className="flex-1" />
           {onMaximize && <Button variant="ghost-muted" size="icon-xs" icon={maximized ? "shrink" : "expand"} aria-label={maximized ? "Restore panel size" : "Maximize panel"} onClick={onMaximize} />}
