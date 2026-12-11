@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { DEFAULT_APPEARANCE, isDark, parseAppearance, type Appearance } from "./appearance.logic.ts";
+import { platform } from "../platform.ts";
 
 
 const KEY = "mates.appearance";
@@ -20,7 +21,7 @@ function apply() {
   const root = document.documentElement;
   root.dataset.theme = current.theme;
   root.classList.toggle("dark", isDark(current.scheme, system.matches));
-  window.mates.setColorScheme(current.scheme);
+  platform.setColorScheme(current.scheme);
 }
 
 export function setAppearance(next: Partial<Appearance>) {

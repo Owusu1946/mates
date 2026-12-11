@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Site, SiteState } from "../remote/codeSite.ts";
+import type { Site, SiteState } from "./site.logic.ts";
 import { addressOf, publishLine, siteButton, typedName } from "./site.logic.ts";
 
 const site: Site = { name: "bakery", url: "https://bakery.askorin.app", status: "live", error: null, publishedAt: "2026-12-11T10:00:00Z", publishedRunId: null, behind: false, domain: null };

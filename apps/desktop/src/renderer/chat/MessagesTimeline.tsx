@@ -50,7 +50,7 @@ export function MessagesTimeline({ chatId, messages, reply, mates, group, quiet,
   const streamed = reply?.phase === "streaming" ? shownText(reply) : "";
   const lastAuthor = messages.at(-1)?.author;
   const regenerable = regenerableId(messages);
-  const latestReply = messages.findLast((message) => message.author !== "me")?.id;
+  const latestReply = [...messages].reverse().find((message) => message.author !== "me")?.id;
   const busy = Boolean(reply) || messages.some((message) => message.live);
   const tail = messages.at(-1);
   const act = useStableCallback(onAction);

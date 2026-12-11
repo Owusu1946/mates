@@ -62,6 +62,9 @@ import { CommandPalette, type PaletteItem } from "./CommandPalette.tsx";
 import { FOCUS_ORDER, nextFocusArea, type FocusArea } from "./focusAreas.logic.ts";
 import { TitleBar } from "./TitleBar.tsx";
 import { useGlobalShortcuts } from "./useGlobalShortcuts.ts";
+import { platform } from "../platform.ts";
+import { useCompactLayout } from "../hooks/useCompactLayout.ts";
+import { browserSelection, navigateBrowser } from "./browserNavigation.ts";
 
 function focusArea(area: FocusArea) {
   const element = document.querySelector<HTMLElement>(`[data-focus-area="${area}"]`);
@@ -79,9 +82,9 @@ type AppLayoutProps = {
   onSignOut: () => void;
 };
 
-
+/** The crew window: title bar, sidebar and whatever's selected (T3 Code's AppSidebarLayout). */
 export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSignOut }: AppLayoutProps) {
-
+  const compact = useCompactLayout();
   const [flow, dispatch] = useChatFlowFrom(() => initialFlow({}, {}));
   const leadChatId = crew.chats.find((candidate) => candidate.kind === "mate" && candidate.leadId === crew.leadId)?.id ?? crew.chats[0]?.id ?? "";
   const [selection, setSelection] = useState<Selection>({ kind: "chat", id: leadChatId });
@@ -97,11 +100,13 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
   // A project's app running on this computer, shown in the side panel (main/code/AppPreview.ts).
   const [preview, setPreview] = useState<AppPreviewOpen | null>(null);
   const computerGoal = computer.view?.state === "on" && (computer.view.goal?.status === "running" || computer.view.goal?.status === "waiting") ? computer.view.goal : null;
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(() => !compact);
+  useEffect(() => setSidebarOpen(!compact), [compact]);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState("activity");
   const openSettings = (section = "account") => {
+    if (compact) setSidebarOpen(false);
     setPaletteOpen(false);
     setSettingsSection(section);
     setSettingsOpen(true);
@@ -135,9 +140,9 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
   const friendsBadge = useFriendsBadge();
 
   const needsYouCount = activity.items.filter((item) => item.status === "needsYou").length;
-  useEffect(() => window.mates.notifications.setBadge(needsYouCount), [needsYouCount]);
+  useEffect(() => platform.notifications.setBadge(needsYouCount), [needsYouCount]);
 
-  useEffect(() => window.mates.notifications.onNotice(() => void queryClient.invalidateQueries({ queryKey: ["findings"] })), [queryClient]);
+  useEffect(() => platform.notifications.onNotice(() => void queryClient.invalidateQueries({ queryKey: ["findings"] })), [queryClient]);
   const replies: Record<string, Reply> = Object.fromEntries(
     Object.entries(live).flatMap(([chatId, state]) => {
       const mateId = leadOf(chatId);
@@ -173,8 +178,8 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
   const chat = selection.kind === "chat" ? chats.find((candidate) => candidate.id === selection.id) : undefined;
 
   useEffect(() => {
-    window.mates.notifications.setCurrentChat(chat?.id ?? null);
-    return () => window.mates.notifications.setCurrentChat(null);
+    platform.notifications.setCurrentChat(chat?.id ?? null);
+    return () => platform.notifications.setCurrentChat(null);
   }, [chat?.id]);
 
 
@@ -196,14 +201,57 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
   const runRow = runId ? code.runs.find((candidate) => candidate.id === runId) : undefined;
   const placeOf = (placeId: string | undefined) => code.places.find((candidate) => candidate.id === placeId);
 
-  const select = (next: Selection) => {
+  const select = (next: Selection, recordHistory = true) => {
     setSelection(next);
+    if (compact) setSidebarOpen(false);
+    if (!platform.isDesktop && recordHistory) navigateBrowser(next);
     if (next.kind === "chat") {
       dispatch({ type: "open", chatId: next.id });
       onSeen(next.id);
     }
   };
 
+  const followHistory = useStableCallback(() => {
+    const next = browserSelection();
+    if (next && (next.kind === "repo" || next.kind === "run") && codingOn && code.loading) return;
+    const valid = next && (next.kind === "chat" ? chats.some((chat) => chat.id === next.id)
+      : next.kind === "place" ? ["activity", "routines", "friends", "computer"].includes(next.id)
+      : next.kind === "repo" ? codingOn && code.places.some((place) => place.id === next.id)
+      : codingOn && code.runs.some((run) => run.id === next.id));
+    const target = valid ? next : { kind: "chat" as const, id: leadChatId };
+    select(target, false);
+    if (!valid) navigateBrowser(target, true);
+  });
+  useEffect(() => {
+    if (platform.isDesktop) return;
+    if (window.location.hash) followHistory();
+    else navigateBrowser({ kind: "chat", id: leadChatId }, true);
+    window.addEventListener("hashchange", followHistory);
+    return () => window.removeEventListener("hashchange", followHistory);
+  }, [followHistory, leadChatId, code.loading]);
+
+  useEffect(() => {
+    if (!compact || !sidebarOpen) return;
+    const sidebar = document.querySelector<HTMLElement>(".workspace-sidebar");
+    const previous = document.activeElement;
+    sidebar?.querySelector<HTMLElement>('[aria-current="page"], button')?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSidebarOpen(false);
+      if (event.key !== "Tab") return;
+      const controls = [...(sidebar?.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], input, [tabindex="0"]') ?? [])].filter((element) => element.getClientRects().length > 0);
+      const first = controls[0];
+      const last = controls.at(-1);
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      if (previous instanceof HTMLElement && sidebar?.contains(document.activeElement)) previous.focus();
+    };
+  }, [compact, sidebarOpen]);
+
+  // Seeing a mate's code work counts as starting to code: in Automatic, Projects appears from here.
   const openRun = (runId: string) => {
     markCodingEngaged();
     select({ kind: "run", id: runId });
@@ -232,10 +280,10 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
   const openPage = (url: string) => {
     setPage(url);
     setSide("page");
-    window.mates.pages.open(url);
+    platform.pages.open(url);
   };
   const closePage = () => {
-    window.mates.pages.close();
+    platform.pages.close();
     setPage(null);
   };
   const [appPage, setAppPage] = useState<{ pageId: string; title: string } | null>(null);
@@ -262,6 +310,7 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
   const chatShown = useRef(false);
   chatShown.current = chat !== undefined;
   useEffect(() => {
+    if (!platform.isDesktop) return;
     const stopOpen = window.mates.appPreview.onOpen((next) => {
       setPreview(next);
       if (!chatShown.current) return window.mates.appPreview.float(next.projectId);
@@ -378,9 +427,10 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
     select({ kind: "chat", id: target.id });
   });
   useEffect(() => {
-    const take = () => void window.mates.takeHandoff().then((handoff) => handoff && receiveHandoff(handoff));
+    const take = () => void platform.takeHandoff().then((handoff) => handoff && receiveHandoff(handoff));
+    // One may be waiting from before this window opened, and more can arrive while it's open.
     take();
-    return window.mates.onHandoff(take);
+    return platform.onHandoff(take);
   }, [receiveHandoff]);
 
   const paletteItems: PaletteItem[] = [
@@ -412,7 +462,7 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
       leading: <RunStatusDot status={runItem.status} />,
       run: () => select({ kind: "run", id: runItem.id }),
     })),
-    { id: "new-mate", group: "Actions", label: "New mate", hint: `${MOD} N`, keywords: ["create", "add", "assistant"], leading: <Icon name="plus" />, run: () => setCreating("mate") },
+    { id: "new-mate", group: "Actions", label: "New mate", hint: platform.isDesktop ? `${MOD} N` : undefined, keywords: ["create", "add", "assistant"], leading: <Icon name="plus" />, run: () => setCreating("mate") },
     { id: "new-group", group: "Actions", label: "New group", keywords: ["create", "team", "together"], leading: <Icon name="users" />, run: () => setCreating("group") },
     ...(chat
       ? [{ id: "pin-chat", group: "Actions", label: pins.includes(chat.id) ? `Unpin ${chat.title}` : `Pin ${chat.title} to the top`, keywords: ["pin", "favourite", "shelf"], leading: <PinGlyph />, run: () => togglePinned(chat.id) } satisfies PaletteItem]
@@ -420,8 +470,8 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
     { id: "ask-to-build", group: "Actions", label: `Ask ${coder.name} to build something`, keywords: ["code", "website", "app", "fix", "build"], leading: <MateAvatar mate={coder} size={18} />, run: askToBuild },
     ...(runId && codingOn
       ? [
-          { id: "toggle-diff", group: "Actions", label: panels.diff ? "Hide the Diff panel" : "Show the Diff panel", hint: `${MOD} D`, keywords: ["changes"], leading: <Icon name="columns" />, run: () => changePanels({ diff: !panels.diff }) } satisfies PaletteItem,
-          { id: "toggle-terminal", group: "Actions", label: panels.terminal ? "Hide the commands" : "Show the commands", hint: `${MOD} J`, keywords: ["shell", "output", "terminal"], leading: <Icon name="terminal" />, run: () => changePanels({ terminal: !panels.terminal }) } satisfies PaletteItem,
+          { id: "toggle-diff", group: "Actions", label: panels.diff ? "Hide the Diff panel" : "Show the Diff panel", hint: platform.isDesktop ? `${MOD} D` : undefined, keywords: ["changes"], leading: <Icon name="columns" />, run: () => changePanels({ diff: !panels.diff }) } satisfies PaletteItem,
+          { id: "toggle-terminal", group: "Actions", label: panels.terminal ? "Hide the commands" : "Show the commands", hint: platform.isDesktop ? `${MOD} J` : undefined, keywords: ["shell", "output", "terminal"], leading: <Icon name="terminal" />, run: () => changePanels({ terminal: !panels.terminal }) } satisfies PaletteItem,
         ]
       : []),
     { id: "scheme:system", group: "Actions", label: "Match the system", keywords: ["appearance", "theme", "auto"], leading: <Icon name="monitor" />, run: () => setAppearance({ scheme: "system" }) },
@@ -463,9 +513,10 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
   return (
     <>
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} items={paletteItems} />
-      <div className="workspace-shell relative flex min-h-0 flex-1" data-sidebar-open={sidebarOpen} data-platform={window.mates.platform}>
+      <div className="workspace-shell relative flex min-h-0 flex-1" data-sidebar-open={sidebarOpen} data-side-panel-open={Boolean(chat && side)} data-platform={platform.os}>
+        {sidebarOpen && <button className="workspace-sidebar-backdrop" aria-label="Close sidebar" onClick={() => setSidebarOpen(false)} />}
         <div className="workspace-sidebar-slot relative shrink-0">
-          <div className="workspace-sidebar absolute inset-y-0 left-0 flex w-(--sidebar-width)" inert={!sidebarOpen}>
+          <div className="workspace-sidebar absolute inset-y-0 left-0 flex w-(--sidebar-width)" inert={!sidebarOpen} role={compact && sidebarOpen ? "dialog" : undefined} aria-modal={compact && sidebarOpen ? true : undefined} aria-label={compact ? "Main navigation" : undefined}>
             <Sidebar
               you={you}
               chats={chats}
@@ -488,7 +539,7 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
             />
           </div>
         </div>
-        <main className="workspace-main min-w-0 flex-1">
+        <main className="workspace-main min-w-0 flex-1" inert={compact && sidebarOpen}>
           {chat && (
             <OpenRunContext value={openRun}>
             <OpenPageContext value={openPage}>
@@ -570,11 +621,12 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
         <TitleBar
           sidebarOpen={sidebarOpen}
           onToggleSidebar={() => setSidebarOpen((open) => !open)}
+          inert={compact && Boolean(chat && side)}
           newChat={{
             open: newMenuOpen,
             onOpenChange: setNewMenuOpen,
-            onNewMate: () => setCreating("mate"),
-            onNewGroup: () => setCreating("group"),
+            onNewMate: () => { if (compact) setSidebarOpen(false); setCreating("mate"); },
+            onNewGroup: () => { if (compact) setSidebarOpen(false); setCreating("group"); },
           }}
         />
       </div>

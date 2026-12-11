@@ -1,3 +1,4 @@
+import { platform } from "../platform.ts";
 import { useEffect, useState } from "react";
 import { toPatches, type DiffSource } from "./diffSource.logic.ts";
 import type { Patch } from "./runItems.ts";
@@ -25,7 +26,7 @@ export function useDiffSource({ projectId, runId, source, enabled, runDone }: { 
   const shown = source.kind === "commit" ? source.sha : source.kind;
   useEffect(() => {
     setError(null);
-    const code = window.mates.code as typeof window.mates.code | undefined;
+    const code = platform.code;
     if (!enabled || !projectId || !code?.diff || (source.kind === "run" && !runDone)) {
       setDiff(null);
       return;
@@ -51,6 +52,6 @@ export function useDiffSource({ projectId, runId, source, enabled, runDone }: { 
   }, [enabled, projectId, runId, shown, runDone, focused]);
 
   const current = diff?.of === shown ? diff : null;
-  const reading = enabled && Boolean(projectId) && !(source.kind === "run" && !runDone);
+  const reading = Boolean(platform.code?.diff) && enabled && Boolean(projectId) && !(source.kind === "run" && !runDone);
   return { diff: current, error: error || null, loading: reading && !current && error === null };
 }

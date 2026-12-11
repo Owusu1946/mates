@@ -9,6 +9,7 @@ import { secureHeaders } from "hono/secure-headers";
 import { trimTrailingSlash } from "hono/trailing-slash";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
+import { isIntegrationCallback } from "./integration-callbacks.js";
 import { validator } from "hono/validator";
 import {
   disconnectApp,
@@ -229,6 +230,7 @@ function runEventResponse(
 }
 
 const DESKTOP_ORIGIN = "mates://app";
+const appOrigins = () => (process.env.ALLOWED_ORIGINS ?? "http://localhost:8081").split(",").map((origin: string) => origin.trim());
 
 const siteOrigins = () => (process.env.SITE_ORIGINS ?? "https://agents.askorin.app,https://pages.askorin.app,http://localhost:4321").split(",").map((origin: string) => origin.trim());
 
@@ -282,7 +284,7 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       cors({
         origin: (origin) => {
           const allowed = [
-            ...(process.env.ALLOWED_ORIGINS ?? "http://localhost:8081").split(","),
+            ...appOrigins(),
             DESKTOP_ORIGIN,
           ];
           return allowed.includes(origin) ? origin : allowed[0]!;
@@ -1682,7 +1684,7 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
           callbackUrl: z
             .string()
             .max(500)
-            .refine((value) => /^(exp|exps|muse-clone|mates):\/\//.test(value)),
+            .refine((value) => isIntegrationCallback(value, appOrigins())),
         })
         .safeParse(await c.req.json().catch(() => null));
       if (!body.success)

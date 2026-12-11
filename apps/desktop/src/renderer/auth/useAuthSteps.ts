@@ -1,7 +1,8 @@
-import { useClerk, useSignIn, useSignUp } from "@clerk/electron/react";
+import { useClerk, useSignIn, useSignUp } from "./clerk.tsx";
 import type { Screen, SocialProvider } from "../onboarding/OnboardingFlow.logic.ts";
 import { plainError, readClerkError, type ReadError } from "./clerkErrors.logic.ts";
 import { signInNext } from "./signInNext.logic.ts";
+import { platform } from "../platform.ts";
 
 export type AuthStep = { kind: "done" } | { kind: "go"; to: Screen; notice?: string } | { kind: "error"; error: ReadError };
 
@@ -130,13 +131,22 @@ export function useEmailSignUp() {
 
 const STRATEGY = { apple: "oauth_apple", google: "oauth_google" } as const;
 
+/**
+ * Apple or Google sign-in through the platform Clerk provider. Electron returns through its app
+ * link; the browser returns through its HTTPS callback route.
+ */
 export function useSocialSignIn() {
   const clerk = useClerk();
   return async function withProvider(provider: SocialProvider): Promise<ReadError | null> {
     const signIn = clerk.client?.signIn;
     if (!signIn) return plainError("Mates is still starting. Try again in a moment.");
     try {
-      await signIn.authenticateWithRedirect({ strategy: STRATEGY[provider], redirectUrl: "/", redirectUrlComplete: "/" });
+      await signIn.authenticateWithRedirect({
+        strategy: STRATEGY[provider],
+        // Electron's bridge replaces these with its registered app link.
+        redirectUrl: platform.isDesktop ? "/" : new URL("/sso-callback", window.location.origin).toString(),
+        redirectUrlComplete: platform.isDesktop ? "/" : window.location.origin,
+      });
     } catch (error) {
       return readClerkError(error, "We couldn’t connect just now. Try again, or continue with email.");
     }

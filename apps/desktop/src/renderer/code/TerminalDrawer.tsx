@@ -1,3 +1,4 @@
+import { platform } from "../platform.ts";
 import { Collapsible } from "@base-ui/react/collapsible";
 import { useEffect, useState } from "react";
 import { Button } from "../components/ui/Button.tsx";
@@ -28,7 +29,8 @@ const tabClass =
  * in a folder on this computer, your own terminals beside them, which keep running when you switch
  * runs or close the drawer. The + opens another, or one of the project's scripts.
  */
-export function TerminalDrawer({ open, commands, projectId, onClose }: TerminalDrawerProps) {
+export function TerminalDrawer({ open, commands, projectId: folderProjectId, onClose }: TerminalDrawerProps) {
+  const projectId = platform.terminal ? folderProjectId : null;
   const shells = useProjectTerminals(projectId);
   const [active, setActive] = useState<string>(commands.length || !shells.length ? COMMANDS_TAB : shells[0]!.id);
   const [scripts, setScripts] = useState<{ name: string; command: string }[] | null>(null);
@@ -83,9 +85,9 @@ export function TerminalDrawer({ open, commands, projectId, onClose }: TerminalD
               </button>
             </div>
           ))}
-          {projectId && (
+          {projectId && platform.terminal && (
             <Menu
-              onOpenChange={(next) => next && void window.mates.terminal.scripts(projectId).then(setScripts, () => setScripts([]))}
+              onOpenChange={(next) => next && void platform.terminal?.scripts(projectId).then(setScripts, () => setScripts([]))}
               trigger={<Button variant="ghost-muted" size="icon-xs" icon="plus" aria-label="Open a terminal" />}
             >
               <MenuItem icon="terminal" onClick={() => start("Terminal")}>

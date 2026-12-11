@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { DEFAULT_PREFERENCES, parsePreferences, type Preferences } from "./preferences.logic.ts";
+import { platform } from "../platform.ts";
 
 
 
@@ -15,8 +16,8 @@ function read() {
 }
 
 let current = read();
-window.mates.setDesktopPrefs(current.desktop);
-const sendNotificationPrefs = () => window.mates.notifications.setPrefs(current.notifications);
+platform.setDesktopPreferences(current.desktop);
+const sendNotificationPrefs = () => platform.setNotificationPreferences(current.notifications);
 sendNotificationPrefs();
 
 export function setPreference<K extends keyof Preferences>(section: K, change: Partial<Preferences[K]>) {
@@ -25,7 +26,7 @@ export function setPreference<K extends keyof Preferences>(section: K, change: P
     localStorage.setItem(KEY, JSON.stringify(current));
   } catch {
   }
-  if (section === "desktop") window.mates.setDesktopPrefs(current.desktop);
+  if (section === "desktop") platform.setDesktopPreferences(current.desktop);
   if (section === "notifications") sendNotificationPrefs();
   for (const listener of listeners) listener();
 }

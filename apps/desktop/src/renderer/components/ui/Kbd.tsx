@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { platform } from "../../platform.ts";
 
 export function Kbd({ children }: { children: ReactNode }) {
   return (
@@ -8,4 +9,5 @@ export function Kbd({ children }: { children: ReactNode }) {
   );
 }
 
-export const MOD = window.mates.platform === "darwin" ? "⌘" : "Ctrl";
+/** "Ctrl" or "⌘", for shortcut labels. */
+export const MOD = platform.usesMetaKey ? "⌘" : "Ctrl";

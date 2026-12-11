@@ -9,7 +9,9 @@
   "main": "dist/main/index.js",
   "scripts": {
     "dev": "node scripts/dev.mjs",
+    "dev:browser": "vite --config vite.browser.config.ts --host 0.0.0.0",
     "build": "electron-vite build",
+    "build:browser": "vite build --config vite.browser.config.ts",
     "typecheck": "tsrs -p tsconfig.node.json --noEmit && tsrs -p tsconfig.web.json --noEmit",
     "test": "node --test \"src/**/*.test.ts\"",
     "dist:win": "electron-vite build && electron-builder --win",
@@ -63,6 +65,7 @@
     "vite": "^8.3.6"
   },
   "dependencies": {
+    "@clerk/react": "^6.19.7",
     "@hugeicons/core-free-icons": "4.3.4",
     "@mhaadi/svg": "0.5.1",
     "@trycua/cua-driver": "0.73.1",

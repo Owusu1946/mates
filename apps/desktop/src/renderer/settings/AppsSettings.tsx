@@ -28,8 +28,8 @@ export function AppsSettings() {
   return (
     <SettingsPage title="Apps" description="Connect an app and your mates can use it for you. They only use one when you ask.">
       <div className="flex flex-col gap-4">
-        <div className="flex items-center gap-2">
-          <label className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-lg border border-field-line bg-canvas px-3 transition-shadow has-focus-visible:border-brand has-focus-visible:ring-[3px] has-focus-visible:ring-brand/20 dark:bg-field-line/30">
+        <div className="flex items-center gap-2 max-[700px]:flex-wrap">
+          <label className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-lg border border-field-line bg-canvas px-3 transition-shadow has-focus-visible:border-brand has-focus-visible:ring-[3px] has-focus-visible:ring-brand/20 max-[700px]:basis-full dark:bg-field-line/30">
             <Icon name="search" size={15} className="text-ink-soft" />
             <input
               value={search}

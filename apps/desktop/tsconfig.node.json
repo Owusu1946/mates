@@ -12,5 +12,5 @@
     "jsx": "react-jsx",
     "types": ["node", "electron-vite/node"]
   },
-  "include": ["src/main/**/*.ts", "src/preload/**/*.ts", "src/renderer/**/*.logic.ts", "src/renderer/**/*.test.ts", "src/renderer/data/**/*.ts", "electron.vite.config.ts"]
+  "include": ["src/main/**/*.ts", "src/preload/**/*.ts", "src/renderer/**/*.logic.ts", "src/renderer/**/*.test.ts", "src/renderer/data/**/*.ts", "electron.vite.config.ts", "vite.browser.config.ts"]
 }

@@ -1,4 +1,4 @@
-import { useUser } from "@clerk/electron/react";
+import { useUser } from "../auth/clerk.tsx";
 import { useAuth } from "../auth/account.ts";
 import { apiFetch } from "../lib/api.ts";
 import { useState } from "react";

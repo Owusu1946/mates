@@ -7,18 +7,21 @@ import { shortcutLabel } from "./preferences.logic.ts";
 import { setPreference, usePreferences } from "./preferences.ts";
 import { Group, Row, Select, SettingsPage } from "./SettingsParts.tsx";
 
-const PLATFORM = window.mates.platform;
+import { platform } from "../platform.ts";
+
+const PLATFORM = platform.os;
 
 export function ComputerSettings() {
   const { desktop, privacy } = usePreferences();
   const [choices, setChoices] = useState<string[]>([desktop.summonShortcut]);
   useEffect(() => {
     let live = true;
-    window.mates.appInfo().then((info) => live && setChoices(info.shortcutChoices));
+    platform.appInfo().then((info) => live && info && setChoices(info.shortcutChoices));
     return () => {
       live = false;
     };
   }, []);
+  if (!platform.isDesktop) return <SettingsPage title="This computer"><Group><p className="text-sm text-ink-soft">Open the desktop app to manage startup, global shortcuts and screen access.</p></Group></SettingsPage>;
   const set = (change: Partial<typeof desktop>) => setPreference("desktop", change);
   return (
     <SettingsPage title="This computer" description="How Mates stays and shows up here. Starting with your computer is in Notifications.">

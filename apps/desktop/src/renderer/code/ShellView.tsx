@@ -1,3 +1,4 @@
+import { platform } from "../platform.ts";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal } from "@xterm/xterm";
@@ -22,7 +23,8 @@ export function ShellView({ projectId, tab, visible }: { projectId: string; tab:
   const command = useRef(tab.command);
 
   useEffect(() => {
-    const api = window.mates.terminal;
+    const api = platform.terminal;
+    if (!api) return;
     const term = new Terminal({
       fontFamily: getComputedStyle(document.documentElement).getPropertyValue("--font-mono"),
       fontSize: 12,

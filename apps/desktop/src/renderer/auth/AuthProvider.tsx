@@ -1,10 +1,12 @@
-import { ClerkProvider } from "@clerk/electron/react";
+import { AuthProvider as ClerkAuthProvider } from "./clerk.tsx";
 import type { ReactNode } from "react";
 
 const publishableKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
 
-const stay = () => undefined;
-
+/**
+ * The same Mates account as the phone. The facade selects browser sessions or Electron's
+ * encrypted session storage without changing the shared sign-in screens.
+ */
 export function AuthProvider({ children }: { children: ReactNode }) {
   if (!publishableKey)
     return (
@@ -13,8 +15,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       </div>
     );
   return (
-    <ClerkProvider publishableKey={publishableKey} routerPush={stay} routerReplace={stay}>
+    <ClerkAuthProvider publishableKey={publishableKey}>
       {children}
-    </ClerkProvider>
+    </ClerkAuthProvider>
   );
 }
