@@ -6,7 +6,8 @@ import JSZip from "jszip";
 import { refreshProjectFiles } from "./code-files.js";
 import { buildFailure, customDomain, dnsRecords, nameCandidates, PUBLISH_DAILY_LIMIT, registeredDomain, siteBehind, siteHost, siteName, siteUrl, type DnsRecord } from "./code-sites.logic.js";
 import { getDb } from "./db/client.js";
-import { codeProjects, codeProjectSnapshots, codeSitePublishes, codeSites, type CodeSiteStatus } from "./db/schema.js";
+import { chatMessages, chats, codeProjects, codeProjectSnapshots, codeSitePublishes, codeSites, type CodeSiteStatus } from "./db/schema.js";
+import { pushReturnTripToUser } from "./delivery.js";
 import { userPlan } from "./usage/gate.js";
 import { canCode } from "./usage/plans.js";
 import { addProjectDomain, addRedirectDomain, createDeployment, createProject, deleteProject as deleteVercelProject, getDomainConfig, getProjectDomain, removeProjectDomain, uploadFiles, VercelError, vercelConfigured, verifyProjectDomain, waitForDeployment, type SiteFile } from "./vercel.js";
@@ -187,6 +188,41 @@ async function finish(site: typeof codeSites.$inferSelect, publishId: string, ou
   await getDb().update(codeSites).set({ status, error: outcome.error, updatedAt: now }).where(eq(codeSites.projectId, site.projectId));
 }
 
+/**
+ * Says how a publish went: in the chat that asked for it, and as a notification, since a build
+ * takes a minute or two and you may have moved on. Never throws: the site is live either way.
+ */
+async function tell(publish: typeof codeSitePublishes.$inferSelect, projectName: string, outcome: { url: string; first: boolean } | { error: string }) {
+  const text = "url" in outcome
+    ? `**${projectName}** is ${outcome.first ? "live" : "updated"} at [${outcome.url.replace(/^https:\/\//, "")}](${outcome.url}).`
+    : `**${projectName}** didn’t go live. ${outcome.error}`;
+  try {
+    if (publish.chatId) {
+      const [latest] = await getDb().select({ id: chatMessages.id }).from(chatMessages).where(eq(chatMessages.chatId, publish.chatId)).orderBy(desc(chatMessages.createdAt)).limit(1);
+      const messageId = `site_${publish.id}`;
+      await getDb().batch([
+        getDb().insert(chatMessages).values({
+          chatId: publish.chatId,
+          id: messageId,
+          parentId: latest?.id ?? null,
+          message: { id: messageId, role: "assistant", createdAt: new Date().toISOString(), content: [{ type: "text", text }], status: { type: "complete", reason: "stop" }, metadata: { custom: { sitePublishId: publish.id } } },
+        }).onConflictDoNothing(),
+        getDb().update(chats).set({ updatedAt: new Date() }).where(eq(chats.id, publish.chatId)),
+      ]);
+    }
+    await pushReturnTripToUser({
+      userId: publish.clerkUserId,
+      chatId: publish.chatId,
+      sourceKey: `site:${publish.id}`,
+      title: "url" in outcome ? `${projectName} is ${outcome.first ? "live" : "updated"}` : `${projectName} didn’t go live`,
+      body: "url" in outcome ? outcome.url.replace(/^https:\/\//, "") : outcome.error,
+      data: { url: "url" in outcome ? outcome.url : undefined, chatId: publish.chatId ?? undefined, messageId: publish.chatId ? `site_${publish.id}` : undefined },
+    });
+  } catch (error) {
+    console.warn("site_tell_failed", { publishId: publish.id, error: error instanceof Error ? error.message : String(error) });
+  }
+}
+
 /** The worker's half (cooper-site-publish): upload, build, point the address at it. */
 export async function runPublish(publishId: string) {
   const [publish] = await getDb().select().from(codeSitePublishes).where(eq(codeSitePublishes.id, publishId));
@@ -212,10 +248,13 @@ export async function runPublish(publishId: string) {
     // The address follows the project's newest production deployment, so it's added once.
     await addProjectDomain(vercelProjectId, siteHost(site.name));
     await finish(site, publishId, { live: { url: siteUrl(site.name), deploymentId: built.id, runId: snapshot.runId, commit: snapshot.commit } });
+    await tell(publish, project.name, { url: site.customDomain && site.domainVerified ? `https://${site.customDomain}` : siteUrl(site.name), first: !site.liveDeploymentId });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     console.warn("site_publish_failed", { projectId: project.id, publishId, error: message });
-    await finish(site, publishId, { error: error instanceof PublishError ? message : "Publishing didn’t work. Try again in a minute." });
+    const shown = error instanceof PublishError ? message : "Publishing didn’t work. Try again in a minute.";
+    await finish(site, publishId, { error: shown });
+    await tell(publish, project.name, { error: shown });
   }
 }
 
