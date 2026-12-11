@@ -17,6 +17,7 @@ import { RightPanel } from "./RightPanel.tsx";
 import { RunHeader } from "./RunHeader.tsx";
 import type { RunRow } from "./runItems.ts";
 import { RunTimeline } from "./RunTimeline.tsx";
+import { commandText } from "./terminalFeed.logic.ts";
 import { TerminalDrawer } from "./TerminalDrawer.tsx";
 import { useDiffSource } from "./useDiffSource.ts";
 import { useFolderInfo } from "./useFolderInfo.ts";
@@ -49,8 +50,9 @@ export function RunView({ runId, row, placeName, mate, panels, onPanels, draft, 
   const active = isActive(run.status);
   const status = runStatusOf(run.status, view.waitingOn !== null);
   // Each finished command and what it printed, in the order it ran (T3 Code's command output panel).
+  // Each command the mate ran, in order, its output growing while it runs (T3 Code's command output panel).
   const commands = useMemo(
-    () => run.items.flatMap((item) => (item.type === "command_execution" && item.status !== "running" && item.status !== "pending" ? [`\x1b[2m$ ${item.input}\x1b[0m\r\n${(item.output ?? "").replace(/\r?\n/g, "\r\n")}\r\n`] : [])),
+    () => run.items.flatMap((item) => (item.type === "command_execution" && item.status !== "pending" ? [{ id: item.id, text: commandText(item.input, item.output ?? "", item.status !== "running") }] : [])),
     [run.items],
   );
   const hasTerminal = workbench && commands.length > 0;
