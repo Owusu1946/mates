@@ -286,11 +286,11 @@ export function HandlingPage({
                 <span>Left with your mate</span>
                 <Button variant="ghost-muted" size="icon-xs" icon="x" aria-label="Close work details" onClick={() => setSelectedId(null)} />
               </div>
-              <h2 className="text-lg leading-7 font-semibold">{selected.title}</h2>
+              <h2 className="text-lg leading-7 font-semibold wrap-anywhere">{selected.title}</h2>
               <p className={cn("mt-3 text-sm", selected.status === "waiting" ? "text-caution-ink" : "text-ink-soft")}>
                 {STATUS[selected.status] ?? selected.status}
               </p>
-              <p className="mt-5 whitespace-pre-wrap text-sm leading-6 select-text">{selected.detail}</p>
+              <p className="mt-5 whitespace-pre-wrap wrap-anywhere text-sm leading-6 select-text">{selected.detail}</p>
               <dl className="my-7 flex flex-col gap-4 text-sm">
                 <div>
                   <dt className="text-xs text-ink-soft">Responsible</dt>

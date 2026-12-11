@@ -91,7 +91,7 @@ export function SettingsDialog({ open, onOpenChange, you, onSignOut, mates, acti
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Backdrop className="motion-backdrop fixed inset-0 z-50 bg-black/25 backdrop-blur-[2px] dark:bg-black/55" />
-        <Dialog.Popup initialFocus={false} className="motion-dialog fixed top-1/2 left-1/2 z-50 flex h-[min(42rem,calc(100dvh-3rem))] w-[min(60rem,calc(100vw-2.5rem))] -translate-1/2 flex-col overflow-hidden rounded-2xl border border-line bg-rail text-ink shadow-2xl shadow-black/20 outline-none">
+        <Dialog.Popup initialFocus={false} className="settings-dialog motion-dialog fixed top-1/2 left-1/2 z-50 flex h-[min(42rem,calc(100dvh-3rem))] w-[min(60rem,calc(100vw-2.5rem))] -translate-1/2 flex-col overflow-hidden rounded-2xl border border-line bg-rail text-ink shadow-2xl shadow-black/20 outline-none">
           <SettingsTabs key={open ? section : "closed"} {...{ you, onSignOut, mates, activityMode, onActivityMode, codingShown, section }} />
         </Dialog.Popup>
       </Dialog.Portal>
@@ -107,10 +107,7 @@ function SettingsTabs({ you, onSignOut, mates, activityMode, onActivityMode, cod
   const searchInput = useRef<HTMLInputElement>(null);
   const searching = query.trim().length > 0;
   const results = searchSettings(query);
-  return (
-    <Tabs.Root value={selected} onValueChange={(value) => { if (typeof value === "string") { setSelected(value); setQuery(""); } }} orientation={compact ? "horizontal" : "vertical"} className="flex min-h-0 flex-1 max-[700px]:flex-col">
-      <aside className="flex w-40 shrink-0 flex-col border-r border-line bg-raised min-[850px]:w-48 max-[700px]:w-full max-[700px]:border-r-0 max-[700px]:border-b">
-        <div className="m-2 flex h-8 shrink-0 items-center gap-2 rounded-control px-2 text-ink-soft focus-within:bg-rail-hover focus-within:ring-2 focus-within:ring-brand">
+  const search = (<div className="m-2 flex h-10 min-w-0 shrink-0 items-center gap-2 rounded-control px-2 text-ink-soft focus-within:bg-rail-hover focus-within:ring-2 focus-within:ring-brand">
           <Icon name="search" size={14} />
           <input
             ref={searchInput}
@@ -129,23 +126,28 @@ function SettingsTabs({ you, onSignOut, mates, activityMode, onActivityMode, cod
             className="min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-ink-soft [&::-webkit-search-cancel-button]:appearance-none"
           />
           {query && <button type="button" aria-label="Clear settings search" onClick={() => { setQuery(""); searchInput.current?.focus(); }} className="flex size-5 shrink-0 items-center justify-center rounded-sm hover:text-ink focus-visible:outline-2 focus-visible:outline-brand"><Icon name="x" size={12} /></button>}
-        </div>
-        <Tabs.List aria-label="Settings sections" activateOnFocus className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 pb-2 max-[700px]:flex-row max-[700px]:overflow-x-auto">
+        </div>);
+  return (
+    <Tabs.Root value={selected} onValueChange={(value) => { if (typeof value === "string") { setSelected(value); setQuery(""); } }} orientation="vertical" className="flex min-h-0 flex-1">
+      <aside className="flex w-40 shrink-0 flex-col border-r border-line bg-raised min-[850px]:w-48 max-[700px]:w-14">
+        {!compact && search}
+        <Tabs.List aria-label="Settings sections" activateOnFocus className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 pb-2 ">
           {SETTINGS_GROUPS.map((group, index) => (
-            <div key={group[0].id} className={cn("flex flex-col gap-0.5 max-[700px]:shrink-0 max-[700px]:flex-row", index > 0 && "min-[701px]:mt-2 min-[701px]:border-t min-[701px]:border-line min-[701px]:pt-2")}>
+            <div key={group[0].id} className={cn("flex flex-col gap-0.5", index > 0 && "mt-2 border-t border-line pt-2")}>
               {group.map((section) => (
-                <Tabs.Tab key={section.id} value={section.id} onClick={() => setQuery("")} className="flex h-8 cursor-pointer items-center gap-2 rounded-control px-2 text-left text-sm text-ink-soft outline-none transition-colors duration-150 hover:bg-rail-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-inset data-active:bg-rail-selected data-active:text-ink">
+                <Tabs.Tab key={section.id} value={section.id} aria-label={section.label} title={compact ? section.label : undefined} onClick={() => setQuery("")} className="flex h-8 max-[700px]:h-11 max-[700px]:justify-center cursor-pointer items-center gap-2 rounded-control px-2 text-left text-sm text-ink-soft outline-none transition-colors duration-150 hover:bg-rail-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-inset data-active:bg-rail-selected data-active:text-ink">
                   <Icon name={section.icon} size={16} />
-                  {section.label}
+                  <span className="max-[700px]:sr-only">{section.label}</span>
                 </Tabs.Tab>
               ))}
             </div>
           ))}
         </Tabs.List>
       </aside>
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col max-[700px]:basis-0">
-        <header className="flex h-10 shrink-0 items-center justify-between border-b border-line px-4">
-          <Dialog.Title className="text-xs font-normal text-ink-soft">Settings</Dialog.Title>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <header className="flex h-10 max-[700px]:h-14 shrink-0 items-center justify-between border-b border-line px-4 max-[700px]:px-1">
+          <Dialog.Title className="text-xs font-normal text-ink-soft max-[700px]:sr-only">Settings</Dialog.Title>
+          {compact && <div className="min-w-0 flex-1">{search}</div>}
           <Dialog.Close aria-label="Close settings" className={buttonVariants({ variant: "ghost-muted", size: "icon-sm" })}>
             <Icon name="x" />
           </Dialog.Close>

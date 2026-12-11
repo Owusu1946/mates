@@ -173,7 +173,7 @@ export const ChatComposer = memo(function ChatComposer({ ref, draft, placeholder
   const hasFiles = (event: DragEvent) => canAttach && event.dataTransfer.types.includes("Files");
 
   return (
-    <div className="mx-auto w-full max-w-(--chat-max-width) px-6 pb-5">
+    <div className="mx-auto w-full max-w-(--chat-max-width) px-6 pb-5 max-[700px]:px-3 max-[700px]:pb-3">
       <div
         ref={surface}
         tabIndex={dictating ? -1 : undefined}

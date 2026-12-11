@@ -112,7 +112,7 @@ export function ContextPage({ mates, onManage }: { mates: Record<string, Mate>; 
                       <li key={note.id} className="group flex items-start gap-3 rounded-lg px-2 py-3 hover:bg-hover-fill">
                         <Icon name={section.current ? "clock" : "brain"} size={16} className="mt-1 shrink-0 text-ink-soft" />
                         <div className="min-w-0 flex-1">
-                          <p className="whitespace-pre-wrap text-sm leading-6 select-text">{note.text}</p>
+                          <p className="whitespace-pre-wrap wrap-anywhere text-sm leading-6 select-text">{note.text}</p>
                           <p className="mt-1 text-xs text-ink-soft">
                             {owner(note)} · Updated {timeAgo(Date.parse(note.updatedAt), Date.now())}
                           </p>
