@@ -20,6 +20,7 @@ export type SidePanel = "call" | "computer" | "page" | "app" | "preview" | null;
 
 type ChatHeaderProps = {
   personal?: boolean;
+  onFind: () => void;
   onRecall?: () => void;
   onChangeSubject?: () => void;
   chat: Chat;
@@ -35,6 +36,7 @@ type ChatHeaderProps = {
 
 export function ChatHeader({
   personal = false,
+  onFind,
   onRecall,
   onChangeSubject,
   chat,
@@ -85,6 +87,7 @@ export function ChatHeader({
       <span className="min-w-0 flex-1 max-[700px]:hidden" />
       {compact ? (
         <Menu align="end" trigger={<Button variant="ghost-muted" size="icon-sm" icon="more" aria-label="Conversation actions" />}>
+          <MenuItem icon="search" onClick={onFind}>Find in conversation</MenuItem>
           {personal && (
             <MenuItem icon="search" onClick={onRecall}>
               Recall an earlier moment
@@ -96,7 +99,7 @@ export function ChatHeader({
             </MenuItem>
           )}
           <MenuItem icon="phone" onClick={onCall}>
-            {inCall ? "Back to the call" : `Call ${lead.name}`}
+            {inCall ? "Back to the call" : `Call ${chat.kind === "group" ? chat.title : lead.name}`}
           </MenuItem>
           <MenuItem icon="monitor" onClick={onComputer}>
             {computerBusy ? "Computer · working" : "Your computer"}

@@ -22,11 +22,11 @@ function findRanges(root: HTMLElement, query: string) {
     }
     const text = nodes
       .map((node) => node.data)
-      .join("")
-      .toLowerCase();
-    const needle = query.toLowerCase();
-    let start = text.indexOf(needle);
-    while (start !== -1) {
+      .join("");
+    const needle = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "giu");
+    for (const match of text.matchAll(needle)) {
+      const start = match.index;
+      const length = match[0].length;
       const range = document.createRange();
       let offset = 0;
       let began = false;
@@ -35,24 +35,25 @@ function findRanges(root: HTMLElement, query: string) {
           range.setStart(node, start - offset);
           began = true;
         }
-        if (began && start + needle.length <= offset + node.length) {
-          range.setEnd(node, start + needle.length - offset);
+        if (began && start + length <= offset + node.length) {
+          range.setEnd(node, start + length - offset);
           break;
         }
         offset += node.length;
       }
       ranges.push(range);
-      start = text.indexOf(needle, start + needle.length);
     }
   }
   return ranges;
 }
 
-export function ThreadFind({ contentKey, history, onClose }: { contentKey: string; history: ThreadState; onClose: () => void }) {
+export function ThreadFind({ openRequest = 0, contentKey, history, onClose }: { openRequest?: number; contentKey: string; history: ThreadState; onClose: () => void }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [ranges, setRanges] = useState<Range[]>([]);
   const [index, setIndex] = useState(0);
+  const selectedRange = useRef<Range | null>(null);
+  const [navigationRequest, setNavigationRequest] = useState(0);
   const [focusRequest, setFocusRequest] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const bar = useRef<HTMLDivElement>(null);
@@ -60,7 +61,15 @@ export function ThreadFind({ contentKey, history, onClose }: { contentKey: strin
     setOpen(false);
     onClose();
   };
-  const step = (direction: number) => setIndex((held) => (ranges.length ? (held + direction + ranges.length) % ranges.length : 0));
+  const step = (direction: number) => {
+    setNavigationRequest((request) => request + 1);
+    setIndex((held) => (ranges.length ? (held + direction + ranges.length) % ranges.length : 0));
+  };
+  useEffect(() => {
+    if (!openRequest) return;
+    setFocusRequest(0);
+    setOpen(true);
+  }, [openRequest]);
 
   useEffect(() => {
     const handle = (event: KeyboardEvent) => {
@@ -97,8 +106,10 @@ export function ThreadFind({ contentKey, history, onClose }: { contentKey: strin
   useEffect(() => {
     const root = bar.current?.closest<HTMLElement>(".chat-column");
     const next = open && root ? findRanges(root, query) : [];
+    const held = selectedRange.current;
+    const previous = held ? next.findIndex((range) => range.startContainer === held.startContainer && range.startOffset === held.startOffset) : -1;
     setRanges(next);
-    setIndex(0);
+    setIndex(Math.max(0, previous));
     if (typeof Highlight !== "undefined") CSS.highlights.set("mates-find", new Highlight(...next));
     return () => {
       if (typeof Highlight !== "undefined") CSS.highlights.delete("mates-find");
@@ -107,17 +118,18 @@ export function ThreadFind({ contentKey, history, onClose }: { contentKey: strin
   useEffect(() => {
     const selected = ranges[index];
     if (!open || !selected) return;
+    selectedRange.current = selected;
     const row = selected.startContainer.parentElement?.closest<HTMLElement>('[id^="message-"]');
     row?.setAttribute("data-find-active", "true");
     if (typeof Highlight === "undefined") row?.classList.add("thread-find-fallback");
-    if (!history.hasMore || history.earlierError) row?.scrollIntoView({ block: "center", behavior: "instant" });
+    if (navigationRequest || !history.hasMore || history.earlierError) row?.scrollIntoView({ block: "center", behavior: "instant" });
     if (typeof Highlight !== "undefined") CSS.highlights.set("mates-find-active", new Highlight(selected));
     return () => {
       row?.removeAttribute("data-find-active");
       row?.classList.remove("thread-find-fallback");
       if (typeof Highlight !== "undefined") CSS.highlights.delete("mates-find-active");
     };
-  }, [open, ranges, index, history.hasMore, history.earlierError]);
+  }, [open, ranges, index, navigationRequest, history.hasMore, history.earlierError]);
 
   return (
     <div
@@ -137,6 +149,8 @@ export function ThreadFind({ contentKey, history, onClose }: { contentKey: strin
           maxLength={200}
           value={query}
           onChange={(event) => {
+            selectedRange.current = null;
+            setNavigationRequest(0);
             setQuery(event.target.value);
             setIndex(0);
           }}
@@ -168,7 +182,7 @@ export function ThreadFind({ contentKey, history, onClose }: { contentKey: strin
           {history.earlierError ? (
             <>
               {history.earlierError}{" "}
-              <button type="button" className="underline" onClick={history.loadEarlier}>
+              <button type="button" className="underline" onClick={history.retryEarlier}>
                 Try again
               </button>
             </>

@@ -43,7 +43,7 @@ type MessagesTimelineProps = {
   onAction: (message: Message, action: MessageAction) => void;
   reactionsPending: boolean;
   reactionError?: string;
-  history?: { loading: boolean; error: string | null; hasMore: boolean; loadingEarlier: boolean; onLoadEarlier: () => void; onRetry: () => void };
+  history?: { loading: boolean; error: string | null; hasMore: boolean; loadingEarlier: boolean; earlierError?: string | null; onRetryEarlier?: () => void; onLoadEarlier: () => void; onRetry: () => void };
 };
 
 export function MessagesTimeline({ chatId, messages, reply, mates, group, quiet, activity, composer, onAnswer, onCard, onCardAction, onAction, reactionsPending, reactionError, history }: MessagesTimelineProps) {
@@ -69,6 +69,7 @@ export function MessagesTimeline({ chatId, messages, reply, mates, group, quiet,
             </Button>
           </div>
         )}
+        {history?.earlierError && <p role="status" className="text-center text-xs text-ink-soft">{history.earlierError} <button type="button" className="underline" onClick={history.onRetryEarlier}>Try again</button></p>}
         {history?.loading && !messages.length && <HistorySkeleton />}
         {history?.error && !messages.length && (
           <div role="alert" className="flex flex-col items-center gap-2 py-10 text-center text-sm text-ink-soft">

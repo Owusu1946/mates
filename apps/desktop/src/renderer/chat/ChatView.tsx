@@ -1,5 +1,5 @@
 import type { ComposerEditorHandle } from "./ComposerEditor.tsx";
-import { useMemo, type Dispatch, type ReactNode, type Ref } from "react";
+import { useMemo, useState, type Dispatch, type ReactNode, type Ref } from "react";
 import { RightPanel } from "../code/RightPanel.tsx";
 import { PanelBoundary } from "../components/PanelBoundary.tsx";
 import { latestRunMessages, RunLinesContext } from "./runLines.logic.ts";
@@ -53,6 +53,7 @@ type ChatViewProps = {
 
 export function ChatView({ personal = false, onRecall, onChangeSubject, chat, mates, timelineMates, flow, dispatch, composerRef, quiet, side, sidePanel, sideMaximized = false, onSideMaximize, inCall, computerBusy, onSide, onEdit }: ChatViewProps) {
   const compact = useCompactLayout();
+  const [findRequest, setFindRequest] = useState(0);
   const lead = mates[chat.leadId]!;
   const thread = useThread(chat.id, chat.leadId);
   const actions = useChatActions(chat.id);
@@ -106,7 +107,10 @@ export function ChatView({ personal = false, onRecall, onChangeSubject, chat, ma
         picks,
       }),
   };
-  const focusComposer = () => requestAnimationFrame(() => composerRef && "current" in composerRef && composerRef.current?.focus());
+  const focusComposer = () => requestAnimationFrame(() => {
+    if (document.querySelector('[aria-modal="true"]')) return;
+    if (composerRef && "current" in composerRef) composerRef.current?.focus();
+  });
 
   const onAction = (message: Message, action: MessageAction) => {
     if (action.type === "reply") {
@@ -125,6 +129,7 @@ export function ChatView({ personal = false, onRecall, onChangeSubject, chat, ma
         <div className="chat-header-surface relative z-20 shrink-0 bg-canvas">
         <ChatHeader
           chat={chat}
+          onFind={() => setFindRequest((request) => request + 1)}
           personal={personal}
           onRecall={onRecall}
           onChangeSubject={onChangeSubject}
@@ -137,7 +142,7 @@ export function ChatView({ personal = false, onRecall, onChangeSubject, chat, ma
           onComputer={() => onSide(side === "computer" ? null : "computer")}
           onEdit={onEdit}
         />
-        <ThreadFind contentKey={messages.map((message) => `${message.id}:${message.text}`).join("|")} history={thread} onClose={focusComposer} />
+        <ThreadFind openRequest={findRequest} contentKey={messages.map((message) => `${message.id}:${message.text}`).join("|")} history={thread} onClose={focusComposer} />
         <PinnedBar pinned={pinnedOf(messages)} nameOf={nameOf} onUnpin={togglePin} />
         </div>
         <ComposeContext value={(text) => {
@@ -169,7 +174,7 @@ export function ChatView({ personal = false, onRecall, onChangeSubject, chat, ma
           onAction={onAction}
           reactionsPending={reactions.pending}
           reactionError={reactions.error}
-          history={{ loading: thread.loading, error: thread.error, hasMore: thread.hasMore, loadingEarlier: thread.loadingEarlier, onLoadEarlier: thread.loadEarlier, onRetry: thread.refresh }}
+          history={{ loading: thread.loading, error: thread.error, hasMore: thread.hasMore, loadingEarlier: thread.loadingEarlier, earlierError: thread.earlierError, onRetryEarlier: thread.retryEarlier, onLoadEarlier: thread.loadEarlier, onRetry: thread.refresh }}
           composer={(
             <ChatComposer
               ref={composerRef}
