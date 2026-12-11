@@ -220,8 +220,13 @@ export async function sitePublishes(userId: string, projectId: string, limit = 1
   return rows.map((row) => ({ id: row.id, runId: row.runId, status: row.status, error: row.error, createdAt: row.createdAt.toISOString(), readyAt: row.readyAt?.toISOString() ?? null }));
 }
 
-/** Before a project is deleted: its Vercel project goes too, so nothing stays live. */
-export async function removeSiteHosting(projectId: string) {
+/** The project's Vercel project, read before the project is deleted (its site row goes with it). */
+export async function siteHosting(projectId: string) {
   const [site] = await getDb().select({ vercelProjectId: codeSites.vercelProjectId }).from(codeSites).where(eq(codeSites.projectId, projectId));
-  if (site?.vercelProjectId) await deleteVercelProject(site.vercelProjectId).catch((error: unknown) => console.warn("site_delete_failed", { projectId, error: error instanceof Error ? error.message : String(error) }));
+  return site?.vercelProjectId ?? null;
+}
+
+/** Once the project is deleted: its Vercel project goes too, so nothing of it stays live. */
+export async function removeSiteHosting(vercelProjectId: string | null) {
+  if (vercelProjectId) await deleteVercelProject(vercelProjectId).catch((error: unknown) => console.warn("site_delete_failed", { vercelProjectId, error: error instanceof Error ? error.message : String(error) }));
 }

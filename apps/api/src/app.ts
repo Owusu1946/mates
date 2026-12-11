@@ -59,6 +59,7 @@ import { createFolderProject, createProject, deleteProject, listProjects, ownedP
 import { registerActivity, syncRunActivitySoon } from "./code-activity.js";
 import { projectArchive, projectFile, projectFiles, refreshProjectFiles } from "./code-files.js";
 import { previewFor, startPreview, stopPreview } from "./code-previews.js";
+import { checkNameFor, publishSite, removeSiteHosting, siteFor, siteHosting, sitePublishes } from "./code-sites.js";
 import { WORKDIR } from "./computer.js";
 import { renderPptx } from "./deck-pptx.js";
 import { cancelDeck, deckFilename, deckView, ownedDeck, startDeckEdit, undoDeck } from "./decks.js";
@@ -1065,7 +1066,10 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid project", c.get("requestId")), 400);
       // Its running app goes first, so no sandbox outlives the project unbilled.
       await stopPreview(c.get("userId"), c.req.param("id"));
+      const hosting = await siteHosting(c.req.param("id"));
       const outcome = await deleteProject(c.get("userId"), c.req.param("id"));
+      // A published site comes down with its project.
+      if (outcome === "deleted") await removeSiteHosting(hosting);
       if (outcome === "busy") return c.json(failure("CONFLICT", "The mates are working in this project. Stop that run first.", c.get("requestId")), 409);
       return outcome === "deleted" ? c.json({ ok: true }) : c.json(failure("NOT_FOUND", "Project not found", c.get("requestId")), 404);
     })
@@ -1096,6 +1100,27 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid project", c.get("requestId")), 400);
       const result = await refreshProjectFiles(c.get("userId"), c.req.param("id")).catch((error: unknown) => ({ error: error instanceof Error ? error.message : "The files couldn’t be read." }));
       return "ok" in result ? c.json(await projectFiles(c.get("userId"), c.req.param("id"))) : c.json(failure("CONFLICT", result.error, c.get("requestId")), 409);
+    })
+    // A cloud project's published site (code-sites.ts): how it is, whether a name is free, publish it.
+    .get("/v1/code-projects/:id/site", auth, async (c) => {
+      if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid project", c.get("requestId")), 400);
+      const found = await siteFor(c.get("userId"), c.req.param("id"));
+      if (!found) return c.json(failure("NOT_FOUND", "Project not found", c.get("requestId")), 404);
+      return c.json({ ...found, publishes: found.site ? await sitePublishes(c.get("userId"), c.req.param("id")) : [] });
+    })
+    .get("/v1/code-projects/:id/site/name", auth, async (c) => {
+      if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid project", c.get("requestId")), 400);
+      const answer = await checkNameFor(c.get("userId"), c.req.param("id"), (c.req.query("name") ?? "").slice(0, 100));
+      return answer ? c.json(answer) : c.json(failure("NOT_FOUND", "Project not found", c.get("requestId")), 404);
+    })
+    .post("/v1/code-projects/:id/site/publish", auth, async (c) => {
+      if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid project", c.get("requestId")), 400);
+      const body = z.object({ name: z.string().trim().min(1).max(100).optional() }).safeParse(await c.req.json().catch(() => ({})));
+      if (!body.success) return c.json(failure("INVALID_REQUEST", "Give the site a name.", c.get("requestId")), 400);
+      const result = await publishSite(c.get("userId"), c.req.param("id"), body.data);
+      if ("site" in result) return c.json({ site: result.site }, 202);
+      if ("needsName" in result) return c.json({ needsName: true, suggestions: result.suggestions });
+      return c.json({ ...failure(result.upgrade ? "UPGRADE_REQUIRED" : "CONFLICT", result.error, c.get("requestId")), suggestions: result.suggestions ?? [] }, result.upgrade ? 402 : 409);
     })
     // A project's running app: start it (or get the one running), see how it's doing, stop it.
     .get("/v1/code-projects/:id/preview", auth, async (c) => {
