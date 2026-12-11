@@ -55,12 +55,15 @@ function Row({ item, mate, now, onOpen, onRead }: { item: ActivityItem; mate: Ma
   );
 }
 
-export function ActivityPage({ mates, mateOf, onOpenChat, embedded = false }: { mates: Record<string, Mate>; mateOf: (chatId: string | null) => string | null; onOpenChat: (chatId: string) => void; embedded?: boolean }) {
+export function ActivityPage({ mates, mateOf, onOpenChat, embedded = false, extraItems = [] }: { mates: Record<string, Mate>; mateOf: (chatId: string | null) => string | null; onOpenChat: (chatId: string) => void; embedded?: boolean; extraItems?: ActivityItem[] }) {
   const [filter, setFilter] = useState<ActivityFilter>("all");
   const activity = useActivity(mateOf);
   const now = Date.now();
-  const groups = groupActivity(activity.items, filter, now);
-  const needsYou = activity.items.filter((item) => item.status === "needsYou").length;
+  const combined = new Map(extraItems.map((item) => [item.id, item]));
+  for (const item of activity.items) combined.set(item.id, item);
+  const items = [...combined.values()];
+  const groups = groupActivity(items, filter, now);
+  const needsYou = items.filter((item) => item.status === "needsYou").length;
 
   return (
     <div className={cn("flex animate-fade flex-col", !embedded && "h-full")}>

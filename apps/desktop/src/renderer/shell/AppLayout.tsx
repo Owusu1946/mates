@@ -7,7 +7,7 @@ import type { ChatAction } from "../chat/chatFlow.logic.ts";
 import { ChatView } from "../chat/ChatView.tsx";
 import { jumpToMessage } from "../chat/MessageRow.tsx";
 import { useAuth } from "../auth/account.ts";
-import { apiFetch } from "../lib/api.ts";
+import { apiFetch, read } from "../lib/api.ts";
 import { MateAvatar } from "../chat/MateAvatar.tsx";
 import { OpenRunContext } from "../chat/openRun.ts";
 import { OpenPageContext } from "../chat/openPage.ts";
@@ -36,8 +36,8 @@ import { RunView, type CodePanels } from "../code/RunView.tsx";
 import { Icon } from "../components/ui/Icon.tsx";
 import { MOD } from "../components/ui/Kbd.tsx";
 import type { Chat, Mate } from "../data/sampleCrew.ts";
-import type { Crew, CrewChat } from "../data/toDesktop.logic.ts";
-import { useCrewActions } from "../remote/crew.ts";
+import type { ApiChat, ApiMatesBody, Crew, CrewChat } from "../data/toDesktop.logic.ts";
+import { matesKey, useCrewActions } from "../remote/crew.ts";
 import { useActivity } from "../remote/activity.ts";
 import { mateForChat } from "../remote/activity.logic.ts";
 import { useFriendsBadge } from "../remote/friends.ts";
@@ -92,6 +92,7 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
   const leadChatId = crew.chats.find((candidate) => candidate.kind === "mate" && candidate.leadId === crew.leadId)?.id ?? crew.chats[0]?.id ?? "";
   const [selection, setSelection] = useState<Selection>({ kind: "chat", id: leadChatId });
   const actions = useCrewActions();
+  const [recalledChats, setRecalledChats] = useState<CrewChat[]>([]);
   const [recallOpen, setRecallOpen] = useState(false);
   const [directoryOpen, setDirectoryOpen] = useState(false);
   const [creating, setCreating] = useState<"mate" | "group" | null>(null);
@@ -136,7 +137,7 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
 
   const [editing, setEditing] = useState<string | null>(null);
   const allMates = crew.mates;
-  const chats: CrewChat[] = [...crew.chats, ...crew.earlier];
+  const chats: CrewChat[] = [...crew.chats, ...crew.earlier, ...recalledChats.filter((held) => ![...crew.chats, ...crew.earlier].some((chat) => chat.id === held.id))];
   const live = useLiveChats();
   const leadOf = (chatId: string) => chats.find((candidate) => candidate.id === chatId)?.leadId;
   const mateOf = (chatId: string | null) => mateForChat(chatId, chats, crew.leadId);
@@ -357,7 +358,7 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
 
 
 
-  const { getToken } = useAuth();
+  const { getToken, userId } = useAuth();
 
   const jumpWhenShown = (messageId: string) => {
     let tries = 0;
@@ -514,10 +515,28 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
   });
 
   const continueWith = (text: string) => {
+    setSide(null);
+    setSideMaximized(false);
     const draft = flow.drafts[leadChatId] ?? "";
     chatDispatch({ type: "draft", chatId: leadChatId, text: draft ? `${draft}\n\n${text}` : text });
     openChat(leadChatId);
     requestAnimationFrame(() => composerRef.current?.focus());
+  };
+  const openRecalledSource = async (id: string) => {
+    if (!chats.some((chat) => chat.id === id)) {
+      const { chat: source } = await read<{ chat: ApiChat }>(await apiFetch(() => getToken(), `/v1/chats/${encodeURIComponent(id)}`), "This conversation is no longer available.");
+      const group = queryClient.getQueryData<ApiMatesBody>(matesKey(userId))?.groups.find((candidate) => candidate.chatId === id);
+      const leadId = source.mateId ?? source.leaderMateId ?? crew.leadId;
+      if (!leadId || !crew.mates.some((mate) => mate.id === leadId) || (source.kind === "group" && !group)) throw new Error("This conversation’s mate is no longer available.");
+      const mateIds = group ? group.mateIds.filter((id) => crew.mates.some((mate) => mate.id === id)) : [leadId];
+      setRecalledChats((held) => [...held.filter((chat) => chat.id !== id), {
+        id, title: source.title, kind: group ? "group" : source.kind === "mate" ? "mate" : "thread",
+        leadId, mateIds, preview: "", time: "", at: source.updatedAt, lastFrom: null,
+      }]);
+    }
+    setSide(null);
+    setSideMaximized(false);
+    openChat(id);
   };
   const recall = (moment: Moment) => continueWith(`Let’s pick this up from ${new Date(moment.createdAt).toLocaleDateString()}:\n\n“${moment.text}”\n\n`);
   const changeSubject = () => continueWith("Let’s leave that aside for now.\n\n");
@@ -526,7 +545,7 @@ export function AppLayout({ you, email, crew, unread, onSeen, hasProjects, onSig
 
   return (
     <>
-      <RecallDialog open={recallOpen} onOpenChange={setRecallOpen} onRecall={recall} onSource={(id) => openChat(chats.some((chat) => chat.id === id) ? id : leadChatId)} />
+      <RecallDialog open={recallOpen} onOpenChange={setRecallOpen} onRecall={recall} onSource={openRecalledSource} />
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} items={paletteItems} />
       <div className="workspace-shell relative flex min-h-0 flex-1" data-sidebar-open={sidebarOpen} data-side-panel-open={Boolean(chat && side)} data-platform={platform.os}>
         {sidebarOpen && <button className="workspace-sidebar-backdrop" aria-label="Close sidebar" onClick={() => setSidebarOpen(false)} />}

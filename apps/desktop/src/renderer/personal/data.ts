@@ -1,3 +1,4 @@
+import { usePendingMemoryIds } from "../settings/memories.ts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "../auth/account.ts";
 import { apiFetch, read } from "../lib/api.ts";
@@ -28,6 +29,7 @@ export type Watch = {
 };
 
 export function usePersonalMemory() {
+  const hidden = usePendingMemoryIds();
   const { userId, getToken } = useAuth();
   const client = useQueryClient();
   const key = ["personal-memory", userId] as const;
@@ -52,7 +54,7 @@ export function usePersonalMemory() {
     await Promise.all([client.invalidateQueries({ queryKey: key }), client.invalidateQueries({ queryKey: ["memories", userId] })]);
   };
   return {
-    notes: query.data?.memories ?? [],
+    notes: (query.data?.memories ?? []).filter((note) => !hidden.has(note.id)),
     settings: query.data?.settings,
     loading: query.isPending,
     error: query.error?.message ?? null,

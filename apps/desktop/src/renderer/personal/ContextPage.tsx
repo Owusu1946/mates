@@ -160,12 +160,14 @@ export function ContextPage({ mates, onManage }: { mates: Record<string, Mate>; 
             className="flex flex-col gap-4"
             onSubmit={async (event) => {
               event.preventDefault();
+              if (busy) return;
               if (await perform(() => memory.save(editor.text.trim(), editor.category, editor.id))) setEditor(null);
             }}
           >
             <TextArea
               label="What should your mates know?"
 
+              disabled={busy}
               rows={4}
               value={editor.text}
               maxLength={500}
@@ -176,6 +178,7 @@ export function ContextPage({ mates, onManage }: { mates: Record<string, Mate>; 
                 type="button"
                 size="sm"
                 variant={editor.category === "current" ? "secondary" : "ghost"}
+                disabled={busy}
                 aria-pressed={editor.category === "current"}
                 onClick={() => setEditor({ ...editor, category: "current" })}
               >
@@ -185,6 +188,7 @@ export function ContextPage({ mates, onManage }: { mates: Record<string, Mate>; 
                 type="button"
                 size="sm"
                 variant={editor.category !== "current" ? "secondary" : "ghost"}
+                disabled={busy}
                 aria-pressed={editor.category !== "current"}
                 onClick={() => setEditor({ ...editor, category: editor.category === "current" ? "other" : editor.category })}
               >

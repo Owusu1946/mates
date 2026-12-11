@@ -15,8 +15,10 @@ export function RecallDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onRecall: (moment: Moment) => void;
-  onSource: (chatId: string) => void;
+  onSource: (chatId: string) => Promise<void>;
 }) {
+  const [sourceError, setSourceError] = useState<string | null>(null);
+  const [opening, setOpening] = useState(false);
   const [input, setInput] = useState("");
   const [query, setQuery] = useState("");
   useEffect(() => {
@@ -45,6 +47,7 @@ export function RecallDialog({
           className="h-11 min-w-0 flex-1 bg-transparent text-sm outline-none"
         />
       </div>
+      {sourceError && <p role="alert" className="mb-3 text-sm text-danger-ink">{sourceError}</p>}
       {moments.isPending ? (
         <div aria-label="Looking back" className="h-24 animate-pulse rounded-surface bg-soft" />
       ) : moments.error ? (
@@ -80,9 +83,16 @@ export function RecallDialog({
                 <Button
                   size="xs"
                   variant="ghost-muted"
-                  onClick={() => {
-                    onOpenChange(false);
-                    onSource(moment.chatId);
+                  disabled={opening}
+                  onClick={async () => {
+                    setOpening(true);
+                    setSourceError(null);
+                    try {
+                      await onSource(moment.chatId);
+                      onOpenChange(false);
+                    } catch (cause) {
+                      setSourceError(cause instanceof Error ? cause.message : "Couldn’t open that conversation.");
+                    } finally { setOpening(false); }
                   }}
                 >
                   Open conversation

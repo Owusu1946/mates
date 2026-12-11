@@ -1,3 +1,4 @@
+import { activityStatus } from "../remote/activity.logic.ts";
 import { useState } from "react";
 import { MateAvatar } from "../chat/MateAvatar.tsx";
 import { Button } from "../components/ui/Button.tsx";
@@ -56,8 +57,8 @@ export function HandlingPage({
   const routines = useRoutines(mateOf);
   const [tab, setTab] = useState(initialTab);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<{ id: string; message: string } | null>(null);
   const items: WorkItem[] = [
     ...(work.runs.data ?? [])
       .filter((run) => (tab === "updates" ? !OPEN_RUNS.has(run.status) : OPEN_RUNS.has(run.status)))
@@ -118,7 +119,7 @@ export function HandlingPage({
   const selected = items.find((item) => item.id === selectedId);
   const sections =
     tab === "updates"
-      ? [{ title: "Recent work", items }]
+      ? []
       : [
           { title: "Needs you", items: items.filter((item) => item.status === "waiting") },
           { title: "In progress", items: items.filter((item) => ["running", "queued", "stopping"].includes(item.status)) },
@@ -128,14 +129,14 @@ export function HandlingPage({
   const loading = work.runs.isPending || work.reminders.isPending || work.watches.isPending;
   const act = async (item: WorkItem) => {
     if (!item.action) return;
-    setBusy(true);
+    setBusy(item.id);
     setError(null);
     try {
       await work.change(item.action.path, item.action.body);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Couldn’t change that.");
+      setError({ id: item.id, message: cause instanceof Error ? cause.message : "Couldn’t change that." });
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
   return (
@@ -275,7 +276,10 @@ export function HandlingPage({
                 </p>
               )}
             </div>
-            {tab === "updates" && <ActivityPage embedded mates={mates} mateOf={mateOf} onOpenChat={onOpenChat} />}
+            {tab === "updates" && <ActivityPage embedded extraItems={(work.runs.data ?? []).filter((run) => !OPEN_RUNS.has(run.status)).map((run) => ({
+              id: run.id, mateId: mateOf(run.chatId), chatId: run.chatId, title: run.title,
+              status: activityStatus(run.status), at: Date.parse(run.updatedAt), result: run.error ?? undefined, unread: false,
+            }))} mates={mates} mateOf={mateOf} onOpenChat={onOpenChat} />}
           </div>
           {selected && (
             <aside
@@ -308,14 +312,14 @@ export function HandlingPage({
                   </Button>
                 )}
                 {selected.action && (
-                  <Button size="sm" variant="ghost-muted" disabled={busy} onClick={() => void act(selected)}>
-                    {busy ? "Updating…" : selected.action.label}
+                  <Button size="sm" variant="ghost-muted" disabled={Boolean(busy)} onClick={() => void act(selected)}>
+                    {busy === selected.id ? "Updating…" : selected.action.label}
                   </Button>
                 )}
               </div>
-              {error && (
+              {error?.id === selected.id && (
                 <p role="alert" className="mt-4 text-sm text-danger-ink">
-                  {error}
+                  {error.message}
                 </p>
               )}
             </aside>
