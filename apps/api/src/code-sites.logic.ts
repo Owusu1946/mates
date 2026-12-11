@@ -46,3 +46,19 @@ export function nameCandidates(projectName: string): string[] {
 }
 
 export const PUBLISH_DAILY_LIMIT = () => Number(process.env.SITE_PUBLISH_DAILY_LIMIT ?? 10);
+
+/**
+ * Whether the project changed since its site was published: by commit, or, for a snapshot
+ * without one, by when it was taken.
+ */
+export function siteBehind(site: { status: string; publishedAt: Date | null; publishedCommit: string | null }, snapshot: { commit: string | null; createdAt: Date } | null) {
+  if (site.status === "unpublished" || !site.publishedAt || !snapshot) return false;
+  return snapshot.commit ? snapshot.commit !== site.publishedCommit : snapshot.createdAt > site.publishedAt;
+}
+
+/** What to say when a deployment ended without going live. */
+export function buildFailure(deployment: { readyState: string; errorMessage?: string | null }) {
+  if (deployment.readyState === "ERROR") return `The site didn’t build${deployment.errorMessage ? `: ${deployment.errorMessage.trim().replace(/\.$/, "")}.` : "."} Ask your mate to fix the build, then publish again.`;
+  if (deployment.readyState === "CANCELED") return "The build was stopped. Publish again when you’re ready.";
+  return "The build took too long. Try publishing again.";
+}

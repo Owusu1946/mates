@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nameCandidates, siteName, siteUrl } from "./code-sites.logic.js";
+import { buildFailure, nameCandidates, siteBehind, siteName, siteUrl } from "./code-sites.logic.js";
 
 describe("site names", () => {
   it("makes a typed name plain", () => {
@@ -24,5 +24,30 @@ describe("site names", () => {
     expect(nameCandidates("Leaf & Ladle Café")).toEqual(["leaf-ladle-cafe", "leaf-ladle", "leaf-ladle-site", "leaf-ladle-online", "leaf-ladle-cafe-2", "leaf-ladle-cafe-3", "leaf-ladle-cafe-4", "leaf-ladle-cafe-5"]);
     expect(nameCandidates("Ab")[0]).toBe("ab-site");
     for (const name of nameCandidates("API")) expect(siteName(name)).toEqual({ name });
+  });
+});
+
+describe("site updates", () => {
+  const at = new Date("2026-12-11T10:00:00Z");
+  const site = { status: "live", publishedAt: at, publishedCommit: "abc" };
+
+  it("has an update when the project's commit moved on", () => {
+    expect(siteBehind(site, { commit: "abc", createdAt: new Date("2026-12-11T11:00:00Z") })).toBe(false);
+    expect(siteBehind(site, { commit: "def", createdAt: at })).toBe(true);
+  });
+
+  it("goes by time for files kept without a commit", () => {
+    expect(siteBehind({ ...site, publishedCommit: null }, { commit: null, createdAt: new Date("2026-12-11T11:00:00Z") })).toBe(true);
+  });
+
+  it("has none before the first publish, or once unpublished", () => {
+    expect(siteBehind({ ...site, publishedAt: null }, { commit: "def", createdAt: at })).toBe(false);
+    expect(siteBehind({ ...site, status: "unpublished" }, { commit: "def", createdAt: at })).toBe(false);
+  });
+
+  it("says why a build didn't go live", () => {
+    expect(buildFailure({ readyState: "ERROR", errorMessage: "Command \"npm run build\" exited with 1." })).toBe("The site didn’t build: Command \"npm run build\" exited with 1. Ask your mate to fix the build, then publish again.");
+    expect(buildFailure({ readyState: "ERROR" })).toBe("The site didn’t build. Ask your mate to fix the build, then publish again.");
+    expect(buildFailure({ readyState: "BUILDING" })).toBe("The build took too long. Try publishing again.");
   });
 });
