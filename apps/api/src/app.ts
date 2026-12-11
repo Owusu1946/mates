@@ -9,7 +9,7 @@ import { secureHeaders } from "hono/secure-headers";
 import { trimTrailingSlash } from "hono/trailing-slash";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
-import { searchConversationHistory } from "./conversation-history.js";
+import { acquireHistorySearch, searchConversationHistory } from "./conversation-history.js";
 import { isIntegrationCallback } from "./integration-callbacks.js";
 import { validator } from "hono/validator";
 import {
@@ -1395,7 +1395,14 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
     .get("/v1/conversation-history", auth, async (c) => {
       const query = z.string().trim().max(200).safeParse(c.req.query("q") ?? "");
       if (!query.success) return c.json(failure("INVALID_QUERY", "Keep your search under 200 characters", c.get("requestId")), 400);
-      return c.json({ moments: await searchConversationHistory(c.get("userId"), query.data) });
+      const lease = acquireHistorySearch(c.get("userId"));
+      if (!lease.allowed) {
+        c.header("retry-after", String(lease.retryAfter));
+        return c.json(failure("RATE_LIMITED", "Please wait before searching again", c.get("requestId")), 429);
+      }
+      try {
+        return c.json({ moments: await searchConversationHistory(c.get("userId"), query.data) });
+      } finally { lease.release(); }
     })
     .post("/v1/memories", auth, validator("json", (value, c) => {
       const parsed = memoryInputSchema.safeParse(value);

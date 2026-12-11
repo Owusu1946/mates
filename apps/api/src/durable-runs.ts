@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mergeActivity, runActivity } from "./run-activity.js";
 import type { WorkflowCard } from "./integrations.js";
 import { and, desc, eq, gt, inArray, notInArray, isNull, lte, or, sql } from "drizzle-orm";
+import { unionAll } from "drizzle-orm/pg-core";
 import { tasks, idempotencyKeys } from "@trigger.dev/sdk";
 import { z } from "zod";
 import { getDb } from "./db/client.js";
@@ -765,12 +766,15 @@ export async function listRuns(userId: string, chatId?: string) {
     error: delegations.error,
     title: sql<string>`left(coalesce(nullif(${delegations.request} #>> '{messages,-1,content}', ''), 'Shared a file'), 160)`,
   };
-  const owned = eq(delegations.clerkUserId, userId);
+  const owned = and(eq(delegations.clerkUserId, userId), sql`NOT (${delegations.status} = 'waiting' AND EXISTS (
+    SELECT 1 FROM delegations resumed WHERE resumed.clerk_user_id = ${delegations.clerkUserId}
+    AND resumed.created_at > ${delegations.createdAt} AND resumed.request->>'resumeRunId' = ${delegations.agentRunId}::text
+  ))`);
   const open = ["queued", "running", "waiting"];
   if (chatId) return getDb().select(columns).from(delegations).where(and(owned, eq(delegations.chatId, chatId))).orderBy(desc(delegations.updatedAt)).limit(50);
-  const [ongoing, recent] = await Promise.all([
+  const rows = await unionAll(
     getDb().select(columns).from(delegations).where(and(owned, inArray(delegations.status, open))).orderBy(desc(delegations.updatedAt)),
     getDb().select(columns).from(delegations).where(and(owned, notInArray(delegations.status, open))).orderBy(desc(delegations.updatedAt)).limit(50),
-  ]);
-  return [...ongoing, ...recent];
+  );
+  return rows.sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
 }
