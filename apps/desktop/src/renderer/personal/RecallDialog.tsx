@@ -61,7 +61,7 @@ export function RecallDialog({
       ) : (
         <ul className="flex flex-col gap-4">
           {moments.data.map((moment) => (
-            <li key={`${moment.chatId}:${moment.id}`} className="rounded-surface px-2 py-3 hover:bg-hover-fill">
+            <li key={`${moment.chatId}:${moment.id}`} className="rounded-surface px-4 py-3 hover:bg-hover-fill">
               <p className="text-xs text-ink-soft">
                 {DATE.format(new Date(moment.createdAt))} · {moment.role === "user" ? "You" : moment.title}
               </p>

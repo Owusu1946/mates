@@ -228,7 +228,7 @@ export function HandlingPage({
                                 setSelectedId(item.id);
                                 setError(null);
                               }}
-                              className="flex w-full items-start gap-3 rounded-surface px-2 py-4 text-left outline-none hover:bg-hover-fill focus-visible:ring-2 focus-visible:ring-brand aria-pressed:bg-soft"
+                              className="flex w-full items-start gap-3 rounded-surface px-5 py-4 text-left outline-none hover:bg-hover-fill focus-visible:ring-2 focus-visible:ring-brand aria-pressed:bg-soft"
                             >
                               {mate ? <MateAvatar mate={mate} size={30} /> : <Icon name="clock" size={24} className="text-ink-soft" />}
                               <span className="min-w-0 flex-1">
@@ -260,7 +260,7 @@ export function HandlingPage({
                 <button
                   type="button"
                   onClick={() => setTab("routines")}
-                  className="flex items-center gap-3 rounded-surface p-3 text-left text-sm outline-none hover:bg-hover-fill focus-visible:ring-2 focus-visible:ring-brand"
+                  className="flex items-center gap-3 rounded-surface px-5 py-4 text-left text-sm outline-none hover:bg-hover-fill focus-visible:ring-2 focus-visible:ring-brand"
                 >
                   <Icon name="clock" />
                   <span className="flex-1">

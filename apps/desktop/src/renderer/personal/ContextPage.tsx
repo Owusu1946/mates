@@ -109,7 +109,7 @@ export function ContextPage({ mates, onManage }: { mates: Record<string, Mate>; 
                   )}
                   <ul className="mt-3 flex flex-col gap-1">
                     {rows.map((note) => (
-                      <li key={note.id} className="group flex items-start gap-3 rounded-surface px-2 py-3 hover:bg-hover-fill">
+                      <li key={note.id} className="group flex items-start gap-3 rounded-surface px-4 py-3 hover:bg-hover-fill">
                         <Icon name={section.current ? "clock" : "brain"} size={16} className="mt-1 shrink-0 text-ink-soft" />
                         <div className="min-w-0 flex-1">
                           <p className="whitespace-pre-wrap wrap-anywhere text-sm leading-6 select-text">{note.text}</p>
