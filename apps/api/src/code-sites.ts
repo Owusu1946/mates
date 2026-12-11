@@ -390,3 +390,34 @@ export async function renameSite(userId: string, projectId: string, raw: string)
   }
   return { site: view(saved!, await snapshotInfo(projectId), await domainView(saved!)) };
 }
+
+export const publishTool = {
+  type: "function" as const,
+  function: {
+    name: "cooper_project_publish",
+    description:
+      "Put one of the user's cloud projects live on the web at its own address, <name>.askorin.app, as its last run left it, or publish an update to a site that's already live. Only when they ask for it (\"put it live\", \"publish the update\"): a published site is public. The first time it needs a name for the address: use the one they gave, or leave name out to get suggestions to offer them. Returns at once; the build takes a minute or two, and the user is told in this chat when it's live.",
+    parameters: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        project: { type: "string", description: "The project's id or name." },
+        name: { type: "string", description: "The address's first part, e.g. \"bakery\" for bakery.askorin.app. Only for the first publish; a live site keeps its name." },
+      },
+      required: ["project"],
+    },
+  },
+};
+
+/** What the mate is told about a publish it asked for, and what to say next. */
+export function publishAnswer(project: string, result: PublishResult) {
+  if ("site" in result) {
+    const address = result.site.url.replace(/^https:\/\//, "");
+    return { publishing: true, project, address: result.site.url, next: `Tell the user in one short sentence that ${project} is going live at ${address} in a minute or two, and that you'll say here when it is. Don't describe steps or give the link as ready yet.` };
+  }
+  if ("needsName" in result) {
+    const first = result.suggestions[0];
+    return { needsName: true, project, suggestions: result.suggestions.map(siteHost), next: `Ask the user what the address should be${first ? `, suggesting ${siteHost(first)}` : ""}. Then call cooper_project_publish again with the name they choose.` };
+  }
+  return { error: result.error, ...(result.suggestions?.length ? { suggestions: result.suggestions.map(siteHost), next: "Offer these free addresses instead and ask which they want." } : {}) };
+}
