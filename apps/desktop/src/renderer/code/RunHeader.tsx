@@ -30,6 +30,7 @@ const SITE_TIP: Record<SiteButton["tone"], string> = {
   busy: "Building and putting it live",
   live: "Your published site",
   update: "The project changed since it was published",
+  failed: "Couldn’t check the site. Click to try again.",
 };
 
 const STATUS_TEXT: Record<RunStatus, string> = { working: "Working", waiting: "Needs you", done: "Done", ready: "Stopped", failed: "Couldn’t finish" };
@@ -71,7 +72,7 @@ export function RunHeader({ run, repoName, status, diffOpen, terminalOpen, hasTe
       )}
       {site && (
         <Tooltip side="bottom" content={SITE_TIP[site.button.tone]}>
-          <Button variant={site.button.tone === "plain" || site.button.tone === "update" ? "secondary" : "ghost-muted"} size="sm" icon="globe" onClick={site.onOpen} className={cn(site.button.tone === "busy" && "shimmer")}>
+          <Button variant={site.button.tone === "plain" || site.button.tone === "update" ? "secondary" : "ghost-muted"} icon={site.button.tone === "failed" ? "alert" : "globe"} size="sm" onClick={site.onOpen} className={cn(site.button.tone === "busy" && "shimmer")}>
             {site.button.tone === "live" && <span className="size-1.5 rounded-full bg-ok-ink" aria-hidden="true" />}
             {site.button.label}
           </Button>
