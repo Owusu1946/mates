@@ -1069,24 +1069,11 @@ html[data-surface="notch"] body {
   }
 }
 
-/* The timeline runs behind a transparent header; each layer fades its blur sooner. */
-.chat-column {
-  --chat-header-height: 52px;
-}
-.chat-column[data-has-pins="true"] {
-  --chat-header-height: 88px;
-}
-.chat-header-overlay > :not(.chat-header-blur, .thread-find) {
-  position: relative;
-  pointer-events: auto;
-}
+/* The header sits above the scroll view, so messages never compete with its controls. */
 .chat-column [data-focus-area="timeline"] {
-  scroll-padding-top: calc(var(--chat-header-height) + 1rem);
+  scroll-padding-top: 1rem;
 }
 
-.chat-header-overlay {
-  background: linear-gradient(to bottom, color-mix(in oklab, var(--canvas) 40%, transparent), color-mix(in oklab, var(--canvas) 20%, transparent) 80%, transparent);
-}
 @supports (corner-shape: squircle) {
   .composer-surface,
   .settings-group,
@@ -1097,14 +1084,6 @@ html[data-surface="notch"] body {
   }
 }
 
-@media (prefers-reduced-transparency: reduce) {
-  .chat-header-overlay {
-    background: var(--canvas);
-  }
-  .chat-header-blur {
-    display: none;
-  }
-}
 
 .memory-workspace { container-type: inline-size; }
 .memory-columns { display: grid; gap: 1.25rem; }
