@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { Button } from "../components/ui/Button.tsx";
 import { Icon, type IconName } from "../components/ui/Icon.tsx";
-import { Popover } from "@base-ui/react/popover";
-import { MESSAGE_REACTIONS, type MessageReaction } from "@expojet/api-contract/message-reactions";
+import type { MessageReaction } from "@expojet/api-contract/message-reactions";
+import { MessageReactionPicker } from "./MessageReactionPicker.tsx";
 import { Tooltip } from "../components/ui/Tooltip.tsx";
 import type { Message } from "../data/sampleCrew.ts";
 import { cn } from "../lib/utils.ts";
@@ -36,7 +36,6 @@ function Action({ icon, label, onClick, active = false, disabled = false, classN
 
 export function MessageActions({ message, actions, mine }: { message: Message; actions: RowActions; mine: boolean }) {
   const [copied, setCopied] = useState(false);
-  const [pickerOpen, setPickerOpen] = useState(false);
   useEffect(() => {
     if (!copied) return;
     const timer = setTimeout(() => setCopied(false), 1400);
@@ -51,11 +50,6 @@ export function MessageActions({ message, actions, mine }: { message: Message; a
 
   return (
     <div className="flex flex-wrap items-center gap-0.5">
-      {MESSAGE_REACTIONS.filter(({ emoji }) => message.reactions?.includes(emoji)).map(({ emoji, label }) => (
-        <Button key={emoji} size="xs" variant="secondary" className="min-w-8 px-2 text-base" aria-label={`Remove ${label.toLowerCase()} reaction`} aria-pressed disabled={actions.reactionsPending} onClick={() => act({ type: "react", emoji })}>
-          <span aria-hidden="true">{emoji}</span>
-        </Button>
-      ))}
       {mine && <Action icon="pin" label={message.pinned ? "Unpin" : "Pin"} active={message.pinned} className={message.pinned ? undefined : reveal} onClick={() => act({ type: "pin" })} />}
       {!mine && versions.length > 1 && (
         <span className={cn("me-1 flex items-center text-2xs text-ink-soft tabular-nums", reveal)}>
@@ -78,25 +72,7 @@ export function MessageActions({ message, actions, mine }: { message: Message; a
       )}
       {!mine && actions.replyable && hasText && <Action icon="reply" label="Reply" className={reveal} onClick={() => act({ type: "reply" })} />}
       {!mine && <Action icon="pin" label={message.pinned ? "Unpin" : "Pin"} active={message.pinned} className={message.pinned ? undefined : reveal} onClick={() => act({ type: "pin" })} />}
-      {hasText && (
-        <Popover.Root open={pickerOpen} onOpenChange={setPickerOpen}>
-          <Popover.Trigger render={<Button size="icon-xs" variant="ghost-muted" icon="react" aria-label="React to message" disabled={actions.reactionsPending} className={reveal} />} />
-          <Popover.Portal>
-            <Popover.Positioner side="top" align={mine ? "end" : "start"} sideOffset={6} className="z-50 outline-none">
-              <Popover.Popup aria-label="Message reactions" className="motion-popover flex origin-(--transform-origin) rounded-full border border-line bg-raised p-1 text-ink outline-none">
-                {MESSAGE_REACTIONS.map(({ emoji, label }) => (
-                  <button key={emoji} type="button" aria-label={label} aria-pressed={message.reactions?.includes(emoji) ?? false} disabled={actions.reactionsPending} className="flex size-11 items-center justify-center rounded-full text-xl outline-none hover:bg-hover-fill focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand aria-pressed:bg-soft disabled:opacity-50" onClick={() => {
-                    act({ type: "react", emoji });
-                    setPickerOpen(false);
-                  }}>
-                    <span aria-hidden="true">{emoji}</span>
-                  </button>
-                ))}
-              </Popover.Popup>
-            </Popover.Positioner>
-          </Popover.Portal>
-        </Popover.Root>
-      )}
+      {hasText && <MessageReactionPicker message={message} actions={actions} mine={mine} className={reveal} />}
     </div>
   );
 }

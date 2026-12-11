@@ -28,11 +28,14 @@ export function useMessageReactions(chatId: string) {
       );
     },
     onMutate: async (input) => {
+      if (!userId) throw new Error("Sign in to react.");
       await client.cancelQueries({ queryKey });
       const before = client.getQueryData<ReactionData>(queryKey);
-      const remaining = (before?.reactions ?? []).filter((reaction) => reaction.rowId !== input.rowId || reaction.emoji !== input.emoji);
+      const remaining = (before?.reactions ?? []).filter((reaction) => reaction.rowId !== input.rowId || !reaction.mine);
       client.setQueryData<ReactionData>(queryKey, {
-        reactions: input.active ? [...remaining, { messageId: input.messageId, rowId: input.rowId, emoji: input.emoji }] : remaining,
+        reactions: input.active
+          ? [...remaining, { messageId: input.messageId, rowId: input.rowId, emoji: input.emoji, participantId: userId, mine: true }]
+          : remaining,
       });
       return { before };
     },
@@ -44,8 +47,8 @@ export function useMessageReactions(chatId: string) {
     pending: mutation.isPending || query.isPending || query.isError,
     error: mutation.error?.message ?? query.error?.message,
     toggle: (messageId: string, rowId: string, emoji: MessageReaction) => {
-      if (mutation.isPending || !query.data) return;
-      const active = !query.data.reactions.some((reaction) => reaction.rowId === rowId && reaction.emoji === emoji);
+      if (!userId || mutation.isPending || !query.data) return;
+      const active = !query.data.reactions.some((reaction) => reaction.rowId === rowId && reaction.mine && reaction.emoji === emoji);
       mutation.mutate({ messageId, rowId, emoji, active });
     },
   };

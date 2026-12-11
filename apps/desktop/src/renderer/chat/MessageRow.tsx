@@ -12,6 +12,7 @@ import { SentAttachment } from "./SentAttachment.tsx";
 import { MarkdownText } from "./MarkdownText.tsx";
 import { MateAvatar } from "./MateAvatar.tsx";
 import { MessageActions, type RowActions } from "./MessageActions.tsx";
+import { MessageReactionPicker } from "./MessageReactionPicker.tsx";
 import { usesConversationBubble } from "./messagePresentation.logic.ts";
 import { ReplyQuote } from "./ReplyQuote.tsx";
 
@@ -48,6 +49,9 @@ export const MessageRow = memo(function MessageRow({ message, mate, showAuthor, 
   const runLines = use(RunLinesContext);
   const mine = message.author === "me";
   const bubble = !mine && usesConversationBubble(message);
+  const reactionTypes = new Set(message.reactions?.map((reaction) => reaction.emoji)).size;
+  const reactionWidth = reactionTypes ? `min(${mine ? 80 : 85}%, ${Math.min(reactionTypes, 4) * 2.25 + 1}rem)` : undefined;
+  const reactionBadge = actions && <MessageReactionPicker message={message} actions={actions} mine={mine} badge />;
 
   return (
     <>
@@ -58,7 +62,7 @@ export const MessageRow = memo(function MessageRow({ message, mate, showAuthor, 
           <span className="h-px flex-1 bg-line" />
         </div>
       )}
-      <div id={`message-${message.id}`} className={`group/message message-flash -mx-2 rounded-xl px-2 ${message.live ? "" : "[content-visibility:auto] [contain-intrinsic-size:auto_6rem]"}`}>
+      <div id={`message-${message.id}`} className={`group/message message-flash -mx-2 rounded-xl px-2 ${reactionTypes ? "pt-3" : ""} ${message.live ? "" : "[content-visibility:auto] [contain-intrinsic-size:auto_6rem]"}`}>
         {mine ? (
           <div className="flex flex-col items-end gap-1.5">
             {message.tags && (
@@ -91,7 +95,8 @@ export const MessageRow = memo(function MessageRow({ message, mate, showAuthor, 
               </ul>
             )}
             {message.text && (
-              <div className={`max-w-[80%] rounded-2xl bg-bubble px-4 py-2.5 ${message.replyTo ? "min-w-60 pt-2" : ""} ${message.failed ? "opacity-70 ring-1 ring-danger/40" : ""}`}>
+              <div style={{ minWidth: reactionWidth }} className={`relative max-w-[80%] rounded-2xl bg-bubble px-4 py-2.5 ${message.replyTo ? "min-w-60 pt-2" : ""} ${message.failed ? "opacity-70 ring-1 ring-danger/40" : ""}`}>
+                {reactionBadge}
                 {message.replyTo && (
                   <div className="mb-1 w-0 min-w-full">
                     <ReplyQuote
@@ -135,10 +140,11 @@ export const MessageRow = memo(function MessageRow({ message, mate, showAuthor, 
               <MessageCard key={index} card={card} authorId={message.author} onAnswer={(state) => onAnswer(message.id, state)} onChange={(next) => onCard?.(message.id, next, index)} onAction={(action) => onCardAction?.(message, index, action)} status={message.cardStatuses?.[index]} />
             ))}
             {message.text && (bubble ? (
-              <div className="mate-bubble max-w-[85%] self-start rounded-surface bg-soft px-4 py-2.5">
+              <div style={{ minWidth: reactionWidth }} className="mate-bubble relative max-w-[85%] self-start rounded-surface px-4 py-2.5">
+                {reactionBadge}
                 <MarkdownText text={message.text} />
               </div>
-            ) : <MarkdownText text={message.text} sources={sourcesOf(message.cards)} />)}
+            ) : <div className={`relative ${reactionTypes ? "pt-4" : ""}`}>{reactionBadge}<MarkdownText text={message.text} sources={sourcesOf(message.cards)} /></div>)}
             {cardsIn(message, "after", runLines).map(({ card, index }) => (
               <MessageCard key={index} card={card} authorId={message.author} onAnswer={(state) => onAnswer(message.id, state)} onChange={(next) => onCard?.(message.id, next, index)} onAction={(action) => onCardAction?.(message, index, action)} status={message.cardStatuses?.[index]} />
             ))}

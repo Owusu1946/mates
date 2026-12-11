@@ -116,11 +116,12 @@ export const messageReactions = pgTable("message_reactions", {
   clerkUserId: text("clerk_user_id").notNull(),
   chatId: text("chat_id").notNull(),
   messageId: text("message_id").notNull(),
+  participantId: text("participant_id").notNull(),
   rowId: text("row_id").notNull(),
   emoji: text("emoji").$type<MessageReaction>().notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [
-  primaryKey({ columns: [table.clerkUserId, table.chatId, table.messageId, table.rowId, table.emoji] }),
+  primaryKey({ columns: [table.clerkUserId, table.chatId, table.messageId, table.rowId, table.participantId] }),
   foreignKey({ columns: [table.chatId, table.messageId], foreignColumns: [chatMessages.chatId, chatMessages.id] }).onDelete("cascade"),
 ]);
 

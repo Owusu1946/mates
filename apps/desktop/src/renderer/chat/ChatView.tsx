@@ -64,7 +64,7 @@ export function ChatView({ personal = false, onRecall, onChangeSubject, chat, ma
   const togglePin = (message: Message) => userId && toggleMessagePin(userId, chat.id, message.sourceId ?? message.id);
   const cardActions = useCardActions(chat.id);
   const fromApi = thread.rows.map((message) => {
-    const selectedReactions = reactions.reactions.filter((reaction) => reaction.rowId === message.id).map((reaction) => reaction.emoji);
+    const selectedReactions = reactions.reactions.filter((reaction) => reaction.rowId === message.id);
     const failed = actions.failed.get(message.id);
     const pinned = pins.includes(message.sourceId ?? message.id);
     const statuses = message.cards ? Object.fromEntries(message.cards.flatMap((card, index) => {

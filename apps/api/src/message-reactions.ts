@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { MESSAGE_REACTIONS } from "../../../packages/api-contract/src/message-reactions.js";
 import { getDb } from "./db/client.js";
@@ -18,7 +18,13 @@ export async function listMessageReactions(userId: string, chatId: string) {
     .limit(1);
   if (!chat) return null;
   return getDb()
-    .select({ messageId: messageReactions.messageId, rowId: messageReactions.rowId, emoji: messageReactions.emoji })
+    .select({
+      messageId: messageReactions.messageId,
+      rowId: messageReactions.rowId,
+      emoji: messageReactions.emoji,
+      participantId: messageReactions.participantId,
+      mine: sql<boolean>`${messageReactions.participantId} = ${userId}`,
+    })
     .from(messageReactions)
     .where(and(eq(messageReactions.clerkUserId, userId), eq(messageReactions.chatId, chatId)));
 }
@@ -46,8 +52,17 @@ export async function setMessageReaction(userId: string, chatId: string, message
   if (input.active) {
     await getDb()
       .insert(messageReactions)
-      .values({ clerkUserId: userId, chatId, messageId, rowId: input.rowId, emoji: input.emoji })
-      .onConflictDoNothing();
+      .values({ clerkUserId: userId, chatId, messageId, rowId: input.rowId, participantId: userId, emoji: input.emoji })
+      .onConflictDoUpdate({
+        target: [
+          messageReactions.clerkUserId,
+          messageReactions.chatId,
+          messageReactions.messageId,
+          messageReactions.rowId,
+          messageReactions.participantId,
+        ],
+        set: { emoji: input.emoji, createdAt: new Date() },
+      });
   } else {
     await getDb()
       .delete(messageReactions)
@@ -57,6 +72,7 @@ export async function setMessageReaction(userId: string, chatId: string, message
           eq(messageReactions.chatId, chatId),
           eq(messageReactions.messageId, messageId),
           eq(messageReactions.rowId, input.rowId),
+          eq(messageReactions.participantId, userId),
           eq(messageReactions.emoji, input.emoji),
         ),
       );

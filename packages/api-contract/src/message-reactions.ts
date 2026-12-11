@@ -8,4 +8,4 @@ export const MESSAGE_REACTIONS = [
 ] as const;
 
 export type MessageReaction = (typeof MESSAGE_REACTIONS)[number]["emoji"];
-export type SavedReaction = { messageId: string; rowId: string; emoji: MessageReaction };
+export type SavedReaction = { messageId: string; rowId: string; emoji: MessageReaction; participantId: string; mine: boolean };
