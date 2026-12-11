@@ -6,6 +6,7 @@ import { Button } from "../components/ui/Button.tsx";
 import { Dialog } from "../components/ui/Dialog.tsx";
 import type { Mate } from "../data/sampleCrew.ts";
 import { useCodeRun } from "../remote/code.ts";
+import { useSite } from "../remote/codeSite.ts";
 import { ContextTray, PermissionControl } from "./ContextStrip.tsx";
 import { shouldShowContextStrip, type PermissionMode } from "./contextStrip.logic.ts";
 import { DiffPanel, type DiffStyle } from "./DiffPanel.tsx";
@@ -17,6 +18,8 @@ import { RightPanel } from "./RightPanel.tsx";
 import { RunHeader } from "./RunHeader.tsx";
 import type { RunRow } from "./runItems.ts";
 import { RunTimeline } from "./RunTimeline.tsx";
+import { siteButton } from "./site.logic.ts";
+import { SiteDialog } from "./SiteDialog.tsx";
 import { commandText } from "./terminalFeed.logic.ts";
 import { TerminalDrawer } from "./TerminalDrawer.tsx";
 import { useDiffSource } from "./useDiffSource.ts";
@@ -80,6 +83,10 @@ export function RunView({ runId, row, placeName, mate, panels, onPanels, draft, 
   // A cloud project's files, kept after each run: a Files tab beside the diff.
   const filesProject = row && row.where === "cloud" && !row.placeId.startsWith("repo:") ? row.placeId : null;
   const tab = filesProject && panels.tab === "files" ? "files" : "diff";
+  // Publishing is for everyone, not only with coding shown: it's how a site reaches its customers.
+  const site = useSite(filesProject);
+  const siteNow = siteButton(site.data);
+  const [siteOpen, setSiteOpen] = useState(false);
   const togglePanel = (next: "diff" | "files") => onPanels(panels.diff && tab === next ? { diff: false } : { diff: true, tab: next });
   const folderDiff = useDiffSource({ projectId: gitProject, runId, source, enabled: workbench && panels.diff && tab === "diff", runDone: run.status === "done" });
   const [base, setBase] = useState<string | null>(null);
@@ -123,7 +130,9 @@ export function RunView({ runId, row, placeName, mate, panels, onPanels, draft, 
           onToggleTerminal={() => onPanels({ terminal: !panels.terminal })}
           workbench={workbench}
           undo={undoable ? { state: undone || row?.undone ? "undone" : "ready", onUndo: () => setUndoing("confirm") } : undefined}
+          site={siteNow ? { button: siteNow, onOpen: () => setSiteOpen(true) } : undefined}
         />
+        {siteOpen && <SiteDialog open onOpenChange={setSiteOpen} projectName={placeName} site={site} />}
         {undone && <UndoNote result={undone} />}
         {undoing && (
           <Dialog open onOpenChange={(open) => !open && undoing === "confirm" && setUndoing(null)} title="Undo these changes?" description="Mates puts back the files this run changed. Any file you’ve changed since stays as it is.">
