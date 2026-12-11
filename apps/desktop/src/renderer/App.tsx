@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { forgetAccount, OfflineAccountContext, saveAccount, savedAccount, useAuth, useOnline } from "./auth/account.ts";
 import { AuthProvider } from "./auth/AuthProvider.tsx";
-import { useLeaderSetup } from "./auth/useLeaderSetup.ts";
+import { rememberLeaderSetup, useLeaderSetup } from "./auth/useLeaderSetup.ts";
 import { useCrew } from "./remote/crew.ts";
 import { DataProvider, useForgetData } from "./remote/DataProvider.tsx";
 import { forgetMessagePins } from "./remote/messagePins.ts";
@@ -49,7 +49,7 @@ function ConnectionComplete() {
 function Session() {
   const { isLoaded, isSignedIn, userId } = useClerkAuth();
   const online = useOnline();
-  const saved = isLoaded ? null : savedAccount();
+  const saved = savedAccount();
   const account = isLoaded ? (isSignedIn ? userId : null) : (saved?.id ?? null);
   const [missedClerk, setMissedClerk] = useState(false);
   if (!online && !isLoaded && !missedClerk) setMissedClerk(true);
@@ -69,7 +69,7 @@ function Session() {
     return (
       <>
         <TitleBar />
-        <Onboarding />
+        <Onboarding start={saved ? "signIn" : undefined} />
       </>
     );
   }
@@ -116,6 +116,7 @@ function SignedIn({ userId }: { userId: string }) {
           onFinish={(result) => {
             startCoding(preferenceFromOnboarding(result.codes));
             void client.invalidateQueries({ queryKey: ["mates"] });
+            rememberLeaderSetup(userId);
             setJoined(true);
           }}
         />

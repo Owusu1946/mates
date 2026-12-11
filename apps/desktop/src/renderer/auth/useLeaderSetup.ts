@@ -1,13 +1,12 @@
 import { useAuth } from "./account.ts";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { read, useApi } from "../lib/api.ts";
+import type { ApiMatesBody } from "../data/toDesktop.logic.ts";
+import { matesKey } from "../remote/crew.ts";
 
 export type LeaderSetup = { status: "loading" | "needed" | "done" };
-
-type MatesBody = { mates: { isDefault: boolean; setupAt: string | null }[] };
-
 const readyKey = (userId: string) => `mates.leader-ready.${userId}`;
-
 function remembered(userId: string | null | undefined) {
   try {
     return !!userId && localStorage.getItem(readyKey(userId)) === "1";
@@ -15,36 +14,25 @@ function remembered(userId: string | null | undefined) {
     return false;
   }
 }
-
-function remember(userId: string) {
+export function rememberLeaderSetup(userId: string) {
   try {
     localStorage.setItem(readyKey(userId), "1");
-  } catch {
-  }
+  } catch {}
 }
-
 export function useLeaderSetup(): LeaderSetup {
   const { userId } = useAuth();
   const api = useApi();
-  const [status, setStatus] = useState<LeaderSetup["status"]>(() => (remembered(userId) ? "done" : "loading"));
-
+  const known = remembered(userId);
+  const query = useQuery({
+    queryKey: matesKey(userId),
+    queryFn: async () => read<ApiMatesBody>(await api.v1.mates.$get(), "Couldn’t load your mates."),
+    enabled: Boolean(userId),
+    staleTime: 60_000,
+  });
+  const leader = query.data?.mates.find((mate) => mate.isDefault);
+  const done = known || Boolean(query.data && (!leader || leader.setupAt));
   useEffect(() => {
-    if (!userId || status !== "loading") return;
-    let live = true;
-    api.v1.mates
-      .$get()
-      .then((response) => read<MatesBody>(response, "Couldn't load your mates."))
-      .then((body) => {
-        const leader = body.mates.find((mate) => mate.isDefault);
-        const done = !leader || !!leader.setupAt;
-        if (done) remember(userId);
-        if (live) setStatus(done ? "done" : "needed");
-      })
-      .catch(() => live && setStatus("done"));
-    return () => {
-      live = false;
-    };
-  }, [api, status, userId]);
-
-  return { status };
+    if (done && userId) rememberLeaderSetup(userId);
+  }, [done, userId]);
+  return { status: done || query.isError ? "done" : query.isPending ? "loading" : "needed" };
 }
