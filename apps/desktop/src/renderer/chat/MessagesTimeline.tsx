@@ -6,7 +6,6 @@ import { ActivityLine } from "./ActivityLine.tsx";
 import { ChatWorkActivity } from "./ChatWorkActivity.tsx";
 import { shownText, type Reply } from "./chatFlow.logic.ts";
 import type { MessageAction } from "./MessageActions.tsx";
-import { regenerableId } from "./messageActions.logic.ts";
 import { MessageRow } from "./MessageRow.tsx";
 import { TimelineViewport } from "./TimelineViewport.tsx";
 import type { CardAction } from "./cards/cardAnswers.logic.ts";
@@ -42,19 +41,18 @@ type MessagesTimelineProps = {
   onCard: (messageId: string, card: Card) => void;
   onCardAction?: (message: Message, index: number, action: CardAction) => void;
   onAction: (message: Message, action: MessageAction) => void;
-  onEdit: (message: Message, text: string) => void;
+  reactionsPending: boolean;
+  reactionError?: string;
   history?: { loading: boolean; error: string | null; hasMore: boolean; loadingEarlier: boolean; onLoadEarlier: () => void; onRetry: () => void };
 };
 
-export function MessagesTimeline({ chatId, messages, reply, mates, group, quiet, activity, composer, onAnswer, onCard, onCardAction, onAction, onEdit, history }: MessagesTimelineProps) {
+export function MessagesTimeline({ chatId, messages, reply, mates, group, quiet, activity, composer, onAnswer, onCard, onCardAction, onAction, reactionsPending, reactionError, history }: MessagesTimelineProps) {
   const streamed = reply?.phase === "streaming" ? shownText(reply) : "";
   const lastAuthor = messages.at(-1)?.author;
-  const regenerable = regenerableId(messages);
   const latestReply = [...messages].reverse().find((message) => message.author !== "me")?.id;
   const busy = Boolean(reply) || messages.some((message) => message.live);
   const tail = messages.at(-1);
   const act = useStableCallback(onAction);
-  const edit = useStableCallback(onEdit);
   const changeCard = useStableCallback(onCard);
   const answerCard = useStableCallback((message: Message, index: number, action: CardAction) => onCardAction?.(message, index, action));
   const mateOf = useStableCallback((author: string) => mates[author]);
@@ -101,12 +99,12 @@ export function MessagesTimeline({ chatId, messages, reply, mates, group, quiet,
               onAnswer={onAnswer}
               onCard={changeCard}
               onCardAction={answerCard}
-              actions={asking || message.live ? undefined : { onAction: act, replyable: group, regenerable: message.id === regenerable, latest: message.id === latestReply, busy }}
+              actions={asking || message.live ? undefined : { onAction: act, replyable: group, reactionsPending, latest: message.id === latestReply, busy }}
               mateOf={mateOf}
-              onEdit={edit}
             />
           );
         })}
+        {reactionError && <p role="alert" className="text-xs text-danger-ink">{reactionError}</p>}
         {!quiet && activity && <ChatWorkActivity steps={[activity]} />}
         {!quiet && reply?.phase === "thinking" && !reply.target && mates[reply.mateId] && <ActivityLine mate={mates[reply.mateId]!} />}
         {reply?.phase === "streaming" && !reply.target && (

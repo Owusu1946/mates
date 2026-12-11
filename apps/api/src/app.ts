@@ -98,6 +98,7 @@ import { assertComputerUsage, assertUsage, enforcement, userPlan, UsageLimitErro
 import { PLAN_IDS } from "./usage/plans.js";
 import { perMinute } from "./usage/prices.js";
 import { recordUsage } from "./usage/record.js";
+import { listMessageReactions, reactionInputSchema, setMessageReaction } from "./message-reactions.js";
 import { deleteMessageFeedback, messageFeedbackInputSchema, saveMessageFeedback } from "./message-feedback.js";
 import { findDecks, present, presentationDeck, presentationState, PresentError, stopPresenting } from "./presentation.js";
 import { controlWatch, handleWatchEvent, listWatches, watchCard, watchHistory } from "./watches.js";
@@ -488,6 +489,19 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       return runEventResponse(c.get("userId"), c.req.param("id"), cursor, initial, c.req.raw.signal, dependencies.runSnapshot);
     })
     .post("/v1/runs/:id/cancel", auth, async c => (await cancelRun(c.get("userId"), c.req.param("id"))) ? c.json({ ok: true }) : c.json(failure("NOT_FOUND", "Run not found", c.get("requestId")), 404))
+    .get("/v1/chats/:id/reactions", auth, async c => {
+      const reactions = await listMessageReactions(c.get("userId"), c.req.param("id"));
+      return reactions ? c.json({ reactions }) : c.json(failure("NOT_FOUND", "Conversation not found", c.get("requestId")), 404);
+    })
+    .put("/v1/chats/:id/messages/:messageId/reaction", bodyLimit({ maxSize: 1_000 }), auth, validator("json", (value, c) => {
+      const parsed = reactionInputSchema.safeParse(value);
+      return parsed.success ? parsed.data : c.json(failure("INVALID_REACTION", "Choose an available reaction", c.get("requestId")), 400);
+    }), async c => {
+      const result = await setMessageReaction(c.get("userId"), c.req.param("id"), c.req.param("messageId"), c.req.valid("json"));
+      if (result === "NOT_FOUND") return c.json(failure("NOT_FOUND", "Message not found", c.get("requestId")), 404);
+      if (result === "MESSAGE_NOT_READY") return c.json(failure("MESSAGE_NOT_READY", "Wait for the reply to finish", c.get("requestId")), 409);
+      return c.json({ ok: true });
+    })
     .post("/v1/messages/:id/feedback", bodyLimit({ maxSize: 5_000 }), auth, validator("json", (value, c) => {
       const parsed = messageFeedbackInputSchema.safeParse(value);
       if (!parsed.success) return c.json(failure("INVALID_FEEDBACK", "Choose a rating and a reason for negative feedback", c.get("requestId")), 400);

@@ -1,3 +1,4 @@
+import SmilePlusIcon from "@hugeicons/core-free-icons/SmilePlusIcon";
 import { SVG } from "@mhaadi/svg/react";
 import { iconSource } from "@muse-clone/client-core/svg";
 import Activity01Icon from "@hugeicons/core-free-icons/Activity01Icon";
@@ -63,8 +64,6 @@ import SquareUnlock01Icon from "@hugeicons/core-free-icons/SquareUnlock01Icon";
 import StopIcon from "@hugeicons/core-free-icons/StopIcon";
 import Sun03Icon from "@hugeicons/core-free-icons/Sun03Icon";
 import TextWrapIcon from "@hugeicons/core-free-icons/TextWrapIcon";
-import ThumbsDownIcon from "@hugeicons/core-free-icons/ThumbsDownIcon";
-import ThumbsUpIcon from "@hugeicons/core-free-icons/ThumbsUpIcon";
 import Tick01Icon from "@hugeicons/core-free-icons/Tick01Icon";
 import Undo02Icon from "@hugeicons/core-free-icons/Undo02Icon";
 import UserGroupIcon from "@hugeicons/core-free-icons/UserGroupIcon";
@@ -143,8 +142,7 @@ const ICONS = {
   reply: Undo02Icon,
   pin: Pin02Icon,
   retry: RefreshIcon,
-  thumbsUp: ThumbsUpIcon,
-  thumbsDown: ThumbsDownIcon,
+  react: SmilePlusIcon,
   chevronUp: ArrowUp01Icon,
   chevronLeft: ArrowLeft01Icon,
   chevronRight: ArrowRight01Icon,

@@ -1,4 +1,4 @@
-import { memo, use, useState } from "react";
+import { memo, use } from "react";
 import { AppLogo } from "../components/AppLogo.tsx";
 import { Button } from "../components/ui/Button.tsx";
 import { Icon } from "../components/ui/Icon.tsx";
@@ -12,6 +12,7 @@ import { SentAttachment } from "./SentAttachment.tsx";
 import { MarkdownText } from "./MarkdownText.tsx";
 import { MateAvatar } from "./MateAvatar.tsx";
 import { MessageActions, type RowActions } from "./MessageActions.tsx";
+import { usesConversationBubble } from "./messagePresentation.logic.ts";
 import { ReplyQuote } from "./ReplyQuote.tsx";
 
 type MessageRowProps = {
@@ -23,7 +24,6 @@ type MessageRowProps = {
   onCardAction?: (message: Message, index: number, action: CardAction) => void;
   actions?: RowActions;
   mateOf?: (author: string) => Mate | undefined;
-  onEdit?: (message: Message, text: string) => void;
 };
 
 function cardsIn(message: Message, place: "before" | "after", runLines: Map<string, string>) {
@@ -44,18 +44,10 @@ export function jumpToMessage(id: string) {
   setTimeout(() => delete element.dataset.flash, 1200);
 }
 
-export const MessageRow = memo(function MessageRow({ message, mate, showAuthor, onAnswer, onCard, onCardAction, actions, mateOf, onEdit }: MessageRowProps) {
-  const [editing, setEditing] = useState<string | null>(null);
+export const MessageRow = memo(function MessageRow({ message, mate, showAuthor, onAnswer, onCard, onCardAction, actions, mateOf }: MessageRowProps) {
   const runLines = use(RunLinesContext);
   const mine = message.author === "me";
-  const rowActions = actions && {
-    ...actions,
-    onAction: (target: Message, action: Parameters<RowActions["onAction"]>[1]) => (action.type === "edit" ? setEditing(target.text) : actions.onAction(target, action)),
-  };
-  const save = () => {
-    if (editing?.trim() && editing.trim() !== message.text) onEdit?.(message, editing);
-    setEditing(null);
-  };
+  const bubble = !mine && usesConversationBubble(message);
 
   return (
     <>
@@ -98,52 +90,20 @@ export const MessageRow = memo(function MessageRow({ message, mate, showAuthor, 
                 )}
               </ul>
             )}
-            {editing !== null ? (
-              <div className="flex w-[80%] flex-col gap-2 rounded-2xl border border-brand bg-raised p-2">
-                <textarea
-
-                  aria-label="Edit your message"
-                  value={editing}
-                  onFocus={(event) => event.currentTarget.setSelectionRange(editing.length, editing.length)}
-                  onChange={(event) => setEditing(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-                      event.preventDefault();
-                      save();
-                    } else if (event.key === "Escape") {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      setEditing(null);
-                    }
-                  }}
-                  className="w-full resize-none bg-transparent px-2 py-1 leading-relaxed outline-none field-sizing-content"
-                />
-                <div className="flex items-center justify-end gap-1.5">
-                  <span className="me-auto px-2 text-2xs text-ink-soft">Your mate will answer again from here.</span>
-                  <Button size="xs" variant="ghost" onClick={() => setEditing(null)}>
-                    Cancel
-                  </Button>
-                  <Button size="xs" disabled={!editing.trim()} onClick={save}>
-                    Send
-                  </Button>
-                </div>
+            {message.text && (
+              <div className={`max-w-[80%] rounded-2xl bg-bubble px-4 py-2.5 ${message.replyTo ? "min-w-60 pt-2" : ""} ${message.failed ? "opacity-70 ring-1 ring-danger/40" : ""}`}>
+                {message.replyTo && (
+                  <div className="mb-1 w-0 min-w-full">
+                    <ReplyQuote
+                      quote={message.replyTo}
+                      mate={mateOf?.(message.replyTo.author)}
+                      name={mateOf?.(message.replyTo.author)?.name ?? "You"}
+                      onClick={() => jumpToMessage(message.replyTo!.id)}
+                    />
+                  </div>
+                )}
+                <MarkdownText text={message.text} breaks />
               </div>
-            ) : (
-              message.text && (
-                <div className={`max-w-[80%] rounded-2xl bg-bubble px-4 py-2.5 ${message.replyTo ? "min-w-60 pt-2" : ""} ${message.failed ? "opacity-70 ring-1 ring-danger/40" : ""}`}>
-                  {message.replyTo && (
-                    <div className="mb-1 w-0 min-w-full">
-                      <ReplyQuote
-                        quote={message.replyTo}
-                        mate={mateOf?.(message.replyTo.author)}
-                        name={mateOf?.(message.replyTo.author)?.name ?? "You"}
-                        onClick={() => jumpToMessage(message.replyTo!.id)}
-                      />
-                    </div>
-                  )}
-                  <MarkdownText text={message.text} breaks />
-                </div>
-              )
             )}
             {message.failed ? (
               <p className="flex items-center gap-1.5 text-xs text-danger-ink" role="status">
@@ -154,11 +114,11 @@ export const MessageRow = memo(function MessageRow({ message, mate, showAuthor, 
                 </Button>
               </p>
             ) : (
-              editing === null && (message.edited || message.pinned || rowActions) && (
+              (message.edited || message.pinned || actions) && (
                 <div className="flex items-center gap-2">
-                  {message.pinned && !rowActions && <Icon name="pin" size={12} className="text-brand" />}
+                  {message.pinned && !actions && <Icon name="pin" size={12} className="text-brand" />}
                   {message.edited && <span className="text-2xs text-ink-soft">Edited</span>}
-                  {rowActions && <MessageActions message={message} actions={rowActions} mine />}
+                  {actions && <MessageActions message={message} actions={actions} mine />}
                 </div>
               )
             )}
@@ -174,14 +134,18 @@ export const MessageRow = memo(function MessageRow({ message, mate, showAuthor, 
             {cardsIn(message, "before", runLines).map(({ card, index }) => (
               <MessageCard key={index} card={card} authorId={message.author} onAnswer={(state) => onAnswer(message.id, state)} onChange={(next) => onCard?.(message.id, next, index)} onAction={(action) => onCardAction?.(message, index, action)} status={message.cardStatuses?.[index]} />
             ))}
-            {message.text && <MarkdownText text={message.text} sources={sourcesOf(message.cards)} />}
+            {message.text && (bubble ? (
+              <div className="mate-bubble max-w-[85%] self-start rounded-surface bg-soft px-4 py-2.5">
+                <MarkdownText text={message.text} />
+              </div>
+            ) : <MarkdownText text={message.text} sources={sourcesOf(message.cards)} />)}
             {cardsIn(message, "after", runLines).map(({ card, index }) => (
               <MessageCard key={index} card={card} authorId={message.author} onAnswer={(state) => onAnswer(message.id, state)} onChange={(next) => onCard?.(message.id, next, index)} onAction={(action) => onCardAction?.(message, index, action)} status={message.cardStatuses?.[index]} />
             ))}
-            {(rowActions || message.pinned) && (
+            {(actions || message.pinned) && (
               <div className="-ms-1.5 -mt-1 flex items-center gap-1">
-                {message.pinned && !rowActions && <Icon name="pin" size={12} className="ms-1.5 text-brand" />}
-                {rowActions && <MessageActions message={message} actions={rowActions} mine={false} />}
+                {message.pinned && !actions && <Icon name="pin" size={12} className="ms-1.5 text-brand" />}
+                {actions && <MessageActions message={message} actions={actions} mine={false} />}
               </div>
             )}
           </div>
@@ -194,7 +158,7 @@ export const MessageRow = memo(function MessageRow({ message, mate, showAuthor, 
 function sameRow(before: MessageRowProps, after: MessageRowProps) {
   const a = before.actions;
   const b = after.actions;
-  const sameActions = a === b || (!!a && !!b && a.onAction === b.onAction && a.replyable === b.replyable && a.regenerable === b.regenerable && a.latest === b.latest && a.busy === b.busy);
+  const sameActions = a === b || (!!a && !!b && a.onAction === b.onAction && a.replyable === b.replyable && a.reactionsPending === b.reactionsPending && a.latest === b.latest && a.busy === b.busy);
   return (
     sameActions &&
     before.message === after.message &&
@@ -203,7 +167,6 @@ function sameRow(before: MessageRowProps, after: MessageRowProps) {
     before.onAnswer === after.onAnswer &&
     before.onCard === after.onCard &&
     before.onCardAction === after.onCardAction &&
-    before.mateOf === after.mateOf &&
-    before.onEdit === after.onEdit
+    before.mateOf === after.mateOf
   );
 }

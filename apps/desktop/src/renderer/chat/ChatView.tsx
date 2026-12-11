@@ -18,7 +18,7 @@ import { ComposeContext } from "./cards/CardParts.tsx";
 import { AppQuoteContext, AppSendContext } from "./appPages.ts";
 import { useAuth } from "../auth/account.ts";
 import { cardKey, useCardActions } from "../remote/cardActions.ts";
-import { useFeedback } from "../remote/feedback.ts";
+import { useMessageReactions } from "../remote/messageReactions.ts";
 import { shownStatus } from "./cards/cardAnswers.logic.ts";
 import { toggleMessagePin, useMessagePins } from "../remote/messagePins.ts";
 import { useRunWatch, useWatching } from "../remote/runWatch.ts";
@@ -58,13 +58,13 @@ export function ChatView({ personal = false, onRecall, onChangeSubject, chat, ma
   const actions = useChatActions(chat.id);
   useRunWatch(chat.id);
   useWatching(chat.id);
-  const feedback = useFeedback();
+  const reactions = useMessageReactions(chat.id);
   const { userId, getToken } = useAuth();
   const pins = useMessagePins(userId, chat.id);
   const togglePin = (message: Message) => userId && toggleMessagePin(userId, chat.id, message.sourceId ?? message.id);
   const cardActions = useCardActions(chat.id);
   const fromApi = thread.rows.map((message) => {
-    const rating = message.author !== "me" ? feedback.ratings[message.sourceId ?? message.id] : undefined;
+    const selectedReactions = reactions.reactions.filter((reaction) => reaction.rowId === message.id).map((reaction) => reaction.emoji);
     const failed = actions.failed.get(message.id);
     const pinned = pins.includes(message.sourceId ?? message.id);
     const statuses = message.cards ? Object.fromEntries(message.cards.flatMap((card, index) => {
@@ -72,7 +72,7 @@ export function ChatView({ personal = false, onRecall, onChangeSubject, chat, ma
       return status ? [[index, status]] : [];
     })) : {};
     const answering = Object.keys(statuses).length > 0;
-    return failed || rating || pinned || answering ? { ...message, ...(failed ? { failed: true, failedReason: failed } : {}), ...(rating ? { rating } : {}), ...(pinned ? { pinned } : {}), ...(answering ? { cardStatuses: statuses } : {}) } : message;
+    return failed || selectedReactions.length || pinned || answering ? { ...message, ...(failed ? { failed: true, failedReason: failed } : {}), ...(selectedReactions.length ? { reactions: selectedReactions } : {}), ...(pinned ? { pinned } : {}), ...(answering ? { cardStatuses: statuses } : {}) } : message;
   });
   const messages = stableRows(chat.id, [...fromApi, ...(flow.messages[chat.id] ?? [])]);
   const busy = messages.some((message) => message.live);
@@ -91,8 +91,6 @@ export function ChatView({ personal = false, onRecall, onChangeSubject, chat, ma
     dispatch({ type: "draft", chatId: chat.id, text: "" });
     dispatch({ type: "reply", chatId: chat.id, quote: null });
   };
-  const sourceOf = (message: Message) => message.sourceId ?? message.id;
-  const parentOf = (message: Message) => thread.thread?.items.find((item) => item.message.id === sourceOf(message))?.parentId ?? null;
   const mentions = {
     mateOf: (id: string) => mates[id],
     appOf: (slug: string) => apps.find((app) => app.slug === slug),
@@ -115,16 +113,12 @@ export function ChatView({ personal = false, onRecall, onChangeSubject, chat, ma
       dispatch({ type: "reply", chatId: chat.id, quote: quoteOf(message) });
       focusComposer();
     } else if (action.type === "pin") togglePin(message);
-    else if (action.type === "rate") void feedback.rate(message.sourceId ?? message.id, action.rating, action.reason);
+    else if (action.type === "react") reactions.toggle(message.sourceId ?? message.id, message.id, action.emoji);
     else if (action.type === "version") {
       const version = message.versionIds?.[action.index];
       if (version) thread.showVersion(version);
-    } else if (action.type === "regenerate") {
-      const question = parentOf(message);
-      if (question) void actions.regenerate(question);
     } else if (action.type === "retry") void actions.retry(message.id);
   };
-  const editMessage = (message: Message, text: string) => void actions.edit(sourceOf(message), text.trim());
   return (
     <div data-run-row className="flex h-full min-w-0 animate-fade">
       <div className="chat-column relative flex min-w-0 flex-1 flex-col data-[covered]:hidden" data-has-pins={pinnedOf(messages).length > 0} inert={compact && side !== null} data-covered={(side !== null && sideMaximized) || undefined}>
@@ -178,7 +172,8 @@ export function ChatView({ personal = false, onRecall, onChangeSubject, chat, ma
             void cardActions.answer({ rowId: message.id, replyId: message.sourceId ?? message.id, index, resumeRunId, ...(card?.type === "connect" ? { app: card.app.slug, apps } : {}) }, action);
           }}
           onAction={onAction}
-          onEdit={editMessage}
+          reactionsPending={reactions.pending}
+          reactionError={reactions.error}
           history={{ loading: thread.loading, error: thread.error, hasMore: thread.hasMore, loadingEarlier: thread.loadingEarlier, onLoadEarlier: thread.loadEarlier, onRetry: thread.refresh }}
           composer={(
             <ChatComposer

@@ -32,7 +32,7 @@ export function TimelineViewport({ scrollKey, contentKey, followLatest, children
         <div ref={composerDock} className="pointer-events-none sticky bottom-0 z-10 mt-auto shrink-0">
           {jumpShown && away && (
             <div className="absolute inset-x-0 bottom-full flex justify-center pb-2">
-              <Button variant="outline" size="sm" className="pointer-events-auto animate-fade rounded-full shadow-md" onClick={jumpToEnd}>
+              <Button variant="outline" size="xs" className="timeline-jump pointer-events-auto animate-fade gap-1.5 bg-canvas/80 px-2.5 backdrop-blur-md [&_svg]:size-3" onClick={jumpToEnd}>
                 <Icon name="chevronDown" />
                 {follow.unseen ? "New messages" : "Jump to latest"}
               </Button>
