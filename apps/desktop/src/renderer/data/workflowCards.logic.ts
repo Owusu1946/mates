@@ -30,7 +30,7 @@ type ApiCard = {
   nextRunAt?: string;
   watch?: { watchId: string; version: number; title: string; condition: string; action: string; status: "active" | "paused" | "fired" | "expired" | "cancelled" | "failed"; every: string | null; app: string | null; lastNote: string | null; lastCheckedAt: string | null };
   comparison?: { perMate: { mate: Mateish & { role?: string }; recommendation: string; basis: string }[]; disagreements: string[]; suggestion: string };
-  code?: { runId: string; repo: string; status: string; pr?: { number: number; title: string; files?: number } };
+  code?: { runId: string; repo: string; projectId?: string; status: string; pr?: { number: number; title: string; files?: number } };
   handoff?: { from: ApiMate; round?: number; asked?: boolean; items: { mate: ApiMate; task: string; status: HandoffStatus; step?: string }[] };
   team?: { name: string; members: Mateish[] };
   mate?: ApiMate & { role: string; roleDescription: string; chatId: string };
@@ -139,7 +139,7 @@ export function toCard(api: ApiCard, context: CardContext): Card | null {
     case "comparison":
       return api.comparison ? { type: "comparison", suggestion: api.comparison.suggestion, perMate: api.comparison.perMate.map((entry) => ({ mateId: entry.mate.id, recommendation: entry.recommendation, basis: entry.basis })), disagreements: api.comparison.disagreements } : null;
     case "code":
-      return api.code ? { type: "run", runId: api.code.runId, title: api.code.pr?.title ?? api.label, project: api.code.repo, files: api.code.pr?.files ?? 0, ...(api.code.pr ? { pr: api.code.pr.number } : {}) } : null;
+      return api.code ? { type: "run", runId: api.code.runId, title: api.code.pr?.title ?? api.label, project: api.code.repo, ...(api.code.projectId ? { projectId: api.code.projectId } : {}), ...(api.code.pr ? { pr: api.code.pr.number } : {}) } : null;
     case "handoff":
       return api.handoff
         ? { type: "handoff", from: cardMate(api.handoff.from), asked: api.handoff.asked === true, ...(api.handoff.round ? { round: api.handoff.round } : {}), items: api.handoff.items.map((item) => ({ mate: cardMate(item.mate), task: item.task, status: stopped && (item.status === "working" || item.status === "queued") ? "failed" : item.status, ...(item.step ? { step: item.step } : {}) })) }

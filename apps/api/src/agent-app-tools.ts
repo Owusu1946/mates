@@ -29,7 +29,7 @@ import {
 } from "./permissions.js";
 import { pushToUser } from "./delivery.js";
 import { reviewAction, reviewInput } from "./outbound-check.js";
-import { looksLikeSecret } from "./code-plan.js";
+import { looksLikeSecret } from "@muse-clone/code-core";
 import { describeStep } from "./step-labels.js";
 import { toolkitOf } from "./plans.js";
 import { collectSources } from "./workflow-results.js";

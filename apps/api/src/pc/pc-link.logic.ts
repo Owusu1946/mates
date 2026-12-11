@@ -25,6 +25,38 @@ export class PcError extends Error {
   }
 }
 
+/** "owner/name", as GitHub writes it. */
+// Neither part may be only dots: "../etc" is a path, not a repo.
+const repoName = z.string().max(200).regex(/^(?!\.+\/)[\w.-]+\/(?!\.+$)[\w.-]+$/);
+const codeRepos = z.array(repoName).max(100);
+
+/**
+ * What a run on this computer reports (apps/desktop's code host): timeline rows as they change, a
+ * line for the card, and how it ends. The API opens the pull request, so a push is reported, not done.
+ */
+const codeOutcome = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("pushed"),
+    onBranch: z.boolean(),
+    stat: z.string().max(20_000),
+    coderNotes: z.string().max(20_000),
+    checks: z.array(z.object({ name: z.string().max(60), command: z.string().max(500), passed: z.boolean(), output: z.string().max(4_000) })).max(20),
+    notes: z.array(z.object({ kind: z.enum(["already_failing", "still_failing", "warning", "install_failed", "out_of_time"]), text: z.string().max(500) })).max(20),
+    outOfTime: z.boolean(),
+    failing: z.boolean(),
+  }),
+  // A folder's change stays in the folder: nothing to push or open.
+  z.object({
+    kind: z.literal("saved"),
+    stat: z.string().max(20_000),
+    coderNotes: z.string().max(20_000),
+    checks: z.array(z.object({ name: z.string().max(60), command: z.string().max(500), passed: z.boolean(), output: z.string().max(4_000) })).max(20),
+    notes: z.array(z.object({ kind: z.enum(["already_failing", "still_failing", "warning", "install_failed", "out_of_time"]), text: z.string().max(500) })).max(20),
+  }),
+  z.object({ kind: z.literal("failed"), error: z.string().max(1_000), notes: z.array(z.object({ kind: z.enum(["already_failing", "still_failing", "warning", "install_failed", "out_of_time"]), text: z.string().max(500) })).max(20) }),
+  z.object({ kind: z.literal("cancelled") }),
+]);
+
 const deviceSchema = z.object({
   id: z.string().uuid(),
   name: z.string().trim().max(120).optional().default(""),
@@ -42,6 +74,7 @@ export const appFrameSchema = z.discriminatedUnion("type", [
     paused: z.boolean().optional().default(false),
     timezone: z.string().max(64).regex(IANA_ZONE).optional().catch(undefined),
     notifications: z.boolean().optional().default(true),
+    codeRepos: codeRepos.optional().default([]),
   }),
   // { ok: true, result } or { ok: false, error }; one shape, since a discriminated union keys on `type` alone.
   z.object({ type: z.literal("result"), id: z.string().min(1).max(100), ok: z.boolean(), result: z.unknown().optional(), error: z.unknown().optional() }),
@@ -49,7 +82,20 @@ export const appFrameSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("ping") }),
   z.object({ type: z.literal("active") }),
   z.object({ type: z.literal("notified"), id: z.string().min(1).max(100) }),
+  // You linked or unlinked a repo on this computer.
+  z.object({ type: z.literal("repos"), codeRepos }),
+  z.object({
+    type: z.literal("code"),
+    runId: z.string().uuid(),
+    items: z.array(z.record(z.string(), z.unknown())).max(200).optional(),
+    activity: z.string().max(300).optional(),
+    status: z.enum(["cloning", "coding", "checking", "pushing"]).optional(),
+    checks: z.array(z.object({ name: z.string().max(60), command: z.string().max(500), passed: z.boolean(), output: z.string().max(4_000) })).max(20).optional(),
+    outcome: codeOutcome.optional(),
+  }),
 ]);
+
+export type CodeOutcome = z.infer<typeof codeOutcome>;
 
 export type AppFrame = z.infer<typeof appFrameSchema>;
 export type HelloDevice = z.infer<typeof deviceSchema>;

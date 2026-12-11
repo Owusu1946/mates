@@ -633,6 +633,35 @@ html[data-surface="summon"] body {
   }
 }
 
+/* A line whose words change tips them over: the old roll away on the X axis as the new roll in. */
+.flip-text {
+  display: inline-grid;
+  perspective: 40rem;
+}
+.flip-text > * {
+  grid-area: 1 / 1;
+  backface-visibility: hidden;
+  transform-origin: 50% 50% -0.5lh;
+}
+.flip-in {
+  animation: flip-in var(--motion-open) var(--ease-out-soft) both;
+}
+.flip-out {
+  animation: flip-out var(--motion-open) var(--ease-out-soft) both;
+}
+@keyframes flip-in {
+  from {
+    transform: rotateX(-90deg);
+    opacity: 0;
+  }
+}
+@keyframes flip-out {
+  to {
+    transform: rotateX(90deg);
+    opacity: 0;
+  }
+}
+
 @keyframes live-shine {
   from {
     background-position:
@@ -912,13 +941,15 @@ html[data-surface="notch"] body {
 .workspace-shell[data-platform="darwin"][data-sidebar-open="false"] {
   --workspace-header-inset: 164px;
 }
-.workspace-shell[data-platform="win32"] .workspace-page-header {
+/* Windows draws its window buttons over the top-right corner: whichever header sits there (a
+   page's, or a side panel's when one is open) leaves them room. */
+.workspace-shell[data-platform="win32"] :is(.workspace-page-header, .workspace-panel-header) {
   padding-right: 150px;
 }
-.workspace-shell:is([data-platform="darwin"], [data-platform="win32"]) .workspace-page-header {
+.workspace-shell:is([data-platform="darwin"], [data-platform="win32"]) :is(.workspace-page-header, .workspace-panel-header) {
   -webkit-app-region: drag;
 }
-.workspace-page-header :is(button, a, input) {
+:is(.workspace-page-header, .workspace-panel-header) :is(button, a, input) {
   -webkit-app-region: no-drag;
 }
 @media (prefers-reduced-motion: reduce) {

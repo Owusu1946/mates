@@ -261,6 +261,7 @@ function AuthenticatedStack({ userId }: { userId: string }) {
           <Stack.Screen name="friend" options={{ title: "" }} />
           <Stack.Screen name="noticed" options={{ title: "What I’ve noticed", headerLargeTitle: true, headerLargeTitleShadowVisible: false }} />
           <Stack.Screen name="usage" options={{ title: "Plan & usage", headerLargeTitle: true, headerLargeTitleShadowVisible: false }} />
+          <Stack.Screen name="site" options={{ title: "Your site", presentation: "modal" }} />
           <Stack.Screen name="paywall" options={{ title: "Plans", presentation: "modal" }} />
           <Stack.Screen name="new-mate" options={{ title: "New", headerShown: false, presentation: "modal" }} />
           <Stack.Screen name="mate/[id]" options={{ title: "Mate" }} />
@@ -270,6 +271,8 @@ function AuthenticatedStack({ userId }: { userId: string }) {
           <Stack.Screen name="computer" options={{ headerShown: false, presentation: "fullScreenModal", animation: "slide_from_bottom" }} />
           <Stack.Screen name="deck/[id]" options={{ headerShown: false, presentation: "fullScreenModal", animation: "slide_from_bottom" }} />
           <Stack.Screen name="page/[id]" options={{ headerShown: false, presentation: "fullScreenModal", animation: "slide_from_bottom" }} />
+          <Stack.Screen name="run/[id]" options={{ headerShown: false, presentation: "fullScreenModal", animation: "slide_from_bottom" }} />
+          <Stack.Screen name="app-view" options={{ headerShown: false, presentation: "fullScreenModal", animation: "slide_from_bottom" }} />
         </Stack>
         <CallPill />
       </View>

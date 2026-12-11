@@ -2,12 +2,15 @@ import { summarise } from "./code-summary.js";
 import { randomUUID } from "node:crypto";
 import { tasks } from "@trigger.dev/sdk";
 import { and, desc, eq, inArray, lt } from "drizzle-orm";
-import { assertPushable, branchName, checkDiff, coderPrompt, compareWithBaseline, detectChecks, installFallback, pullRequestBody, pullRequestUpdate, resolveRepo, type RepoChecks } from "./code-plan.js";
-import { CoderFailure, startCoder, type Coder, type CoderInput } from "./code-session.js";
-import { attachComputer, bootComputer, computerConfigured, gitAuthEnv, WORKDIR, type Computer } from "./computer.js";
+import { assertPushable, branchName, checkDiff, coderPrompt, compareWithBaseline, detectChecks, INSTALL_INPUTS, INSTALL_STAMP, installFallback, installStamp, installUpToDate, pullRequestBody, pullRequestUpdate, resolveRepo, setupSteps, type CodeItem, type RepoChecks } from "@muse-clone/code-core";
+import { CoderFailure, seqAt, startCoder, writeItems, writeRequest, type Coder, type CoderInput } from "./code-session.js";
+import { cancelOnDevice, codeDeviceFor, startOnDevice } from "./code-device.js";
+import { PROJECT_FILE, projectChecks, readProjectConfig, scaffold, templateById } from "@muse-clone/code-templates";
+import { attachComputer, bootComputer, computerConfigured, gitAuthEnv, PROJECTS_ROOT, type Computer } from "./computer.js";
 import { getDb } from "./db/client.js";
-import { chatMessages, chats, codeCheckBaselines, codeRuns, type CodeActivity, type CodeCheck, type CodeNote, type CodeRunStatus } from "./db/schema.js";
+import { chatMessages, chats, codeCheckBaselines, codeProjects, codeRuns, type CodeActivity, type CodeCheck, type CodeNote, type CodeRunStatus } from "./db/schema.js";
 import { pushReturnTripToUser } from "./delivery.js";
+import { liveAddress } from "./code-sites.js";
 import { botIdentity, githubConfigured, listRepos, openPullRequest, repoToken } from "./github.js";
 import type { WorkflowCard } from "./integrations.js";
 import { CODE_MODEL } from "./models.js";
@@ -17,6 +20,8 @@ import { assertUsage, remainingBudget, userPlan } from "./usage/gate.js";
 import { canCode } from "./usage/plans.js";
 import { perMinute } from "./usage/prices.js";
 import { recordUsage, usdToMicros } from "./usage/record.js";
+import { syncRunActivitySoon } from "./code-activity.js";
+import { snapshotProject } from "./code-files.js";
 
 export type CodeRun = typeof codeRuns.$inferSelect;
 const ACTIVE: CodeRunStatus[] = ["queued", "cloning", "coding", "checking", "pushing"];
@@ -62,10 +67,12 @@ export function codeCard(run: CodeRun): WorkflowCard {
   return {
     kind: "code",
     phase: running ? "running" : run.status === "done" ? "done" : "error",
-    label: run.status === "done" ? (run.draft ? `Opened draft PR #${run.prNumber}` : `Opened PR #${run.prNumber}`) : running ? "Working on it" : run.status === "cancelled" ? "Stopped" : "Couldn’t finish",
+    label: run.status === "done" ? (run.projectId ? `Saved to ${run.repo}` : run.draft ? `Opened draft PR #${run.prNumber}` : `Opened PR #${run.prNumber}`) : running ? "Working on it" : run.status === "cancelled" ? "Stopped" : "Couldn’t finish",
     code: {
       runId: run.id,
       repo: run.repo,
+      ...(run.projectId ? { projectId: run.projectId } : {}),
+      place: run.deviceId ? "computer" : "cloud",
       branch: run.branch,
       status: run.status,
       checks: run.checks,
@@ -116,8 +123,38 @@ export async function startCodeRun(userId: string, chatId: string | null, raw: {
   };
   const [run] = await getDb().insert(codeRuns).values(values).onConflictDoNothing().returning();
   if (!run) return { error: "The mates are still working on that branch. Wait for the current run to finish, then ask again." };
+  await writeRequest(run);
+  // Your own computer first, when the repo is linked there and it's on; the cloud otherwise.
+  const deviceId = await codeDeviceFor(userId, run.repo).catch(() => null);
+  if (deviceId && (await startOnDevice(run, deviceId, await codeRunCap(userId)))) {
+    return { started: true, runId: run.id, repo: run.repo, branch: run.branch, place: "device" as const, card: codeCard({ ...run, deviceId, status: "cloning" }) };
+  }
   await tasks.trigger("cooper-code", { runId: run.id }, { concurrencyKey: userId, idempotencyKey: `code_${run.id}` });
   return { started: true, runId: run.id, repo: run.repo, branch: run.branch, card: codeCard(run) };
+}
+
+/** A run as a list shows it (the desktop's sidebar): what it is, where it runs, and where it stands. */
+export type CodeRunRow = { id: string; title: string; repo: string; projectId: string | null; branch: string; status: CodeRunStatus; place: "computer" | "cloud"; permissionMode: CodeRun["permissionMode"]; pr: number | null; undone: boolean; createdAt: string; updatedAt: string };
+
+export const runRow = (run: CodeRun): CodeRunRow => ({
+  id: run.id,
+  title: titleOf(run.task),
+  repo: run.repo,
+  projectId: run.projectId,
+  branch: run.branch,
+  status: run.status,
+  place: run.deviceId ? "computer" : "cloud",
+  permissionMode: run.permissionMode,
+  pr: run.prNumber,
+  undone: Boolean(run.undoneAt),
+  createdAt: run.createdAt.toISOString(),
+  updatedAt: run.updatedAt.toISOString(),
+});
+
+/** Your most recent runs, newest first. */
+export async function listCodeRuns(userId: string, limit = 50) {
+  const rows = await getDb().select().from(codeRuns).where(eq(codeRuns.clerkUserId, userId)).orderBy(desc(codeRuns.createdAt)).limit(limit);
+  return rows.map(runRow);
 }
 
 export async function ownedCodeRun(userId: string, id: string) {
@@ -126,6 +163,9 @@ export async function ownedCodeRun(userId: string, id: string) {
 }
 
 export async function cancelCodeRun(userId: string, id: string) {
+  const [owned] = await getDb().select({ id: codeRuns.id, clerkUserId: codeRuns.clerkUserId, deviceId: codeRuns.deviceId }).from(codeRuns).where(and(eq(codeRuns.id, id), eq(codeRuns.clerkUserId, userId)));
+  // A run on your computer stops there; it reports back once it has.
+  if (owned?.deviceId) await cancelOnDevice(owned);
   const [run] = await getDb()
     .update(codeRuns)
     .set({ cancelRequested: true, updatedAt: new Date() })
@@ -141,11 +181,19 @@ export type RunStore = {
   cancelRequested(id: string): Promise<boolean>;
   baseline(repo: string, sha: string): Promise<CodeCheck[] | null>;
   saveBaseline(repo: string, sha: string, results: CodeCheck[]): Promise<unknown>;
+  project(id: string): Promise<CodeProject | null>;
+  markScaffolded(id: string): Promise<unknown>;
 };
+
+export type CodeProject = typeof codeProjects.$inferSelect;
 
 export type RunDeps = {
   store: RunStore;
-  boot(runId: string): Promise<Computer>;
+  /** Keeps a project's files after its run, for browsing and download (code-files.ts). Optional, for tests. */
+  snapshot?(computer: Computer, info: { projectId: string; runId: string | null; commit: string | null }): Promise<void>;
+  /** Writes items to the run's timeline: here, the setup's steps. Optional, so tests can leave it out. */
+  writeItems?(runId: string, rows: { item: CodeItem; seq: number }[]): Promise<void>;
+  boot(runId: string, project?: { id: string; slug: string }): Promise<Computer>;
   startCoder(computer: Computer, input: CoderInput): Promise<Coder>;
   github: { repoToken: typeof repoToken; botIdentity: typeof botIdentity; openPullRequest: typeof openPullRequest };
   keys: { create(runId: string, limitUsd: number): Promise<RunKey>; usage(key: RunKey | null): Promise<number | null>; remove(key: RunKey | null): Promise<void> };
@@ -159,15 +207,23 @@ export type RunDeps = {
 
 const dbStore: RunStore = {
   load: async (id) => (await getDb().select().from(codeRuns).where(eq(codeRuns.id, id)))[0] ?? null,
-  update: (id, values) => getDb().update(codeRuns).set({ ...values, updatedAt: new Date() }).where(eq(codeRuns.id, id)),
+  update: async (id, values) => {
+    await getDb().update(codeRuns).set({ ...values, updatedAt: new Date() }).where(eq(codeRuns.id, id));
+    // A new status is what a build's Live Activity shows first (code-activity.ts).
+    if (values.status) syncRunActivitySoon(id, true);
+  },
   cancelRequested: async (id) => !!(await getDb().select({ cancel: codeRuns.cancelRequested }).from(codeRuns).where(eq(codeRuns.id, id)))[0]?.cancel,
   baseline: async (repo, sha) => (await getDb().select({ results: codeCheckBaselines.results }).from(codeCheckBaselines).where(and(eq(codeCheckBaselines.repo, repo), eq(codeCheckBaselines.sha, sha))))[0]?.results ?? null,
   saveBaseline: (repo, sha, results) => getDb().insert(codeCheckBaselines).values({ repo, sha, results }).onConflictDoNothing(),
+  project: async (id) => (await getDb().select().from(codeProjects).where(eq(codeProjects.id, id)))[0] ?? null,
+  markScaffolded: (id) => getDb().update(codeProjects).set({ scaffolded: true, updatedAt: new Date() }).where(eq(codeProjects.id, id)),
 };
 
-const realDeps = (): RunDeps => ({
+export const realDeps = (): RunDeps => ({
   store: dbStore,
-  boot: (runId) => bootComputer(runId),
+  snapshot: snapshotProject,
+  writeItems,
+  boot: (runId, project) => bootComputer(runId, { project }),
   startCoder,
   github: { repoToken, botIdentity, openPullRequest },
   keys: { create: createRunKey, usage: runKeyUsage, remove: deleteRunKey },
@@ -204,6 +260,46 @@ function activityLog(id: string, store: RunStore) {
 }
 type ActivityLog = ReturnType<typeof activityLog>;
 
+/** A check's result is a line, not a step of its own: "npm test passed". */
+const RESULT_LINE = / (passed|failed)$/;
+/** The setup's own words, made plain where they read like the machine's. */
+const setupTitle = (text: string) => (text === "Checking the project before changing it" ? "Checking the project first" : text);
+
+/**
+ * Until the coder starts, each line of the run's log is a step of its setup in the timeline too
+ * (code-core `setupSteps`), so the run shows what it's doing from the first second. Writes go in
+ * order, one after the other, so a step's finish never lands before its start.
+ */
+export function setupLog(run: Pick<CodeRun, "id" | "createdAt">, log: ActivityLog, deps: Pick<RunDeps, "writeItems">) {
+  let queue = Promise.resolve();
+  let count = 0;
+  let open = true;
+  const steps = setupSteps((items) => {
+    const write = deps.writeItems;
+    if (!write) return;
+    const rows = items.map((item) => ({ item, seq: seqAt(run.createdAt) }));
+    queue = queue.then(() => write(run.id, rows)).catch(() => undefined);
+  });
+  return {
+    log: {
+      ...log,
+      add(text: string) {
+        log.add(text);
+        if (open && !RESULT_LINE.test(text)) steps.begin(String(++count), setupTitle(text));
+      },
+    } satisfies ActivityLog,
+    /** The coder has started: its own steps take over. */
+    done() {
+      if (open) steps.end();
+      open = false;
+    },
+    failed() {
+      if (open) steps.end(true);
+      open = false;
+    },
+  };
+}
+
 function watchCancel(id: string, computer: () => Computer | null, signal: AbortSignal, store: RunStore) {
   let cancelled = false;
   const stop = async () => {
@@ -226,7 +322,7 @@ function watchCancel(id: string, computer: () => Computer | null, signal: AbortS
   };
 }
 
-function titleOf(task: string) {
+export function titleOf(task: string) {
   const first = task.split(/\n|(?<=[.!?])\s/)[0]!.trim().replace(/[.!?]+$/, "");
   const title = first.length > 72 ? `${first.slice(0, 71).trimEnd()}…` : first;
   return title.charAt(0).toUpperCase() + title.slice(1);
@@ -246,7 +342,7 @@ async function runChecks(computer: Computer, checks: RepoChecks["checks"], log: 
   return checks.map((check) => byName.get(check.name)!);
 }
 
-async function codeRunCap(userId: string) {
+export async function codeRunCap(userId: string) {
   const usual = Number(process.env.CODE_RUN_LIMIT_USD ?? 3);
   const left = await remainingBudget(userId);
   return left === null ? usual : Math.max(0.05, Math.min(usual, left / 1_000_000));
@@ -259,7 +355,7 @@ async function prepareRepo(computer: Computer, run: CodeRun, git: Git, log: Acti
   log.add(`Cloning ${run.repo}`);
   const existing = await computer.run(`git ls-remote --heads ${remote} ${run.branch}`, { ...git, cwd: "/work" });
   const onBranch = existing.code === 0 && existing.output.includes(`refs/heads/${run.branch}`);
-  const clone = await computer.run(`git clone --depth 50 --branch ${onBranch ? run.branch : run.baseBranch} ${remote} ${WORKDIR}`, { ...git, cwd: "/work" });
+  const clone = await computer.run(`git clone --depth 50 --branch ${onBranch ? run.branch : run.baseBranch} ${remote} ${computer.workdir}`, { ...git, cwd: "/work" });
   if (clone.code !== 0) throw new RunFailure(`Couldn’t clone ${run.repo}. Check the bot still has access to it.`);
   // A depth-limited clone holds only one branch: fetch the base so `origin/<base>` exists.
   if (onBranch) await computer.run(`git fetch --depth 50 origin ${run.baseBranch}:refs/remotes/origin/${run.baseBranch}`, git);
@@ -269,17 +365,73 @@ async function prepareRepo(computer: Computer, run: CodeRun, git: Git, log: Acti
   return { onBranch, start };
 }
 
-async function installAndBaseline(computer: Computer, run: CodeRun, start: string, log: ActivityLog, deps: RunDeps, notes: CodeNote[]) {
+/** Who a project's own commits are by: it has no GitHub repo, so no bot account. */
+const PROJECT_AUTHOR = { name: "Mates", email: "mates@users.noreply.github.com" };
+
+/**
+ * A project's files, on its own volume: laid down from its template on the first run (T3 Code's
+ * new project, with a first commit), found where they were on every run after.
+ */
+async function prepareProject(computer: Computer, project: CodeProject, log: ActivityLog, deps: RunDeps) {
+  const exists = (await computer.run(`test -d '${project.slug}/.git'`, { cwd: PROJECTS_ROOT })).code === 0;
+  if (!exists) {
+    const template = templateById(project.template) ?? templateById("blank")!;
+    log.add(`Starting ${project.name} from the ${template.name} template`);
+    await computer.run(`mkdir -p '${project.slug}'`, { cwd: PROJECTS_ROOT });
+    const steps = scaffold(template, { name: project.name, author: PROJECT_AUTHOR });
+    for (const command of steps.commands) {
+      const result = await computer.run(command, { timeoutMs: 10 * 60_000 });
+      if (result.code !== 0) throw new RunFailure(`The ${template.name} template didn’t start: ${result.output.trim().split("\n").at(-1)?.slice(0, 200) ?? "no output"}.`);
+    }
+    for (const [path, content] of Object.entries(steps.files)) await computer.writeFile(`${computer.workdir}/${path}`, content);
+    for (const command of steps.commit) await computer.run(command);
+    await deps.store.markScaffolded(project.id);
+  }
+  await computer.run(`git config user.name "${PROJECT_AUTHOR.name}" && git config user.email "${PROJECT_AUTHOR.email}"`);
+  return { start: (await computer.run("git rev-parse HEAD")).output.trim() };
+}
+
+/**
+ * How to install and check the work: the project's own `.mates/project.json` when it has one (its
+ * setup scripts, then its test and lint scripts, as T3 Code runs `t3.json`), else package.json.
+ */
+async function projectSetup(computer: Computer): Promise<RepoChecks | null> {
+  const config = readProjectConfig(await computer.readFile(`${computer.workdir}/${PROJECT_FILE}`));
+  if (config) {
+    const setup = config.scripts.filter((script) => script.runOnWorktreeCreate).map((script) => script.command);
+    return { manager: "npm", install: setup.join(" && ") || "true", checks: projectChecks(config).map((script) => ({ name: script.icon === "test" ? "test" : script.name.toLowerCase(), command: script.command })) };
+  }
   const files = (await computer.run("ls -A")).output.split("\n").map((line) => line.trim());
-  const found = detectChecks(await computer.readFile(`${WORKDIR}/package.json`), files);
-  const rules = (await computer.readFile(`${WORKDIR}/AGENTS.md`)) ?? (await computer.readFile(`${WORKDIR}/CLAUDE.md`)) ?? (await computer.readFile(`${WORKDIR}/CONTRIBUTING.md`));
+  return detectChecks(await computer.readFile(`${computer.workdir}/package.json`), files);
+}
+
+/** A project's checks are cached by project, so two people's projects never share results. */
+const baselineKey = (run: Pick<CodeRun, "projectId" | "repo">) => (run.projectId ? `project:${run.projectId}` : run.repo);
+
+/**
+ * Installs what the project needs, unless the last install was from the same package files (its
+ * stamp in node_modules says so: a project's node_modules lives on its volume). The checks the
+ * project has are found here but run after the change (`checkBaseline` only when one fails), so
+ * the coder starts sooner; a baseline already cached for this commit is used as it is.
+ */
+async function installAndFindChecks(computer: Computer, run: CodeRun, start: string, log: ActivityLog, deps: RunDeps, notes: CodeNote[]) {
+  const found = await projectSetup(computer);
+  const rules = (await computer.readFile(`${computer.workdir}/AGENTS.md`)) ?? (await computer.readFile(`${computer.workdir}/CLAUDE.md`)) ?? (await computer.readFile(`${computer.workdir}/CONTRIBUTING.md`));
   if (!found) return { checks: [] as RepoChecks["checks"], baseline: null, installFailed: false, rules };
-  log.add(`Installing dependencies with ${found.manager}`);
-  let installed = (await computer.run(found.install, { timeoutMs: 15 * 60_000 })).code === 0;
-  if (!installed) {
-    log.add("Install failed; retrying without the frozen lockfile");
-    installed = (await computer.run(installFallback(found.manager), { timeoutMs: 15 * 60_000 })).code === 0;
-    await computer.run("git checkout -- . && git clean -fdq -e node_modules");
+  const inputs = Object.fromEntries(await Promise.all(INSTALL_INPUTS.map(async (name) => [name, await computer.readFile(`${computer.workdir}/${name}`)] as const)));
+  const stamp = installStamp(inputs);
+  const recorded = await computer.readFile(`${computer.workdir}/${INSTALL_STAMP}`);
+  let installed = installUpToDate(found.manager, recorded, stamp);
+  if (installed) log.add("Dependencies are up to date");
+  else {
+    log.add(`Installing dependencies with ${found.manager}`);
+    installed = (await computer.run(found.install, { timeoutMs: 15 * 60_000 })).code === 0;
+    if (!installed) {
+      log.add("Install failed; retrying without the frozen lockfile");
+      installed = (await computer.run(installFallback(found.manager), { timeoutMs: 15 * 60_000 })).code === 0;
+      await computer.run("git checkout -- . && git clean -fdq -e node_modules");
+    }
+    if (installed) await computer.writeFile(`${computer.workdir}/${INSTALL_STAMP}`, stamp).catch(() => undefined);
   }
   if (!installed) {
     notes.push({ kind: "install_failed", text: "Dependencies didn’t install, so checks were skipped." });
@@ -287,13 +439,29 @@ async function installAndBaseline(computer: Computer, run: CodeRun, start: strin
     return { checks: [], baseline: null, installFailed: true, rules };
   }
   if (!found.checks.length) return { checks: [], baseline: null, installFailed: false, rules };
-  let baseline = start ? await deps.store.baseline(run.repo, start).catch(() => null) : null;
-  if (!baseline) {
-    log.add("Checking the project before changing it");
-    baseline = await runChecks(computer, found.checks, log, 15 * 60_000);
-    if (start) await deps.store.saveBaseline(run.repo, start, baseline).catch(() => undefined);
-  }
+  const baseline = start ? await deps.store.baseline(baselineKey(run), start).catch(() => null) : null;
   return { checks: found.checks, baseline, installFailed: false, rules };
+}
+
+/**
+ * How the checks did before the change, asked only when one fails after it: the change is set
+ * aside (stashed, node_modules left alone), the checks run on the project as it was, and the change
+ * comes back. The sandbox is thrown away after the run, so nothing of yours is ever at risk here.
+ */
+export async function checkBaseline(computer: Computer, checks: RepoChecks["checks"], log: ActivityLog, timeoutMs: number): Promise<CodeCheck[] | null> {
+  const changed = (await computer.run("git status --porcelain -- . ':!node_modules'")).output.trim().length > 0;
+  const before = (await computer.run("git rev-parse -q --verify refs/stash")).output.trim();
+  if (changed) await computer.run("git stash push -u -q -- . ':!node_modules'");
+  const after = (await computer.run("git rev-parse -q --verify refs/stash")).output.trim();
+  const stashed = changed && after !== "" && after !== before;
+  // Couldn't set the change aside: checking now would measure the change, and hide what it broke.
+  if (changed && !stashed) return null;
+  try {
+    log.add("Checking whether that failed before the change");
+    return await runChecks(computer, checks, log, timeoutMs);
+  } finally {
+    if (stashed && (await computer.run("git stash pop -q")).code !== 0) throw new RunFailure("The change couldn’t be put back after checking the project. Nothing was pushed.");
+  }
 }
 
 async function guardDiff(computer: Computer, start: string) {
@@ -316,32 +484,43 @@ export async function executeCodeRun(id: string, signal: AbortSignal, deps: RunD
   const update = (values: Partial<CodeRun>) => deps.store.update(id, values);
   let computer: Computer | null = null;
   let coder: Coder | null = null;
+  let coderStarting: Promise<Coder> | null = null;
   let runKey: RunKey | null = null;
   let bootedAt: number | null = null;
   const cancel = watchCancel(id, () => computer, signal, deps.store);
-  const log = activityLog(id, deps.store);
+  const setupItems = setupLog(run, activityLog(id, deps.store), deps);
+  const log = setupItems.log;
   const notes: CodeNote[] = [];
+  const project = run.projectId ? await deps.store.project(run.projectId) : null;
+  // What a failure leaves: a repo run pushes nothing; a project goes back to its last saved state.
+  const untouched = project ? "Nothing was changed." : "Nothing was pushed.";
   try {
-    const token = await deps.github.repoToken(run.installationId, run.repo);
-    const git = { env: gitAuthEnv(token), secrets: [token] };
+    if (run.projectId && !project) throw new RunFailure("That project was deleted.");
+    const token = project ? null : await deps.github.repoToken(run.installationId!, run.repo);
+    const git = token ? { env: gitAuthEnv(token), secrets: [token] } : null;
     runKey = await deps.keys.create(id, await deps.cap(run.clerkUserId));
     if (runKey.hash) await update({ runKeyHash: runKey.hash });
 
     await update({ status: "cloning" });
     log.add("Starting the computer");
-    computer = await deps.boot(id);
+    computer = await deps.boot(id, project ? { id: project.id, slug: project.slug } : undefined);
     bootedAt = deps.now();
     await update({ sandboxId: computer.id });
     cancel.check();
 
-    const { onBranch, start } = await prepareRepo(computer, run, git, log, await deps.github.botIdentity());
+    const { onBranch, start } = project ? { onBranch: false, ...(await prepareProject(computer, project, log, deps)) } : await prepareRepo(computer, run, git!, log, await deps.github.botIdentity());
     cancel.check();
-    const setup = await installAndBaseline(computer, run, start, log, deps, notes);
+    // The coder starts while dependencies install: it doesn't need them to start, only to work.
+    const key = runKey.key;
+    coderStarting = deps.startCoder(computer, { run, key, log, onLive: (engineUrl, engineSession) => update({ engineUrl, engineSession }) });
+    coderStarting.catch(() => undefined);
+    const setup = await installAndFindChecks(computer, run, start, log, deps, notes);
     if (setup.installFailed) await update({ installFailed: true });
     cancel.check();
 
     log.add("Starting the coder");
-    coder = await deps.startCoder(computer, { run, key: runKey.key, log, onLive: (engineUrl, engineSession) => update({ engineUrl, engineSession }) });
+    coder = await coderStarting;
+    setupItems.done();
     cancel.check();
     let failures: CodeCheck[] = [];
     let alreadyFailing: CodeCheck[] = [];
@@ -364,6 +543,11 @@ export async function executeCodeRun(id: string, signal: AbortSignal, deps: RunD
       await update({ status: "checking" });
       results = await runChecks(computer, setup.checks, log, Math.max(60_000, Math.min(15 * 60_000, left() - 60_000)));
       await update({ checks: results });
+      // Something failed: did it before the change? Asked once, then cached for this commit.
+      if (!setup.baseline && results.some((check) => !check.passed)) {
+        setup.baseline = await checkBaseline(computer, setup.checks, log, Math.max(60_000, Math.min(15 * 60_000, left() - WRAP_UP_MS)));
+        if (setup.baseline && start) await deps.store.saveBaseline(baselineKey(run), start, setup.baseline).catch(() => undefined);
+      }
       ({ failures, alreadyFailing } = compareWithBaseline(results, setup.baseline));
       cancel.check();
       if (!failures.length) break;
@@ -381,43 +565,53 @@ export async function executeCodeRun(id: string, signal: AbortSignal, deps: RunD
     if (!changed.output.trim() && !ahead.output.trim()) throw new RunFailure("The coder finished without changing anything. Try describing the change in more detail.");
 
     await update({ status: "pushing" });
-    assertPushable(run.branch, run.baseBranch);
+    if (!project) assertPushable(run.branch, run.baseBranch);
     const guard = await guardDiff(computer, start);
     if (guard.blocked) throw new RunFailure(guard.blocked);
     for (const warning of guard.warnings) notes.push({ kind: "warning", text: warning });
-    log.add(`Pushing ${run.branch}`);
     const title = titleOf(run.task);
     await computer.writeFile("/work/commit.txt", `${title}\n\n${run.task}`);
     await computer.run("git diff --cached --quiet || git commit -q -F /work/commit.txt");
-    const pushed = await computer.run(`git push origin HEAD:refs/heads/${run.branch}`, git);
+
+    if (project) {
+      // A project's change is saved where it lives: a commit on its main, flushed to its volume.
+      log.add(`Saving to ${project.name}`);
+      const saved = await computer.run(`sync ${PROJECTS_ROOT}`);
+      if (saved.code !== 0) throw new RunFailure("The project’s files couldn’t be saved.");
+      const stat = (await computer.run(`git diff --stat ${start}..HEAD`)).output;
+      const summary = await deps.summarise(run.task, stat, coderNotes, { userId: run.clerkUserId, source: "code", ref: run.id });
+      // Where it started and ended, so it can be undone (code-undo.ts).
+      const end = (await computer.run("git rev-parse HEAD")).output.trim();
+      // Its files as they now are, to browse and download without a computer started.
+      await deps.snapshot?.(computer, { projectId: project.id, runId: run.id, commit: end }).catch(() => undefined);
+      await log.flush();
+      await update({ status: "done", notes, summary: `${title}\n${summary}`, startCommit: start, endCommit: end });
+      return;
+    }
+    log.add(`Pushing ${run.branch}`);
+    const pushed = await computer.run(`git push origin HEAD:refs/heads/${run.branch}`, git!);
     if (pushed.code !== 0) throw new RunFailure("GitHub rejected the push. The branch may be protected or the bot lost access.");
 
     const stat = (await computer.run(`git diff --stat ${start}..HEAD`)).output;
     log.add(onBranch ? "Updating the pull request" : "Opening the pull request");
-    const summary = await deps.summarise(run.task, stat, coderNotes, { userId: run.clerkUserId, source: "code", ref: run.id });
-    const draft = failures.length > 0 || outOfTime;
-    const pr = await deps.github.openPullRequest(token, {
-      repo: run.repo,
-      head: run.branch,
-      base: run.baseBranch,
-      title,
-      body: pullRequestBody({ task: run.task, summary, checks: results, requester: await deps.requesterName(run.clerkUserId), notes }),
-      draft,
-      ...(onBranch ? { update: pullRequestUpdate({ task: run.task, summary, checks: results, notes, at: new Date(deps.now()) }), comment: `Pushed an update: ${title}${draft ? " (some checks still fail)" : ""}.` } : {}),
-    });
+    const { pr, summary } = await publishPullRequest(run, { token: token!, stat, coderNotes, checks: results, notes, onBranch, draft: failures.length > 0 || outOfTime }, deps);
     log.add(`${pr.created ? "Opened" : "Updated"} ${pr.draft ? "draft " : ""}PR #${pr.number}`);
     await log.flush();
-    await update({ status: "done", prNumber: pr.number, prUrl: pr.url, draft: pr.draft, notes, summary: `${title}\n${summary}` });
+    await update({ status: "done", prNumber: pr.number, prUrl: pr.url, draft: pr.draft, notes, summary: `${titleOf(run.task)}\n${summary}` });
   } catch (error) {
     const stopped = cancel.cancelled || error instanceof Cancelled;
+    setupItems.failed();
+    // A project keeps only finished work: back to its last commit, flushed to its volume.
+    if (project && computer && !stopped) await computer.run(`git reset -q --hard && git clean -fdq -e node_modules && sync ${PROJECTS_ROOT}`).catch(() => undefined);
     await update({
       status: stopped ? "cancelled" : "failed",
       notes,
-      error: stopped ? null : error instanceof RunFailure || error instanceof CoderFailure ? error.message : "Something went wrong on the computer. Nothing was pushed.",
+      error: stopped ? null : error instanceof RunFailure ? error.message.replace("Nothing was pushed.", untouched) : error instanceof CoderFailure ? `${error.message} ${untouched}` : `Something went wrong on the computer. ${untouched}`,
     });
     if (!stopped && !(error instanceof RunFailure) && !(error instanceof CoderFailure)) console.error("code_run_failed", { id, error: error instanceof Error ? error.message : String(error) });
   } finally {
-    await coder?.close().catch(() => undefined);
+    // A coder still starting when the run stopped is closed too, once it's up.
+    await (coder ?? (await coderStarting?.catch(() => null)))?.close().catch(() => undefined);
     await log.flush();
     cancel.dispose();
     await computer?.shutdown();
@@ -428,7 +622,30 @@ export async function executeCodeRun(id: string, signal: AbortSignal, deps: RunD
   }
 }
 
-async function settleRun(deps: Pick<RunDeps, "keys" | "store" | "record">, run: Pick<CodeRun, "id" | "clerkUserId">, runKey: RunKey | null, sandboxSeconds: number | null, estimated = true) {
+/**
+ * Opens or updates a run's pull request as the mates' bot, with a summary of the change: the last
+ * step wherever the run happened (the cloud, or your computer, which pushes and reports back).
+ */
+export async function publishPullRequest(
+  run: CodeRun,
+  input: { token: string; stat: string; coderNotes: string; checks: CodeCheck[]; notes: CodeNote[]; onBranch: boolean; draft: boolean },
+  deps: Pick<RunDeps, "summarise" | "github" | "requesterName" | "now">,
+) {
+  const title = titleOf(run.task);
+  const summary = await deps.summarise(run.task, input.stat, input.coderNotes, { userId: run.clerkUserId, source: "code", ref: run.id });
+  const pr = await deps.github.openPullRequest(input.token, {
+    repo: run.repo,
+    head: run.branch,
+    base: run.baseBranch,
+    title,
+    body: pullRequestBody({ task: run.task, summary, checks: input.checks, requester: await deps.requesterName(run.clerkUserId), notes: input.notes }),
+    draft: input.draft,
+    ...(input.onBranch ? { update: pullRequestUpdate({ task: run.task, summary, checks: input.checks, notes: input.notes, at: new Date(deps.now()) }), comment: `Pushed an update: ${title}${input.draft ? " (some checks still fail)" : ""}.` } : {}),
+  });
+  return { pr, summary };
+}
+
+export async function settleRun(deps: Pick<RunDeps, "keys" | "store" | "record">, run: Pick<CodeRun, "id" | "clerkUserId">, runKey: RunKey | null, sandboxSeconds: number | null, estimated = true) {
   const cost = await deps.keys.usage(runKey);
   if (cost !== null) await deps.store.update(run.id, { costUsd: cost }).catch(() => undefined);
   if (cost !== null) await deps.record({ userId: run.clerkUserId, source: "code", provider: "openrouter", model: CODE_MODEL, ref: run.id, costMicros: usdToMicros(cost), key: `code:${run.id}:model` });
@@ -447,15 +664,29 @@ async function requesterName(userId: string) {
   }
 }
 
-async function announce(id: string) {
+/**
+ * What the mate says in the chat when a run ends: one plain sentence on what was done and where,
+ * and anything that needs you. The run's line under it names the files and the time, and the run
+ * itself keeps the details, so the chat isn't a developer's report.
+ */
+/** `liveSite`: where the project's site is published, so a change to it can be offered live. */
+export function wrapUp(run: Pick<CodeRun, "status" | "repo" | "projectId" | "summary" | "notes" | "error" | "draft" | "prNumber" | "task">, liveSite: string | null = null) {
+  if (run.status !== "done") return `I couldn’t finish the change in ${run.repo}.${run.error ? ` ${run.error}` : ""}`;
+  const attention = run.notes?.find((note) => note.kind === "still_failing" || note.kind === "out_of_time")?.text;
+  const needs = attention ? ` One thing needs you: ${attention}` : "";
+  // The summary is the change's title, then bullets; the first bullet says what changed, plainly.
+  const lines = run.summary?.split("\n") ?? [];
+  const bullet = lines.slice(1).find((line) => /^\s*[-*]\s+\S/.test(line))?.replace(/^\s*[-*]\s+/, "");
+  const what = (bullet ?? lines[0]?.trim() ?? titleOf(run.task)).replace(/[.!]+$/, "");
+  if (run.projectId) return `Done: ${what}. It’s saved in **${run.repo}**.${needs}${liveSite ? ` Want me to publish this update to ${liveSite}?` : ""}`;
+  return `Done: ${what}. I opened **${run.draft ? "draft " : ""}PR #${run.prNumber}** in ${run.repo} for you to review.${run.draft ? needs : ""}`;
+}
+
+export async function announce(id: string) {
   const [run] = await getDb().select().from(codeRuns).where(eq(codeRuns.id, id));
   if (!run || run.status === "cancelled") return;
-  const repoName = run.repo.split("/")[1];
-  const attention = run.notes?.find((note) => note.kind === "still_failing" || note.kind === "out_of_time")?.text;
-  const text =
-    run.status === "done"
-      ? `Opened **${run.draft ? "draft " : ""}PR #${run.prNumber}** in ${run.repo}.${run.draft && attention ? ` It needs attention: ${attention}` : ""}\n\n${run.summary?.split("\n").slice(1).join("\n") ?? ""}`
-      : `I couldn’t finish the change in ${run.repo}. ${run.error ?? ""}`;
+  const repoName = run.projectId ? run.repo : run.repo.split("/")[1];
+  const text = wrapUp(run, run.projectId && run.status === "done" ? await liveAddress(run.projectId).catch(() => null) : null);
   if (run.chatId) {
     const [latest] = await getDb().select({ id: chatMessages.id }).from(chatMessages).where(eq(chatMessages.chatId, run.chatId)).orderBy(desc(chatMessages.createdAt)).limit(1);
     const messageId = `code_${run.id}`;
@@ -484,8 +715,8 @@ async function announce(id: string) {
     await dbStore.update(id, { messageId });
   }
   await pushReturnTripToUser({ userId: run.clerkUserId, chatId: run.chatId, sourceKey: `code:${run.id}:${run.status}`,
-    title: run.status === "done" ? (run.draft ? `Draft PR #${run.prNumber} needs attention` : `PR #${run.prNumber} is ready`) : `Couldn’t finish in ${repoName}`,
-    body: run.status === "done" ? `The mates ${run.draft ? "opened a draft" : "opened a"} pull request in ${run.repo}.` : run.error ?? "Open Mates for details.",
+    title: run.status !== "done" ? `Couldn’t finish in ${repoName}` : run.projectId ? `${run.repo} is updated` : run.draft ? `Draft PR #${run.prNumber} needs attention` : `PR #${run.prNumber} is ready`,
+    body: run.status !== "done" ? (run.error ?? "Open Mates for details.") : run.projectId ? (run.summary?.split("\n")[0] ?? "The mates saved the change.") : `The mates ${run.draft ? "opened a draft" : "opened a"} pull request in ${run.repo}.`,
     data: { url: run.prUrl ?? undefined, chatId: run.chatId ?? undefined, codeRunId: run.id, messageId: run.chatId ? `code_${run.id}` : undefined },
   }).catch(() => undefined);
 }

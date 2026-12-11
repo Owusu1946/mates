@@ -1,0 +1,34 @@
+# Builds every project template from scratch and runs its checks, so a template that no longer
+# starts (a scaffolder changed, a version moved) fails here, not in someone's first run.
+name: Code templates
+
+on:
+  pull_request:
+    paths: ["packages/code-templates/**"]
+  push:
+    branches: [main]
+    paths: ["packages/code-templates/**"]
+  # Scaffolders publish new versions; catch breakage even when nothing here changed.
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        template: [vite-react, nextjs, expo, node-api, python, blank]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile --filter @muse-clone/code-templates...
+      - run: pnpm --filter @muse-clone/code-templates verify ${{ matrix.template }}

@@ -1,3 +1,4 @@
+import { useReplyMate } from "./use-reply-mate";
 import { useConnectedMentionApps } from "./use-connected-mention-apps";
 import { ChatComposer } from "./chat-composer";
 import { useChatColors, type ChatPalette } from "./chat-colors";
@@ -12,6 +13,7 @@ import {
   MessagePrimitive,
   ThreadPrimitive,
   useAui,
+  useAuiEvent,
   useAuiState,
 } from "@assistant-ui/react-native";
 import * as Clipboard from "expo-clipboard";
@@ -91,10 +93,10 @@ import {
   useCurrentChat,
   useLeaderName,
   useMateName,
-  useMates,
   useThreadTitle,
   type ChatSummary,
 } from "../mates/data";
+import { shouldShowThreadHydrating } from "./thread-hydrating";
 import { Glow } from "../onboarding/glow";
 import { GroupAvatar, MateAvatar } from "../mates/mate-avatar";
 import { MateCard, MissionBanner, TeamCard } from "../mates/mission";
@@ -102,10 +104,23 @@ import { useToast } from "../components/toast";
 import { HandoffCard, NoteChip } from "../mates/relay";
 import { visibleMentionText } from "./mention-choices";
 import { CodeCard } from "./code-card";
+import { RunLine } from "./run-line";
 import { ComputerCard } from "./computer-card";
 import { FriendRequestCard } from "./friend-request-card";
 import { PageCard } from "../pages/page-card";
 import { AppPageCard } from "../pages/app-page-card";
+import { appPageThreadMode } from "./message-tool-siblings";
+import {
+  createScrollFollowState,
+  hasScrollMomentum,
+  onScrollSettled,
+  onScrollToLatestTap,
+  onUserBeginScroll,
+  shouldFollowToEnd,
+  shouldRecoverPinnedScroll,
+  shouldShowScrollToLatest,
+  type ScrollFollowState,
+} from "./chat-scroll-follow";
 import { DeckCard } from "../decks/deck-card";
 import { SourcesCard } from "./sources-card";
 import { ComposerTextInput } from "./composer-input";
@@ -428,22 +443,7 @@ function ThinkingIndicator() {
   const running = useAuiState(isMessageLive);
   const parts = useAuiState((state) => state.message.parts);
   const messageId = useAuiState((state) => state.message.id);
-  const fallbackName = useMateName();
-  const chat = useCurrentChat();
-  const mates = useMates();
-  const mentionedMateId = useAuiState((state) => {
-    const latestUser = [...state.thread.messages].reverse().find((message) => message.role === "user");
-    const text = latestUser?.content.filter((part) => part.type === "text").map((part) => part.text).join("\n") ?? "";
-    return text.match(/@[^\n{}]{1,80}?\{([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\}/i)?.[1] ?? null;
-  });
-  const mentionedMate = mentionedMateId ? mates.data?.mates.find((mate) => mate.id === mentionedMateId) : undefined;
-  const currentMate = chat?.kind === "mate"
-    ? chat.mate ?? undefined
-    : chat?.kind === "group"
-      ? chat.members.find((mate) => mate.id === chat.leaderMateId) ?? mates.data?.mates.find((mate) => mate.isDefault)
-      : chat?.mate ?? mates.data?.mates.find((mate) => mate.isDefault);
-  const mate = mentionedMate ?? currentMate;
-  const mateName = mate?.name ?? fallbackName;
+  const { mate, mateName } = useReplyMate();
   const colors = useChatColors();
   const hasVisibleWork = parts.some((part) => part.type === "tool-call" && !isWaitingPlaceholder(part.result as WorkflowCard | undefined));
   const hasText = parts.some((part) => part.type === "text" && part.text.trim().length > 0);
@@ -620,8 +620,9 @@ function UserText({ text }: { text: string }) {
   );
 }
 
-function ToolCallPart({ part }: { part: { result?: unknown } }) {
+function ToolCallPart({ part }: { part: { toolCallId?: string; result?: unknown } }) {
   const cancelled = useAuiState((state) => state.message.status?.type === "incomplete" && state.message.status.reason === "cancelled");
+  const messageParts = useAuiState((state) => state.message.content);
   const runId = useAuiState((state) => {
     const custom = state.message.metadata?.custom as { delegationId?: unknown } | undefined;
     return typeof custom?.delegationId === "string" ? custom.delegationId : null;
@@ -638,7 +639,7 @@ function ToolCallPart({ part }: { part: { result?: unknown } }) {
   if (card.recovery) return <ToolWorkflowCard state={card} />;
   if (card.lookupScopes?.length) return <AppResponseCard state={card} />;
   return (
-    card.kind === "rides" ? <RidesCard state={card} /> : card.kind === "ride_location" ? <RideLocationCard state={card} /> : card.kind === "approval" ? <ActionApproval state={card} /> : card.kind === "speaker" ? <SpeakerLabel state={card} /> : card.kind === "team" ? <TeamCard state={card} /> : card.kind === "mate" ? <MateCard state={card} /> : card.kind === "handoff" ? <HandoffCard state={card} /> : card.kind === "comparison" ? <ComparisonCard state={card} /> : card.kind === "note" ? <NoteChip state={card} /> : card.kind === "code" ? <CodeCard state={card} /> : card.kind === "github" ? <GitHubConnectCard state={card} /> : card.kind === "deck" ? <DeckCard state={card} /> : card.kind === "sources" ? <SourcesCard state={card} /> : card.kind === "memory" ? <MemoryCard state={card} /> : card.kind === "memories" ? <MemoriesChip state={card} /> : card.kind === "consult" ? <ConsultCard state={card} /> : card.kind === "plan" ? <PlanCard state={card} /> : card.kind === "schedule" ? <ScheduleCard state={card} /> : card.kind === "watch" ? <WatchCard state={card} /> : card.kind === "prep" ? <MeetingPrepCard state={card} /> : card.kind === "browser" ? <BrowserCard state={card} /> : card.kind === "computer" ? <ComputerCard state={card} /> : card.kind === "friend_request" ? <FriendRequestCard state={card} /> : card.kind === "page" ? (card.page?.format === "app" ? <AppPageCard state={card} /> : <PageCard state={card} />) : ["choice", "results"].includes(
+    card.kind === "rides" ? <RidesCard state={card} /> : card.kind === "ride_location" ? <RideLocationCard state={card} /> : card.kind === "approval" ? <ActionApproval state={card} /> : card.kind === "speaker" ? <SpeakerLabel state={card} /> : card.kind === "team" ? <TeamCard state={card} /> : card.kind === "mate" ? <MateCard state={card} /> : card.kind === "handoff" ? <HandoffCard state={card} /> : card.kind === "comparison" ? <ComparisonCard state={card} /> : card.kind === "note" ? <NoteChip state={card} /> : card.kind === "code" ? (card.code?.projectId ? <RunLine state={card} /> : <CodeCard state={card} />) : card.kind === "github" ? <GitHubConnectCard state={card} /> : card.kind === "deck" ? <DeckCard state={card} /> : card.kind === "sources" ? <SourcesCard state={card} /> : card.kind === "memory" ? <MemoryCard state={card} /> : card.kind === "memories" ? <MemoriesChip state={card} /> : card.kind === "consult" ? <ConsultCard state={card} /> : card.kind === "plan" ? <PlanCard state={card} /> : card.kind === "schedule" ? <ScheduleCard state={card} /> : card.kind === "watch" ? <WatchCard state={card} /> : card.kind === "prep" ? <MeetingPrepCard state={card} /> : card.kind === "browser" ? <BrowserCard state={card} /> : card.kind === "computer" ? <ComputerCard state={card} /> : card.kind === "friend_request" ? <FriendRequestCard state={card} /> : card.kind === "page" ? (card.page?.format === "app" ? <AppPageCard state={card} threadMode={appPageThreadMode(messageParts, part.toolCallId, card)} /> : <PageCard state={card} />) : ["choice", "results"].includes(
       card.kind,
     ) ? (
       <AppResponseCard state={card} />
@@ -694,6 +695,7 @@ function ChatMessage() {
     state.message.content.some((part) => part.type !== "text" || part.text.trim().length > 0),
   );
   const hasText = useAuiState((state) => state.message.content.some((part) => part.type === "text" && part.text.trim().length > 0));
+  const parts = useAuiState((state) => state.message.content);
   const limit = limitError(useAuiState((state) => state.message.status));
   const cancelled = useAuiState((state) => state.message.status?.type === "incomplete" && state.message.status.reason === "cancelled");
   const colors = useChatColors();
@@ -708,6 +710,7 @@ function ChatMessage() {
     });
   }, [getToken, runId, user, hasText]);
   if (user && routineTitle) return <RoutineMarker title={routineTitle} at={createdAt} />;
+  const assistantOrdered = !user && !editing && hasContent;
   return (
     <MessagePrimitive.Root
       style={{
@@ -732,18 +735,39 @@ function ChatMessage() {
             paddingVertical: user ? 12 : 2,
           }}
         >
-          <MessagePrimitive.Content
-            renderToolCall={ToolCallPart}
-            renderText={({ part }) =>
-              morningBrief ? (
-                <MorningBriefCard brief={morningBrief} />
-              ) : user ? (
-                <UserText text={part.text} />
-              ) : (
-                <View onLayout={onTextLayout}><RichText colors={richColors}>{part.text}</RichText></View>
-              )
-            }
-          />
+          {assistantOrdered ? (
+            <>
+              {parts
+                .filter((part): part is Extract<typeof part, { type: "text" }> => part.type === "text")
+                .map((part, index) =>
+                  morningBrief ? (
+                    index === 0 ? <MorningBriefCard key="morning-brief" brief={morningBrief} /> : null
+                  ) : part.text.trim() ? (
+                    <View key={`text-${index}`} onLayout={onTextLayout}>
+                      <RichText colors={richColors}>{part.text}</RichText>
+                    </View>
+                  ) : null,
+                )}
+              {parts.map((part, index) =>
+                part.type === "tool-call" ? (
+                  <ToolCallPart key={part.toolCallId ?? `tool-${index}`} part={part} />
+                ) : null,
+              )}
+            </>
+          ) : (
+            <MessagePrimitive.Content
+              renderToolCall={ToolCallPart}
+              renderText={({ part }) =>
+                morningBrief ? (
+                  <MorningBriefCard brief={morningBrief} />
+                ) : user ? (
+                  <UserText text={part.text} />
+                ) : (
+                  <View onLayout={onTextLayout}><RichText colors={richColors}>{part.text}</RichText></View>
+                )
+              }
+            />
+          )}
         </View>
       )}
       {!user && <ThinkingIndicator />}
@@ -1033,7 +1057,6 @@ function MessagesLoading() {
   );
 }
 
-const AWAY_FROM_BOTTOM = 280;
 const MESSAGE_GAP = 18;
 const KEEP_POSITION = { minIndexForVisible: 0 };
 const NO_PAGING = { hasMore: false, loading: false, known: false };
@@ -1060,6 +1083,11 @@ function EarlierLoading() {
   return <ActivityIndicator accessibilityLabel="Loading earlier messages" color={colors.mutedForeground} style={{ paddingBottom: 16 }} />;
 }
 
+function scrollDistance(event: NativeSyntheticEvent<NativeScrollEvent>) {
+  const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+  return contentSize.height - (contentOffset.y + layoutMeasurement.height);
+}
+
 function ChatBody({
   keyboardVisible,
   loading,
@@ -1069,7 +1097,10 @@ function ChatBody({
   onAway,
   onContentSizeChange,
   onScrollBeginDrag,
-  away,
+  onScrollMetrics,
+  onMomentumEnd,
+  onDragEnd,
+  pinnedToLatest,
 }: {
   keyboardVisible: boolean;
   loading: boolean;
@@ -1079,10 +1110,20 @@ function ChatBody({
   onAway: (away: boolean) => void;
   onContentSizeChange: () => void;
   onScrollBeginDrag: () => void;
-  away: boolean;
+  onScrollMetrics: (distanceFromBottom: number) => void;
+  onMomentumEnd: (distanceFromBottom: number) => void;
+  onDragEnd: (distanceFromBottom: number, hasMomentum: boolean) => void;
+  pinnedToLatest: boolean;
 }) {
   const isEmpty = useAuiState((state) => state.thread.isEmpty);
   const isLoading = useAuiState((state) => state.thread.isLoading);
+  const currentChat = useCurrentChat();
+  const hydrating = shouldShowThreadHydrating({
+    isEmpty,
+    threadLoading: isLoading,
+    screenLoading: loading,
+    hasInboxPreview: !!currentChat?.preview,
+  });
   const params = useLocalSearchParams<{ notificationChatId?: string; notificationRunId?: string; notificationMessageId?: string; notificationDeckId?: string; notificationComputerGoalId?: string }>();
   const router = useRouter();
   const switchingChat = !!params.notificationChatId;
@@ -1096,10 +1137,21 @@ function ChatBody({
     : notificationMessageIndex(state.thread.messages, { messageId: targetMessageId, deckId: targetDeckId, computerGoalId: targetComputerGoalId }));
   const messageCount = useAuiState((state) => state.thread.messages.length);
   const onScroll = useCallback(
-    ({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }: NativeSyntheticEvent<NativeScrollEvent>) =>
-      onAway(contentSize.height - (contentOffset.y + layoutMeasurement.height) > AWAY_FROM_BOTTOM),
-    [onAway],
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const distance = scrollDistance(event);
+      onScrollMetrics(distance);
+      onAway(shouldShowScrollToLatest(distance));
+    },
+    [onAway, onScrollMetrics],
   );
+  const onMomentumScrollEnd = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => onMomentumEnd(scrollDistance(event)),
+    [onMomentumEnd],
+  );
+  const onScrollEndDrag = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const { velocity, targetContentOffset, contentOffset } = event.nativeEvent;
+    onDragEnd(scrollDistance(event), hasScrollMomentum(velocity?.y, targetContentOffset ? targetContentOffset.y - contentOffset.y : 0));
+  }, [onDragEnd]);
   useEffect(() => {
     if (isEmpty) onAway(false);
   }, [isEmpty, onAway]);
@@ -1160,7 +1212,7 @@ function ChatBody({
   );
   return (
     <View style={{ flex: 1, minHeight: 0, paddingTop: isEmpty ? topInset : 0, paddingBottom: isEmpty ? bottomInset : 0 }}>
-      {isEmpty && (loading || isLoading) ? (
+      {hydrating ? (
         <MessagesLoading />
       ) : isEmpty ? (
         <EmptyChat keyboardVisible={keyboardVisible} />
@@ -1174,14 +1226,19 @@ function ChatBody({
             setTimeout(() => listRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0.2 }), 250);
           }}
           onScrollBeginDrag={onDrag}
+          onMomentumScrollEnd={onMomentumScrollEnd}
+          onScrollEndDrag={onScrollEndDrag}
           history={earlier.history}
           ListHeaderComponent={earlier.loading ? EarlierLoading : undefined}
           scrollEventThrottle={64}
-          autoScroll
+          autoScroll={pinnedToLatest}
+          scrollToBottomOnInitialize={pinnedToLatest}
+          scrollToBottomOnThreadSwitch={pinnedToLatest}
+          scrollToBottomOnRunStart={!targetKey && !switchingChat}
           initialNumToRender={30}
           maxToRenderPerBatch={20}
           windowSize={21}
-          maintainVisibleContentPosition={away ? KEEP_POSITION : undefined}
+          maintainVisibleContentPosition={pinnedToLatest ? undefined : KEEP_POSITION}
           style={{ flex: 1 }}
           contentContainerStyle={contentStyle}
           keyboardShouldPersistTaps="handled"
@@ -1208,8 +1265,43 @@ function ChatDrawer({
     { label: "Routines", icon: "tasks", href: "/tasks" },
     { label: "Apps", icon: "connections", href: "/connections" },
   ] as const;
+  const shortcutItems = [
+    { label: "Text your mates", icon: "texting", href: "/texting" },
+    { label: "Friends", icon: "friends", href: "/friends" },
+    { label: "Morning brief", icon: "morningBrief", href: "/morning-brief" },
+  ] as const;
 
   const close = () => onClose();
+  const menuRow = (item: { label: string; icon: ChatIconName; href: string }) => (
+    <Pressable
+      key={item.label}
+      accessibilityRole="button"
+      onPress={() => {
+        close();
+        router.push(item.href as never);
+      }}
+      style={({ pressed }) => ({
+        minHeight: 58,
+        flexDirection: "row",
+        alignItems: "center",
+        gap: 16,
+        borderRadius: 15,
+        backgroundColor: pressed ? colors.muted : "transparent",
+      })}
+    >
+      <ChatIcon name={item.icon} color={colors.foreground} size={24} />
+      <Text
+        style={{
+          color: colors.foreground,
+          fontFamily: "DMSans_600SemiBold",
+          fontSize: 18,
+        }}
+      >
+        {item.label}
+      </Text>
+    </Pressable>
+  );
+
   return (
     <View
       style={{
@@ -1242,39 +1334,22 @@ function ChatDrawer({
       </View>
 
       <View style={{ gap: 2, paddingTop: 4, paddingBottom: 22 }}>
-        {menuItems.map((item) => (
-          <Pressable
-            key={item.label}
-            accessibilityRole="button"
-            onPress={() => {
-              close();
-              router.push(item.href);
-            }}
-            style={({ pressed }) => ({
-              minHeight: 58,
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 16,
-              borderRadius: 15,
-              backgroundColor: pressed ? colors.muted : "transparent",
-            })}
-          >
-            <ChatIcon
-              name={item.icon}
-              color={colors.foreground}
-              size={24}
-            />
-            <Text
-              style={{
-                color: colors.foreground,
-                fontFamily: "DMSans_600SemiBold",
-                fontSize: 18,
-              }}
-            >
-              {item.label}
-            </Text>
-          </Pressable>
-        ))}
+        {menuItems.map((item) => menuRow(item))}
+        <Text
+          accessibilityRole="header"
+          style={{
+            marginTop: 18,
+            marginBottom: 6,
+            paddingHorizontal: 2,
+            color: colors.mutedForeground,
+            fontFamily: "DMSans_600SemiBold",
+            fontSize: 13,
+            letterSpacing: 0.2,
+          }}
+        >
+          Shortcuts
+        </Text>
+        {shortcutItems.map((item) => menuRow(item))}
       </View>
 
       <View style={{ flex: 1 }} />
@@ -1644,55 +1719,117 @@ function ChatScreen({ onBackToInbox }: { onBackToInbox: () => void }) {
   const activeThreadId = useAuiState((state) => state.threadListItem.remoteId);
   const messageCount = useAuiState((state) => state.thread.messages.length);
   const threadLoading = useAuiState((state) => state.thread.isLoading);
-  const params = useLocalSearchParams<{ notificationRunId?: string; notificationMessageId?: string; notificationDeckId?: string; notificationComputerGoalId?: string }>();
+  const params = useLocalSearchParams<{ notificationChatId?: string; notificationRunId?: string; notificationMessageId?: string; notificationDeckId?: string; notificationComputerGoalId?: string }>();
+  const hasHistoryTarget = !!(params.notificationChatId || params.notificationRunId || params.notificationMessageId || params.notificationDeckId || params.notificationComputerGoalId);
+  const targetPending = useRef(hasHistoryTarget);
+  targetPending.current = hasHistoryTarget;
   const [keyboardVisible, setKeyboardVisible] = useState(false);
   const [headerHeight, setHeaderHeight] = useState(insets.top + 64);
   const [composerHeight, setComposerHeight] = useState(insets.bottom + 72);
   const listRef = useRef<FlatList<any>>(null);
   const [away, setAway] = useState(false);
-  const onAway = useCallback((value: boolean) => setAway((current) => (current === value ? current : value)), []);
-  // "Scroll to bottom" first lands where FlatList estimates the end is; the rows drawn there then
-  // change the real height. For a moment after the tap, follow the content to its true end, unless
-  // the user starts scrolling themselves.
-  const settleUntil = useRef(0);
+  const [pinnedToLatest, setPinnedToLatest] = useState(!hasHistoryTarget);
+  const follow = useRef<ScrollFollowState>(createScrollFollowState(Date.now(), 5000, hasHistoryTarget));
   const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const initialSettleUntil = useRef(Date.now() + 5000);
+  const recoveryFrame = useRef<number | null>(null);
+  const userScrolling = useRef(false);
   const initialScrollThread = useRef<string | null>(null);
-  const scrollToBottom = useCallback(() => {
+  const onAway = useCallback((value: boolean) => setAway((current) => (current === value ? current : value)), []);
+
+  const clearSettleTimer = useCallback(() => {
     if (settleTimer.current !== null) clearTimeout(settleTimer.current);
-    settleUntil.current = Date.now() + 1500;
+    settleTimer.current = null;
+    if (recoveryFrame.current !== null) cancelAnimationFrame(recoveryFrame.current);
+    recoveryFrame.current = null;
+  }, []);
+
+  const scrollToEndIfFollowing = useCallback(() => {
+    if (targetPending.current || !shouldFollowToEnd(follow.current, Date.now())) return;
+    listRef.current?.scrollToEnd({ animated: false });
+  }, []);
+
+  const scrollToBottom = useCallback(() => {
+    clearSettleTimer();
+    userScrolling.current = false;
+    follow.current = onScrollToLatestTap(follow.current, Date.now());
+    setPinnedToLatest(true);
     listRef.current?.scrollToEnd({ animated: !reducedMotion });
     settleTimer.current = setTimeout(() => {
       settleTimer.current = null;
-      if (Date.now() < settleUntil.current) listRef.current?.scrollToEnd({ animated: false });
+      scrollToEndIfFollowing();
     }, 450);
-  }, [reducedMotion]);
+  }, [clearSettleTimer, reducedMotion, scrollToEndIfFollowing]);
+
   const followToEnd = useCallback(() => {
-    if (Date.now() < settleUntil.current) listRef.current?.scrollToEnd({ animated: false });
-    else if (Date.now() < initialSettleUntil.current) listRef.current?.scrollToEnd({ animated: false });
-  }, []);
+    scrollToEndIfFollowing();
+  }, [scrollToEndIfFollowing]);
+
   const stopFollowing = useCallback(() => {
-    if (settleTimer.current !== null) clearTimeout(settleTimer.current);
-    settleTimer.current = null;
-    settleUntil.current = 0;
-    initialSettleUntil.current = 0;
+    clearSettleTimer();
+    follow.current = onUserBeginScroll(follow.current);
+    setPinnedToLatest(false);
+  }, [clearSettleTimer]);
+
+  const onScrollMetrics = useCallback(
+    (distanceFromBottom: number) => {
+      if (!targetPending.current && recoveryFrame.current === null && shouldRecoverPinnedScroll(follow.current.pinLatest, distanceFromBottom)) {
+        recoveryFrame.current = requestAnimationFrame(() => {
+          recoveryFrame.current = null;
+          scrollToEndIfFollowing();
+        });
+      }
+    },
+    [scrollToEndIfFollowing],
+  );
+
+  const beginUserScroll = useCallback(() => {
+    userScrolling.current = true;
+    stopFollowing();
+  }, [stopFollowing]);
+
+  const onMomentumEnd = useCallback((distanceFromBottom: number) => {
+    // Programmatic notification scrolls must not re-pin, even near the bottom.
+    if (!userScrolling.current || targetPending.current) return;
+    userScrolling.current = false;
+    const next = onScrollSettled(distanceFromBottom, follow.current);
+    follow.current = next;
+    setPinnedToLatest(next.pinLatest);
   }, []);
 
-  useEffect(() => () => {
-    if (settleTimer.current !== null) clearTimeout(settleTimer.current);
-    settleTimer.current = null;
-    settleUntil.current = 0;
-  }, [activeThreadId]);
+  const onDragEnd = useCallback((distanceFromBottom: number, hasMomentum: boolean) => {
+    if (!hasMomentum) onMomentumEnd(distanceFromBottom);
+  }, [onMomentumEnd]);
+
+  useAuiEvent("thread.runStart", () => {
+    if (!targetPending.current) scrollToBottom();
+  });
+
+  useEffect(() => clearSettleTimer, [clearSettleTimer]);
+
+  useEffect(() => {
+    clearSettleTimer();
+    userScrolling.current = false;
+    follow.current = createScrollFollowState(Date.now(), 5000, targetPending.current);
+    setPinnedToLatest(follow.current.pinLatest);
+    setAway(false);
+    initialScrollThread.current = null;
+  }, [activeThreadId, clearSettleTimer]);
+
+  useEffect(() => {
+    if (hasHistoryTarget) {
+      userScrolling.current = false;
+      stopFollowing();
+    }
+    // Clearing route params after navigation does not resume following.
+  }, [hasHistoryTarget, stopFollowing]);
 
   useEffect(() => {
     const hasTarget = params.notificationRunId || params.notificationMessageId || params.notificationDeckId || params.notificationComputerGoalId;
     if (!activeThreadId || !messageCount || threadLoading || hasTarget || initialScrollThread.current === activeThreadId) return;
     initialScrollThread.current = activeThreadId;
-    const timers = [0, 120, 420].map((delay) => setTimeout(() => {
-      if (Date.now() < initialSettleUntil.current) listRef.current?.scrollToEnd({ animated: false });
-    }, delay));
+    const timers = [0, 120, 420].map((delay) => setTimeout(scrollToEndIfFollowing, delay));
     return () => timers.forEach(clearTimeout);
-  }, [activeThreadId, messageCount, params.notificationComputerGoalId, params.notificationDeckId, params.notificationMessageId, params.notificationRunId, threadLoading]);
+  }, [activeThreadId, messageCount, params.notificationComputerGoalId, params.notificationDeckId, params.notificationMessageId, params.notificationRunId, scrollToEndIfFollowing, threadLoading]);
 
   useEffect(() => {
     const show = Keyboard.addListener(
@@ -1720,7 +1857,20 @@ function ChatScreen({ onBackToInbox }: { onBackToInbox: () => void }) {
       <Stack.Screen options={{ headerShown: false }} />
       <ThreadPrimitive.Root style={{ flex: 1, minHeight: 0 }}>
         <View style={{ flex: 1, minHeight: 0 }}>
-          <ChatBody keyboardVisible={keyboardVisible} loading={false} topInset={headerHeight} bottomInset={composerHeight} listRef={listRef} onAway={onAway} onContentSizeChange={followToEnd} onScrollBeginDrag={stopFollowing} away={away} />
+          <ChatBody
+            keyboardVisible={keyboardVisible}
+            loading={false}
+            topInset={headerHeight}
+            bottomInset={composerHeight}
+            listRef={listRef}
+            onAway={onAway}
+            onContentSizeChange={followToEnd}
+            onScrollBeginDrag={beginUserScroll}
+            onScrollMetrics={onScrollMetrics}
+            onMomentumEnd={onMomentumEnd}
+            onDragEnd={onDragEnd}
+            pinnedToLatest={pinnedToLatest && !hasHistoryTarget}
+          />
           <View
             pointerEvents="box-none"
             onLayout={(event) => setHeaderHeight(Math.round(event.nativeEvent.layout.height))}

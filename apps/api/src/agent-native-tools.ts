@@ -14,6 +14,9 @@ import { runReminderTool } from "./reminders.js";
 import { runAskFriendTool, runFindTimeTool } from "./mate-requests.js";
 import { runJoinMeeting } from "./meetings.js";
 import { startCodeRun } from "./code-runs.js";
+import { createProject, findProject, listProjects, startProjectRun } from "./code-projects.js";
+import { publishAnswer, publishSite } from "./code-sites.js";
+import { browse, startPreview } from "./code-previews.js";
 import { startComputerGoal } from "./computer-goals.js";
 import { startDeck, startDeckEditFromChat } from "./decks.js";
 import { startPage, startPageUpdateFromChat } from "./pages.js";
@@ -25,7 +28,7 @@ import { assembleTeam, type AssembledTeam, runMissionNote, teamCard } from "./mi
 import { gradientOf } from "./mates.js";
 import { checkWithMate, memoryCard, runMemoryTool } from "./memory.js";
 import { runRecall } from "./recall.js";
-import { attachmentMeta } from "./attachments.js";
+import { attachmentMeta, attachmentToChat } from "./attachments.js";
 import { resultSchema, collectSources, groundedItems } from "./workflow-results.js";
 import { runWatchTool, watchTriggers } from "./watches.js";
 import { runHabitReply } from "./habits/nudges.js";
@@ -75,6 +78,13 @@ const nativeTools = new Map<string, (context: NativeToolContext) => Promise<void
   ["cooper_create_mate", handleCreateMate],
   ["cooper_create_group", handleCreateGroup],
   ["cooper_ship_code", handleShipCode],
+  ["cooper_project_create", handleProjectCreate],
+  ["cooper_project_list", handleProjectList],
+  ["cooper_project_code", handleProjectCode],
+  ["cooper_project_preview", handleProjectPreview],
+  ["cooper_project_publish", handleProjectPublish],
+  ["preview_snapshot", handlePreviewBrowser],
+  ["preview_act", handlePreviewBrowser],
   ["computer_use", handleComputerUse],
   ["cooper_make_deck", handleMakeDeck],
   ["cooper_edit_deck", handleMakeDeck],
@@ -259,6 +269,83 @@ async function handleShipCode({ run, events, call, args }: NativeToolContext) {
       });
     run.messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
   }
+}
+
+async function handleProjectCreate({ run, call, args }: NativeToolContext) {
+  const result = await createProject(run.userId, args).catch(() => ({ error: "The project couldn’t be created. Try again in a moment." }));
+  run.messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
+}
+
+async function handleProjectList({ run, call }: NativeToolContext) {
+  const projects = await listProjects(run.userId).catch(() => null);
+  run.messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(projects ? { projects } : { error: "The projects couldn’t be read right now." }) });
+}
+
+async function handleProjectCode({ run, events, call, args }: NativeToolContext) {
+  events.activity(activityLabel("cooper_project_code"));
+  const result = await startProjectRun(run.userId, run.execution?.chatId ?? null, args).catch(() => ({
+    error: "The computer couldn’t start. Try again in a moment.",
+  }));
+  if ("card" in result && result.card) {
+    events.card(`code_${result.runId}`, result.card);
+    run.messages.push({
+      role: "tool",
+      tool_call_id: call.id,
+      content: JSON.stringify({
+        started: true,
+        project: result.project.name,
+        runId: result.runId,
+        next: "The work continues in the background and is saved to the project when it's done. Tell the user in one short sentence; don't describe steps.",
+      }),
+    });
+  } else {
+    run.messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
+  }
+}
+
+async function handleProjectPreview({ run, events, call, args }: NativeToolContext) {
+  events.activity(activityLabel("cooper_project_preview"));
+  const result = await startPreview(run.userId, args, { wait: true }).catch(() => ({ error: "The app couldn’t start. Try again in a moment." }));
+  const content =
+    "preview" in result && result.preview.status === "live" && result.preview.place === "device"
+      ? { live: true, project: result.project, place: "their computer", link: result.preview.link, next: "It's open in a Mates window on their computer. Tell them in one short sentence; the link works only on that computer." }
+      : "preview" in result && result.preview.status === "live"
+        ? { live: true, project: result.project, link: result.preview.link, until: result.preview.endsAt, next: "Give the user the link as a markdown link. It's private to them and works for 30 minutes." }
+        : "preview" in result
+          ? { live: false, project: result.project, status: result.preview.status, error: result.preview.error }
+          : result;
+  run.messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(content) });
+}
+
+async function handleProjectPublish({ run, events, call, args }: NativeToolContext) {
+  events.activity(activityLabel("cooper_project_publish"));
+  const project = await findProject(run.userId, String(args.project ?? ""));
+  if (!project) {
+    run.messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ error: "Which project? Use cooper_project_list to find it." }) });
+    return;
+  }
+  const name = typeof args.name === "string" && args.name.trim() ? args.name : undefined;
+  const result = await publishSite(run.userId, project.id, { name, chatId: run.execution?.chatId ?? null }).catch(() => ({ error: "Publishing couldn’t start. Try again in a moment." }));
+  run.messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(publishAnswer(project.name, result)) });
+}
+
+async function handlePreviewBrowser({ run, events, turnState, call, args }: NativeToolContext) {
+  events.activity(activityLabel(call.function.name));
+  const result = await browse(run.userId, args).catch(() => ({ error: "The browser couldn’t reach the app. Try again in a moment." }));
+  if ("error" in result) {
+    run.messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
+    return;
+  }
+  // A screenshot reaches the mate the way an opened attachment does: in the next message.
+  let shown = false;
+  if (result.screenshot) {
+    const id = await attachmentToChat(run.userId, run.execution?.chatId ?? null, { name: "app-screenshot.png", contentType: "image/png", bytes: result.screenshot }).catch(() => null);
+    if (id) {
+      turnState.viewed.push(id);
+      shown = true;
+    }
+  }
+  run.messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(shown ? { ...result.answer, screenshot: "The screenshot follows in the next message." } : result.answer) });
 }
 
 async function handleComputerUse({ run, events, call, args }: NativeToolContext) {
@@ -853,14 +940,19 @@ async function handleShowResults({ run, events, call, args }: NativeToolContext)
       kind: "results",
       phase: "done",
       label: scopes.length ? `${app?.name ?? data.toolkit} results` : data.title,
-      detail: scopes.length ? lookupResultCopy[lookupResultState(scopes)] : data.summary,
+      detail: items.length
+        ? data.summary
+        : scopes.length
+          ? lookupResultCopy[lookupResultState(scopes)]
+          : data.summary,
       ...(scopes.length ? { lookupScopes: scopes } : {}),
       toolkit: data.toolkit,
       name: app?.name,
       logo: app?.logo,
       items,
-      followUps: data.followUps,
+      ...(data.followUps?.length ? { followUps: data.followUps } : {}),
     });
+
     run.messages.push({
       role: "tool",
       tool_call_id: call.id,

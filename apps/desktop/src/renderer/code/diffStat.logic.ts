@@ -1,19 +1,13 @@
-export type FileStat = { path: string; additions: number; deletions: number };
+import type { FileStat } from "@muse-clone/code-core/timeline";
+
+export { patchFileStat, patchStat, type FileStat } from "@muse-clone/code-core/timeline";
 
 export type TreeNode =
   | { kind: "dir"; name: string; path: string; additions: number; deletions: number; children: TreeNode[] }
   | { kind: "file"; name: string; path: string; additions: number; deletions: number };
 
-export function patchStat(path: string, patch: string): FileStat {
-  let additions = 0;
-  let deletions = 0;
-  for (const line of patch.split("\n")) {
-    if (line.startsWith("+++") || line.startsWith("---")) continue;
-    if (line.startsWith("+")) additions++;
-    else if (line.startsWith("-")) deletions++;
-  }
-  return { path, additions, deletions };
-}
+/** Long output is kept as its tail, marked with this (code-core's `outputTail`): such a diff is cut. */
+const CUT = "…";
 
 export function totalStat(files: FileStat[]): { additions: number; deletions: number } {
   return files.reduce((sum, file) => ({ additions: sum.additions + file.additions, deletions: sum.deletions + file.deletions }), { additions: 0, deletions: 0 });
@@ -63,3 +57,13 @@ export function fileTree(files: FileStat[]): TreeNode[] {
 
   return build(root, "");
 }
+
+/**
+ * A diff the diff view can draw, or null: none when it's empty, cut short, or has no hunk. A diff
+ * of hunks alone gets its file's headers, which the view needs.
+ */
+export function displayPatch(path: string, patch: string): string | null {
+  if (!patch.trim() || patch.startsWith(CUT) || !/^@@ /m.test(patch)) return null;
+  return /^\+\+\+ /m.test(patch) ? patch : `--- a/${path}\n+++ b/${path}\n${patch}`;
+}
+

@@ -3,11 +3,16 @@ import { createClerkClient } from "@clerk/backend";
 import { and, eq, inArray } from "drizzle-orm";
 import { getDb } from "./db/client.js";
 import {
+  codeRunActivities,
+  codeSitePublishes,
+  codeSites,
   agentRuns,
   attachments,
   browserSessions,
   calls,
   chats,
+  codePreviews,
+  codeProjects,
   codeRuns,
   computerGoals,
   computers,
@@ -59,6 +64,8 @@ import {
   billingEvents,
 } from "./db/schema.js";
 import { deleteComputerFor } from "./computers.js";
+import { deleteProjectVolume } from "./computer.js";
+import { removeSiteHosting, siteHosting } from "./code-sites.js";
 import { deleteFriendRowsAbout } from "./friends.js";
 import { deleteRequestsTo } from "./mate-requests.js";
 import { getEnv } from "./env.js";
@@ -69,7 +76,12 @@ import { stopObserving } from "./habits/observers.js";
 
 // Delete children before their parents; unlisted child tables use ON DELETE CASCADE.
 export const ACCOUNT_TABLES = [
+  codeRunActivities,
   codeRuns,
+  codePreviews,
+  codeSitePublishes,
+  codeSites,
+  codeProjects,
   computerGoals,
   computers,
   pcActivity,
@@ -148,6 +160,11 @@ export async function deleteAccount(userId: string) {
   await deleteWatchTriggers(userId).catch(() => undefined);
   await stopObserving(userId).catch(() => undefined);
   await deleteComputerFor(userId);
+  // A project's files live on a volume of its own, and its published site on Vercel, outside the database.
+  for (const project of await getDb().select({ id: codeProjects.id }).from(codeProjects).where(eq(codeProjects.clerkUserId, userId))) {
+    await removeSiteHosting(await siteHosting(project.id));
+    await deleteProjectVolume(project.id);
+  }
   await deleteFriendRowsAbout(userId);
   await deleteRequestsTo(userId);
   const anonymous = `deleted_${randomUUID()}`;

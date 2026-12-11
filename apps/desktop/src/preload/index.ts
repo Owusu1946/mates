@@ -38,6 +38,30 @@ contextBridge.exposeInMainWorld("mates", {
     openSettings: () => ipcRenderer.send("mates:screen-settings"),
     glow: (request: unknown) => ipcRenderer.send("mates:screen-glow", request),
   },
+  // A project's running app in the side panel (main/code/AppPreview.ts).
+  appPreview: {
+    place: (projectId: string, bounds: unknown, visible: boolean) => ipcRenderer.send("mates:app-preview-place", projectId, bounds, visible),
+    dock: (projectId: string) => ipcRenderer.send("mates:app-preview-dock", projectId),
+    float: (projectId: string) => ipcRenderer.send("mates:app-preview-float", projectId),
+    leave: (projectId: string) => ipcRenderer.send("mates:app-preview-leave", projectId),
+    act: (projectId: string, action: string) => ipcRenderer.send("mates:app-preview-action", projectId, action),
+    stop: (projectId: string) => ipcRenderer.send("mates:app-preview-stop", projectId),
+    onOpen: (listener: (preview: unknown) => void) => {
+      const handler = (_event: unknown, preview: unknown) => listener(preview);
+      ipcRenderer.on("mates:app-preview-open", handler);
+      return () => ipcRenderer.off("mates:app-preview-open", handler);
+    },
+    onState: (listener: (state: unknown) => void) => {
+      const handler = (_event: unknown, state: unknown) => listener(state);
+      ipcRenderer.on("mates:app-preview-state", handler);
+      return () => ipcRenderer.off("mates:app-preview-state", handler);
+    },
+    onClosed: (listener: (projectId: unknown) => void) => {
+      const handler = (_event: unknown, projectId: unknown) => listener(projectId);
+      ipcRenderer.on("mates:app-preview-closed", handler);
+      return () => ipcRenderer.off("mates:app-preview-closed", handler);
+    },
+  },
   pages: {
     open: (url: string) => ipcRenderer.send("mates:page-open", url),
     place: (bounds: unknown, visible: boolean) => ipcRenderer.send("mates:page-bounds", bounds, visible),
@@ -61,6 +85,38 @@ contextBridge.exposeInMainWorld("mates", {
       return () => ipcRenderer.off("mates:pc-status", handler);
     },
     onTokenNeeded: (listener: () => void) => subscribe("mates:pc-token-needed", listener),
+  },
+  /** Repos linked to folders here, where mates can code (main/code/CodeHost.ts). */
+  code: {
+    repos: () => ipcRenderer.invoke("mates:code-repos"),
+    link: () => ipcRenderer.invoke("mates:code-repos-link"),
+    unlink: (repo: string) => ipcRenderer.invoke("mates:code-repos-unlink", repo),
+    folders: () => ipcRenderer.invoke("mates:code-folders"),
+    pickFolder: () => ipcRenderer.invoke("mates:code-folder-pick"),
+    addFolder: (folder: { projectId: string; name: string; path: string }) => ipcRenderer.invoke("mates:code-folder-add", folder),
+    removeFolder: (projectId: string) => ipcRenderer.invoke("mates:code-folder-remove", projectId),
+    folderInfo: (projectId: string) => ipcRenderer.invoke("mates:code-folder-info", projectId),
+    diff: (projectId: string, source: unknown) => ipcRenderer.invoke("mates:code-diff", projectId, source),
+    commits: (projectId: string) => ipcRenderer.invoke("mates:code-commits", projectId),
+  },
+  /** Your own terminals in a project folder on this computer (main/code/CodeHost.ts, host/terminals.ts). */
+  terminal: {
+    open: (projectId: string, id: string, size: { cols: number; rows: number }, label: string) => ipcRenderer.invoke("mates:terminal-open", projectId, id, size, label),
+    list: (projectId: string) => ipcRenderer.invoke("mates:terminal-list", projectId),
+    scripts: (projectId: string) => ipcRenderer.invoke("mates:terminal-scripts", projectId),
+    write: (id: string, data: string) => ipcRenderer.send("mates:terminal-input", id, data),
+    resize: (id: string, cols: number, rows: number) => ipcRenderer.send("mates:terminal-resize", id, cols, rows),
+    close: (id: string) => ipcRenderer.send("mates:terminal-close", id),
+    onData: (listener: (id: string, data: string) => void) => {
+      const handler = (_event: unknown, id: unknown, data: unknown) => typeof id === "string" && typeof data === "string" && listener(id, data);
+      ipcRenderer.on("mates:terminal-data", handler);
+      return () => ipcRenderer.off("mates:terminal-data", handler);
+    },
+    onExit: (listener: (id: string, code: number) => void) => {
+      const handler = (_event: unknown, id: unknown, code: unknown) => typeof id === "string" && listener(id, Number(code));
+      ipcRenderer.on("mates:terminal-exit", handler);
+      return () => ipcRenderer.off("mates:terminal-exit", handler);
+    },
   },
   setDesktopPrefs: (prefs: unknown) => ipcRenderer.send("mates:desktop-prefs", prefs),
   /** Native notifications (main/app/DesktopNotifications.ts) and the badge (main/app/DesktopBadge.ts). */

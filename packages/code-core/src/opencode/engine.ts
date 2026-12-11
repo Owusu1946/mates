@@ -10,6 +10,8 @@ export type OpencodeServer = {
   password: string;
   /** The workspace the coder works in. */
   directory: string;
+  /** Other names for it, such as its real path behind a mount, which the coder may report instead. */
+  aliases?: readonly string[];
 };
 
 /** Basic auth as opencode expects it: the user is always "opencode" (T3 Code's `createOpenCodeSdkClient`). */
@@ -48,7 +50,7 @@ export function opencodeEngine(server: OpencodeServer, model: { providerID: stri
   };
   const attach = (id: string) => {
     sessionId = id;
-    mapper = new OpencodeItemMapper(id);
+    mapper = new OpencodeItemMapper(id, [server.directory, ...(server.aliases ?? [])]);
   };
   const prompt = async (text: string, id = messageId()) => {
     await client.session.promptAsync({ sessionID: session(), messageID: id, model, parts: [{ type: "text", text }] });

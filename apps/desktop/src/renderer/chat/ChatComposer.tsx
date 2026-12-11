@@ -24,6 +24,10 @@ type ChatComposerProps = {
   onSend: (files: File[], picks: MentionPicks) => void | Promise<void>;
   onStop: () => void;
   footer?: ReactNode;
+  /** Pickers in the box's own bottom row, before send (T3 Code's model and permissions controls). */
+  controls?: ReactNode;
+  /** A tray tucked under the box, part of it (T3 Code's context strip: checkout and branch). */
+  tray?: ReactNode;
   disabled?: boolean;
   attachments?: boolean;
   voice?: { onSend: (text: string, files: File[], picks: MentionPicks) => void | Promise<void> };
@@ -31,7 +35,7 @@ type ChatComposerProps = {
   mentions?: MentionLookups & { choicesFor: (query: string, picks: MentionPicks) => MentionChoice[]; hint?: string };
 };
 
-export const ChatComposer = memo(function ChatComposer({ ref, draft, placeholder, busy, onDraft, onSend, onStop, footer, disabled = false, attachments: canAttach = false, voice, replyingTo, mentions }: ChatComposerProps) {
+export const ChatComposer = memo(function ChatComposer({ ref, draft, placeholder, busy, onDraft, onSend, onStop, footer, controls, tray, disabled = false, attachments: canAttach = false, voice, replyingTo, mentions }: ChatComposerProps) {
   const [files, setFiles] = useState<Attachment[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const sending = useRef(false);
@@ -318,6 +322,7 @@ export const ChatComposer = memo(function ChatComposer({ ref, draft, placeholder
                   />
                 </>
               )}
+              {controls && <div className="flex min-w-0 items-center gap-1">{controls}</div>}
               {notice && (
                 <span role="status" className="animate-fade min-w-0 truncate px-1 text-xs text-ink-soft">
                   {notice}
@@ -355,6 +360,7 @@ export const ChatComposer = memo(function ChatComposer({ ref, draft, placeholder
           </div>
         )}
       </div>
+      {tray && <div className="pointer-events-auto mx-4 -mt-px flex h-9 min-w-0 items-center gap-1 rounded-b-xl border border-t-0 border-line bg-canvas px-2">{tray}</div>}
       {footer && <div className="pointer-events-auto mt-1.5 w-fit max-w-full px-1">{footer}</div>}
     </div>
   );

@@ -19,6 +19,11 @@ asar: true
 asarUnpack:
   - node_modules/@trycua/**
   - node_modules/@ubjs/**
+  # The coder for runs on this computer (src/main/code/CodeHost.ts): a binary can't run from inside the asar.
+  - node_modules/opencode-*/**
+  # Your own terminals (src/main/code/host/terminals.ts): node-pty's native addon and, on Windows,
+  # its conpty.dll and OpenConsole.exe must be real files on disk.
+  - node_modules/node-pty/**
 
 # mates:// opens the app: Apple and Google sign-in come back on mates://app/ (src/main/app/DesktopScheme.logic.ts).
 # Registers the scheme on macOS (Info.plist) and Linux (.desktop MimeType); Windows registers it at runtime.

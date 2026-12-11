@@ -1,4 +1,5 @@
 import type { WorkflowCard } from "@expojet/api-contract";
+import { runningActivityLabel } from "./activity-model.ts";
 
 type RunStatus = NonNullable<WorkflowCard["activityStatus"]>;
 const labels: Record<RunStatus, string> = { queued: "Queued", running: "Working on your request", waiting: "Waiting for your input", completed: "Completed", failed: "Couldn’t finish", cancelled: "Stopped" };
@@ -15,15 +16,17 @@ export function activitySnapshot(content: Record<string, unknown>[], status: Run
   const normalize = (card: WorkflowCard): WorkflowCard => {
     const { finishedAt: _end, ...previous } = card;
     const finishedAt = card.finishedAt ?? info.updatedAt;
+    const stepState = status === "completed" ? "done" : status === "failed" ? "error" : status === "cancelled" ? "cancelled" : status === "waiting" || status === "queued" ? "waiting" : "running";
+    const activity: WorkflowCard["activity"] = card.activity?.map(step => step.state !== "running" && step.state !== "waiting" ? step : {
+      ...step, state: stepState,
+    });
     return {
       ...previous, activityStatus: status,
       phase: active ? "running" : status === "completed" ? "done" : status === "waiting" ? "waiting" : "error",
-      label: status === "running" && card.activity?.length ? card.label : labels[status],
+      label: status === "running" ? runningActivityLabel({ ...card, activity }) ?? labels.running : labels[status],
       startedAt: card.startedAt ?? info.createdAt,
       ...(!active && finishedAt ? { finishedAt } : {}),
-      ...(card.activity ? { activity: card.activity.map(step => step.state !== "running" && step.state !== "waiting" ? step : {
-        ...step, state: status === "completed" ? "done" : status === "failed" ? "error" : status === "cancelled" ? "cancelled" : status === "waiting" || status === "queued" ? "waiting" : "running",
-      }) } : {}),
+      ...(activity ? { activity } : {}),
     };
   };
   const result = content.filter(part => !isFallback(part)).map(part => {
@@ -34,7 +37,7 @@ export function activitySnapshot(content: Record<string, unknown>[], status: Run
     return part;
   });
   if (!result.some(part => part.type === "tool-call" && (part.result as WorkflowCard | undefined)?.kind === "step" && (part.result as WorkflowCard).activityStatus === status)) {
-    result.unshift({ type: "tool-call", toolCallId: rootId, toolName: "cooper_workflow", args: {}, argsText: "{}", result: normalize({ ...fallback, kind: "step", phase: "running", label: labels[status], ...(fallback?.activityStatus !== status ? { finishedAt: undefined } : {}) }) });
+    result.unshift({ type: "tool-call", toolCallId: rootId, toolName: "cooper_workflow", args: {}, argsText: "{}", result: normalize({ ...fallback, kind: "step", phase: "running", label: fallback?.label ?? labels[status], ...(fallback?.activityStatus !== status ? { finishedAt: undefined } : {}) }) });
   }
   return result;
 }

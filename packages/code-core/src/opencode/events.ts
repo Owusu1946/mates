@@ -44,9 +44,12 @@ export class OpencodeItemMapper {
   private readonly open = new Map<string, CodeItem>();
 
   private readonly sessionId: string;
+  /** The run's folder, by each of its names: changed files are named relative to it. */
+  private readonly roots: readonly string[];
 
-  constructor(sessionId: string) {
+  constructor(sessionId: string, roots: readonly string[] = []) {
     this.sessionId = sessionId;
+    this.roots = roots;
   }
 
   /** Call before each prompt you send: rows after it belong to the new turn. */
@@ -112,9 +115,12 @@ export class OpencodeItemMapper {
             startedAt: iso(state.status === "pending" ? undefined : state.time.start),
             completedAt: iso(state.status === "completed" || state.status === "error" ? state.time.end : undefined),
           };
-          const output = state.status === "completed" ? state.output : state.status === "error" ? state.error : undefined;
+          // A running shell command streams what it has printed so far as metadata.output (opencode's
+          // shell tool, a rolling tail), so its output shows while it runs, not only when it's done.
+          const streamed = state.status === "running" && typeof state.metadata?.output === "string" ? state.metadata.output : undefined;
+          const output = state.status === "completed" ? state.output : state.status === "error" ? state.error : streamed;
           const metadata = state.status === "completed" ? state.metadata : undefined;
-          return { items: [toolItem(base, { name: part.tool, input: state.input, output, metadata })] };
+          return { items: [toolItem(base, { name: part.tool, input: state.input, output, metadata }, this.roots)] };
         }
         return { items: [] };
       }

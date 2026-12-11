@@ -1,10 +1,11 @@
 import { createHmac, randomUUID } from "node:crypto";
-import { opencodeEngine, opencodeServeArgs, type CodeItem, type Engine, type Settled } from "@muse-clone/code-core";
+import { activityFor, opencodeEngine, opencodeServeArgs, requestItem, type CodeItem, type Engine, type PermissionMode, type Settled } from "@muse-clone/code-core";
 import { and, asc, eq, gt, sql } from "drizzle-orm";
-import { CODER_PORT, WORKDIR, type Computer } from "./computer.js";
+import { CODER_PORT, type Computer } from "./computer.js";
 import { getDb } from "./db/client.js";
 import { codeRunItems, codeRuns } from "./db/schema.js";
 import { CODE_MODEL } from "./models.js";
+import { syncRunActivitySoon } from "./code-activity.js";
 
 /**
  * The coder, live: `opencode serve` in the run's sandbox, driven through the engine boundary in
@@ -19,8 +20,13 @@ const QUIET_MS = 15 * 60_000;
 /** Rows are written at most this often, so a fast coder isn't a database write per token. */
 const WRITE_EVERY_MS = 500;
 
-/** A failure whose message is safe to show the user as-is. */
-export class CoderFailure extends Error {}
+/** A failure whose message is safe to show the user as-is: the reason, as a sentence. */
+export class CoderFailure extends Error {
+  constructor(reason: string) {
+    const text = reason.trim();
+    super(/[.!?…]$/.test(text) ? text : `${text}.`);
+  }
+}
 
 /**
  * The coder's server password, from the run id and a server secret. Never stored: the worker and
@@ -32,31 +38,7 @@ export function enginePassword(runId: string) {
   return createHmac("sha256", secret).update(`code-engine:${runId}`).digest("base64url");
 }
 
-const engineFor = (url: string, runId: string) => opencodeEngine({ baseUrl: url, password: enginePassword(runId), directory: WORKDIR }, { providerID: "openrouter", modelID: CODE_MODEL });
-
-/** A path as the repo sees it: the coder reports them from the sandbox's root. */
-const inRepo = (path: string) => (path.startsWith(`${WORKDIR}/`) ? path.slice(WORKDIR.length + 1) : path);
-
-/** One line for the run's card, which still shows a short activity list (phones before the timeline). */
-export function activityFor(item: CodeItem): string | null {
-  if (item.status !== "running" && item.status !== "waiting") return null;
-  switch (item.type) {
-    case "command_execution":
-      return `Running ${item.input.split("\n")[0]!.slice(0, 120)}`;
-    case "file_change":
-      return `Editing ${inRepo(item.fileName)}`;
-    case "file_search":
-      return item.pattern ? `Searching for ${item.pattern.slice(0, 80)}` : "Searching the code";
-    case "web_search":
-      return "Looking something up";
-    case "approval":
-      return "Waiting for your OK";
-    case "dynamic_tool":
-      return item.toolName === "read" && item.title?.startsWith("Read ") ? `Reading ${inRepo(item.title.slice(5))}` : item.title;
-    default:
-      return null;
-  }
-}
+const engineFor = (url: string, runId: string, directory: string, aliases: string[] = []) => opencodeEngine({ baseUrl: url, password: enginePassword(runId), directory, aliases }, { providerID: "openrouter", modelID: CODE_MODEL });
 
 /**
  * A row's place in the timeline: milliseconds since the run was created, when it first appeared.
@@ -89,7 +71,7 @@ export function itemWriter(runId: string, createdAt: Date, write = writeItems) {
   };
 }
 
-async function writeItems(runId: string, rows: { item: CodeItem; seq: number }[]) {
+export async function writeItems(runId: string, rows: { item: CodeItem; seq: number }[]) {
   await getDb()
     .insert(codeRunItems)
     .values(rows.map(({ item, seq }) => ({ runId, itemId: item.id, seq, turn: item.turn, type: item.type, status: item.status, item })))
@@ -97,6 +79,16 @@ async function writeItems(runId: string, rows: { item: CodeItem; seq: number }[]
       target: [codeRunItems.runId, codeRunItems.itemId],
       set: { status: sql`excluded.status`, item: sql`excluded.item`, updatedAt: sql`now()` },
     });
+  // The step under way, or a question for you, is what a build's Live Activity says next.
+  syncRunActivitySoon(runId);
+}
+
+/**
+ * What you asked for, first in the run's timeline the moment the run is made, so the run view
+ * is never blank while the computer starts. The coder writes the same row later; it keeps its place.
+ */
+export async function writeRequest(run: Pick<typeof codeRuns.$inferSelect, "id" | "task" | "createdAt">) {
+  await writeItems(run.id, [{ item: requestItem(run.task, run.createdAt), seq: 0 }]);
 }
 
 export type Coder = {
@@ -116,7 +108,7 @@ export type Inbox = {
 };
 
 export type CoderInput = {
-  run: { id: string; createdAt: Date; task: string };
+  run: { id: string; createdAt: Date; task: string; permissionMode: PermissionMode };
   /** The run's capped OpenRouter key; it lives only in the coder's process environment. */
   key: string;
   log: { add(text: string): void };
@@ -142,15 +134,18 @@ export async function startCoder(computer: Computer, input: CoderInput): Promise
     env: { OPENROUTER_API_KEY: input.key, OPENCODE_SERVER_PASSWORD: password, OPENCODE_CONFIG_CONTENT: config },
     secrets: [input.key, password],
   });
-  if (started.code !== 0) throw new CoderFailure("The coder couldn’t start. Nothing was pushed.");
+  if (started.code !== 0) throw new CoderFailure("The coder couldn’t start.");
   const url = await computer.tunnel(CODER_PORT);
-  const engine = engineFor(url, run.id);
+  // A project's folder is a mounted volume: the coder may report files by the real path behind it.
+  const real = (await computer.run(`realpath ${JSON.stringify(computer.workdir)}`).catch(() => null))?.output.trim();
+  const engine = engineFor(url, run.id, computer.workdir, real && real !== computer.workdir && real.startsWith("/") ? [real] : []);
   await engine.ready(60_000).catch(async () => {
     const log = (await computer.readFile("/work/opencode.log"))?.trim().split("\n").at(-1)?.slice(0, 200);
-    throw new CoderFailure(`The coder couldn’t start${log ? `: ${log}` : "."} Nothing was pushed.`);
+    throw new CoderFailure(`The coder couldn’t start${log ? `: ${log}` : ""}`);
   });
-  // Headless runs in the cloud: the sandbox is the boundary, so the coder doesn't ask (as before).
-  const sessionId = await engine.openSession({ title: run.task.slice(0, 80), permissionMode: "full-access" });
+  // The run's own mode: full access unless you chose to be asked (runs a mate starts keep full
+  // access, since the sandbox is the boundary and nobody may be there to answer).
+  const sessionId = await engine.openSession({ title: run.task.slice(0, 80), permissionMode: run.permissionMode });
   await input.onLive(url, sessionId);
   return driveCoder(engine, { log: input.log, inbox: dbInbox(run.id) }, items);
 }
@@ -217,8 +212,8 @@ export async function driveCoder(engine: Engine, input: DriveInput, items: Pick<
       try {
         const result = await settled;
         await items.flush();
-        if (result.status === "failed") throw new CoderFailure(`${result.error ?? "The coder stopped."} Nothing was pushed.`);
-        if (result.status === "interrupted") throw new CoderFailure("The coder was stopped. Nothing was pushed.");
+        if (result.status === "failed") throw new CoderFailure(result.error ?? "The coder stopped.");
+        if (result.status === "interrupted") throw new CoderFailure("The coder was stopped.");
         return [...said.values()].join("\n");
       } finally {
         clearInterval(watchdog);
@@ -270,9 +265,9 @@ export async function sendCodeMessage(run: Pick<typeof codeRuns.$inferSelect, "i
 }
 
 /** The live coder of a run, or null when it isn't running any more. */
-export function liveEngine(run: Pick<typeof codeRuns.$inferSelect, "id" | "engineUrl" | "engineSession">) {
+export function liveEngine(run: Pick<typeof codeRuns.$inferSelect, "id" | "engineUrl" | "engineSession">, workdir: string) {
   if (!run.engineUrl || !run.engineSession) return null;
-  const engine = engineFor(run.engineUrl, run.id);
+  const engine = engineFor(run.engineUrl, run.id, workdir);
   engine.attachSession(run.engineSession);
   return engine;
 }

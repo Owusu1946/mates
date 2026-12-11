@@ -1,7 +1,6 @@
 import { Icon } from "../components/ui/Icon.tsx";
-import type { RunStatus } from "../code/runPlayer.logic.ts";
-import { REPOS, type Chat, type Mate } from "../data/sampleCrew.ts";
-import type { Run } from "../data/sampleRuns.ts";
+import type { CodePlace, RunRow } from "../code/runItems.ts";
+import type { Chat, Mate } from "../data/sampleCrew.ts";
 import { jumpNumber, sameSelection, type Selection } from "./Sidebar.logic.ts";
 import { ChatRow } from "./ChatRow.tsx";
 import { GroupFace } from "./GroupFace.tsx";
@@ -15,12 +14,15 @@ import { ProfileMenu } from "./ProfileMenu.tsx";
 import { RepoRow } from "./RepoRow.tsx";
 import { SidebarSection } from "./SidebarSection.tsx";
 
+const RUNS_SHOWN = 5;
+
 type SidebarProps = {
   you: string;
   chats: Chat[];
   mates: Record<string, Mate>;
   unread: Record<string, boolean>;
-  runs: { run: Run; status: RunStatus }[];
+  places: CodePlace[];
+  runs: RunRow[];
   showProjects: boolean;
   selection: Selection;
   jumpTargets: Selection[];
@@ -37,6 +39,7 @@ export function Sidebar({
   chats,
   mates,
   unread,
+  places,
   runs,
   showProjects,
   selection,
@@ -56,7 +59,8 @@ export function Sidebar({
   const earlier = chats.filter((chat) => chat.kind === "thread" && !pins.includes(chat.id));
   const groupMates = (chat: Chat) => chat.mateIds.flatMap((id) => (mates[id] ? [mates[id]] : []));
   const pinFor = (chat: Chat) => ({ full, onToggle: () => togglePinned(chat.id) });
-  const repos = REPOS.map((repo) => ({ repo, runs: runs.filter(({ run }) => run.repoId === repo.id) }));
+  // Each place with its latest few runs, newest first; the rest are on its page.
+  const repos = places.map((repo) => ({ repo, runs: runs.filter((run) => run.placeId === repo.id).slice(0, RUNS_SHOWN) }));
   const isSelected = (row: Selection) => sameSelection(selection, row);
   const jump = (row: Selection) => (showJumpHints ? jumpNumber(jumpTargets, row) : null);
 

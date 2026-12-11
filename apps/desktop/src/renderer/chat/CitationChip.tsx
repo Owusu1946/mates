@@ -1,6 +1,8 @@
 import { use, type MouseEvent, type ReactNode } from "react";
+import { Icon } from "../components/ui/Icon.tsx";
 import { Tooltip } from "../components/ui/Tooltip.tsx";
 import type { Source } from "../data/sampleCrew.ts";
+import { localAppPort } from "./appLink.logic.ts";
 import { Favicon } from "./Favicon.tsx";
 import { OpenPageContext } from "./openPage.ts";
 
@@ -45,6 +47,16 @@ export function CitationChip({ source, href }: { source: Source; href: string })
 }
 
 export function ExternalLink({ href, children }: { href: string | undefined; children: ReactNode }) {
+  // An app on this computer opens in the preview panel (main/code/AppPreview.ts): it reads as the app.
+  const port = localAppPort(href);
+  if (port)
+    return (
+      <a href={href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-md bg-soft px-1.5 py-px align-baseline text-xs font-medium text-ink no-underline transition-colors hover:bg-hover-fill">
+        <Icon name="play" size={11} className="text-brand" />
+        Open the app
+        <span className="font-mono font-normal text-ink-soft">:{port}</span>
+      </a>
+    );
   let host = "";
   try {
     const url = new URL(href ?? "");

@@ -1,0 +1,1 @@
+ALTER TABLE "code_site_publishes" ADD COLUMN "chat_id" text;

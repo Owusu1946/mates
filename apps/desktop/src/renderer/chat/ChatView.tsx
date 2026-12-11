@@ -1,7 +1,8 @@
 import type { ComposerEditorHandle } from "./ComposerEditor.tsx";
-import type { Dispatch, ReactNode, Ref } from "react";
+import { useMemo, type Dispatch, type ReactNode, type Ref } from "react";
 import { RightPanel } from "../code/RightPanel.tsx";
 import { PanelBoundary } from "../components/PanelBoundary.tsx";
+import { latestRunMessages, RunLinesContext } from "./runLines.logic.ts";
 import type { Chat, Mate, Message } from "../data/sampleCrew.ts";
 import type { ChatAction, ChatFlow } from "./chatFlow.logic.ts";
 import { ChatComposer } from "./ChatComposer.tsx";
@@ -37,13 +38,16 @@ type ChatViewProps = {
   quiet: boolean;
   side: SidePanel;
   sidePanel: ReactNode;
+  /** The side panel covers the chat (T3 Code's maximized panel); only some panels offer it. */
+  sideMaximized?: boolean;
+  onSideMaximize?: () => void;
   inCall: boolean;
   computerBusy: boolean;
   onSide: (side: SidePanel) => void;
   onEdit: () => void;
 };
 
-export function ChatView({ chat, mates, timelineMates, flow, dispatch, composerRef, quiet, side, sidePanel, inCall, computerBusy, onSide, onEdit }: ChatViewProps) {
+export function ChatView({ chat, mates, timelineMates, flow, dispatch, composerRef, quiet, side, sidePanel, sideMaximized = false, onSideMaximize, inCall, computerBusy, onSide, onEdit }: ChatViewProps) {
   const compact = useCompactLayout();
   const lead = mates[chat.leadId]!;
   const thread = useThread(chat.id, chat.leadId);
@@ -68,6 +72,7 @@ export function ChatView({ chat, mates, timelineMates, flow, dispatch, composerR
   });
   const messages = stableRows(chat.id, [...fromApi, ...(flow.messages[chat.id] ?? [])]);
   const busy = messages.some((message) => message.live);
+  const runLines = useMemo(() => latestRunMessages(messages), [messages]);
   const replying = flow.replying[chat.id];
   const nameOf = (author: string) => (author === "me" ? "You" : (mates[author]?.name ?? ""));
   const apps = useAppList("", true).apps;
@@ -118,7 +123,7 @@ export function ChatView({ chat, mates, timelineMates, flow, dispatch, composerR
   const editMessage = (message: Message, text: string) => void actions.edit(sourceOf(message), text.trim());
   return (
     <div data-run-row className="flex h-full min-w-0 animate-fade">
-      <div className="chat-column relative flex min-w-0 flex-1 flex-col" data-has-pins={pinnedOf(messages).length > 0} inert={compact && side !== null}>
+      <div className="chat-column relative flex min-w-0 flex-1 flex-col data-[covered]:hidden" data-has-pins={pinnedOf(messages).length > 0} inert={compact && side !== null} data-covered={(side !== null && sideMaximized) || undefined}>
         <div className="chat-header-overlay pointer-events-none absolute inset-x-0 top-0 z-20">
           <div aria-hidden="true" className="chat-header-blur pointer-events-none absolute inset-x-0 top-0 -bottom-4">
             {[2, 4, 8, 16].map((blur, index) => (
@@ -149,6 +154,7 @@ export function ChatView({ chat, mates, timelineMates, flow, dispatch, composerR
           dispatch({ type: "draft", chatId: chat.id, text: `${quote}${draft}` });
           focusComposer();
         }}>
+        <RunLinesContext value={runLines}>
         <MessagesTimeline
           chatId={chat.id}
           messages={messages}
@@ -182,11 +188,19 @@ export function ChatView({ chat, mates, timelineMates, flow, dispatch, composerR
             />
           )}
         />
+        </RunLinesContext>
         </AppQuoteContext>
         </AppSendContext>
         </ComposeContext>
       </div>
-      <RightPanel open={side !== null} tabs={side === "call" ? [{ id: "call", label: "Call", icon: "phone" }] : side === "page" ? [{ id: "page", label: "Page", icon: "globe" }] : side === "app" ? [{ id: "app", label: "Page", icon: "grid" }] : [{ id: "computer", label: "Computer", icon: "monitor" }]} active={side ?? "computer"} onClose={() => onSide(null)}>
+      <RightPanel
+        open={side !== null}
+        tabs={side === "call" ? [{ id: "call", label: "Call", icon: "phone" }] : side === "page" ? [{ id: "page", label: "Page", icon: "globe" }] : side === "app" ? [{ id: "app", label: "Page", icon: "grid" }] : side === "preview" ? [{ id: "preview", label: "App", icon: "play" }] : [{ id: "computer", label: "Computer", icon: "monitor" }]}
+        active={side ?? "computer"}
+        onClose={() => onSide(null)}
+        maximized={side !== null && sideMaximized}
+        onMaximize={onSideMaximize}
+      >
         <PanelBoundary key={side ?? "none"}>{sidePanel}</PanelBoundary>
       </RightPanel>
     </div>

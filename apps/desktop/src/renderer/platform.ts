@@ -8,6 +8,8 @@ const native = (): Window["mates"] | undefined => window.mates;
 export const platform = {
   get kind() { return native() ? "desktop" as const : "browser" as const; },
   get os() { return native()?.platform ?? "web"; },
+  get code() { return native()?.code; },
+  get terminal() { return native()?.terminal; },
   get isDesktop() { return Boolean(native()); },
   get usesMetaKey() { return native()?.platform === "darwin" || (!native() && /Mac|iPhone|iPad/.test(navigator.platform)); },
   get hasNativePages() { return Boolean(native()); },

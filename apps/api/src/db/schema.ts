@@ -17,7 +17,7 @@ import {
   real,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
-import type { CodeItem } from "@muse-clone/code-core";
+import type { CodeCheck, CodeItem, CodeNote } from "@muse-clone/code-core";
 import type { DeckMeta, Slide, Source, ThemeInput } from "@muse-clone/decks";
 import type { AppAppUse, AppUse, PageDoc, PageKind } from "@muse-clone/pages";
 import type { PlanId } from "../usage/plans.js";
@@ -603,17 +603,79 @@ export const githubInstallations = pgTable("github_installations", {
 }, (t) => [index("github_installations_user_idx").on(t.clerkUserId)]);
 
 export type CodeRunStatus = "queued" | "cloning" | "coding" | "checking" | "pushing" | "done" | "failed" | "cancelled";
-export type CodeCheck = { name: string; command: string; passed: boolean; output: string };
+export type { CodeCheck, CodeNote };
 export type CodeActivity = { at: string; text: string };
-export type CodeNote = { kind: "already_failing" | "still_failing" | "warning" | "install_failed" | "out_of_time"; text: string };
+
+export type CodeProjectSource = "template" | "blank";
+
+/**
+ * Something a mate codes in that isn't one of your GitHub repos: a project started from a template
+ * (T3 Code's projects, `t3_project_create`). In the cloud its files live on a Modal volume of its own.
+ */
+export const codeProjects = pgTable("code_projects", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  clerkUserId: text("clerk_user_id").notNull(),
+  name: text("name").notNull(),
+  /** Folder and package name, from the name (T3 Code's `folderWords`). */
+  slug: text("slug").notNull(),
+  /** A template id from @muse-clone/code-templates; "blank" is T3 Code's README-and-icon start. */
+  template: text("template").notNull(),
+  /** Laid down by the first run, which needs a computer anyway. */
+  scaffolded: boolean("scaffolded").notNull().default(false),
+  /**
+   * A folder on one of your computers (T3 Code's project with a `workspaceRoot`): its runs happen
+   * there, in the folder itself. Null for a project in the cloud. Only that computer knows the path.
+   */
+  deviceId: uuid("device_id"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [index("code_projects_user_idx").on(t.clerkUserId, t.updatedAt)]);
+
+export type CodePreviewStatus = "starting" | "live" | "stopped" | "failed";
+
+/**
+ * A project's app, running in a sandbox of its own so you can open it (T3 Code runs a project
+ * script beside the thread). Ends when you stop it or at its time limit; its minutes are billed then.
+ */
+export const codePreviews = pgTable("code_previews", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  clerkUserId: text("clerk_user_id").notNull(),
+  projectId: uuid("project_id").notNull().references(() => codeProjects.id, { onDelete: "cascade" }),
+  status: text("status").$type<CodePreviewStatus>().notNull().default("starting"),
+  sandboxId: text("sandbox_id"),
+  /** The sandbox's public address; opened only with the preview's ticket. */
+  url: text("url"),
+  /** The project script that runs the app (`.mates/project.json`). */
+  script: text("script"),
+  error: text("error"),
+  startedAt: timestamp("started_at", { withTimezone: true }).defaultNow().notNull(),
+  endsAt: timestamp("ends_at", { withTimezone: true }).notNull(),
+  stoppedAt: timestamp("stopped_at", { withTimezone: true }),
+}, (t) => [
+  index("code_previews_user_idx").on(t.clerkUserId, t.startedAt),
+  // One running app per project: opening it again reuses it.
+  uniqueIndex("code_previews_active_project_idx").on(t.projectId).where(sql`status IN ('starting','live')`),
+]);
 
 export const codeRuns = pgTable("code_runs", {
   id: uuid("id").defaultRandom().primaryKey(),
   clerkUserId: text("clerk_user_id").notNull(),
   chatId: text("chat_id").references(() => chats.id, { onDelete: "set null" }),
   messageId: text("message_id"),
-  installationId: bigint("installation_id", { mode: "number" }).notNull(),
+  /** The GitHub App installation; null for a project run. */
+  installationId: bigint("installation_id", { mode: "number" }),
+  /** What the run works in, as people read it: "owner/name" for a repo, the name for a project. */
   repo: text("repo").notNull(),
+  projectId: uuid("project_id").references(() => codeProjects.id, { onDelete: "cascade" }),
+  /** The computer the run happens on, when it's yours rather than the cloud (docs/desktop/coding.md, PR 4). */
+  deviceId: uuid("device_id"),
+  /** A cloud project run's commits before and after it, so it can be undone (code-undo.ts). */
+  startCommit: text("start_commit"),
+  endCommit: text("end_commit"),
+  /** When the run's changes were undone; it can't be undone twice. */
+  undoneAt: timestamp("undone_at", { withTimezone: true }),
+  /** How much the coder may do without asking (T3 Code's runtime modes); full access by default, as there. */
+  permissionMode: text("permission_mode").$type<"supervised" | "auto-accept-edits" | "full-access">().notNull().default("full-access"),
   baseBranch: text("base_branch").notNull(),
   branch: text("branch").notNull(),
   task: text("task").notNull(),
@@ -642,7 +704,9 @@ export const codeRuns = pgTable("code_runs", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [
   index("code_runs_user_idx").on(t.clerkUserId, t.createdAt),
-  uniqueIndex("code_runs_active_branch_idx").on(t.repo, t.branch).where(sql`status IN ('queued','cloning','coding','checking','pushing')`),
+  uniqueIndex("code_runs_active_branch_idx").on(t.repo, t.branch).where(sql`project_id IS NULL AND status IN ('queued','cloning','coding','checking','pushing')`),
+  // A project's files are one checkout: one run at a time.
+  uniqueIndex("code_runs_active_project_idx").on(t.projectId).where(sql`project_id IS NOT NULL AND status IN ('queued','cloning','coding','checking','pushing')`),
 ]);
 
 /**
@@ -665,6 +729,86 @@ export const codeRunItems = pgTable("code_run_items", {
   index("code_run_items_updated_idx").on(t.runId, t.updatedAt),
 ]);
 
+/**
+ * A run's Live Activity on someone's iPhone: the push token the phone gave for it, so the server
+ * can move its ring and words while the phone is locked (docs.expo.dev widgets, "Remote updates").
+ */
+export const codeRunActivities = pgTable("code_run_activities", {
+  runId: uuid("run_id").notNull().references(() => codeRuns.id, { onDelete: "cascade" }),
+  /** ActivityKit's id for the activity, from the phone. */
+  activityId: text("activity_id").notNull(),
+  clerkUserId: text("clerk_user_id").notNull(),
+  token: text("token").notNull(),
+  /** Which APNs answered for this token: a dev build's is the sandbox. Null until one has. */
+  apnsEnvironment: text("apns_environment").$type<"production" | "development">(),
+  /** What was last sent, to push only when something a person would notice has changed. */
+  lastTone: text("last_tone"),
+  lastText: text("last_text"),
+  lastPushedAt: timestamp("last_pushed_at", { withTimezone: true }),
+  endedAt: timestamp("ended_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [primaryKey({ columns: [t.runId, t.activityId] })]);
+
+/**
+ * A cloud project's files as of its last finished run (or undo): the list, and a zip of the source
+ * (no node_modules, build output or .git), so people can browse and download it without a computer
+ * being started. One per project, replaced each time (apps/api code-files.ts).
+ */
+export const codeProjectSnapshots = pgTable("code_project_snapshots", {
+  projectId: uuid("project_id").primaryKey().references(() => codeProjects.id, { onDelete: "cascade" }),
+  /** The run that left the files like this; null when taken on request. */
+  runId: uuid("run_id"),
+  commit: text("commit"),
+  files: jsonb("files").$type<{ path: string; size: number }[]>().notNull(),
+  /** Null when the zip was too big to keep: the list still is. */
+  archive: bytea("archive"),
+  archiveBytes: integer("archive_bytes").notNull().default(0),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export type CodeSiteStatus = "publishing" | "live" | "failed" | "unpublished";
+export type CodeSitePublishStatus = "building" | "live" | "failed";
+
+/**
+ * A cloud project's published site (code-sites.ts): its own Vercel project, at `<name>.askorin.app`.
+ * The name stays the project's after it's unpublished, so publishing again gets it back.
+ */
+export const codeSites = pgTable("code_sites", {
+  projectId: uuid("project_id").primaryKey().references(() => codeProjects.id, { onDelete: "cascade" }),
+  clerkUserId: text("clerk_user_id").notNull(),
+  /** The address's first part, chosen when it was first published. */
+  name: text("name").notNull(),
+  vercelProjectId: text("vercel_project_id"),
+  status: text("status").$type<CodeSiteStatus>().notNull(),
+  /** Where it's live; null until the first publish is. */
+  url: text("url"),
+  liveDeploymentId: text("live_deployment_id"),
+  publishedRunId: uuid("published_run_id"),
+  publishedCommit: text("published_commit"),
+  publishedAt: timestamp("published_at", { withTimezone: true }),
+  /** Your own address for it, e.g. bakerygh.com, once it's added. */
+  customDomain: text("custom_domain"),
+  domainVerified: boolean("domain_verified").notNull().default(false),
+  error: text("error"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+}, (t) => [uniqueIndex("code_sites_name_idx").on(t.name)]);
+
+/** Each time a site was published: what went live, from which run, and how it went. */
+export const codeSitePublishes = pgTable("code_site_publishes", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  projectId: uuid("project_id").notNull().references(() => codeProjects.id, { onDelete: "cascade" }),
+  clerkUserId: text("clerk_user_id").notNull(),
+  runId: uuid("run_id"),
+  commit: text("commit"),
+  /** The chat that asked for it (the mate's tool), told there when it's live or failed. */
+  chatId: text("chat_id"),
+  deploymentId: text("deployment_id"),
+  status: text("status").$type<CodeSitePublishStatus>().notNull(),
+  error: text("error"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  readyAt: timestamp("ready_at", { withTimezone: true }),
+}, (t) => [index("code_site_publishes_project_idx").on(t.projectId, t.createdAt), index("code_site_publishes_user_idx").on(t.clerkUserId, t.createdAt)]);
 
 export const codeCheckBaselines = pgTable("code_check_baselines", {
   repo: text("repo").notNull(),
@@ -1232,6 +1376,8 @@ export const pcDevices = pgTable("pc_devices", {
   notify: boolean("notify").notNull().default(true),
   activeAt: timestamp("active_at", { withTimezone: true }),
   secretHash: text("secret_hash"),
+  /** GitHub repos ("owner/name") you've linked to a folder on this computer, so mates code there. */
+  codeRepos: jsonb("code_repos").$type<string[]>().notNull().default([]),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 }, (t) => [index("pc_devices_user_idx").on(t.clerkUserId)]);
 

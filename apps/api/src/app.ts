@@ -2,7 +2,7 @@ import { verifyToken as verifyClerkToken } from "@clerk/backend";
 import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { getDb } from "./db/client.js";
 import { chats, delegations, deliveries, deviceTokens, findings, proactiveNotifications, profiles, type Profile } from "./db/schema.js";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import { createMiddleware } from "hono/factory";
 import { secureHeaders } from "hono/secure-headers";
@@ -52,8 +52,16 @@ import { runUndo } from "./undo.js";
 import { missionForChat, setMissionStatus } from "./missions.js";
 import { createGroup, createMate, deleteGroup, deleteMate, groupInputSchema, groupUpdateSchema, leaderSetupSchema, listMatesAndGroups, MateError, mateInputSchema, mateUpdateSchema, setupLeader, updateGroup, updateMate } from "./mates.js";
 import { deleteAccount } from "./account.js";
-import { cancelCodeRun, codeCard, ownedCodeRun } from "./code-runs.js";
+import { cancelCodeRun, codeCard, listCodeRuns, ownedCodeRun } from "./code-runs.js";
+import { undoRun } from "./code-undo.js";
 import { codeRunItemsSince, codeRunStream, liveEngine, sendCodeMessage } from "./code-session.js";
+import { respondOnDevice, steerOnDevice } from "./code-device.js";
+import { createFolderProject, createProject, deleteProject, listProjects, ownedProject, projectWorkdir, renameProject, startProjectRun } from "./code-projects.js";
+import { registerActivity, syncRunActivitySoon } from "./code-activity.js";
+import { projectArchive, projectFile, projectFiles, refreshProjectFiles } from "./code-files.js";
+import { previewFor, startPreview, stopPreview } from "./code-previews.js";
+import { checkNameFor, publishSite, removeCustomDomain, removeSiteHosting, renameSite, setCustomDomain, siteFor, siteHosting, sitePublishes, unpublishSite, type SiteChange } from "./code-sites.js";
+import { WORKDIR } from "./computer.js";
 import { renderPptx } from "./deck-pptx.js";
 import { cancelDeck, deckFilename, deckView, ownedDeck, startDeckEdit, undoDeck } from "./decks.js";
 import { cancelPage, ownedPage, pageHtmlForOwner, pageView, publicPage, sharePage, undoPage, unsharePage } from "./pages.js";
@@ -151,6 +159,9 @@ const defaults: Dependencies = {
 const failure = (code: string, message: string, requestId: string) => ({
   error: { code, message, requestId },
 });
+/** A site change's answer: the site as it is now, or why not (with names to try, for a rename). */
+const siteChange = (c: Context<{ Variables: Variables }>, result: SiteChange) =>
+  "site" in result ? c.json({ site: result.site }) : c.json({ ...failure("CONFLICT", result.error, c.get("requestId")), suggestions: result.suggestions ?? [] }, 409);
 const IMPORT_STATUS = { MEMORY_OFF: 409, MEMORY_FULL: 409, NO_FACTS: 422, IMPORT_FAILED: 502 } as const;
 
 type RunSnapshot = NonNullable<Awaited<ReturnType<typeof runSnapshot>>>;
@@ -963,10 +974,18 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       const target = slackLinkUrl(team, user);
       return c.html(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="0;url=${target}"><title>Connect Mates</title><body style="font-family:system-ui;padding:32px;line-height:1.5"><h1 style="font-size:22px">Opening Mates…</h1><p>If nothing happens, open this page on your phone with Mates installed, or <a href="${target}">tap here</a>.</p></body>`);
     })
+    // Your recent runs, for the desktop's sidebar.
+    .get("/v1/code-runs", auth, async (c) => c.json({ runs: await listCodeRuns(c.get("userId")) }))
     .get("/v1/code-runs/:id", auth, async (c) => {
       if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid run", c.get("requestId")), 400);
       const run = await ownedCodeRun(c.get("userId"), c.req.param("id"));
       return run ? c.json({ card: codeCard(run) }) : c.json(failure("NOT_FOUND", "Run not found", c.get("requestId")), 404);
+    })
+    // Puts back a finished project run's changes, keeping anything changed since (code-undo.ts).
+    .post("/v1/code-runs/:id/undo", auth, async (c) => {
+      if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid run", c.get("requestId")), 400);
+      const outcome = await undoRun(c.get("userId"), c.req.param("id"));
+      return "result" in outcome ? c.json(outcome.result) : c.json(failure("CONFLICT", outcome.error, c.get("requestId")), 409);
     })
     .post("/v1/code-runs/:id/cancel", auth, async (c) => {
       if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid run", c.get("requestId")), 400);
@@ -999,8 +1018,22 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       if (!body.success) return c.json(failure("INVALID_REQUEST", "Write a message.", c.get("requestId")), 400);
       const run = await ownedCodeRun(c.get("userId"), c.req.param("id"));
       if (!run) return c.json(failure("NOT_FOUND", "Run not found", c.get("requestId")), 404);
+      // A run on your computer: the message goes over the link, to the coder there.
+      if (run.deviceId && ["cloning", "coding", "checking", "pushing"].includes(run.status)) {
+        return (await steerOnDevice(run, body.data.text)) ? c.json({ ok: true }) : c.json(failure("CONFLICT", "Your computer didn’t answer. Is Mates open there?", c.get("requestId")), 409);
+      }
       if (!run.engineUrl) return c.json(failure("CONFLICT", "The coder isn’t working on this run any more. Ask your mate for a follow-up instead.", c.get("requestId")), 409);
       return c.json({ item: await sendCodeMessage(run, body.data.text) });
+    })
+    // The phone's Live Activity for a run: its push token, so the run's progress can reach a locked phone.
+    .post("/v1/code-runs/:id/live-activity", auth, async (c) => {
+      if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid run", c.get("requestId")), 400);
+      const body = z.object({ activityId: z.string().min(1).max(200), token: z.string().regex(/^[0-9a-fA-F]{32,400}$/) }).safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json(failure("INVALID_REQUEST", "Send the activity and its push token.", c.get("requestId")), 400);
+      const registered = await registerActivity(c.get("userId"), c.req.param("id"), body.data);
+      if (!registered) return c.json(failure("NOT_FOUND", "Run not found", c.get("requestId")), 404);
+      syncRunActivitySoon(c.req.param("id"), true);
+      return c.json(registered);
     })
     .post("/v1/code-runs/:id/approvals/:requestId", auth, async (c) => {
       if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid run", c.get("requestId")), 400);
@@ -1009,10 +1042,132 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       if (!/^[A-Za-z0-9_-]{1,100}$/.test(c.req.param("requestId"))) return c.json(failure("INVALID_ID", "Invalid request", c.get("requestId")), 400);
       const run = await ownedCodeRun(c.get("userId"), c.req.param("id"));
       if (!run) return c.json(failure("NOT_FOUND", "Run not found", c.get("requestId")), 404);
-      const engine = liveEngine(run);
+      if (run.deviceId) {
+        return (await respondOnDevice(run, c.req.param("requestId"), body.data.decision)) ? c.json({ ok: true }) : c.json(failure("CONFLICT", "Your computer didn’t answer. Is Mates open there?", c.get("requestId")), 409);
+      }
+      const project = run.projectId ? await ownedProject(c.get("userId"), run.projectId) : null;
+      const engine = liveEngine(run, project ? projectWorkdir(project) : WORKDIR);
       if (!engine) return c.json(failure("CONFLICT", "This run has already finished.", c.get("requestId")), 409);
       await engine.respond(c.req.param("requestId"), body.data.decision);
       return c.json({ ok: true });
+    })
+    // Projects: what a mate codes in besides your GitHub repos (code-projects.ts).
+    .get("/v1/code-projects", auth, async (c) => c.json({ projects: await listProjects(c.get("userId")) }))
+    .post("/v1/code-projects", auth, async (c) => {
+      const body = z.object({ name: z.string().trim().min(1).max(80), template: z.string().max(40).optional(), deviceId: z.string().uuid().optional() }).safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json(failure("INVALID_REQUEST", "Give the project a name.", c.get("requestId")), 400);
+      // With a computer: a folder there, added from the desktop app's settings.
+      const result = body.data.deviceId ? await createFolderProject(c.get("userId"), body.data) : await createProject(c.get("userId"), body.data);
+      return "project" in result ? c.json(result, 201) : c.json(failure(result.upgrade ? "UPGRADE_REQUIRED" : "INVALID_REQUEST", result.error, c.get("requestId")), result.upgrade ? 402 : 400);
+    })
+    .patch("/v1/code-projects/:id", auth, async (c) => {
+      if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid project", c.get("requestId")), 400);
+      const body = z.object({ name: z.string().trim().min(1).max(80) }).safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json(failure("INVALID_REQUEST", "Give the project a name.", c.get("requestId")), 400);
+      const project = await renameProject(c.get("userId"), c.req.param("id"), body.data.name);
+      return project ? c.json({ project }) : c.json(failure("NOT_FOUND", "Project not found", c.get("requestId")), 404);
+    })
+    .delete("/v1/code-projects/:id", auth, async (c) => {
+      if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid project", c.get("requestId")), 400);
+      // Its running app goes first, so no sandbox outlives the project unbilled.
+      await stopPreview(c.get("userId"), c.req.param("id"));
+      const hosting = await siteHosting(c.req.param("id"));
+      const outcome = await deleteProject(c.get("userId"), c.req.param("id"));
+      // A published site comes down with its project.
+      if (outcome === "deleted") await removeSiteHosting(hosting);
+      if (outcome === "busy") return c.json(failure("CONFLICT", "The mates are working in this project. Stop that run first.", c.get("requestId")), 409);
+      return outcome === "deleted" ? c.json({ ok: true }) : c.json(failure("NOT_FOUND", "Project not found", c.get("requestId")), 404);
+    })
+    // A cloud project's files as of its last run (code-files.ts): the list, one file, the zip.
+    .get("/v1/code-projects/:id/files", auth, async (c) => {
+      if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid project", c.get("requestId")), 400);
+      const files = await projectFiles(c.get("userId"), c.req.param("id"));
+      return files ? c.json(files) : c.json(failure("NOT_FOUND", "Project not found", c.get("requestId")), 404);
+    })
+    .get("/v1/code-projects/:id/files/raw", auth, async (c) => {
+      if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid project", c.get("requestId")), 400);
+      const read = await projectFile(c.get("userId"), c.req.param("id"), c.req.query("path") ?? "");
+      if (!read) return c.json(failure("NOT_FOUND", "Project not found", c.get("requestId")), 404);
+      if ("error" in read) {
+        const [status, message] = read.error === "TOO_BIG" ? ([413, "That file is too big to show. Download the project instead."] as const) : read.error === "NO_ARCHIVE" ? ([409, "This project is too big to keep a copy of its files."] as const) : ([404, "That file isn’t in the project."] as const);
+        return c.json(failure(read.error, message, c.get("requestId")), status);
+      }
+      // Always bytes: the app decides how to show a file, and nothing here is ever run as a page.
+      return c.body(new Uint8Array(read.bytes), 200, { "content-type": "application/octet-stream", "x-content-type-options": "nosniff", "cache-control": "private, no-store" });
+    })
+    .get("/v1/code-projects/:id/files/archive", auth, async (c) => {
+      if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid project", c.get("requestId")), 400);
+      const archive = await projectArchive(c.get("userId"), c.req.param("id"));
+      if (!archive) return c.json(failure("NOT_FOUND", "There’s no copy of this project’s files yet.", c.get("requestId")), 404);
+      return c.body(new Uint8Array(archive.bytes), 200, { "content-type": "application/zip", "content-disposition": `attachment; filename="${archive.name}"`, "cache-control": "private, no-store" });
+    })
+    .post("/v1/code-projects/:id/files/refresh", auth, async (c) => {
+      if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid project", c.get("requestId")), 400);
+      const result = await refreshProjectFiles(c.get("userId"), c.req.param("id")).catch((error: unknown) => ({ error: error instanceof Error ? error.message : "The files couldn’t be read." }));
+      return "ok" in result ? c.json(await projectFiles(c.get("userId"), c.req.param("id"))) : c.json(failure("CONFLICT", result.error, c.get("requestId")), 409);
+    })
+    // A cloud project's published site (code-sites.ts): how it is, whether a name is free, publish it.
+    .get("/v1/code-projects/:id/site", auth, async (c) => {
+      if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid project", c.get("requestId")), 400);
+      const found = await siteFor(c.get("userId"), c.req.param("id"));
+      if (!found) return c.json(failure("NOT_FOUND", "Project not found", c.get("requestId")), 404);
+      return c.json({ ...found, publishes: found.site ? await sitePublishes(c.get("userId"), c.req.param("id")) : [] });
+    })
+    .get("/v1/code-projects/:id/site/name", auth, async (c) => {
+      if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid project", c.get("requestId")), 400);
+      const answer = await checkNameFor(c.get("userId"), c.req.param("id"), (c.req.query("name") ?? "").slice(0, 100));
+      return answer ? c.json(answer) : c.json(failure("NOT_FOUND", "Project not found", c.get("requestId")), 404);
+    })
+    .post("/v1/code-projects/:id/site/publish", auth, async (c) => {
+      if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid project", c.get("requestId")), 400);
+      const body = z.object({ name: z.string().trim().min(1).max(100).optional() }).safeParse(await c.req.json().catch(() => ({})));
+      if (!body.success) return c.json(failure("INVALID_REQUEST", "Give the site a name.", c.get("requestId")), 400);
+      const result = await publishSite(c.get("userId"), c.req.param("id"), body.data);
+      if ("site" in result) return c.json({ site: result.site }, 202);
+      if ("needsName" in result) return c.json({ needsName: true, suggestions: result.suggestions });
+      return c.json({ ...failure(result.upgrade ? "UPGRADE_REQUIRED" : "CONFLICT", result.error, c.get("requestId")), suggestions: result.suggestions ?? [] }, result.upgrade ? 402 : 409);
+    })
+    .patch("/v1/code-projects/:id/site", auth, async (c) => {
+      if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid project", c.get("requestId")), 400);
+      const body = z.object({ name: z.string().trim().min(1).max(100) }).safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json(failure("INVALID_REQUEST", "Give the site a name.", c.get("requestId")), 400);
+      return siteChange(c, await renameSite(c.get("userId"), c.req.param("id"), body.data.name));
+    })
+    .delete("/v1/code-projects/:id/site", auth, async (c) => {
+      if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid project", c.get("requestId")), 400);
+      return siteChange(c, await unpublishSite(c.get("userId"), c.req.param("id")));
+    })
+    .post("/v1/code-projects/:id/site/domain", auth, async (c) => {
+      if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid project", c.get("requestId")), 400);
+      const body = z.object({ domain: z.string().trim().min(1).max(300) }).safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json(failure("INVALID_REQUEST", "Type your domain, like bakerygh.com.", c.get("requestId")), 400);
+      return siteChange(c, await setCustomDomain(c.get("userId"), c.req.param("id"), body.data.domain));
+    })
+    .delete("/v1/code-projects/:id/site/domain", auth, async (c) => {
+      if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid project", c.get("requestId")), 400);
+      return siteChange(c, await removeCustomDomain(c.get("userId"), c.req.param("id")));
+    })
+    // A project's running app: start it (or get the one running), see how it's doing, stop it.
+    .get("/v1/code-projects/:id/preview", auth, async (c) => {
+      if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid project", c.get("requestId")), 400);
+      return c.json({ preview: await previewFor(c.get("userId"), c.req.param("id")) });
+    })
+    .post("/v1/code-projects/:id/preview", auth, async (c) => {
+      if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid project", c.get("requestId")), 400);
+      const body = z.object({ restart: z.boolean().optional() }).safeParse(await c.req.json().catch(() => ({})));
+      const result = await startPreview(c.get("userId"), { project: c.req.param("id"), restart: body.success ? body.data.restart : false });
+      return "preview" in result ? c.json({ preview: result.preview }, 202) : c.json(failure(result.upgrade ? "UPGRADE_REQUIRED" : "CONFLICT", result.error, c.get("requestId")), result.upgrade ? 402 : 409);
+    })
+    .delete("/v1/code-projects/:id/preview", auth, async (c) => {
+      if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid project", c.get("requestId")), 400);
+      return c.json({ stopped: await stopPreview(c.get("userId"), c.req.param("id")) });
+    })
+    .post("/v1/code-projects/:id/runs", auth, async (c) => {
+      if (!z.string().uuid().safeParse(c.req.param("id")).success) return c.json(failure("INVALID_ID", "Invalid project", c.get("requestId")), 400);
+      const body = z.object({ task: z.string().trim().min(1).max(8_000), permissionMode: z.enum(["supervised", "auto-accept-edits", "full-access"]).optional() }).safeParse(await c.req.json().catch(() => null));
+      if (!body.success) return c.json(failure("INVALID_REQUEST", "Say what to build or change.", c.get("requestId")), 400);
+      const result = await startProjectRun(c.get("userId"), null, { project: c.req.param("id"), task: body.data.task, permissionMode: body.data.permissionMode });
+      return "card" in result ? c.json({ runId: result.runId, card: result.card }, 201) : c.json(failure(result.upgrade ? "UPGRADE_REQUIRED" : "CONFLICT", result.error, c.get("requestId")), result.upgrade ? 402 : 409);
     })
     .get("/v1/decks/:id", auth, async (c) => {
       const row = await ownedDeck(c.get("userId"), c.req.param("id"));

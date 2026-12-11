@@ -23,21 +23,5 @@
   },
   "devDependencies": {
     "turbo": "^2.5.6"
-  },
-  "pnpm": {
-    "onlyBuiltDependencies": [
-      "esbuild"
-    ],
-    "packageExtensions": {
-      "@sentry/react-native": {
-        "dependencies": {
-          "@expo/config-plugins": "57.0.12"
-        }
-      }
-    },
-    "patchedDependencies": {
-      "expo-web-browser@57.0.3": "patches/expo-web-browser@57.0.3.patch",
-      "@clerk/expo@4.10.0": "patches/@clerk__expo@4.10.0.patch"
-    }
   }
 }

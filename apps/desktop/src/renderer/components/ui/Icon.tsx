@@ -38,11 +38,13 @@ import Maximize02Icon from "@hugeicons/core-free-icons/Maximize02Icon";
 import Message01Icon from "@hugeicons/core-free-icons/Message01Icon";
 import MessageEdit01Icon from "@hugeicons/core-free-icons/MessageEdit01Icon";
 import Mic01Icon from "@hugeicons/core-free-icons/Mic01Icon";
+import Minimize02Icon from "@hugeicons/core-free-icons/Minimize02Icon";
 import MicOff01Icon from "@hugeicons/core-free-icons/MicOff01Icon";
 import Moon02Icon from "@hugeicons/core-free-icons/Moon02Icon";
 import MoreHorizontalIcon from "@hugeicons/core-free-icons/MoreHorizontalIcon";
 import Notification03Icon from "@hugeicons/core-free-icons/Notification03Icon";
 import PauseIcon from "@hugeicons/core-free-icons/PauseIcon";
+import PictureInPictureOnIcon from "@hugeicons/core-free-icons/PictureInPictureOnIcon";
 import PencilEdit01Icon from "@hugeicons/core-free-icons/PencilEdit01Icon";
 import Pin02Icon from "@hugeicons/core-free-icons/Pin02Icon";
 import PlayIcon from "@hugeicons/core-free-icons/PlayIcon";
@@ -56,6 +58,7 @@ import ShuffleIcon from "@hugeicons/core-free-icons/ShuffleIcon";
 import SidebarLeftIcon from "@hugeicons/core-free-icons/SidebarLeftIcon";
 import SparklesIcon from "@hugeicons/core-free-icons/SparklesIcon";
 import SquareLock01Icon from "@hugeicons/core-free-icons/SquareLock01Icon";
+import SquareUnlock01Icon from "@hugeicons/core-free-icons/SquareUnlock01Icon";
 import StopIcon from "@hugeicons/core-free-icons/StopIcon";
 import Sun03Icon from "@hugeicons/core-free-icons/Sun03Icon";
 import TextWrapIcon from "@hugeicons/core-free-icons/TextWrapIcon";
@@ -76,6 +79,8 @@ const ICONS = {
   arrowUp: ArrowUp02Icon,
   download: Download01Icon,
   expand: Maximize02Icon,
+  shrink: Minimize02Icon,
+  pip: PictureInPictureOnIcon,
   area: ScanIcon,
   share: Share08Icon,
   mail: Mail01Icon,
@@ -124,6 +129,7 @@ const ICONS = {
   play: PlayIcon,
   hand: HandIcon,
   lock: SquareLock01Icon,
+  unlock: SquareUnlock01Icon,
   globe: Globe02Icon,
   logout: Logout01Icon,
   sun: Sun03Icon,

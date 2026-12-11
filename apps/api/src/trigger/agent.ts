@@ -9,6 +9,8 @@ import { deliverSlack } from "../slack-delivery.js";
 import { deliverTexts } from "../texting/texting.js";
 import { deliverReminders } from "../reminders.js";
 import { executeCodeRun, recoverStalledCodeRuns } from "../code-runs.js";
+import { sweepPreviews } from "../code-previews.js";
+import { runPublish } from "../code-sites.js";
 import { sweepComputers } from "../computers.js";
 import { executeComputerGoal } from "../computer-agent.js";
 import { recoverStalledGoals } from "../computer-goals.js";
@@ -58,6 +60,19 @@ export const codeExecution = schemaTask({
   run: async ({ runId }, { signal }) => {
     await executeCodeRun(runId, signal ?? new AbortController().signal);
     return { runId };
+  },
+});
+
+// A site's build happens on Vercel: this only uploads it and waits, so it's light.
+export const sitePublish = schemaTask({
+  id: "cooper-site-publish",
+  schema: z.object({ publishId: z.string().uuid() }),
+  concurrency: { perKey: 1, total: 4 },
+  retry: { maxAttempts: 1 },
+  maxDuration: 900,
+  run: async ({ publishId }) => {
+    await runPublish(publishId);
+    return { publishId };
   },
 });
 
@@ -180,6 +195,7 @@ export const routineDispatcher = schedules.task({
   run: async () => {
     await recoverStalledRuns();
     await recoverStalledCodeRuns().catch(() => console.warn("code_run_recovery_failed"));
+    await sweepPreviews().catch(() => console.warn("code_preview_sweep_failed"));
     await recoverStalledDecks().catch(() => console.warn("deck_recovery_failed"));
     await recoverStalledPages().catch(() => console.warn("page_recovery_failed"));
     await recoverStalledGoals().catch(() => console.warn("computer_goal_recovery_failed"));

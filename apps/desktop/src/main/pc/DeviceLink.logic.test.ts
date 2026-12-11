@@ -5,6 +5,7 @@ import {
   answerCall,
   BACKOFF_CAP_MS,
   backoffDelay,
+  callDeadline,
   dropsSecret,
   fromAppPage,
   helloWithSecret,
@@ -154,4 +155,10 @@ test("a notice already shown in the last 30 minutes isn't passed on again", () =
   assert.equal(shown.fresh(["r2"], 2_000), false);
   assert.equal(shown.fresh(["r3"], 3_000), true);
   assert.equal(shown.fresh(["r3"], 3_000 + SHOWN_KEEP_MS + 1), true);
+});
+
+test("a call gets 20 s, except starting an app or browsing it, which stay inside the API's 120 s", () => {
+  assert.equal(callDeadline("screen.capture"), 20_000);
+  assert.equal(callDeadline("code.app.start"), 110_000);
+  assert.ok(callDeadline("code.app.browse") < 120_000);
 });

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Step } from "../data/sampleRuns.ts";
+import type { Step } from "./runItems.ts";
 import { formatElapsed, groupIcon, groupSummary, stepIcon } from "./workGroup.logic.ts";
 
 const s = (kind: Step["kind"]): Step => ({ id: kind, kind, label: kind, ms: 0 });

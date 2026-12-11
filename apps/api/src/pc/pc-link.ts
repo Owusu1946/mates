@@ -1,7 +1,8 @@
 import { verifyToken as verifyClerkToken } from "@clerk/backend";
 import type { WSContext, WSEvents } from "hono/ws";
 import { getEnv } from "../env.js";
-import { logActivity, recentSentNotices, revokeDeviceSecret, secretOf, setDeviceActive, setDevicePaused, touchDevice, upsertDevice } from "./pc-devices.js";
+import { logActivity, recentSentNotices, revokeDeviceSecret, secretOf, setDeviceActive, setDeviceCodeRepos, setDevicePaused, touchDevice, upsertDevice } from "./pc-devices.js";
+import { reportFromDevice } from "../code-device.js";
 import {
   clampTimeout,
   hashSecret,
@@ -93,6 +94,7 @@ export function pcLink(): WSEvents {
       row = await upsertDevice(who, frame.device, frame.paused, {
         timezone: frame.timezone,
         notify: frame.notifications,
+        codeRepos: frame.codeRepos,
         ...(secret ? { secretHash: hashSecret(secret) } : { requireSecretHash: hashSecret(frame.deviceSecret!) }),
       });
     } catch (error) {
@@ -146,6 +148,10 @@ export function pcLink(): WSEvents {
         }
       } else if (frame.type === "notified") {
         pcRegistry.acks.ack(deviceId, frame.id, Date.now());
+      } else if (frame.type === "repos") {
+        void setDeviceCodeRepos(userId, deviceId, frame.codeRepos).catch(warn("pc_link_repos_failed"));
+      } else if (frame.type === "code") {
+        void reportFromDevice(userId, deviceId, frame).catch(warn("pc_link_code_report_failed"));
       } else if (frame.type === "active") {
         const now = Date.now();
         pcRegistry.markActive(deviceId, now);

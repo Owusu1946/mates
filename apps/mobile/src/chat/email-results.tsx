@@ -5,6 +5,8 @@ import { useReducedMotion } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useTheme } from "../theme/provider";
 import { emailPreview, emailSubtitle } from "./email-preview";
+import { MAX_PREVIEW_ITEMS } from "./response-limits";
+import { ShowMoreLink } from "./show-more-link";
 
 type Item = NonNullable<WorkflowCard["items"]>[number];
 
@@ -14,7 +16,7 @@ export function EmailResults({ items }: { items: Item[] }) {
   const [expanded, setExpanded] = useState(false);
   const [selected, setSelected] = useState<Item | null>(null);
   const [error, setError] = useState("");
-  const visible = expanded ? items : items.slice(0, 3);
+  const visible = expanded ? items : items.slice(0, MAX_PREVIEW_ITEMS);
   const body = {
     color: colors.textSecondary,
     fontFamily: "DMSans_400Regular",
@@ -75,16 +77,7 @@ export function EmailResults({ items }: { items: Item[] }) {
           </Text>
         </Pressable>
       ))}
-      {items.length > 3 && (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ expanded }}
-          onPress={() => setExpanded(!expanded)}
-          style={{ paddingVertical: 14 }}
-        >
-          <Text style={body}>{expanded ? "Show fewer" : `Show all ${items.length}`}</Text>
-        </Pressable>
-      )}
+      <ShowMoreLink total={items.length} expanded={expanded} onToggle={() => setExpanded(!expanded)} />
       <Modal
         visible={!!selected}
         animationType={reducedMotion ? "none" : "slide"}

@@ -17,7 +17,7 @@ export function activityStatus(card: WorkflowCard, live: boolean, message?: Acti
 export function activityLabel(card: WorkflowCard, status: ActivityStatus) {
   switch (status) {
     case "queued": return "Queued";
-    case "running": return card.label || "Working on your request";
+    case "running": return runningActivityLabel(card) ?? "Working on your request";
     case "waiting": return "Waiting for your input";
     case "completed": return card.activity?.some(step => step.state === "error" || step.state === "cancelled") ? "Finished with issues" : "Completed";
     case "failed": return "Couldn’t finish";
@@ -25,6 +25,37 @@ export function activityLabel(card: WorkflowCard, status: ActivityStatus) {
     case "unknown": return "Status unavailable";
     case "stopping": return "Stopping…";
   }
+}
+
+// Reject unresolved templates rather than exposing internal keys in chat copy.
+function displayCopy(value: string | undefined): string | undefined {
+  const text = value?.trim();
+  if (!text || /[{}]|\bmate_?name\b|^[a-z]+(?:_[a-z]+)+$/i.test(text)) return undefined;
+  return text;
+}
+
+export function runningActivityLabel(card: WorkflowCard): string | undefined {
+  const useful = (value: string | undefined) => {
+    const label = displayCopy(value);
+    return label && !/^(working on your request|queued|waiting for your input|completed|stopped|couldn’t finish)[.…]*$/i.test(label) ? label : undefined;
+  };
+  // Only a current step can describe live work. Completed steps stay in the timeline.
+  const step = card.activity?.findLast(step => step.state === "running" && useful(step.label));
+  return useful(step?.label) ?? useful(card.label);
+}
+
+export function mateActivityHeadline({ mateName, card, status = "running" }: {
+  mateName: string;
+  card?: WorkflowCard;
+  status?: ActivityStatus;
+}): string {
+  const name = displayCopy(mateName) ?? "Your mate";
+  if (card && status !== "running" && status !== "queued") return activityLabel(card, status);
+  if (status === "queued") return `${name} is queued`;
+  const label = card ? runningActivityLabel(card) : undefined;
+  if (!label) return `${name} is on it`;
+  if (label.toLocaleLowerCase().startsWith(name.toLocaleLowerCase() + " ") || label.startsWith(`${name}:`)) return label;
+  return `${name}: ${label}`;
 }
 
 export function activityElapsed(card: WorkflowCard, status: ActivityStatus, now: number): number | null {
