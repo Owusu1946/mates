@@ -4,7 +4,9 @@ import { MaterialIcons } from "@expo/vector-icons";
 import { useAui } from "@assistant-ui/react-native";
 import { useEffect, useState } from "react";
 import { useRouter } from "expo-router";
-import { ActionSheetIOS, Alert, FlatList, Keyboard, Platform, Pressable, RefreshControl, Text, View } from "react-native";
+import { ActionSheetIOS, Alert, Keyboard, Platform, Pressable, Text, View } from "react-native";
+import Animated from "react-native-reanimated";
+import { useMatesRefresh } from "../components/mates-refresh";
 import { haptic } from "../haptics";
 import { useChats, useMateActions, useMates, type ChatSummary } from "../mates/data";
 import { GroupAvatar, MateAvatar } from "../mates/mate-avatar";
@@ -231,21 +233,12 @@ export function MatesList({ open, query, colors, onSelect }: { open: boolean; qu
   const leadMateId = mates.data?.mates.find((mate) => mate.isDefault)?.id;
   const [showEarlier, setShowEarlier] = useState(false);
   const [selectedMateIds, setSelectedMateIds] = useState<string[]>([]);
-  const [pullRefreshing, setPullRefreshing] = useState(false);
   const [rowWidth, setRowWidth] = useState(0);
   const { refetch } = chats;
+  const matesRefresh = useMatesRefresh(() => refetch());
   useEffect(() => {
     if (open) void refetch();
   }, [open, refetch]);
-
-  const refreshFromPull = async () => {
-    setPullRefreshing(true);
-    try {
-      await refetch();
-    } finally {
-      setPullRefreshing(false);
-    }
-  };
 
   const q = query.trim().toLowerCase();
   const selecting = selectedMateIds.length > 0;
@@ -305,7 +298,7 @@ export function MatesList({ open, query, colors, onSelect }: { open: boolean; qu
   }
 
   return (
-    <FlatList
+    <Animated.FlatList
       data={rows}
       keyExtractor={(row) => row.type === "chat" ? row.chat.id : row.type === "section" ? `section:${row.title}` : "earlier"}
       style={{ flex: 1, width: "100%" }}
@@ -313,27 +306,34 @@ export function MatesList({ open, query, colors, onSelect }: { open: boolean; qu
       onLayout={(event) => setRowWidth(Math.round(event.nativeEvent.layout.width))}
       showsVerticalScrollIndicator={false}
       keyboardShouldPersistTaps="handled"
-      ListHeaderComponent={selecting ? (
-        <View style={{ minHeight: 48, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 6, marginBottom: 6 }}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Cancel selection" onPress={() => setSelectedMateIds([])} hitSlop={8}>
-            <Text style={{ color: colors.mutedForeground, fontFamily: "DMSans_500Medium", fontSize: 15 }}>Cancel</Text>
-          </Pressable>
-          <Text accessibilityLiveRegion="polite" style={{ color: colors.foreground, fontFamily: "DMSans_600SemiBold", fontSize: 14 }}>{selectedMateIds.length} selected</Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ disabled: selectedMateIds.length < 2 }}
-            disabled={selectedMateIds.length < 2}
-            onPress={() => {
-              router.push({ pathname: "/new-mate", params: { mode: "group", mateIds: selectedMateIds.join(",") } });
-              setSelectedMateIds([]);
-            }}
-            hitSlop={8}
-          >
-            <Text style={{ color: selectedMateIds.length < 2 ? colors.mutedForeground : colors.foreground, opacity: selectedMateIds.length < 2 ? 0.55 : 1, fontFamily: "DMSans_600SemiBold", fontSize: 15 }}>Create group</Text>
-          </Pressable>
-        </View>
-      ) : null}
-      refreshControl={<RefreshControl refreshing={pullRefreshing} onRefresh={() => void refreshFromPull()} />}
+      ListHeaderComponent={
+        <>
+          {matesRefresh.RefreshHeader}
+          {selecting ? (
+            <View style={{ minHeight: 48, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 6, marginBottom: 6 }}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Cancel selection" onPress={() => setSelectedMateIds([])} hitSlop={8}>
+                <Text style={{ color: colors.mutedForeground, fontFamily: "DMSans_500Medium", fontSize: 15 }}>Cancel</Text>
+              </Pressable>
+              <Text accessibilityLiveRegion="polite" style={{ color: colors.foreground, fontFamily: "DMSans_600SemiBold", fontSize: 14 }}>{selectedMateIds.length} selected</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ disabled: selectedMateIds.length < 2 }}
+                disabled={selectedMateIds.length < 2}
+                onPress={() => {
+                  router.push({ pathname: "/new-mate", params: { mode: "group", mateIds: selectedMateIds.join(",") } });
+                  setSelectedMateIds([]);
+                }}
+                hitSlop={8}
+              >
+                <Text style={{ color: selectedMateIds.length < 2 ? colors.mutedForeground : colors.foreground, opacity: selectedMateIds.length < 2 ? 0.55 : 1, fontFamily: "DMSans_600SemiBold", fontSize: 15 }}>Create group</Text>
+              </Pressable>
+            </View>
+          ) : null}
+        </>
+      }
+      onScroll={matesRefresh.scrollHandler}
+      scrollEventThrottle={matesRefresh.scrollEventThrottle}
+      refreshControl={matesRefresh.refreshControl}
       ListEmptyComponent={<Text style={{ color: colors.mutedForeground, fontSize: 15, paddingTop: 6 }}>{q ? "No matches." : "No recent chats yet."}</Text>}
       renderItem={({ item }) =>
         item.type === "section" ? (

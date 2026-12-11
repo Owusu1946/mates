@@ -1,0 +1,1 @@
+export const PULL_TO_REFRESH_MASCOT = require("../../../assets/macosts/pull-to-refresh.png");
