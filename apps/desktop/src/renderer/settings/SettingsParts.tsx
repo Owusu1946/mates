@@ -28,7 +28,7 @@ export function Group({ title, description, children, className }: { title?: str
           {description && <p className="text-xs text-ink-soft">{description}</p>}
         </div>
       )}
-      <div className="settings-group divide-y divide-line rounded-3xl border border-line">{children}</div>
+      <div className="settings-group divide-y divide-line rounded-surface border border-line">{children}</div>
     </section>
   );
 }

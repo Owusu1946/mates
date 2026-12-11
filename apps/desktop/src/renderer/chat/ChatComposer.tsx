@@ -178,7 +178,7 @@ export const ChatComposer = memo(function ChatComposer({ ref, draft, placeholder
         ref={surface}
         tabIndex={dictating ? -1 : undefined}
         className={cn(
-          "composer-surface pointer-events-auto relative flex flex-col rounded-3xl border border-line bg-raised outline-none transition-colors",
+          "composer-surface pointer-events-auto relative flex flex-col rounded-composer border border-line bg-raised/80 outline-none backdrop-blur-md backdrop-saturate-[1.14] transition-colors",
           dictating && "border-brand",
         )}
         onKeyDown={(event) => {
