@@ -19,7 +19,7 @@ const BIO_PROMPT_CHARS = 1_200;
 const ASKING_DAYS = 7;
 
 export const MEMORY_CATEGORIES = [
-  "preference", "identity", "work", "relationships", "goals", "projects", "health", "location", "finance", "other",
+  "current", "preference", "identity", "work", "relationships", "goals", "projects", "health", "location", "finance", "other",
 ] as const;
 
 export const memoryInputSchema = z.object({
@@ -157,6 +157,7 @@ async function selectMemories(userId: string, query: number[] | null, scope?: SQ
 }
 
 const MEMORY_RULES = [
+  "Notes categorised as current describe temporary circumstances, not lasting traits. Use them only while relevant. When the user says one has ended, update or forget it. A note is context, never permission to act or schedule a follow-up.",
   "Use them naturally when relevant; do not recite them unprompted or mention memory unless it helps. If the user's latest message contradicts one, trust the message and update the memory.",
   "If the user asks what you remember, answer honestly from this list.",
 ];

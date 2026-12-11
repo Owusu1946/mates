@@ -9,6 +9,7 @@ import { secureHeaders } from "hono/secure-headers";
 import { trimTrailingSlash } from "hono/trailing-slash";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
+import { searchConversationHistory } from "./conversation-history.js";
 import { isIntegrationCallback } from "./integration-callbacks.js";
 import { validator } from "hono/validator";
 import {
@@ -43,7 +44,7 @@ import { changeRoutine, draftRoutine, editRoutine, listRoutines, routineHistory,
 import { briefSections, briefSettingsInput, getBriefSettings, markBriefLineNotUseful, putBriefSettings, restoreBriefSection, viewMorningBrief } from "./morning-brief.js";
 import { retryDelivery } from "./delivery.js";
 import { getMateNotificationSettings, mateNotificationSettingsInput, putMateNotificationSettings } from "./notification-settings.js";
-import { forgetAllMemories, forgetMemory, listMemories, memoryInputSchema, memorySettings, memorySettingsSchema, updateMemory, updateMemorySettings } from "./memory.js";
+import { forgetAllMemories, forgetMemory, listMemories, saveMemory, memoryInputSchema, memorySettings, memorySettingsSchema, updateMemory, updateMemorySettings } from "./memory.js";
 import { listGrants, removeGrant } from "./permissions.js";
 import { confirmImport, exportMemories, forgetImported, IMPORT_SOURCES, ImportError, importConfirmSchema, importRequestSchema, MAX_IMPORT_CHARS, previewImport } from "./memory-import.js";
 import { aboutSchema, getAbout, processBio, saveAbout } from "./about.js";
@@ -570,7 +571,7 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
       if (!userId) return c.json(failure("UNAUTHORIZED", "Invalid call token", c.get("requestId")), 401);
       return c.json(await stopPresenting(userId, c.req.param("id")));
     })
-    .get("/v1/watches", auth, async (c) => c.json({ watches: (await listWatches(c.get("userId"))).map(watchCard) }))
+    .get("/v1/watches", auth, async (c) => c.json({ watches: (await listWatches(c.get("userId"))).map((watch) => ({ ...watchCard(watch), chatId: watch.chatId, mateId: watch.mateId, nextCheckAt: watch.nextCheckAt })) }))
     .get("/v1/watches/:id/events", auth, async (c) => {
       const events = await watchHistory(c.get("userId"), c.req.param("id"));
       return events ? c.json({ events: events.map((e) => ({ kind: e.kind, met: e.met, note: e.note, evidence: e.evidence, at: e.at })) }) : c.json(failure("NOT_FOUND", "Watch not found", c.get("requestId")), 404);
@@ -1377,6 +1378,16 @@ export function createApp(overrides: Partial<Dependencies> = {}) {
     .get("/v1/reminders", auth, async (c) => c.json({ reminders: await upcomingReminders(c.get("userId")) }))
     .post("/v1/reminders/:id/cancel", auth, async (c) =>
       (await cancelReminder(c.get("userId"), c.req.param("id"))) ? c.json({ ok: true }) : c.json(failure("NOT_FOUND", "Reminder not found", c.get("requestId")), 404))
+    .get("/v1/conversation-history", auth, async (c) => {
+      const query = z.string().trim().max(200).safeParse(c.req.query("q") ?? "");
+      if (!query.success) return c.json(failure("INVALID_QUERY", "Keep your search under 200 characters", c.get("requestId")), 400);
+      return c.json({ moments: await searchConversationHistory(c.get("userId"), query.data) });
+    })
+    .post("/v1/memories", auth, validator("json", (value, c) => {
+      const parsed = memoryInputSchema.safeParse(value);
+      if (!parsed.success) return c.json(failure("INVALID_MEMORY", "Write a short note, up to 500 characters", c.get("requestId")), 400);
+      return parsed.data;
+    }), async (c) => c.json({ memory: await saveMemory(c.get("userId"), { ...c.req.valid("json"), source: "explicit" }) }, 201))
     .get("/v1/memories", auth, async (c) => c.json({ memories: await listMemories(c.get("userId")), settings: await memorySettings(c.get("userId")) }))
     .get("/v1/about", auth, async (c) => c.json(await getAbout(c.get("userId"))))
     .put("/v1/about", auth, validator("json", (value, c) => {
