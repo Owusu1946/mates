@@ -1,10 +1,9 @@
 import { isSafePath, SNAPSHOT_ARCHIVE_LIMIT, SNAPSHOT_ZIP_SCRIPT, snapshotPaths, VIEW_LIMIT, type ProjectFile } from "@muse-clone/code-core";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import JSZip from "jszip";
-import { ownedProject, projectsAvailable } from "./code-projects.js";
-import { bootComputer, type Computer } from "./computer.js";
+import { bootComputer, computerConfigured, type Computer } from "./computer.js";
 import { getDb } from "./db/client.js";
-import { codeProjectSnapshots } from "./db/schema.js";
+import { codeProjects, codeProjectSnapshots } from "./db/schema.js";
 import { perMinute } from "./usage/prices.js";
 import { recordUsage } from "./usage/record.js";
 
@@ -16,6 +15,12 @@ import { recordUsage } from "./usage/record.js";
  */
 
 const SNAPSHOT_DIR = "/work/snapshot";
+
+/** The project, when it's this person's (looked up here: code-projects imports code-runs, which imports this). */
+async function ownedProject(userId: string, id: string) {
+  const [row] = await getDb().select().from(codeProjects).where(and(eq(codeProjects.id, id), eq(codeProjects.clerkUserId, userId)));
+  return row ?? null;
+}
 
 /**
  * Saves the project's files as they are in `computer` (its folder on the project's volume).
@@ -113,7 +118,7 @@ export async function refreshProjectFiles(userId: string, projectId: string): Pr
   if (!project) return { error: "That project wasn’t found." };
   if (project.deviceId) return { error: "That project lives on your computer, so its files are there." };
   if (!project.scaffolded) return { error: `${project.name} has nothing in it yet.` };
-  if (!projectsAvailable()) return { error: "The mates’ computer isn’t set up on this server yet." };
+  if (!computerConfigured()) return { error: "The mates’ computer isn’t set up on this server yet." };
   const started = Date.now();
   const computer = await bootComputer(`files-${project.id}`, { project: { id: project.id, slug: project.slug }, ports: [], timeoutMs: 5 * 60_000 });
   try {

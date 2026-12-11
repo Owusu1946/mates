@@ -20,6 +20,7 @@ import { canCode } from "./usage/plans.js";
 import { perMinute } from "./usage/prices.js";
 import { recordUsage, usdToMicros } from "./usage/record.js";
 import { syncRunActivitySoon } from "./code-activity.js";
+import { snapshotProject } from "./code-files.js";
 
 export type CodeRun = typeof codeRuns.$inferSelect;
 const ACTIVE: CodeRunStatus[] = ["queued", "cloning", "coding", "checking", "pushing"];
@@ -187,6 +188,8 @@ export type CodeProject = typeof codeProjects.$inferSelect;
 
 export type RunDeps = {
   store: RunStore;
+  /** Keeps a project's files after its run, for browsing and download (code-files.ts). Optional, for tests. */
+  snapshot?(computer: Computer, info: { projectId: string; runId: string | null; commit: string | null }): Promise<void>;
   /** Writes items to the run's timeline: here, the setup's steps. Optional, so tests can leave it out. */
   writeItems?(runId: string, rows: { item: CodeItem; seq: number }[]): Promise<void>;
   boot(runId: string, project?: { id: string; slug: string }): Promise<Computer>;
@@ -217,6 +220,7 @@ const dbStore: RunStore = {
 
 export const realDeps = (): RunDeps => ({
   store: dbStore,
+  snapshot: snapshotProject,
   writeItems,
   boot: (runId, project) => bootComputer(runId, { project }),
   startCoder,
@@ -577,6 +581,8 @@ export async function executeCodeRun(id: string, signal: AbortSignal, deps: RunD
       const summary = await deps.summarise(run.task, stat, coderNotes, { userId: run.clerkUserId, source: "code", ref: run.id });
       // Where it started and ended, so it can be undone (code-undo.ts).
       const end = (await computer.run("git rev-parse HEAD")).output.trim();
+      // Its files as they now are, to browse and download without a computer started.
+      await deps.snapshot?.(computer, { projectId: project.id, runId: run.id, commit: end }).catch(() => undefined);
       await log.flush();
       await update({ status: "done", notes, summary: `${title}\n${summary}`, startCommit: start, endCommit: end });
       return;

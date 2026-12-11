@@ -263,6 +263,20 @@ describe("a run in a project", () => {
     expect(h.run().prNumber).toBeUndefined();
   });
 
+  it("keeps the project's files after the run, as of its commit", async () => {
+    const h = harness({ project: { template: "vite-react", exists: true } });
+    const snapshot = vi.fn(async () => undefined);
+    await executeCodeRun(h.id, signal(), { ...h.deps, snapshot });
+    expect(snapshot).toHaveBeenCalledWith(expect.anything(), { projectId: "p1", runId: h.id, commit: "abc123" });
+    expect(h.run().status).toBe("done");
+  });
+
+  it("finishes the run even when its files couldn't be kept", async () => {
+    const h = harness({ project: { template: "vite-react", exists: true } });
+    await executeCodeRun(h.id, signal(), { ...h.deps, snapshot: async () => Promise.reject(new Error("volume busy")) });
+    expect(h.run().status).toBe("done");
+  });
+
   it("runs the checks the project's own project.json names", async () => {
     const h = harness({ project: { template: "python", exists: true }, checks: { "python3 -m pytest -q": [false, true, true] } });
     h.files["/work/projects/bakery-site/.mates/project.json"] = JSON.stringify({ scripts: [{ name: "Install", command: "PIP_BREAK_SYSTEM_PACKAGES=1 python3 -m pip install --quiet pytest", runOnWorktreeCreate: true }, { name: "Test", command: "python3 -m pytest -q", icon: "test" }] });
