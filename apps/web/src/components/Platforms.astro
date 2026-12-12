@@ -11,14 +11,14 @@ const platforms = [
 ---
 <div class="platforms" aria-label="Upcoming platforms">
   <div class="options">
+    <span>Coming soon</span>
     {platforms.map(platform => <span><SVG src={platform.source} size={18} aria-hidden="true" />{platform.system}</span>)}
     <span><SVG src={iconSource(ComputerIcon)} size={18} aria-hidden="true" />Desktop</span>
   </div>
-  <p>Coming soon to iOS, Android and desktop.</p>
 </div>
 <style>
   .platforms { margin-top:20px; color:var(--muted); }
   .options { display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:16px; font-size:12px; }
   .options span { display:inline-flex; align-items:center; gap:6px; }
-  p { margin:10px 0 0; font-size:12px; }
+  @media (max-width:420px) { .options span:first-child { width:100%; justify-content:center; } }
 </style>

@@ -9,10 +9,10 @@ const nova = mate("blue");
 const ivy = mate("green");
 ---
 
-<Device title="Next week" faces={[{ gradient: cooper, state: "happy" }, { gradient: nova, state: "working", shape: "triangle" }, { gradient: ivy, state: "writing", shape: "circle" }]}>
+<Device title="Next week" faces={[{ gradient: cooper, state: "happy" }, { gradient: nova, state: "happy", shape: "triangle" }, { gradient: ivy, state: "writing", shape: "circle" }]}>
       <div class="stamp">Today 9:45</div>
 
-      <div class="me in" style="--d: 2.8s">How’s next week looking?</div>
+      <div class="me">How’s next week looking?</div>
 
       <div class="mate in" style="--d: 3.2s">
         <div class="who"><Mascot client:visible size={20} gradient={cooper} state="happy" /> Cooper</div>
@@ -22,17 +22,17 @@ const ivy = mate("green");
       <div class="card in" style="--d: 3.6s">
         <div class="label">Your team’s update</div>
         <div class="row">
-          <Mascot client:visible size={28} gradient={nova} state="working" shape="triangle" />
+          <Mascot client:visible size={28} gradient={nova} state="happy" shape="triangle" />
           <div class="grow">
-            <div class="row-top"><b>Nova</b><span class="chip working">✓ Done</span></div>
-            <div class="task">Tuesday and Thursday · mornings kept clear</div>
+            <div class="row-top"><b>Nova</b><span class="chip done">✓ Done</span></div>
+            <div class="task">Tuesday and Thursday, 2–4 pm</div>
           </div>
         </div>
         <div class="row">
           <Mascot client:visible size={28} gradient={ivy} state="proud" shape="circle" />
           <div class="grow">
             <div class="row-top"><b>Ivy</b><span class="chip done">✓ Done</span></div>
-            <div class="task">Prepare replies to urgent emails</div>
+            <div class="task">Three replies drafted</div>
           </div>
         </div>
       </div>
