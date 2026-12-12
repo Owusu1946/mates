@@ -1,7 +1,7 @@
 {
   "name": "expojet-workspace",
   "private": true,
-  "packageManager": "pnpm@10.33.0",
+  "packageManager": "pnpm@12.29.0",
   "workspaces": [
     "apps/*",
     "packages/*"

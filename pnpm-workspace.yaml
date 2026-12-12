@@ -18,3 +18,14 @@ packageExtensions:
 patchedDependencies:
   "expo-web-browser@57.0.3": patches/expo-web-browser@57.0.3.patch
   "@clerk/expo@4.10.0": patches/@clerk__expo@4.10.0.patch
+
+allowBuilds:
+  "@clerk/shared": set this to true or false
+  "@sentry/cli": set this to true or false
+  browser-tabs-lock: set this to true or false
+  cbor-extract: set this to true or false
+  core-js: set this to true or false
+  electron-winstaller: set this to true or false
+  esbuild: set this to true or false
+  node-pty: set this to true or false
+  protobufjs: set this to true or false
