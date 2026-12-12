@@ -1,0 +1,29 @@
+---
+import SVG from '@mhaadi/svg/astro';
+import { iconSource } from '@muse-clone/client-core/svg';
+import Activity from '@hugeicons/core-free-icons/Activity01Icon';
+import Brain from '@hugeicons/core-free-icons/AiBrain01Icon';
+import Search from '@hugeicons/core-free-icons/Search01Icon';
+import Users from '@hugeicons/core-free-icons/UserGroupIcon';
+import Settings from '@hugeicons/core-free-icons/Settings01Icon';
+import Call from '@hugeicons/core-free-icons/Call02Icon';
+import Computer from '@hugeicons/core-free-icons/ComputerIcon';
+import Plus from '@hugeicons/core-free-icons/Add01Icon';
+import Arrow from '@hugeicons/core-free-icons/ArrowUp02Icon';
+import Mic from '@hugeicons/core-free-icons/Mic01Icon';
+import Sidebar from '@hugeicons/core-free-icons/Layout2ColumnIcon';
+import Clock from '@hugeicons/core-free-icons/Clock01Icon';
+import Grid from '@hugeicons/core-free-icons/GridIcon';
+import Message from '@hugeicons/core-free-icons/Message01Icon';
+import Share from '@hugeicons/core-free-icons/Share08Icon';
+import Bell from '@hugeicons/core-free-icons/Notification03Icon';
+import Sun from '@hugeicons/core-free-icons/Sun03Icon';
+import Keyboard from '@hugeicons/core-free-icons/KeyboardIcon';
+import Branch from '@hugeicons/core-free-icons/GitBranchIcon';
+import Info from '@hugeicons/core-free-icons/InformationCircleIcon';
+import User from '@hugeicons/core-free-icons/UserIcon';
+const icons = { activity:Activity, brain:Brain, search:Search, users:Users, settings:Settings, call:Call, computer:Computer, plus:Plus, arrow:Arrow, mic:Mic, sidebar:Sidebar, clock:Clock, grid:Grid, message:Message, share:Share, bell:Bell, sun:Sun, keyboard:Keyboard, branch:Branch, info:Info, user:User };
+interface Props { name: keyof typeof icons; size?: number }
+const { name, size = 16 } = Astro.props;
+---
+<SVG src={iconSource(icons[name])} width={size} height={size} aria-hidden="true" />
