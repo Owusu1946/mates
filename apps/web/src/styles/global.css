@@ -15,6 +15,23 @@
   --display: "Instrument Sans", var(--font);
 }
 
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #171815;
+    --text: #f3f2ec;
+    --muted: #b0b3a9;
+    --soft: #252720;
+    --line: rgba(243, 242, 236, 0.15);
+    --panel: #1e201b;
+    --accent: #e49b62;
+    --accent-soft: #34271d;
+    --accent-deep: #f3b584;
+    --success: #6bd5a2;
+    --success-soft: #183a2c;
+  }
+}
+
 *,
 *::before,
 *::after {
@@ -74,13 +91,13 @@ a {
   color: var(--bg);
 }
 .pill-button.dark:hover {
-  background: #262626;
+  background: color-mix(in srgb, var(--text) 85%, var(--bg));
 }
 .pill-button.light {
   background: var(--soft);
 }
 .pill-button.light:hover {
-  background: #e8e8e8;
+  background: color-mix(in srgb, var(--soft) 75%, var(--text));
 }
 
 .reveal {

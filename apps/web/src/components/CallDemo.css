@@ -448,3 +448,23 @@
     opacity: 1;
   }
 }
+
+@media (prefers-color-scheme: dark) {
+  .cd {
+    --cd-bg: #111113;
+    --cd-tile: #1c1c1f;
+    --cd-border: rgba(255,255,255,.08);
+    --cd-fg: #fafafa;
+    --cd-muted: #a1a1aa;
+    --cd-control: #2a2a2e;
+    --cd-active: #fafafa;
+    --cd-active-fg: #18181b;
+    --cd-speaking: #e5a36f;
+    --cd-peach: #bd8873;
+    --cd-caption: rgba(255,255,255,.06);
+  }
+  .cd-glass, .cd-pill, .cd-controls {
+    background: var(--cd-control);
+    box-shadow: inset 0 0 0 .5px var(--cd-border);
+  }
+}

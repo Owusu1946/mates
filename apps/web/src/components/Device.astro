@@ -513,4 +513,13 @@ const full = screen === "full";
       opacity: 1;
     }
   }
+
+  @media (prefers-color-scheme: dark) {
+    .device .glass {
+      background:rgba(37,39,32,.85);
+      box-shadow:inset 0 0 0 .5px var(--line), 0 6px 16px -6px #0008;
+    }
+    .device .battery { border-color:var(--muted); }
+    .device .battery::after { background:var(--muted); }
+  }
 </style>
