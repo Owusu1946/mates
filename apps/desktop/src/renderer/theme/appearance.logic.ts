@@ -12,7 +12,7 @@ export type ThemeOption = {
 };
 
 export const THEMES: ThemeOption[] = [
-  { name: "nightly", label: "Nightly", blurb: "Crisp and neutral, after T3 Code.", swatch: { canvas: "#fcfcfc", brand: "oklch(0.488 0.217 264)", ink: "#18181b" } },
+  { name: "nightly", label: "Nightly", blurb: "Quiet neutrals, with colour from your mates.", swatch: { canvas: "#fcfcfc", brand: "#18181b", ink: "#18181b" } },
   { name: "harmattan", label: "Harmattan", blurb: "Warm, in the Mates colours.", swatch: { canvas: "#f8f7f4", brand: "#d27e41", ink: "#222522" } },
   { name: "kakum", label: "Kakum", blurb: "Rainforest greens.", swatch: { canvas: "oklch(0.972369 0.005497 157.15)", brand: "oklch(0.523295 0.112292 158.089)", ink: "oklch(0.222003 0.03479 328.979)" } },
   { name: "labadi", label: "Labadi", blurb: "Sea blues.", swatch: { canvas: "oklch(0.974199 0.002856 241.597)", brand: "oklch(0.536684 0.120219 247.01)", ink: "oklch(0.222003 0.03479 328.979)" } },

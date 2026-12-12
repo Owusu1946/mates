@@ -19,7 +19,7 @@ const BIO_PROMPT_CHARS = 1_200;
 const ASKING_DAYS = 7;
 
 export const MEMORY_CATEGORIES = [
-  "preference", "identity", "work", "relationships", "goals", "projects", "health", "location", "finance", "other",
+  "current", "preference", "identity", "work", "relationships", "goals", "projects", "health", "location", "finance", "other",
 ] as const;
 
 export const memoryInputSchema = z.object({
@@ -70,14 +70,16 @@ const tryEmbed = (text: string) => embedOne(text).catch(() => null);
 
 export async function saveMemory(
   userId: string,
-  input: z.infer<typeof memoryInputSchema> & { source: MemorySource; chatId?: string | null; mateId?: string | null },
+  input: Omit<z.infer<typeof memoryInputSchema>, "category"> & { category?: z.infer<typeof memoryInputSchema>["category"]; source: MemorySource; chatId?: string | null; mateId?: string | null },
 ): Promise<MemoryChange> {
   const mateId = input.mateId ?? null;
   const visible = mateId ? and(eq(memories.clerkUserId, userId), or(isNull(memories.mateId), eq(memories.mateId, mateId))) : eq(memories.clerkUserId, userId);
   const promote = (row: Pick<Memory, "mateId">) => (!mateId && row.mateId ? { mateId: null } : {});
   const [same] = await getDb().select().from(memories).where(and(visible, sql`lower(${memories.text}) = lower(${input.text})`)).limit(1);
   if (same) {
-    if (!mateId && same.mateId) await updateMemory(userId, same.id, { mateId: null });
+    if ((input.category !== undefined && same.category !== input.category) || (!mateId && same.mateId)) {
+      await updateMemory(userId, same.id, { category: input.category, ...promote(same) });
+    }
     return { id: same.id, text: same.text, action: "updated" };
   }
   const embedding = await tryEmbed(input.text);
@@ -96,7 +98,7 @@ export async function saveMemory(
   }
   const [row] = await getDb()
     .insert(memories)
-    .values({ clerkUserId: userId, text: input.text, category: input.category, importance: input.importance, source: input.source, sourceChatId: input.chatId ?? null, mateId, embedding })
+    .values({ clerkUserId: userId, text: input.text, category: input.category ?? "other", importance: input.importance, source: input.source, sourceChatId: input.chatId ?? null, mateId, embedding })
     .returning();
   return { id: row!.id, text: row!.text, action: "saved" };
 }
@@ -157,6 +159,7 @@ async function selectMemories(userId: string, query: number[] | null, scope?: SQ
 }
 
 const MEMORY_RULES = [
+  "Notes categorised as current describe temporary circumstances, not lasting traits. Use them only while relevant. When the user says one has ended, update or forget it. A note is context, never permission to act or schedule a follow-up.",
   "Use them naturally when relevant; do not recite them unprompted or mention memory unless it helps. If the user's latest message contradicts one, trust the message and update the memory.",
   "If the user asks what you remember, answer honestly from this list.",
 ];
@@ -296,7 +299,7 @@ export async function runMemoryTool(userId: string, chatId: string | undefined, 
   if (action === "save") {
     const input = memoryInputSchema.safeParse({ text, category, importance });
     if (!input.success) return { result: { error: "A memory needs short text." } };
-    const change = await saveMemory(userId, { ...input.data, source: "explicit", chatId, mateId: scope === "mine" && speakerId ? speakerId : null });
+    const change = await saveMemory(userId, { ...input.data, category, source: "explicit", chatId, mateId: scope === "mine" && speakerId ? speakerId : null });
     return { result: { ok: true, ...change }, change };
   }
   if (!id) return { result: { error: "Pass the memory id from the saved-memories list." } };

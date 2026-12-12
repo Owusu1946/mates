@@ -1,0 +1,50 @@
+@font-face {
+  font-family: "Mates Display";
+  src: url("./assets/fonts/bricolage-grotesque-latin.woff2") format("woff2-variations");
+  font-weight: 200 800;
+  font-display: swap;
+}
+.launch-screen {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 32px;
+  box-sizing: border-box;
+  background: var(--canvas, light-dark(#fcfcfc, #000));
+  color: var(--ink, light-dark(#18181b, #f5f5f5));
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  text-align: center;
+}
+.launch-wordmark {
+  font: 700 36px/1 "Mates Display", sans-serif;
+  letter-spacing: -0.025em;
+}
+.launch-caption {
+  max-width: 28rem;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--ink-soft, light-dark(#71717a, #a3a3a3));
+}
+.launch-progress {
+  width: 40px;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: light-dark(#e4e4e7, #262626);
+}
+.launch-progress::after {
+  content: "";
+  display: block;
+  width: 50%;
+  height: 100%;
+  border-radius: inherit;
+  background: currentColor;
+  animation: launch-progress 1.2s ease-in-out infinite alternate;
+}
+@keyframes launch-progress { from { transform: translateX(0); } to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) { .launch-progress::after { animation: none; transform: translateX(50%); } }

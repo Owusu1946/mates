@@ -210,6 +210,7 @@ export async function forgetImported(userId: string, source: ImportSource) {
 }
 
 const CATEGORY_TITLES: Record<Category, string> = {
+  current: "Current circumstances",
   identity: "About me", location: "Places", work: "Work", relationships: "People", preference: "Preferences",
   goals: "Goals", projects: "Projects", health: "Health", finance: "Money", other: "Other",
 };

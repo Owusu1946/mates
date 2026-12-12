@@ -38,7 +38,7 @@ function TaskFiles({ files }: { files: ComputerFile[] }) {
             type="button"
             onClick={() => void download(file)}
             title={`Download ${file.name}`}
-            className="flex h-8 max-w-60 items-center gap-1.5 rounded-lg border border-line bg-raised px-2.5 text-xs outline-none transition-colors hover:bg-hover-fill focus-visible:ring-2 focus-visible:ring-brand"
+            className="flex h-8 max-w-60 items-center gap-1.5 rounded-full border border-line bg-raised px-2.5 text-xs outline-none transition-colors hover:bg-hover-fill focus-visible:ring-2 focus-visible:ring-brand"
           >
             <Icon name="download" size={14} className="shrink-0 text-ink-soft" />
             <span className="truncate">{file.name}</span>

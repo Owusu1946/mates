@@ -1,11 +1,12 @@
 import type { ComposerEditorHandle } from "./ComposerEditor.tsx";
-import { useMemo, type Dispatch, type ReactNode, type Ref } from "react";
+import { useMemo, useState, type Dispatch, type ReactNode, type Ref } from "react";
 import { RightPanel } from "../code/RightPanel.tsx";
 import { PanelBoundary } from "../components/PanelBoundary.tsx";
 import { latestRunMessages, RunLinesContext } from "./runLines.logic.ts";
 import type { Chat, Mate, Message } from "../data/sampleCrew.ts";
 import type { ChatAction, ChatFlow } from "./chatFlow.logic.ts";
 import { ChatComposer } from "./ChatComposer.tsx";
+import { ThreadFind } from "./ThreadFind.tsx";
 import { ChatHeader, type SidePanel } from "./ChatHeader.tsx";
 import type { MessageAction } from "./MessageActions.tsx";
 import { pinnedOf, quoteOf } from "./messageActions.logic.ts";
@@ -17,7 +18,7 @@ import { ComposeContext } from "./cards/CardParts.tsx";
 import { AppQuoteContext, AppSendContext } from "./appPages.ts";
 import { useAuth } from "../auth/account.ts";
 import { cardKey, useCardActions } from "../remote/cardActions.ts";
-import { useFeedback } from "../remote/feedback.ts";
+import { useMessageReactions } from "../remote/messageReactions.ts";
 import { shownStatus } from "./cards/cardAnswers.logic.ts";
 import { toggleMessagePin, useMessagePins } from "../remote/messagePins.ts";
 import { useRunWatch, useWatching } from "../remote/runWatch.ts";
@@ -29,6 +30,9 @@ import { useCompactLayout } from "../hooks/useCompactLayout.ts";
 import { uploadAttachment } from "../remote/attachments.ts";
 
 type ChatViewProps = {
+  personal?: boolean;
+  onRecall?: () => void;
+  onChangeSubject?: () => void;
   chat: Chat;
   mates: Record<string, Mate>;
   timelineMates: Record<string, Mate>;
@@ -47,20 +51,21 @@ type ChatViewProps = {
   onEdit: () => void;
 };
 
-export function ChatView({ chat, mates, timelineMates, flow, dispatch, composerRef, quiet, side, sidePanel, sideMaximized = false, onSideMaximize, inCall, computerBusy, onSide, onEdit }: ChatViewProps) {
+export function ChatView({ personal = false, onRecall, onChangeSubject, chat, mates, timelineMates, flow, dispatch, composerRef, quiet, side, sidePanel, sideMaximized = false, onSideMaximize, inCall, computerBusy, onSide, onEdit }: ChatViewProps) {
   const compact = useCompactLayout();
+  const [findRequest, setFindRequest] = useState(0);
   const lead = mates[chat.leadId]!;
   const thread = useThread(chat.id, chat.leadId);
   const actions = useChatActions(chat.id);
   useRunWatch(chat.id);
   useWatching(chat.id);
-  const feedback = useFeedback();
+  const reactions = useMessageReactions(chat.id);
   const { userId, getToken } = useAuth();
   const pins = useMessagePins(userId, chat.id);
   const togglePin = (message: Message) => userId && toggleMessagePin(userId, chat.id, message.sourceId ?? message.id);
   const cardActions = useCardActions(chat.id);
   const fromApi = thread.rows.map((message) => {
-    const rating = message.author !== "me" ? feedback.ratings[message.sourceId ?? message.id] : undefined;
+    const selectedReactions = reactions.reactions.filter((reaction) => reaction.rowId === message.id);
     const failed = actions.failed.get(message.id);
     const pinned = pins.includes(message.sourceId ?? message.id);
     const statuses = message.cards ? Object.fromEntries(message.cards.flatMap((card, index) => {
@@ -68,7 +73,7 @@ export function ChatView({ chat, mates, timelineMates, flow, dispatch, composerR
       return status ? [[index, status]] : [];
     })) : {};
     const answering = Object.keys(statuses).length > 0;
-    return failed || rating || pinned || answering ? { ...message, ...(failed ? { failed: true, failedReason: failed } : {}), ...(rating ? { rating } : {}), ...(pinned ? { pinned } : {}), ...(answering ? { cardStatuses: statuses } : {}) } : message;
+    return failed || selectedReactions.length || pinned || answering ? { ...message, ...(failed ? { failed: true, failedReason: failed } : {}), ...(selectedReactions.length ? { reactions: selectedReactions } : {}), ...(pinned ? { pinned } : {}), ...(answering ? { cardStatuses: statuses } : {}) } : message;
   });
   const messages = stableRows(chat.id, [...fromApi, ...(flow.messages[chat.id] ?? [])]);
   const busy = messages.some((message) => message.live);
@@ -87,8 +92,6 @@ export function ChatView({ chat, mates, timelineMates, flow, dispatch, composerR
     dispatch({ type: "draft", chatId: chat.id, text: "" });
     dispatch({ type: "reply", chatId: chat.id, quote: null });
   };
-  const sourceOf = (message: Message) => message.sourceId ?? message.id;
-  const parentOf = (message: Message) => thread.thread?.items.find((item) => item.message.id === sourceOf(message))?.parentId ?? null;
   const mentions = {
     mateOf: (id: string) => mates[id],
     appOf: (slug: string) => apps.find((app) => app.slug === slug),
@@ -104,34 +107,32 @@ export function ChatView({ chat, mates, timelineMates, flow, dispatch, composerR
         picks,
       }),
   };
-  const focusComposer = () => requestAnimationFrame(() => composerRef && "current" in composerRef && composerRef.current?.focus());
+  const focusComposer = () => requestAnimationFrame(() => {
+    if (document.querySelector('[aria-modal="true"]')) return;
+    if (composerRef && "current" in composerRef) composerRef.current?.focus();
+  });
 
   const onAction = (message: Message, action: MessageAction) => {
     if (action.type === "reply") {
       dispatch({ type: "reply", chatId: chat.id, quote: quoteOf(message) });
       focusComposer();
     } else if (action.type === "pin") togglePin(message);
-    else if (action.type === "rate") void feedback.rate(message.sourceId ?? message.id, action.rating, action.reason);
+    else if (action.type === "react") reactions.toggle(message.sourceId ?? message.id, message.id, action.emoji);
     else if (action.type === "version") {
       const version = message.versionIds?.[action.index];
       if (version) thread.showVersion(version);
-    } else if (action.type === "regenerate") {
-      const question = parentOf(message);
-      if (question) void actions.regenerate(question);
     } else if (action.type === "retry") void actions.retry(message.id);
   };
-  const editMessage = (message: Message, text: string) => void actions.edit(sourceOf(message), text.trim());
   return (
     <div data-run-row className="flex h-full min-w-0 animate-fade">
-      <div className="chat-column relative flex min-w-0 flex-1 flex-col data-[covered]:hidden" data-has-pins={pinnedOf(messages).length > 0} inert={compact && side !== null} data-covered={(side !== null && sideMaximized) || undefined}>
-        <div className="chat-header-overlay pointer-events-none absolute inset-x-0 top-0 z-20">
-          <div aria-hidden="true" className="chat-header-blur pointer-events-none absolute inset-x-0 top-0 -bottom-4">
-            {[2, 4, 8, 16].map((blur, index) => (
-              <span key={blur} className="absolute inset-0" style={{ backdropFilter: `blur(${blur}px)`, maskImage: `linear-gradient(to bottom, black, transparent ${100 - index * 20}%)` }} />
-            ))}
-          </div>
+      <div className="chat-column relative flex min-w-0 flex-1 flex-col data-[covered]:hidden" inert={compact && side !== null} data-covered={(side !== null && sideMaximized) || undefined}>
+        <div className="chat-header-surface relative z-20 shrink-0 bg-canvas">
         <ChatHeader
           chat={chat}
+          onFind={() => setFindRequest((request) => request + 1)}
+          personal={personal}
+          onRecall={onRecall}
+          onChangeSubject={onChangeSubject}
           lead={lead}
           mates={chat.mateIds.map((id) => mates[id]!)}
           side={side}
@@ -141,6 +142,7 @@ export function ChatView({ chat, mates, timelineMates, flow, dispatch, composerR
           onComputer={() => onSide(side === "computer" ? null : "computer")}
           onEdit={onEdit}
         />
+        <ThreadFind openRequest={findRequest} contentKey={messages.map((message) => `${message.id}:${message.text}`).join("|")} history={thread} onClose={focusComposer} />
         <PinnedBar pinned={pinnedOf(messages)} nameOf={nameOf} onUnpin={togglePin} />
         </div>
         <ComposeContext value={(text) => {
@@ -170,13 +172,14 @@ export function ChatView({ chat, mates, timelineMates, flow, dispatch, composerR
             void cardActions.answer({ rowId: message.id, replyId: message.sourceId ?? message.id, index, resumeRunId, ...(card?.type === "connect" ? { app: card.app.slug, apps } : {}) }, action);
           }}
           onAction={onAction}
-          onEdit={editMessage}
-          history={{ loading: thread.loading, error: thread.error, hasMore: thread.hasMore, loadingEarlier: thread.loadingEarlier, onLoadEarlier: thread.loadEarlier, onRetry: thread.refresh }}
+          reactionsPending={reactions.pending}
+          reactionError={reactions.error}
+          history={{ loading: thread.loading, error: thread.error, hasMore: thread.hasMore, loadingEarlier: thread.loadingEarlier, earlierError: thread.earlierError, onRetryEarlier: thread.retryEarlier, onLoadEarlier: thread.loadEarlier, onRetry: thread.refresh }}
           composer={(
             <ChatComposer
               ref={composerRef}
               draft={flow.drafts[chat.id] ?? ""}
-              placeholder={chat.kind === "group" ? `Message ${chat.title}` : `Message ${lead.name}`}
+              placeholder={personal ? "What’s on your mind?" : chat.kind === "group" ? `Message ${chat.title}` : `Message ${lead.name}`}
               busy={busy}
               onDraft={(text) => dispatch({ type: "draft", chatId: chat.id, text })}
               attachments

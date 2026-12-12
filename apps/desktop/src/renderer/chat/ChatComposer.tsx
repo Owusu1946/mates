@@ -173,12 +173,12 @@ export const ChatComposer = memo(function ChatComposer({ ref, draft, placeholder
   const hasFiles = (event: DragEvent) => canAttach && event.dataTransfer.types.includes("Files");
 
   return (
-    <div className="mx-auto w-full max-w-(--chat-max-width) px-6 pb-5">
+    <div className="mx-auto w-full max-w-(--chat-max-width) px-6 pb-5 max-[700px]:px-3 max-[700px]:pb-3">
       <div
         ref={surface}
         tabIndex={dictating ? -1 : undefined}
         className={cn(
-          "pointer-events-auto relative flex flex-col rounded-2xl border border-line bg-raised/80 shadow-composer outline-none backdrop-blur-md backdrop-saturate-[1.14] transition-colors dark:shadow-none",
+          "composer-surface pointer-events-auto relative flex flex-col rounded-composer border border-line bg-raised/80 outline-none backdrop-blur-md backdrop-saturate-[1.14] transition-colors",
           dictating && "border-brand",
         )}
         onKeyDown={(event) => {
@@ -208,7 +208,7 @@ export const ChatComposer = memo(function ChatComposer({ ref, draft, placeholder
             <Icon name="reply" size={13} className="shrink-0 text-ink-soft" />
             <ReplyQuote quote={replyingTo.quote} mate={replyingTo.mate} name={replyingTo.mate?.name ?? "You"} className="flex-1" />
             <Tooltip content="Don't reply (Esc)" side="top">
-              <button type="button" aria-label="Don't reply" onClick={replyingTo.onCancel} className="shrink-0 rounded-md p-1 text-ink-soft hover:bg-hover-fill hover:text-ink">
+              <button type="button" aria-label="Don't reply" onClick={replyingTo.onCancel} className="shrink-0 rounded-full p-1 text-ink-soft hover:bg-hover-fill hover:text-ink">
               <Icon name="x" size={12} />
               </button>
             </Tooltip>
@@ -344,7 +344,7 @@ export const ChatComposer = memo(function ChatComposer({ ref, draft, placeholder
             disabled={submitting || (!busy && !canSend && !dictating)}
             aria-busy={submitting || undefined}
             onClick={busy ? onStop : send}
-            className="ms-1"
+            className="ms-1 size-9 max-[700px]:size-11"
           >
             <span className="grid size-4 place-items-center">
               <Icon name="arrowUp" className={cn("motion-action-icon", !busy && "is-visible")} />

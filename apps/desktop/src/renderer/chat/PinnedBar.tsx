@@ -17,7 +17,7 @@ export function PinnedBar({ pinned, nameOf, onUnpin }: { pinned: Message[]; name
         <Menu
           align="end"
           trigger={
-            <button type="button" className="shrink-0 rounded-md px-1.5 py-0.5 font-medium text-ink-soft tabular-nums hover:bg-hover-fill hover:text-ink">
+            <button type="button" className="shrink-0 rounded-full px-1.5 py-0.5 font-medium text-ink-soft tabular-nums hover:bg-hover-fill hover:text-ink">
               {pinned.length} pinned
             </button>
           }
@@ -34,7 +34,7 @@ export function PinnedBar({ pinned, nameOf, onUnpin }: { pinned: Message[]; name
         </Menu>
       )}
       <Tooltip content="Unpin" side="top">
-        <button type="button" aria-label="Unpin" onClick={() => onUnpin(latest)} className="shrink-0 rounded-md p-1 text-ink-soft hover:bg-hover-fill hover:text-ink">
+        <button type="button" aria-label="Unpin" onClick={() => onUnpin(latest)} className="shrink-0 rounded-full p-1 text-ink-soft hover:bg-hover-fill hover:text-ink">
         <Icon name="x" size={12} />
         </button>
       </Tooltip>

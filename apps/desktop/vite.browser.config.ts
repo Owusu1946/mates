@@ -1,7 +1,7 @@
 import tailwindcss from "@tailwindcss/vite";
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
-import { defineConfig, loadEnv } from "vite";
+import { defineConfig, loadEnv, normalizePath } from "vite";
 import type { Plugin } from "vite";
 
 const fromHere = (path: string) => fileURLToPath(new URL(path, import.meta.url));
@@ -43,7 +43,12 @@ export default defineConfig(({ mode, command }) => {
     root: fromHere("src/browser"),
     envDir: fromHere("."),
     base: "/",
-    plugins: [react({ compiler: true }), tailwindcss(), browserCsp(policy)],
+    plugins: [react({ compiler: true }), tailwindcss(), browserCsp(policy), {
+      name: "mates-launch-style",
+      transformIndexHtml(html) {
+        return serving ? html.replace(/href="(?:\.\.\/renderer|\/renderer)\/launch\.css"/, `href="/@fs/${normalizePath(fromHere("src/renderer/launch.css")).replace(/^\//, "")}?direct"`) : html;
+      },
+    }],
     resolve: {
       alias: {
         "./auth/clerk.tsx": fromHere("src/renderer/auth/clerk.browser.tsx"),

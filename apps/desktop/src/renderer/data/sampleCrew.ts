@@ -71,6 +71,7 @@ export type Message = {
   replyTo?: Quote;
   pinned?: boolean;
   rating?: "up" | "down";
+  reactions?: import("@expojet/api-contract/message-reactions").SavedReaction[];
   versions?: string[];
   version?: number;
   failed?: boolean;

@@ -6,9 +6,10 @@ const noop = () => {};
 const roles = (items: { role?: string }[]) => items.map((item) => item.role);
 const flags = { canUndo: true, canRedo: false, canCut: true, canCopy: true, canPaste: true, canDelete: true, canSelectAll: true, canEditRichly: false };
 
-test("developer tools are only in development builds", () => {
+test("browser developer commands are absent from every build", () => {
   const view = (isDev: boolean) => applicationMenuTemplate("win32", isDev, noop).find((item) => item.label === "View")?.submenu as { role?: string }[];
-  assert.ok(roles(view(true)).includes("toggleDevTools"));
+  assert.ok(!roles(view(true)).includes("toggleDevTools"));
+  assert.ok(!roles(view(true)).includes("reload"));
   assert.ok(!roles(view(false)).includes("toggleDevTools"));
   assert.ok(!roles(view(false)).includes("reload"));
 });

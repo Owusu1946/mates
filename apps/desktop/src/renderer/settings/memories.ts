@@ -32,7 +32,7 @@ function change(update: (list: Memory[]) => Memory[], save: () => Promise<unknow
   current.client.setQueryData<Memory[]>(current.key, (list) => update(list ?? []));
   void save()
     .catch((error) => console.warn("memory_save_failed", error instanceof Error ? error.message : error))
-    .finally(() => void current.client.invalidateQueries({ queryKey: current.key }));
+    .finally(() => void Promise.all([current.client.invalidateQueries({ queryKey: current.key }), current.client.invalidateQueries({ queryKey: ["personal-memory", current.key[1]] })]));
 }
 
 const json = (body: unknown): RequestInit => ({ method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -66,6 +66,11 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener);
 };
 
+export function usePendingMemoryIds() {
+  useSyncExternalStore(subscribe, () => hiddenVersion);
+  return new Set(pending.keys());
+}
+
 export function useMemories(): Memory[] {
   const { userId, getToken } = useAuth();
   const client = useQueryClient();
@@ -77,6 +82,6 @@ export function useMemories(): Memory[] {
     queryFn: async ({ signal }) => (await read<{ memories: Served[] }>(await apiFetch(() => getToken(), "/v1/memories", { signal }), "Couldn’t load your memories.")).memories.map(toMemory),
     refetchInterval: 60_000,
   });
-  useSyncExternalStore(subscribe, () => hiddenVersion);
-  return (query.data ?? []).filter((memory) => !pending.has(memory.id));
+  const hidden = usePendingMemoryIds();
+  return (query.data ?? []).filter((memory) => !hidden.has(memory.id));
 }

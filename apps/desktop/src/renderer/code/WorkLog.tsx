@@ -14,7 +14,7 @@ export function WorkLogList({ children }: { children: ReactNode }) {
 
 type RowContent = { icon?: ReactNode; label: ReactNode; trailing?: ReactNode; wrapLabel?: boolean };
 
-const focusRing = "rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/70";
+const focusRing = "rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/70";
 
 type LineProps = Omit<ComponentProps<"div">, "className" | "style" | "children">;
 
@@ -32,7 +32,7 @@ function WorkLogLine({ icon, label, trailing, wrapLabel, ...lineProps }: RowCont
 
 function useRowClassName(interactive: boolean, focusable = interactive) {
   const grouped = use(GroupedRows);
-  return cn("group/row relative w-full min-w-0 rounded-md px-0.5 text-left transition-colors", grouped ? "py-0" : "py-0.5", interactive && "cursor-pointer hover:bg-hover-fill", focusable && focusRing);
+  return cn("group/row relative w-full min-w-0 rounded-full px-0.5 text-left transition-colors", grouped ? "py-0" : "py-0.5", interactive && "cursor-pointer hover:bg-hover-fill", focusable && focusRing);
 }
 
 export function WorkLogButton({ icon, label, trailing, wrapLabel = false, ...buttonProps }: RowContent & Omit<ComponentProps<"button">, "className" | "style" | "children">) {

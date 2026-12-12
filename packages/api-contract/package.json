@@ -5,7 +5,8 @@
   "types": "./src/index.ts",
   "exports": {
     ".": { "types": "./src/index.ts" },
-    "./chat-mentions": "./src/chat-mentions.ts"
+    "./chat-mentions": "./src/chat-mentions.ts",
+    "./message-reactions": "./src/message-reactions.ts"
   },
   "dependencies": {
     "@expojet/api": "workspace:*",

@@ -51,7 +51,7 @@ export function ExternalLink({ href, children }: { href: string | undefined; chi
   const port = localAppPort(href);
   if (port)
     return (
-      <a href={href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-md bg-soft px-1.5 py-px align-baseline text-xs font-medium text-ink no-underline transition-colors hover:bg-hover-fill">
+      <a href={href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-full bg-soft px-1.5 py-px align-baseline text-xs font-medium text-ink no-underline transition-colors hover:bg-hover-fill">
         <Icon name="play" size={11} className="text-brand" />
         Open the app
         <span className="font-mono font-normal text-ink-soft">:{port}</span>

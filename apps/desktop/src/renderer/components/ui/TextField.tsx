@@ -2,7 +2,7 @@ import { useId, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttri
 import { cn } from "../../lib/utils.ts";
 
 const frame =
-  "relative flex w-full rounded-lg border border-field-line bg-canvas text-ink shadow-xs/5 transition-shadow has-focus-visible:border-brand has-focus-visible:ring-[3px] has-focus-visible:ring-brand/20 has-aria-invalid:border-danger/60 has-focus-visible:has-aria-invalid:ring-danger/16 dark:bg-field-line/30";
+  "relative flex w-full rounded-field border border-field-line bg-canvas text-ink transition-shadow has-focus-visible:border-brand has-focus-visible:ring-[3px] has-focus-visible:ring-brand/20 has-aria-invalid:border-danger/60 has-focus-visible:has-aria-invalid:ring-danger/16 dark:bg-field-line/30";
 
 type FieldShell = { label: string; hint?: string | null; error?: string | null; srOnlyLabel?: boolean };
 
@@ -34,7 +34,7 @@ export function TextField({ label, hint, error, srOnlyLabel, ...input }: TextFie
           id={id}
           aria-invalid={error ? true : undefined}
           aria-describedby={(error ?? hint) ? `${id}-note` : undefined}
-          className="h-10 w-full min-w-0 rounded-[inherit] bg-transparent px-3 text-[15px] outline-none placeholder:text-ink-soft/80"
+          className="h-10 w-full min-w-0 rounded-[inherit] bg-transparent px-4 text-[15px] outline-none placeholder:text-ink-soft/80"
           {...input}
         />
       </span>
@@ -53,7 +53,7 @@ export function TextArea({ label, hint, error, srOnlyLabel, ...area }: TextAreaP
           id={id}
           aria-invalid={error ? true : undefined}
           aria-describedby={(error ?? hint) ? `${id}-note` : undefined}
-          className="min-h-24 w-full resize-none rounded-[inherit] bg-transparent px-3 py-2.5 text-[15px] leading-relaxed outline-none [field-sizing:content] placeholder:text-ink-soft/80"
+          className="min-h-24 w-full resize-none rounded-[inherit] bg-transparent px-4 py-3 text-[15px] leading-relaxed outline-none [field-sizing:content] placeholder:text-ink-soft/80"
           {...area}
         />
       </span>

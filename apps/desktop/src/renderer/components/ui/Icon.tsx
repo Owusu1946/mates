@@ -1,3 +1,4 @@
+import SmilePlusIcon from "@hugeicons/core-free-icons/SmilePlusIcon";
 import { SVG } from "@mhaadi/svg/react";
 import { iconSource } from "@muse-clone/client-core/svg";
 import Activity01Icon from "@hugeicons/core-free-icons/Activity01Icon";
@@ -7,6 +8,7 @@ import Alert02Icon from "@hugeicons/core-free-icons/Alert02Icon";
 import ArrowDown01Icon from "@hugeicons/core-free-icons/ArrowDown01Icon";
 import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
 import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
+import ArrowUp01Icon from "@hugeicons/core-free-icons/ArrowUp01Icon";
 import ArrowUp02Icon from "@hugeicons/core-free-icons/ArrowUp02Icon";
 import Attachment01Icon from "@hugeicons/core-free-icons/Attachment01Icon";
 import Call02Icon from "@hugeicons/core-free-icons/Call02Icon";
@@ -62,8 +64,6 @@ import SquareUnlock01Icon from "@hugeicons/core-free-icons/SquareUnlock01Icon";
 import StopIcon from "@hugeicons/core-free-icons/StopIcon";
 import Sun03Icon from "@hugeicons/core-free-icons/Sun03Icon";
 import TextWrapIcon from "@hugeicons/core-free-icons/TextWrapIcon";
-import ThumbsDownIcon from "@hugeicons/core-free-icons/ThumbsDownIcon";
-import ThumbsUpIcon from "@hugeicons/core-free-icons/ThumbsUpIcon";
 import Tick01Icon from "@hugeicons/core-free-icons/Tick01Icon";
 import Undo02Icon from "@hugeicons/core-free-icons/Undo02Icon";
 import UserGroupIcon from "@hugeicons/core-free-icons/UserGroupIcon";
@@ -142,8 +142,8 @@ const ICONS = {
   reply: Undo02Icon,
   pin: Pin02Icon,
   retry: RefreshIcon,
-  thumbsUp: ThumbsUpIcon,
-  thumbsDown: ThumbsDownIcon,
+  react: SmilePlusIcon,
+  chevronUp: ArrowUp01Icon,
   chevronLeft: ArrowLeft01Icon,
   chevronRight: ArrowRight01Icon,
   alert: Alert02Icon,
@@ -159,7 +159,7 @@ const BRANDS = {
 
 export type IconName = keyof typeof ICONS | keyof typeof BRANDS;
 
-export function Icon({ name, size, className,
+export function Icon({ name, size = 16, className,
 }: { name: IconName; size?: number; className?: string;
 }) {
   const src = name === "apple" || name === "google" ? BRANDS[name] : iconSource(ICONS[name]);

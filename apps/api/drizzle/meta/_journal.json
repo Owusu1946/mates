@@ -554,6 +554,20 @@
       "when": 1796956311528,
       "tag": "0078_code_site_publish_chat",
       "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1797004962432,
+      "tag": "0079_message_reactions",
+      "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1797005461351,
+      "tag": "0080_single_participant_reaction",
+      "breakpoints": true
     }
   ]
 }
