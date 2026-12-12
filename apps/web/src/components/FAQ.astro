@@ -1,4 +1,5 @@
 ---
+import AccordionItem from "./AccordionItem.astro";
 const questions = [
   { question: "What happens to my data?", answer: "Mates stores your chats, files and saved details to do the work you ask for. AI providers process messages under their own data policies. We don’t train our own models on your content or sell your personal information." },
   { question: "What can my mates do in connected apps?", answer: "They can read and act in the apps you connect, following your instructions. That can include sending messages or making changes, including through routines you set up. You can disconnect an app at any time." },
@@ -8,15 +9,14 @@ const questions = [
 ---
 <section class="faq" aria-labelledby="faq-title">
   <h2 id="faq-title">A few things you might be wondering.</h2>
-  <div>{questions.map(item => <details><summary>{item.question}</summary><p>{item.answer}</p></details>)}</div>
+  <div>{questions.map(item => <AccordionItem title={item.question}><p>{item.answer}</p></AccordionItem>)}</div>
   <p class="policy">More detail in our <a href="/privacy">privacy policy</a> and <a href="/terms">terms</a>.</p>
 </section>
 <style>
 .faq { width:min(800px,calc(100% - 40px)); margin:112px auto 0; }
 h2 { font-size:clamp(28px,4vw,42px); font-weight:500; letter-spacing:-.04em; margin:0 0 36px; }
-details { border-bottom:1px solid var(--line); }
-summary { padding:22px 0; cursor:pointer; font-size:17px; line-height:1.5; }
 p { color:var(--muted); line-height:1.65; margin:0 0 24px; font-size:15px; }
 .policy { margin-top:24px; font-size:13px; }
-a { text-decoration:underline; text-underline-offset:3px; }
+a { text-decoration:underline; text-underline-offset:3px; transition:color 150ms; }
+a:hover, a:focus-visible { color:var(--accent-deep); text-decoration-thickness:2px; }
 </style>

@@ -1,4 +1,5 @@
 ---
+import AccordionItem from "./AccordionItem.astro";
 import Calls from "./Calls.astro";
 import Meet from "./Meet.astro";
 import Computer from "./Computer.astro";
@@ -12,7 +13,7 @@ const items = [
   <h2>More ways to get things done.</h2>
   <p class="intro">A quick call, a meeting or a change to your code. Your mates can help with those too.</p>
   <div class="demos">
-    {items.map(({ title, note, component: Demo }) => <details><summary><span>{title}<small>{note}</small></span><span class="plus" aria-hidden="true">+</span></summary><Demo /></details>)}
+    {items.map(({ title, note, component: Demo }) => <AccordionItem title={title} note={note}><Demo /></AccordionItem>)}
   </div>
   <div class="extras">
     <article><h3>Make it a routine.</h3><p>Ask for a morning brief, an inbox sweep or weekly research on a schedule.</p></article>
@@ -37,13 +38,7 @@ const items = [
 .capabilities { width:min(1120px,calc(100% - 40px)); margin:112px auto 0; }
 h2 { margin:0; font-size:clamp(30px,4vw,48px); font-weight:500; letter-spacing:-.045em; }
 .intro { max-width:52ch; color:var(--muted); line-height:1.6; margin:18px 0 32px; }
-details { border-top:1px solid var(--line); }
-details:last-child { border-bottom:1px solid var(--line); }
-summary { display:flex; align-items:center; justify-content:space-between; gap:20px; padding:24px 4px; cursor:pointer; list-style:none; font-size:clamp(18px,2vw,24px); }
-summary::-webkit-details-marker { display:none; }
-small { display:block; margin-top:6px; color:var(--muted); font-size:13px; }
-.plus { font-size:28px; transition:rotate .2s; }
-details[open] .plus { rotate:45deg; }
+.demos { --question-size:clamp(18px,2vw,24px); }
 .demos :global(section) { margin:16px auto 32px; width:100%; }
 .extras { display:grid; grid-template-columns:repeat(3,1fr); gap:32px; margin-top:36px; }
 h3 { font-size:17px; font-weight:500; }
