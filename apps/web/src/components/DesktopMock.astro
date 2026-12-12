@@ -1,0 +1,106 @@
+---
+import Mascot from './Mascot';
+import Icon from './DesktopMockIcon.astro';
+import { mate } from '../palette';
+interface Props { view?: 'conversation' | 'memory' }
+const { view = 'conversation' } = Astro.props;
+const memory = view === 'memory';
+const settings = [
+  [{ label: 'Account', icon: 'user' }, { label: 'Usage', icon: 'clock' }],
+  [{ label: 'Mates', icon: 'users' }, { label: 'Memory', icon: 'brain' }, { label: 'Apps', icon: 'grid' }, { label: 'Text your mates', icon: 'message' }, { label: 'Shared pages', icon: 'share' }, { label: 'Notifications', icon: 'bell' }],
+  [{ label: 'Appearance', icon: 'sun' }, { label: 'Keyboard & voice', icon: 'keyboard' }, { label: 'This computer', icon: 'computer' }, { label: 'Coding', icon: 'branch' }, { label: 'About', icon: 'info' }],
+] as const;
+const memories = [
+  { text: 'Keep my mornings clear.', category: 'Schedule', owner: 'Cooper' },
+  { text: 'Home is Accra. Airport City is usual for work.', category: 'Location', owner: 'Daily Brief' },
+  { text: 'Never send email without a review.', category: 'Email', owner: 'Inbox Keeper' },
+];
+---
+<!-- Presentation-only views of origin/main's Sidebar, ChatHeader, ChatComposer and MemorySettings. -->
+<div class:list={['desktop-mock', { 'memory-mock': memory }]} role="img" aria-label={memory ? 'Illustrative Mates desktop settings: saved memory list and an open memory editor.' : 'Illustrative Mates desktop: Cooper conversation, Handling, Context and Recall.'}>
+  <div class="app-shell" aria-hidden="true">
+    <aside class="app-sidebar">
+      <div class="app-controls"><Icon name="sidebar" /><b>mates</b></div>
+      <div class="lead selected"><Mascot client:visible size={42} gradient={mate('amber')} state="happy" /><span><b>Cooper</b><small>Your mate</small></span></div>
+      <div class="places">
+        <div><Icon name="activity" />Handling <small>3 need you</small></div>
+        <div><Icon name="brain" />Context</div>
+        <div><Icon name="search" />Recall</div>
+      </div>
+      <div class="sidebar-bottom">
+        <div><Icon name="users" />Other mates</div><div><Icon name="users" />Friends</div><div><Icon name="search" />Commands</div>
+        <div class="profile"><span>H</span>Haadi <span class="profile-more">⌄</span></div>
+      </div>
+    </aside>
+    <div class="chat">
+      <header class="chat-header"><Mascot client:visible size={36} gradient={mate('amber')} state="happy" /><div><b>Cooper</b><small>Your mate</small></div><span class="header-actions"><Icon name="search" /><Icon name="call" /><Icon name="computer" /></span></header>
+      <div class="conversation">
+        <div class="date">Today</div>
+        <div class="user-message">Help me clear my inbox and plan next week.</div>
+        <div class="author"><Mascot client:visible size={20} gradient={mate('amber')} state="happy" />Cooper <span>9:38</span></div>
+        <p class="reply">On it. Nova checks your calendar, Ivy drafts the replies. I’ll bring it together.</p>
+        <div class="handoff"><div class="card-label">Cooper handed off</div>
+          <div class="handoff-row"><Mascot client:visible size={26} gradient={mate('blue')} shape="triangle" state="working" /><div><b>Nova <span>Working</span></b><small>Find time for focused work</small></div></div>
+          <div class="handoff-row"><Mascot client:visible size={26} gradient={mate('green')} shape="circle" state="writing" /><div><b>Ivy <span>Working</span></b><small>Prepare replies to urgent emails</small></div></div>
+        </div>
+      </div>
+      <div class="composer"><span>Message Cooper…</span><div><Icon name="plus" /><span></span><Icon name="mic" /><span class="send"><Icon name="arrow" /></span></div></div>
+      <div class="illustrative">Illustrative</div>
+    </div>
+  </div>
+  {memory && <div class="settings-backdrop" aria-hidden="true"><div class="settings-dialog">
+    <aside class="settings-sidebar"><div class="settings-search"><Icon name="search" />Search settings</div>{settings.map(group => <div class="settings-group">{group.map(item => <div class:list={['settings-item', { active: item.label === 'Memory' }]}><Icon name={item.icon} /><span>{item.label}</span></div>)}</div>)}</aside>
+    <div class="settings-content"><header>Settings <span>×</span></header>
+      <div class="memory-page"><div class="memory-heading"><div><h3>Memory</h3><p>What your mates know about you.</p></div><span>Controls ›</span></div>
+        <div class="saved-label">Saved memories <span>3</span><span class="export">Export ···</span></div>
+        <div class="memory-search"><Icon name="search" />Search memories</div>
+        <div class="memory-columns"><div class="memory-index">{memories.map((item,i) => <div class:list={['memory-row', { active: i === 0 }]}><p>{item.text}</p><small>{item.category} · {item.owner}</small></div>)}</div>
+          <div class="memory-detail"><span class="category">Schedule</span><div class="edit-field">Keep mornings clear for focused work.<span class="caret"></span></div><div class="edit-actions"><span>Cancel</span><b>Save changes</b></div><dl><dt>Used by</dt><dd>Cooper</dd><dt>Source</dt><dd>Conversation</dd><dt>Updated</dt><dd>2 hours ago</dd></dl></div>
+        </div>
+      </div>
+    </div>
+  </div><span class="memory-caption">Illustrative</span></div>}
+</div>
+<style>
+  .desktop-mock { --canvas:#fdfdfd; --rail:#fafafa; --ink:#18181b; --muted:#71717a; --line:#e4e4e7; --soft:#fafafa; --bubble:#e8e8eb; --raised:#fff; --field-line:#d4d4d8; --selected:#f4f4f5; --save:#1d4ed8; position:relative; overflow:hidden; border:1px solid var(--field-line); border-radius:16px; background:var(--canvas); color:var(--ink); font-family:ui-sans-serif,system-ui,sans-serif; font-size:14px; text-align:left; box-shadow:0 24px 64px -28px #26251f30; }
+  .app-shell { display:grid; grid-template-columns:224px 1fr; height:630px; }
+  .app-sidebar { background:var(--rail); border-right:1px solid var(--line); padding:0 8px 8px; display:flex; flex-direction:column; }
+  .app-controls { height:52px; display:flex; align-items:center; gap:12px; padding:0 8px; }.app-controls b { font-size:18px; letter-spacing:-.8px; }
+  .lead { display:flex; align-items:center; gap:12px; border-radius:24px; padding:16px 12px; }.selected { background:var(--raised); }.lead b { font-size:14px; font-weight:600; }.lead small,.chat-header small { display:block; color:var(--muted); font-size:12px; margin-top:4px; }
+  .places { margin-top:24px; }.places>div,.sidebar-bottom>div { display:flex; align-items:center; gap:10px; min-height:36px; padding:7px 10px; font-size:13px; }.places small { margin-left:auto; font-size:10px; color:var(--muted); }.sidebar-bottom { margin-top:auto; }.sidebar-bottom .profile { border-top:1px solid var(--line); padding-top:14px; margin-top:8px; }.profile>span:first-child { display:grid; place-items:center; background:var(--bubble); border-radius:50%; width:28px; height:28px; font-size:11px; }.profile-more { margin-left:auto; }
+  .chat { display:flex; min-width:0; flex-direction:column; }.chat-header { height:52px; padding:0 24px; display:flex; align-items:center; gap:10px; }.chat-header b { font-size:14px; font-weight:600; }.chat-header small { margin-top:2px; }.header-actions { display:flex; gap:20px; margin-left:auto; color:var(--muted); }
+  .conversation { padding:22px 28px 12px; max-width:540px; width:100%; }.date { text-align:center; color:var(--muted); font-size:10px; margin-bottom:22px; }.user-message { margin-left:auto; width:fit-content; max-width:80%; border-radius:16px; background:var(--bubble); padding:10px 16px; font-size:13px; line-height:1.5; }.author { display:flex; align-items:center; gap:8px; margin-top:24px; font-size:11px; }.author>span { font-size:10px; color:var(--muted); }.reply { font-size:13px; line-height:1.6; margin:10px 0 16px; }.handoff { border:1px solid var(--line); border-radius:16px; background:var(--raised); }.card-label { font-size:9px; text-transform:uppercase; font-weight:600; letter-spacing:.04em; color:var(--muted); }.handoff { padding:12px 16px; }.handoff-row { display:flex; align-items:flex-start; gap:12px; margin-top:12px; }.handoff-row b { display:block; font-size:13px; font-weight:500; }.handoff-row b span { margin-left:8px; color:var(--muted); font-size:11px; font-weight:400; }.handoff-row small { color:var(--muted); font-size:11px; }
+  .composer { margin:auto 24px 0; padding:16px 12px 8px; border:1px solid var(--line); background:var(--raised); border-radius:24px; color:var(--muted); font-size:13px; }.composer>span { padding-left:4px; }.composer>div { display:flex; align-items:center; gap:12px; margin-top:18px; }.composer>div>span:empty { flex:1; }.send { display:grid; place-items:center; width:32px; height:32px; border-radius:50%; background:var(--field-line); color:#fff; }.illustrative { text-align:center; color:var(--muted); font-size:9px; padding:8px; }
+  .memory-mock .app-shell { height:560px; }.settings-backdrop { position:absolute; inset:0; display:flex; align-items:center; padding:26px 18px; background:#0003; backdrop-filter:blur(2px); }.settings-dialog { display:grid; grid-template-columns:145px 1fr; width:100%; height:100%; overflow:hidden; border:1px solid var(--line); border-radius:24px; background:var(--rail); }.settings-sidebar { background:var(--raised); border-right:1px solid var(--line); padding:8px; }.settings-search { display:flex; align-items:center; gap:8px; height:32px; font-size:10px; color:var(--muted); padding-inline:4px; }.settings-group+.settings-group { border-top:1px solid var(--line); margin-top:8px; padding-top:8px; }.settings-item { display:flex; align-items:center; gap:8px; padding:6px; height:28px; font-size:10px; color:var(--muted); border-radius:16px; }.active { background:var(--selected); color:var(--ink); }.settings-content { min-width:0; }.settings-content>header { display:flex; align-items:center; justify-content:space-between; height:36px; padding:0 16px; border-bottom:1px solid var(--line); font-size:10px; color:var(--muted); }.settings-content>header>span { font-size:18px; }.memory-page { padding:24px 20px; }.memory-heading { display:flex; justify-content:space-between; align-items:center; gap:10px; }h3 { font-size:15px; margin:0; font-weight:600; }.memory-heading p { font-size:11px; color:var(--muted); margin:4px 0 0; }.memory-heading>span { font-size:10px; color:var(--muted); }.saved-label { font-size:10px; color:var(--muted); margin:25px 0 10px; }.export { float:right; }.memory-search { display:flex; align-items:center; gap:8px; height:32px; padding:0 10px; border:1px solid var(--field-line); border-radius:8px; color:var(--muted); font-size:11px; background:var(--canvas); }.memory-columns { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:16px; }.memory-index { border-right:1px solid var(--line); padding-right:12px; }.memory-row { padding:10px; border-radius:8px; margin-bottom:4px; }.memory-row p { font-size:11px; line-height:1.5; margin:0 0 4px; }.memory-row small { font-size:9px; color:var(--muted); }.memory-detail { min-width:0; padding-top:8px; }.category { display:inline-block; font-size:9px; padding:4px 8px; background:var(--selected); border-radius:6px; color:var(--muted); }.edit-field { min-height:100px; margin-top:16px; padding:10px; font-size:11px; line-height:1.5; border:1px solid var(--field-line); box-shadow:0 0 0 2px #1d4ed81a; border-radius:8px; background:var(--canvas); }.caret { border-left:1px solid var(--ink); height:12px; display:inline-block; vertical-align:middle; }.edit-actions { display:flex; justify-content:flex-end; align-items:center; gap:10px; font-size:9px; margin-top:8px; }.edit-actions b { background:var(--save); color:white; padding:7px 9px; border-radius:20px; font-weight:500; }dl { display:grid; grid-template-columns:auto 1fr; gap:8px 12px; font-size:9px; margin-top:20px; }dt { color:var(--muted); }dd { margin:0; }.memory-caption { position:absolute; bottom:7px; left:0; right:0; text-align:center; font-size:9px; color:var(--muted); }
+  @media(max-width:1100px) { .memory-mock .settings-dialog { grid-template-columns:115px 1fr; }.memory-mock .memory-page { padding:20px 12px; }.memory-mock .memory-columns { grid-template-columns:1fr; }.memory-mock .memory-index { display:none; } }
+  @media(max-width:600px) { .memory-mock .settings-backdrop { padding:16px 10px; }.memory-mock .settings-dialog { grid-template-columns:44px 1fr; border-radius:18px; }.settings-item { justify-content:center; height:32px; }.settings-item>span,.settings-search { display:none; }.memory-mock .memory-page { padding:22px 14px; }.memory-heading { align-items:flex-start; }.memory-heading>span { font-size:9px; }.memory-mock .memory-index { display:block; border:0; padding:0; }.memory-mock .memory-row:not(:first-child) { display:none; }.memory-mock .memory-detail { border-top:1px solid var(--line); }.memory-mock .app-shell { height:610px; } }
+  .desktop-mock:not(.memory-mock) .user-message,
+  .desktop-mock:not(.memory-mock) .reply,
+  .desktop-mock:not(.memory-mock) .handoff { animation:story-arrive .6s ease both; }
+  .desktop-mock:not(.memory-mock) .reply { animation-delay:.5s; }
+  .desktop-mock:not(.memory-mock) .handoff { animation-delay:1s; }
+  @keyframes story-arrive { from { opacity:0; transform:translateY(8px); } }
+  @media(max-width:860px) {
+    .desktop-mock:not(.memory-mock) .app-shell { grid-template-columns:1fr; height:auto; min-height:540px; }
+    .desktop-mock:not(.memory-mock) .app-sidebar { display:none; }
+    .desktop-mock:not(.memory-mock) .conversation { padding:16px; }
+    .desktop-mock:not(.memory-mock) .composer { margin-top:20px; }
+  }
+
+  @media (prefers-color-scheme: dark) {
+    .desktop-mock {
+      --canvas:#000;
+      --rail:#000;
+      --ink:#f5f5f5;
+      --muted:#a3a3a3;
+      --line:rgb(255 255 255 / 8%);
+      --soft:rgb(255 255 255 / 3%);
+      --bubble:#121212;
+      --raised:#121212;
+      --field-line:#333;
+      --selected:#1c1c1c;
+      --save:#4169e1;
+    }
+    .settings-backdrop { background:#0008; }
+  }
+</style>

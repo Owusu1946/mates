@@ -30,100 +30,22 @@ type Role = {
 
 const roles: Role[] = [
   {
-    id: "shipper",
-    name: "Code Shipper",
-    gradient: mate("blue"),
-    shape: "triangle",
-    state: "working",
-    lead: "A change you can review.",
-    body: "Works in your GitHub repos on its own computer: writes the change, runs your checks, and opens a pull request for you to review.",
-    thread: [
-      { stamp: "Tuesday 7:38 PM" },
-      { me: "fix the CSV export in acme/app. names with commas need to stay in one column." },
-      { event: "Started on", value: "Mates’ computer · acme/app", icon: "computer" },
-      { stamp: "8:04 PM" },
-      { them: "PR #43 is up: names with commas export correctly. typecheck and tests pass." },
-      { them: "nothing merged. it’s waiting for your review." },
-    ],
+    id: "cooper", name: "Cooper", gradient: mate("amber"), state: "proud",
+    lead: "The calm organiser.",
+    body: "Keeps the bigger picture in view. Tell Cooper what needs doing and he brings the right mates together.",
+    thread: [{ me: "Help me clear my inbox and plan next week." }, { event: "Assembled", value: "Nova and Ivy", icon: "team" }, { them: "Nova will find focus time. Ivy will prepare your replies. I’ll bring the week together for you to review." }],
   },
   {
-    id: "inbox",
-    name: "Inbox Keeper",
-    gradient: mate("green"),
-    shape: "circle",
-    state: "curious",
-    lead: "Start with the mail that needs you.",
-    body: "Finds the messages that need a reply and prepares drafts for you to review.",
-    thread: [
-      { stamp: "Monday 10:12 PM" },
-      { me: "every morning: sort my inbox, draft replies to anything urgent, archive newsletters." },
-      { event: "Created routine", value: "Morning inbox sweep", icon: "clock" },
-      { stamp: "8:02 AM" },
-      { them: "47 sorted. 3 drafts waiting: the lease renewal, Sam’s invoice, and the offsite dates." },
-      { them: "nothing sent." },
-    ],
+    id: "nova", name: "Nova", gradient: mate("blue"), shape: "triangle", state: "searching",
+    lead: "The curious one.",
+    body: "Looks closer, compares the options and explains the trade-offs. Nova likes having something concrete to back an answer up.",
+    thread: [{ me: "Where can I fit focused work next week?" }, { them: "Tuesday and Thursday have the longest gaps. I’ve suggested two focus blocks, with your mornings kept clear." }, { event: "Wrote a note", value: "Next week · focus time", icon: "note" }],
   },
   {
-    id: "trips",
-    name: "Trip Planner",
-    gradient: mate("sunset"),
-    shape: "cloud",
-    state: "excited",
-    lead: "Plan the whole trip.",
-    body: "Flights, stays, a daily plan and places to eat, built around your budget and how you like to travel.",
-    thread: [
-      { stamp: "Sunday 4:20 PM" },
-      { me: "3 nights in Cape Coast in July. History, beach, good food. under $600." },
-      { stamp: "4:31 PM" },
-      { them: "2 stays near the castle, a daily plan, and 5 food spots locals rate." },
-      { event: "Wrote a note", value: "Cape Coast, July", icon: "note" },
-      { them: "The itinerary is ready to review." },
-    ],
-  },
-  {
-    id: "research",
-    name: "Researcher",
-    gradient: mate("purple"),
-    shape: "pebble",
-    state: "searching",
-    lead: "Answers you can check.",
-    body: "Reads the web so you don’t have to, compares the options together, and shows every source it used.",
-    thread: [
-      { stamp: "Thursday 11:05 AM" },
-      { me: "compare the top 3 CRMs for a 5 person team: pricing and what people complain about." },
-      { stamp: "11:18 AM" },
-      { them: "HubSpot wins on the free tier, Pipedrive on simplicity, Attio on flexibility." },
-      { event: "Wrote a note", value: "CRM comparison · 14 sources", icon: "note" },
-    ],
-  },
-  {
-    id: "chief",
-    name: "Chief of Staff",
-    gradient: mate("amber"),
-    state: "proud",
-    lead: "Runs the team for you.",
-    body: "Turns a big goal into a plan, assembles the right mates, hands the work out, and checks in until it’s done.",
-    thread: [
-      { stamp: "Monday 9:00 AM" },
-      { me: "help me move house next month. compare movers, make a checklist and draft the address updates." },
-      { event: "Assembled", value: "Nova, Ivy and Sol", icon: "team" },
-      { them: "plan’s up. Nova compares movers, Ivy builds the checklist, Sol drafts the address updates." },
-      { them: "I’ll check in every morning." },
-    ],
-  },
-  {
-    id: "brief",
-    name: "Daily Brief",
-    gradient: mate("rose"),
-    shape: "squircle",
-    state: "happy",
-    lead: "Your morning in one message.",
-    body: "Calendar, weather, leave-by, and what still needs you. before the day starts running you.",
-    thread: [
-      { stamp: "7:00 AM" },
-      { them: "3 meetings. First at 10:00. Airport City. Leave by 9:12 if you’re driving." },
-      { them: "Rain after 2pm. One urgent: contract needs your signature today." },
-    ],
+    id: "ivy", name: "Ivy", gradient: mate("green"), shape: "circle", state: "writing",
+    lead: "Good with the details.",
+    body: "Turns loose thoughts into something useful. Ivy gets the wording in shape so you have a draft to work with.",
+    thread: [{ me: "Draft replies to the emails that need me." }, { them: "Three drafts ready: the invoice, project update and Friday’s meeting. Short and direct, the way you like them." }, { event: "Ready for review", value: "Inbox replies · 3 drafts", icon: "note" }, { them: "Nothing sent. Have a look when you’re ready." }],
   },
 ];
 
@@ -132,10 +54,10 @@ const icons = { clock: Clock01Icon, team: UserGroupIcon, note: File01Icon, compu
 
 <section class="roles" id="roles" data-roles>
   <div class="side">
-    <h2>Give each mate a job.</h2>
-    <p class="section-note">Pick a role. See what comes back.</p>
+    <h2>Meet your mates.</h2>
+    <p class="section-note">See how each mate tackles a different part of your week.</p>
 
-    <div class="chips" role="tablist" aria-label="Mate roles">
+    <div class="chips" role="tablist" aria-label="Meet your mates">
       {
         roles.map((role, index) => (
           <button
@@ -339,7 +261,7 @@ const icons = { clock: Clock01Icon, team: UserGroupIcon, note: File01Icon, compu
     }
     .chips {
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       max-width: none;
       margin: 24px 0 16px;
     }
@@ -349,7 +271,8 @@ const icons = { clock: Clock01Icon, team: UserGroupIcon, note: File01Icon, compu
     .chip {
       min-width: 0;
       min-height: 44px;
-      padding: 6px 10px;
+      padding: 6px 2px;
+      justify-content: center;
       gap: 6px;
       font-size: 14px;
     }

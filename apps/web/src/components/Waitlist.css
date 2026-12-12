@@ -122,7 +122,7 @@
 }
 .wl-field input:focus {
   border-color: var(--text);
-  box-shadow: 0 0 0 4px rgba(10, 10, 10, 0.06);
+  box-shadow: 0 0 0 4px var(--line);
 }
 .wl-field.invalid input {
   border-color: var(--accent);

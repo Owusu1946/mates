@@ -1,0 +1,25 @@
+---
+import Mascot from "./Mascot";
+import { mate } from "../palette";
+import WaitlistButton from "./WaitlistButton.astro";
+---
+<section class="closing">
+  <div class="friends" aria-hidden="true">
+    <span class="nova"><Mascot client:visible size={100} gradient={mate("blue")} shape="triangle" state="curious" /></span>
+    <span class="cooper"><Mascot client:visible size={128} gradient={mate("amber")} state="excited" /></span>
+    <span class="ivy"><Mascot client:visible size={104} gradient={mate("green")} shape="circle" state="happy" /></span>
+  </div>
+  <h2>Your mates are waiting.</h2>
+  <p>Got something on your plate? They’d love a job.</p>
+  <WaitlistButton />
+</section>
+<style>
+.closing { width:min(1120px,calc(100% - 40px)); margin:112px auto 0; padding:64px 20px; text-align:center; border-radius:40px; background:var(--accent-soft); }
+.friends { display:flex; justify-content:center; align-items:flex-end; margin-bottom:28px; }
+.friends>span { display:inline-flex; animation:sway 5s ease-in-out infinite; transform-origin:50% 90%; }
+.nova { rotate:-12deg; margin-right:-12px; }.cooper { position:relative; z-index:1; }.ivy { rotate:12deg; margin-left:-12px; animation-delay:-2s !important; }
+h2 { margin:0; font-size:clamp(32px,5vw,60px); font-weight:500; letter-spacing:-.045em; }
+p { color:var(--muted); margin:18px 0 28px; line-height:1.5; }
+@keyframes sway { 50% { transform:translateY(-9px) rotate(5deg); } }
+@media(max-width:400px) { .friends { scale:.8; margin-inline:-20px; } }
+</style>
