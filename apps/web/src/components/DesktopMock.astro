@@ -11,7 +11,7 @@ const settings = [
   [{ label: 'Appearance', icon: 'sun' }, { label: 'Keyboard & voice', icon: 'keyboard' }, { label: 'This computer', icon: 'computer' }, { label: 'Coding', icon: 'branch' }, { label: 'About', icon: 'info' }],
 ] as const;
 const memories = [
-  { text: 'Prefers meetings after 10.', category: 'Schedule', owner: 'Cooper' },
+  { text: 'Keep my mornings clear.', category: 'Schedule', owner: 'Cooper' },
   { text: 'Home is Accra. Airport City is usual for work.', category: 'Location', owner: 'Daily Brief' },
   { text: 'Never send email without a review.', category: 'Email', owner: 'Inbox Keeper' },
 ];
@@ -56,7 +56,7 @@ const memories = [
         <div class="saved-label">Saved memories <span>3</span><span class="export">Export ···</span></div>
         <div class="memory-search"><Icon name="search" />Search memories</div>
         <div class="memory-columns"><div class="memory-index">{memories.map((item,i) => <div class:list={['memory-row', { active: i === 0 }]}><p>{item.text}</p><small>{item.category} · {item.owner}</small></div>)}</div>
-          <div class="memory-detail"><span class="category">Schedule</span><div class="edit-field">Prefer meetings after 10:30.<span class="caret"></span></div><div class="edit-actions"><span>Cancel</span><b>Save changes</b></div><dl><dt>Used by</dt><dd>Cooper</dd><dt>Source</dt><dd>Conversation</dd><dt>Updated</dt><dd>2 hours ago</dd></dl></div>
+          <div class="memory-detail"><span class="category">Schedule</span><div class="edit-field">Keep mornings clear for focused work.<span class="caret"></span></div><div class="edit-actions"><span>Cancel</span><b>Save changes</b></div><dl><dt>Used by</dt><dd>Cooper</dd><dt>Source</dt><dd>Conversation</dd><dt>Updated</dt><dd>2 hours ago</dd></dl></div>
         </div>
       </div>
     </div>
@@ -75,4 +75,18 @@ const memories = [
   .memory-mock .app-shell { height:560px; }.settings-backdrop { position:absolute; inset:0; display:flex; align-items:center; padding:26px 18px; background:#0003; backdrop-filter:blur(2px); }.settings-dialog { display:grid; grid-template-columns:145px 1fr; width:100%; height:100%; overflow:hidden; border:1px solid var(--line); border-radius:24px; background:var(--rail); }.settings-sidebar { background:#fff; border-right:1px solid var(--line); padding:8px; }.settings-search { display:flex; align-items:center; gap:8px; height:32px; font-size:10px; color:var(--muted); padding-inline:4px; }.settings-group+.settings-group { border-top:1px solid var(--line); margin-top:8px; padding-top:8px; }.settings-item { display:flex; align-items:center; gap:8px; padding:6px; height:28px; font-size:10px; color:var(--muted); border-radius:16px; }.active { background:#f4f4f5; color:var(--ink); }.settings-content { min-width:0; }.settings-content>header { display:flex; align-items:center; justify-content:space-between; height:36px; padding:0 16px; border-bottom:1px solid var(--line); font-size:10px; color:var(--muted); }.settings-content>header>span { font-size:18px; }.memory-page { padding:24px 20px; }.memory-heading { display:flex; justify-content:space-between; align-items:center; gap:10px; }h3 { font-size:15px; margin:0; font-weight:600; }.memory-heading p { font-size:11px; color:var(--muted); margin:4px 0 0; }.memory-heading>span { font-size:10px; color:var(--muted); }.saved-label { font-size:10px; color:var(--muted); margin:25px 0 10px; }.export { float:right; }.memory-search { display:flex; align-items:center; gap:8px; height:32px; padding:0 10px; border:1px solid #d4d4d8; border-radius:8px; color:var(--muted); font-size:11px; background:var(--canvas); }.memory-columns { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:16px; }.memory-index { border-right:1px solid var(--line); padding-right:12px; }.memory-row { padding:10px; border-radius:8px; margin-bottom:4px; }.memory-row p { font-size:11px; line-height:1.5; margin:0 0 4px; }.memory-row small { font-size:9px; color:var(--muted); }.memory-detail { min-width:0; padding-top:8px; }.category { display:inline-block; font-size:9px; padding:4px 8px; background:#f4f4f5; border-radius:6px; color:var(--muted); }.edit-field { min-height:100px; margin-top:16px; padding:10px; font-size:11px; line-height:1.5; border:1px solid #d4d4d8; box-shadow:0 0 0 2px #1d4ed81a; border-radius:8px; background:var(--canvas); }.caret { border-left:1px solid var(--ink); height:12px; display:inline-block; vertical-align:middle; }.edit-actions { display:flex; justify-content:flex-end; align-items:center; gap:10px; font-size:9px; margin-top:8px; }.edit-actions b { background:#1d4ed8; color:white; padding:7px 9px; border-radius:20px; font-weight:500; }dl { display:grid; grid-template-columns:auto 1fr; gap:8px 12px; font-size:9px; margin-top:20px; }dt { color:var(--muted); }dd { margin:0; }.memory-caption { position:absolute; bottom:7px; left:0; right:0; text-align:center; font-size:9px; color:var(--muted); }
   @media(max-width:1100px) { .memory-mock .settings-dialog { grid-template-columns:115px 1fr; }.memory-mock .memory-page { padding:20px 12px; }.memory-mock .memory-columns { grid-template-columns:1fr; }.memory-mock .memory-index { display:none; } }
   @media(max-width:600px) { .memory-mock .settings-backdrop { padding:16px 10px; }.memory-mock .settings-dialog { grid-template-columns:44px 1fr; border-radius:18px; }.settings-item { justify-content:center; height:32px; }.settings-item>span,.settings-search { display:none; }.memory-mock .memory-page { padding:22px 14px; }.memory-heading { align-items:flex-start; }.memory-heading>span { font-size:9px; }.memory-mock .memory-index { display:block; border:0; padding:0; }.memory-mock .memory-row:not(:first-child) { display:none; }.memory-mock .memory-detail { border-top:1px solid var(--line); }.memory-mock .app-shell { height:610px; } }
+  .desktop-mock:not(.memory-mock) .user-message,
+  .desktop-mock:not(.memory-mock) .reply,
+  .desktop-mock:not(.memory-mock) .handoff,
+  .desktop-mock:not(.memory-mock) .draft { animation:story-arrive .6s ease both; }
+  .desktop-mock:not(.memory-mock) .reply { animation-delay:.5s; }
+  .desktop-mock:not(.memory-mock) .handoff { animation-delay:1s; }
+  .desktop-mock:not(.memory-mock) .draft { animation-delay:2s; }
+  @keyframes story-arrive { from { opacity:0; transform:translateY(8px); } }
+  @media(max-width:860px) {
+    .desktop-mock:not(.memory-mock) .app-shell { grid-template-columns:1fr; height:auto; min-height:540px; }
+    .desktop-mock:not(.memory-mock) .app-sidebar { display:none; }
+    .desktop-mock:not(.memory-mock) .conversation { padding:16px; }
+    .desktop-mock:not(.memory-mock) .composer { margin-top:20px; }
+  }
 </style>

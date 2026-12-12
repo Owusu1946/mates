@@ -10,22 +10,22 @@ const ivy = mate("green");
 ---
 
 <Device title="Next week" faces={[{ gradient: cooper, state: "happy" }, { gradient: nova, state: "working", shape: "triangle" }, { gradient: ivy, state: "writing", shape: "circle" }]}>
-      <div class="stamp">Today 9:38</div>
+      <div class="stamp">Today 9:45</div>
 
-      <div class="me in" style="--d: 0.1s">Help me clear my inbox and plan next week.</div>
+      <div class="me in" style="--d: 2.8s">How’s next week looking?</div>
 
-      <div class="mate in" style="--d: 0.5s">
+      <div class="mate in" style="--d: 3.2s">
         <div class="who"><Mascot client:visible size={20} gradient={cooper} state="happy" /> Cooper</div>
-        <p>On it. Nova checks your calendar, Ivy drafts the replies. I’ll bring it together.</p>
+        <p>Your week is ready. Nova found two focus blocks. Ivy has three replies for you to review.</p>
       </div>
 
-      <div class="card in" style="--d: 0.9s">
-        <div class="label">Handing off</div>
+      <div class="card in" style="--d: 3.6s">
+        <div class="label">Your team’s update</div>
         <div class="row">
           <Mascot client:visible size={28} gradient={nova} state="working" shape="triangle" />
           <div class="grow">
-            <div class="row-top"><b>Nova</b><span class="chip working">Working<span class="pulse"><i></i><i></i><i></i></span></span></div>
-            <div class="task">Find time for focused work</div>
+            <div class="row-top"><b>Nova</b><span class="chip working">✓ Done</span></div>
+            <div class="task">Tuesday and Thursday · mornings kept clear</div>
           </div>
         </div>
         <div class="row">
@@ -37,11 +37,11 @@ const ivy = mate("green");
         </div>
       </div>
 
-      <div class="card in" style="--d: 1.3s">
+      <div class="card in" style="--d: 4s">
         <div class="label">Ready for review</div>
-        <div class="repo">3 email drafts</div>
+        <div class="repo">Next week + 3 email drafts</div>
         <div class="task">The invoice, the project update and Friday’s meeting.</div>
       </div>
 
-      <div class="note in" style="--d: 1.7s">Ivy wrote <b>Inbox replies</b></div>
+      <div class="note in" style="--d: 4.4s">Ivy wrote <b>Inbox replies</b></div>
 </Device>
