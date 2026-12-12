@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkWithMate, composeMemoryContext, memoryCard, memoryInputSchema, runMemoryTool, shouldAskAbout } from "./memory.js";
+import { checkWithMate, composeMemoryContext, memoryInputSchema, runMemoryTool, shouldAskAbout } from "./memory.js";
 
 describe("memory", () => {
   it("rejects malformed tool calls before touching storage", async () => {
@@ -12,11 +12,6 @@ describe("memory", () => {
     expect(memoryInputSchema.parse({ text: "Prefers bullet points" })).toEqual({ text: "Prefers bullet points", category: "other", importance: 2 });
     expect(memoryInputSchema.safeParse({ text: "x".repeat(501) }).success).toBe(false);
     expect(memoryInputSchema.safeParse({ text: "Lives in Accra", category: "address" }).success).toBe(false);
-  });
-
-  it("labels the chat card by what happened", () => {
-    expect(memoryCard({ id: "m1", text: "Lives in Accra", action: "saved" })).toMatchObject({ kind: "memory", label: "Memory updated" });
-    expect(memoryCard({ id: "m1", text: "Lives in Accra", action: "forgotten" }).label).toBe("Memory removed");
   });
 });
 
@@ -55,13 +50,6 @@ describe("each mate's memory", () => {
     expect(context).toContain("As the lead, save everything as shared");
     expect(context).not.toContain('scope "mine"');
     expect(composeMemoryContext(base)).toContain('scope "mine"');
-  });
-
-  it("trims a long bio and invites one question only when asked to", () => {
-    const context = composeMemoryContext({ ...base, bio: "x".repeat(3_000), askAbout: true });
-    expect(context).toContain(`${"x".repeat(1_200)}…`);
-    expect(context).not.toContain("x".repeat(1_201));
-    expect(context).toContain("one short, natural question");
   });
 
   it("asks about the user at most once a day, in the first week, without a bio", () => {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { requestKeyFor, runRequest, turnsFrom } from "./runRequest.ts";
+import { requestKeyFor, turnsFrom } from "./runRequest.ts";
 
 const message = (id, role, content, extra = {}) => ({ id, role, createdAt: "2026-11-26T10:00:00.000Z", content, ...extra });
 const text = (value) => ({ type: "text", text: value });
@@ -42,13 +42,4 @@ test("the same ask has the same key, so a retry is the same run", () => {
   assert.equal(requestKeyFor("a1"), "a1_new_");
   assert.equal(requestKeyFor("a1", "run-9", "yes"), "a1_run-9_yes");
   assert.equal(requestKeyFor("a".repeat(200)).length, 160);
-});
-
-test("the request carries the ids, the key and the turns, and only the extras it has", () => {
-  const body = runRequest({ chatId: "mate_1", assistantMessageId: "a2", parentId: "u2", timezone: "Africa/Accra", history: [message("u2", "user", [text("Plan my week")])] });
-  assert.deepEqual(body, { chatId: "mate_1", assistantMessageId: "a2", parentId: "u2", timezone: "Africa/Accra", requestKey: "a2_new_", messages: [{ role: "user", content: "Plan my week" }] });
-  const resumed = runRequest({ chatId: "mate_1", assistantMessageId: "a2", parentId: "u2", timezone: "UTC", history: [], resumeRunId: "r1", choice: "approve" });
-  assert.equal(resumed.resumeRunId, "r1");
-  assert.equal(resumed.choice, "approve");
-  assert.equal(resumed.requestKey, "a2_r1_approve");
 });

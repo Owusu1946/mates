@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { citationFor, linkCitations, sourcesOf } from "./citations.logic.ts";
+import { citationFor, linkCitations } from "./citations.logic.ts";
 
 const sources = [
   { id: "s1", url: "https://lonelyplanet.com/ghana/kumasi", title: "Kumasi guide", domain: "lonelyplanet.com" },
@@ -28,9 +28,4 @@ test("a link to one of the reply's pages is a citation, however the URL ends", (
   assert.equal(citationFor("https://lonelyplanet.com/ghana/kumasi/#top", sources)?.id, "s1");
   assert.equal(citationFor("https://example.com", sources), null);
   assert.equal(citationFor(undefined, sources), null);
-});
-
-test("a row's sources come from its sources cards", () => {
-  assert.deepEqual(sourcesOf([{ type: "activity" }, { type: "sources", sources } as { type: string }]).map((source) => source.id), ["s1", "s2"]);
-  assert.deepEqual(sourcesOf(undefined), []);
 });

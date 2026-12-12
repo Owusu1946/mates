@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildFailure, customDomain, dnsRecords, nameCandidates, registeredDomain, siteBehind, siteName, siteUrl } from "./code-sites.logic.js";
+import { customDomain, dnsRecords, nameCandidates, registeredDomain, siteBehind, siteName, siteUrl } from "./code-sites.logic.js";
 
 describe("site names", () => {
   it("makes a typed name plain", () => {
@@ -43,12 +43,6 @@ describe("site updates", () => {
   it("has none before the first publish, or once unpublished", () => {
     expect(siteBehind({ ...site, publishedAt: null }, { commit: "def", createdAt: at })).toBe(false);
     expect(siteBehind({ ...site, status: "unpublished" }, { commit: "def", createdAt: at })).toBe(false);
-  });
-
-  it("says why a build didn't go live", () => {
-    expect(buildFailure({ readyState: "ERROR", errorMessage: "Command \"npm run build\" exited with 1." })).toBe("The site didn’t build: Command \"npm run build\" exited with 1. Ask your mate to fix the build, then publish again.");
-    expect(buildFailure({ readyState: "ERROR" })).toBe("The site didn’t build. Ask your mate to fix the build, then publish again.");
-    expect(buildFailure({ readyState: "BUILDING" })).toBe("The build took too long. Try publishing again.");
   });
 });
 

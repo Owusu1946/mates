@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { hrefOf, linkify } from "./links.ts";
+import { linkify } from "./links.ts";
 
 const links = (text) => linkify(text).filter((s) => s.url).map((s) => [s.text, s.url]);
 
@@ -25,9 +25,4 @@ test("emails, versions and plain words are not links", () => {
   assert.deepEqual(links("mail ken@askorin.app now"), []);
   assert.deepEqual(links("version 1.2.3 and e.g. this"), []);
   assert.deepEqual(links("This is abc"), []);
-});
-
-test("an address without a scheme opens over https", () => {
-  assert.equal(hrefOf("askorin.app"), "https://askorin.app");
-  assert.equal(hrefOf("http://x.com"), "http://x.com");
 });

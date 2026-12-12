@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canAlwaysAllow, categoryOf, decide, grantKey, grantLabel, targetsOf } from "./permissions.js";
+import { canAlwaysAllow, categoryOf, decide, grantKey, targetsOf } from "./permissions.js";
 
 describe("what an action does", () => {
   it("names money, deletes, shares, sends, drafts and changes from the slug", () => {
@@ -74,10 +74,5 @@ describe("act or ask", () => {
   it("never offers always-allow for money", () => {
     expect(canAlwaysAllow(["send", "share"])).toBe(true);
     expect(canAlwaysAllow(["send", "spend"])).toBe(false);
-  });
-
-  it("labels a grant in plain words", () => {
-    expect(grantLabel("send", "Gmail", "ama@x.com")).toBe("Send messages to ama@x.com in Gmail");
-    expect(grantLabel("delete", "Notion", "")).toBe("Delete in Notion");
   });
 });

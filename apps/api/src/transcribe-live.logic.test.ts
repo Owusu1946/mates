@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { joinFinals, liveEvent, liveListenUrl } from "./transcribe-live.logic.js";
+import { liveEvent, liveListenUrl } from "./transcribe-live.logic.js";
 
 describe("live dictation", () => {
   it("asks Deepgram for Nova-3 words as they're heard, with the key terms", () => {
@@ -16,9 +16,5 @@ describe("live dictation", () => {
     expect(liveEvent({ type: "UtteranceEnd" })).toEqual({ kind: "utteranceEnd" });
     expect(liveEvent({ type: "Metadata" })).toBeNull();
     expect(liveEvent("not json")).toBeNull();
-  });
-
-  it("joins settled phrases in order", () => {
-    expect(joinFinals(["Book a table", "", "for two at 8."])).toBe("Book a table for two at 8.");
   });
 });

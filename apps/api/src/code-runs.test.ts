@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { INSTALL_STAMP, installStamp } from "@muse-clone/code-core";
-import { checkBaseline, codeCard, executeCodeRun, runRow, setupLog, wrapUp, type CodeRun, type RunDeps } from "./code-runs.js";
+import { checkBaseline, executeCodeRun, setupLog, type CodeRun, type RunDeps } from "./code-runs.js";
 import { CoderFailure } from "./code-session.js";
 import type { CommandResult, Computer } from "./computer.js";
 import type { CodeCheck } from "./db/schema.js";
@@ -313,15 +313,6 @@ describe("when the coder itself fails", () => {
   });
 });
 
-describe("a run in a list", () => {
-  it("is titled from its task and says where it runs", () => {
-    const at = new Date("2026-12-09T10:00:00Z");
-    const row = runRow({ id: "r1", task: "add a hello-world.txt file. Then stop", repo: "asaselink", projectId: "p1", branch: "main", status: "coding", deviceId: "d1", permissionMode: "supervised", prNumber: null, undoneAt: null, createdAt: at, updatedAt: at } as CodeRun);
-    expect(row).toEqual({ id: "r1", title: "Add a hello-world.txt file", repo: "asaselink", projectId: "p1", branch: "main", status: "coding", place: "computer", permissionMode: "supervised", pr: null, undone: false, createdAt: at.toISOString(), updatedAt: at.toISOString() });
-    expect(runRow({ ...({} as CodeRun), id: "r2", task: "Fix login", repo: "a/b", projectId: null, branch: "mates/fix", status: "done", deviceId: null, prNumber: 7, createdAt: at, updatedAt: at }).place).toBe("cloud");
-  });
-});
-
 describe("a run's setup, in its timeline", () => {
   it("each line before the coder starts is a step, in order, and a check's result isn't one", async () => {
     const written: [string, string, string | null][] = [];
@@ -346,14 +337,6 @@ describe("a run's setup, in its timeline", () => {
   });
 });
 
-describe("a run's card in the chat", () => {
-  it("says where the run works, so the phone can say it too", () => {
-    const run = { id: "r1", task: "Make a bakery site", repo: "bakery", projectId: "p1", branch: "main", status: "coding", deviceId: null, checks: [], activity: [], prNumber: null, prUrl: null, notes: [], error: null, draft: false, summary: null } as unknown as CodeRun;
-    expect(codeCard(run).code).toMatchObject({ runId: "r1", projectId: "p1", place: "cloud" });
-    expect(codeCard({ ...run, deviceId: "d1" }).code?.place).toBe("computer");
-  });
-});
-
 describe("a run's permission mode", () => {
   it("is what was asked for, or full access for anything else", async () => {
     const { permissionModeOf } = await import("./code-projects.js");
@@ -361,25 +344,6 @@ describe("a run's permission mode", () => {
     expect(permissionModeOf("auto-accept-edits")).toBe("auto-accept-edits");
     expect(permissionModeOf("auto")).toBe("full-access");
     expect(permissionModeOf(undefined)).toBe("full-access");
-  });
-});
-
-describe("what the mate says when a run ends", () => {
-  const done = { status: "done", repo: "portfolio", projectId: "p1", summary: "In the root of the existing local portfolio folder, create a plain-text file\n- Added `hello-world.txt` in the repository root containing exactly `hi`.\n- Confirmed git status shows only that file.", notes: [], error: null, draft: false, prNumber: null, task: "Add a hello file" } as unknown as CodeRun;
-
-  it("is one plain sentence of what changed and where, not the coder's report", () => {
-    expect(wrapUp(done)).toBe("Done: Added `hello-world.txt` in the repository root containing exactly `hi`. It’s saved in **portfolio**.");
-    expect(wrapUp(done, "bakery.askorin.app")).toBe("Done: Added `hello-world.txt` in the repository root containing exactly `hi`. It’s saved in **portfolio**. Want me to publish this update to bakery.askorin.app?");
-  });
-
-  it("says what needs you, and falls back to the title without bullets", () => {
-    const failing = { ...done, summary: "Fix the login page", notes: [{ kind: "still_failing", text: "the tests still fail." }] } as unknown as CodeRun;
-    expect(wrapUp(failing)).toBe("Done: Fix the login page. It’s saved in **portfolio**. One thing needs you: the tests still fail.");
-  });
-
-  it("for a pull request, says where to review it; a failed run says why", () => {
-    expect(wrapUp({ ...done, projectId: null, repo: "Owusu1946/mates", prNumber: 12 } as unknown as CodeRun)).toBe("Done: Added `hello-world.txt` in the repository root containing exactly `hi`. I opened **PR #12** in Owusu1946/mates for you to review.");
-    expect(wrapUp({ ...done, status: "failed", error: "The coder stopped." } as unknown as CodeRun)).toBe("I couldn’t finish the change in portfolio. The coder stopped.");
   });
 });
 

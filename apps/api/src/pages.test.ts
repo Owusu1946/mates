@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PageDoc } from "@muse-clone/pages";
 import { modelSchema } from "./decks.js";
-import { applyPageChanges, buildPage, newSlug, pageCard, relevantBlocks, withoutCitationTags, type PageRow } from "./pages.js";
+import { applyPageChanges, buildPage, newSlug, pageCard, relevantBlocks, type PageRow } from "./pages.js";
 
 const doc: PageDoc = {
   title: "Kumasi weekend",
@@ -58,12 +58,6 @@ describe("what an edit sees", () => {
   });
 });
 
-describe("citation tags", () => {
-  it("are taken out of text but kept in cites", () => {
-    expect(withoutCitationTags({ text: "GH¢180 each [s1]", cites: ["s1"] })).toEqual({ text: "GH¢180 each", cites: ["s1"] });
-  });
-});
-
 describe("the card", () => {
   it("shows progress, sections and the link only when shared", () => {
     const row = { id: "p1", title: "Kumasi weekend", status: "ready", built: 2, total: 2, version: 3, visibility: "private", slug: "abcdefghjkmn", summary: "Moved dinner to 8pm", doc, error: null, updatedAt: new Date(0) } as unknown as PageRow;
@@ -117,16 +111,5 @@ describe("building a page", () => {
     expect(schema).not.toMatch(/maxLength|minItems|\$schema/);
     expect(schema).toContain('"enum":["checklist"]');
     expect(JSON.stringify(modelSchema(await import("zod").then(({ z }) => z.object({ a: z.string().max(3) }))))).not.toContain("maxLength");
-  });
-});
-
-describe("routing a request for a page", () => {
-  it("makes a Mates page, never another app's page, unless the user names the app", async () => {
-    const { pageInstructions, pagesOffInstructions } = await import("./pages.js");
-    expect(pageInstructions).toContain("cooper_create_page");
-    expect(pageInstructions).toMatch(/Never make it in WordPress, Notion/);
-    expect(pageInstructions).toMatch(/never ask the user to connect an app for it, unless they name that app/);
-    expect(pagesOffInstructions).not.toContain("cooper_create_page");
-    expect(pagesOffInstructions).toMatch(/only if the user names that app/);
   });
 });

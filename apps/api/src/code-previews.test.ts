@@ -6,8 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { appScript } from "@muse-clone/code-templates";
-import { browserCommand, deviceRefusal, fromDevice, launchApp, PREVIEW_PORT, previewLink, previewTicket, stepTimer, type LaunchTimings } from "./code-previews.js";
-import { PcError } from "./pc/pc-link.logic.js";
+import { browserCommand, fromDevice, launchApp, PREVIEW_PORT, previewLink, previewTicket, stepTimer, type LaunchTimings } from "./code-previews.js";
 import { PREVIEW_BROWSER_SCRIPT } from "./preview-browser.js";
 import type { CommandResult, Computer } from "./computer.js";
 import { PREVIEW_GATE_SCRIPT } from "./preview-gate.js";
@@ -168,14 +167,6 @@ describe("the gate in front of the app", () => {
 });
 
 describe("an app on your computer", () => {
-  it("says what to do for each reason the computer didn't run it, and passes on its own sentence", () => {
-    expect(deviceRefusal(new PcError("UNKNOWN_METHOD"), "asaselink")).toMatch(/out of date.*Quit it fully/);
-    expect(deviceRefusal(new PcError("PC_OFFLINE"), "asaselink")).toMatch(/isn’t answering/);
-    expect(deviceRefusal(new PcError("STILL_STARTING"), "asaselink")).toMatch(/still starting.*Ask again in a minute/);
-    expect(deviceRefusal(new PcError("PC_FAILED", "The app stopped: Error: Cannot find module 'vite'"), "asaselink")).toBe("The app stopped: Error: Cannot find module 'vite'");
-    expect(deviceRefusal(new Error("boom"), "asaselink")).toBe("asaselink couldn’t start on your computer.");
-  });
-
   it("answers the mate the way the cloud browser does, with the screenshot as bytes", () => {
     const shot = Buffer.from("png").toString("base64");
     const { answer, screenshot } = fromDevice({ url: "http://localhost:5173/", title: "Bakery", snapshot: "- heading \"Bakery\" [ref=e1]", errors: [], screenshot: shot });

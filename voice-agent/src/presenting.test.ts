@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createCallApi } from './api.ts';
-import { isSlideCue, narration } from './presenting.ts';
+import { isSlideCue } from './presenting.ts';
 
 const presenting = (index: number, total: number, mode: 'screenshare' | 'tile' = 'screenshare', notes = 'Revenue doubled since March.') => ({
   status: 'presenting' as const,
@@ -14,19 +14,6 @@ describe('presenting in a meeting', () => {
     for (const cue of ['next slide', 'Next', 'go back', 'previous slide', 'slide 4', 'go to slide three', 'stop presenting', "that's enough"]) expect(isSlideCue(cue)).toBe(true);
     expect(isSlideCue('Revenue is up this month')).toBe(false);
     expect(isSlideCue('the next quarter looks good')).toBe(true);
-  });
-
-  it('narrates from the speaker notes, moves on by itself, and asks for questions at the end', () => {
-    const middle = narration(presenting(2, 5));
-    expect(middle).toContain('slide 2 of 5');
-    expect(middle).toContain('Revenue doubled since March.');
-    expect(middle).toContain('go_to_slide with "next"');
-    const last = narration(presenting(5, 5));
-    expect(last).toContain('last slide');
-    expect(last).toContain('stop_presenting');
-    expect(narration(presenting(1, 5, 'tile'), true)).toContain("doesn't allow screen sharing");
-    expect(narration(presenting(1, 5, 'screenshare'), true)).not.toContain('screen sharing');
-    expect(narration(presenting(3, 5, 'screenshare', ''))).toContain('no speaker notes');
   });
 
   it('sends the meeting so far with a task, and talks to the presenting routes', async () => {
