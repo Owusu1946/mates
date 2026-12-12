@@ -7,9 +7,6 @@ packages:
 overrides:
   esbuild: 0.28.2
 
-onlyBuiltDependencies:
-  - esbuild
-
 packageExtensions:
   "@sentry/react-native":
     dependencies:
@@ -26,6 +23,6 @@ allowBuilds:
   cbor-extract: set this to true or false
   core-js: set this to true or false
   electron-winstaller: set this to true or false
-  esbuild: set this to true or false
+  esbuild: true
   node-pty: set this to true or false
   protobufjs: set this to true or false
