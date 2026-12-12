@@ -3,8 +3,8 @@ import DesktopMock from './DesktopMock.astro';
 import Phone from './Phone.astro';
 ---
 <div class="stage">
-  <div class="desktop"><span class="caption">On desktop</span><DesktopMock /></div>
-  <div class="phone"><span class="caption">On your phone</span><Phone /></div>
+  <div class="desktop"><DesktopMock /></div>
+  <div class="phone"><Phone /></div>
 </div>
 <script>
   const scenes = document.querySelectorAll<HTMLElement>(".stage > .desktop, .stage > .phone");
@@ -21,7 +21,6 @@ import Phone from './Phone.astro';
 .desktop:not(.playing) :global(*), .phone:not(.playing) :global(*) { animation-play-state:paused; }
 
 .stage { position:relative; width:100%; height:650px; }
-.caption { display:none; margin-bottom:14px; color:var(--muted); font-size:13px; }
 .desktop { position:absolute; width:850px; left:calc(50% - 500px); top:20px; }
 .phone { position:absolute; left:calc(50% + 260px); top:90px; transform:scale(.72); transform-origin:top left; }
 
@@ -31,7 +30,6 @@ import Phone from './Phone.astro';
   .desktop { position:relative; left:auto; top:auto; width:100%; }
   .desktop :global(.desktop-mock) { min-height:370px; }
   .phone { position:relative; left:auto; top:auto; transform:none; width:min(100%,360px); }
-  .caption { display:block; }
   .phone :global(.in) { animation-delay:calc(var(--d) - 2.8s); }
   .phone :global(.device) { width:100%; }
 }
