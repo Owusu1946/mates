@@ -1,0 +1,71 @@
+---
+interface Props {
+  title: string;
+  note?: string;
+}
+const { title, note } = Astro.props;
+---
+
+<details>
+  <summary>
+    <span>{title}{note && <small>{note}</small>}</span>
+    <span class="toggle" aria-hidden="true"></span>
+  </summary>
+  <div class="panel"><slot /></div>
+</details>
+
+<style>
+  details { border-bottom: 1px solid var(--line); }
+  details:first-child { border-top: 1px solid var(--line); }
+  summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    padding: 20px 0;
+    font-size: var(--question-size, 17px);
+    line-height: 1.45;
+    cursor: pointer;
+    list-style: none;
+  }
+  summary::-webkit-details-marker { display: none; }
+  small { display: block; margin-top: 4px; color: var(--muted); font-size: 13px; }
+  .toggle {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--soft);
+    transition: background-color 160ms, color 160ms;
+  }
+  .toggle::before, .toggle::after {
+    content: "";
+    grid-area: 1 / 1;
+    width: 14px;
+    height: 2px;
+    border-radius: 2px;
+    background: currentColor;
+  }
+  .toggle::after { rotate: 90deg; transition: rotate 220ms ease-out; }
+  details[open] .toggle::after { rotate: 0deg; }
+  details[open] .toggle, summary:focus-visible .toggle {
+    background: var(--text);
+    color: var(--bg);
+  }
+  @media (hover: hover) {
+    summary:hover .toggle { background: var(--accent-soft); color: var(--accent-deep); }
+  }
+  details::details-content {
+    display: grid;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows 300ms cubic-bezier(.22, 1, .36, 1),
+      content-visibility 300ms allow-discrete;
+  }
+  details[open]::details-content { grid-template-rows: 1fr; }
+  .panel { min-height: 0; overflow: clip; display: flow-root; }
+  @media (prefers-reduced-motion: reduce) {
+    details::details-content { transition: none; }
+  }
+</style>

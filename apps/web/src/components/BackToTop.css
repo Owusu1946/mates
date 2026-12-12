@@ -158,3 +158,7 @@
     animation: none;
   }
 }
+
+@media (prefers-color-scheme: dark) {
+  .btt-orb { background:rgba(37,39,32,.9); box-shadow:0 0 0 1px var(--line), 0 12px 28px -10px #0008; }
+}
