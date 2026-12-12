@@ -1,57 +1,52 @@
 ---
+import Calls from "./Calls.astro";
+import Meet from "./Meet.astro";
+import Computer from "./Computer.astro";
 const items = [
-  { title: "Pages", body: "Open shareable itineraries, comparisons and briefs on your phone." },
-  { title: "Watches", body: "From Plus: watch a topic or inbox, then act when something changes." },
-  { title: "Share in", body: "Send a link, photo, or file into a chat. The mate picks up from there." },
-  { title: "Routines", body: "Schedule a morning brief, inbox sweep or weekly research." },
+  { title: "Talk it through", note: "Voice calls with your mates", component: Calls },
+  { title: "Bring a mate to a meeting", note: "Notes, answers and slides", component: Meet },
+  { title: "Hand over a coding task", note: "Mates’ computer · Pro & Max", component: Computer },
 ];
 ---
-<section class="caps" id="more" aria-labelledby="caps-title">
-  <h2 id="caps-title">Also in the app.</h2>
-  <div class="grid">
-    {items.map((item) => (
-      <article>
-        <h3>{item.title}</h3>
-        <p>{item.body}</p>
-      </article>
-    ))}
+<section class="capabilities" id="more">
+  <h2>More ways to get things done.</h2>
+  <p class="intro">A quick call, a meeting or a change to your code. Your mates can help with those too.</p>
+  <div class="demos">
+    {items.map(({ title, note, component: Demo }) => <details><summary><span>{title}<small>{note}</small></span><span class="plus" aria-hidden="true">+</span></summary><Demo /></details>)}
+  </div>
+  <div class="extras">
+    <article><h3>Make it a routine.</h3><p>Ask for a morning brief, an inbox sweep or weekly research on a schedule.</p></article>
+    <article><h3>Keep an eye on things.</h3><p>From Plus: watches follow a topic or inbox and act when something changes.</p></article>
+    <article><h3>Take the work with you.</h3><p>Open shareable pages, or send a link, photo or file straight into a chat.</p></article>
   </div>
 </section>
+<script>
+  const revealLinkedDemo = () => {
+    const id = location.hash.slice(1);
+    if (!id) return;
+    const section = document.getElementById(id);
+    const disclosure = section?.closest("details");
+    if (!disclosure) return;
+    disclosure.open = true;
+    section.scrollIntoView();
+  };
+  revealLinkedDemo();
+  window.addEventListener("hashchange", revealLinkedDemo);
+</script>
 <style>
-  .caps {
-    width: min(1120px, calc(100% - 40px));
-    margin: 104px auto 0;
-  }
-  h2 {
-    margin: 0 0 36px;
-    font-size: clamp(28px, 3.6vw, 44px);
-    font-weight: 500;
-    letter-spacing: -0.045em;
-  }
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 0;
-  }
-  article {
-    padding: 28px 24px 8px 0;
-  }
-  h3 {
-    margin: 0;
-    font-size: 16px;
-    font-weight: 560;
-  }
-  p {
-    margin: 10px 0 0;
-    max-width: 28ch;
-    color: var(--muted);
-    font-size: 15px;
-    line-height: 1.5;
-  }
-  @media (max-width: 860px) {
-    .grid { grid-template-columns: 1fr 1fr; }
-  }
-  @media (max-width: 520px) {
-    .grid { grid-template-columns: 1fr; }
-  }
+.capabilities { width:min(1120px,calc(100% - 40px)); margin:112px auto 0; }
+h2 { margin:0; font-size:clamp(30px,4vw,48px); font-weight:500; letter-spacing:-.045em; }
+.intro { max-width:52ch; color:var(--muted); line-height:1.6; margin:18px 0 32px; }
+details { border-top:1px solid var(--line); }
+details:last-child { border-bottom:1px solid var(--line); }
+summary { display:flex; align-items:center; justify-content:space-between; gap:20px; padding:24px 4px; cursor:pointer; list-style:none; font-size:clamp(18px,2vw,24px); }
+summary::-webkit-details-marker { display:none; }
+small { display:block; margin-top:6px; color:var(--muted); font-size:13px; }
+.plus { font-size:28px; transition:rotate .2s; }
+details[open] .plus { rotate:45deg; }
+.demos :global(section) { margin:16px auto 32px; width:100%; }
+.extras { display:grid; grid-template-columns:repeat(3,1fr); gap:32px; margin-top:36px; }
+h3 { font-size:17px; font-weight:500; }
+article p { color:var(--muted); font-size:15px; line-height:1.6; }
+@media(max-width:640px) { .extras { grid-template-columns:1fr; gap:8px; } }
 </style>

@@ -13,9 +13,9 @@ import HeroMascot from "../components/HeroMascot";
 import HeroStage from "../components/HeroStage.astro";
 import Apps from "../components/Apps.astro";
 import BackToTop from "../components/BackToTop";
-import Calls from "../components/Calls.astro";
-import Meet from "../components/Meet.astro";
-import Computer from "../components/Computer.astro";
+import FAQ from "../components/FAQ.astro";
+import Closing from "../components/Closing.astro";
+import WaitlistButton from "../components/WaitlistButton.astro";
 import Base from "../layouts/Base.astro";
 
 const nav = [
@@ -43,8 +43,8 @@ const api = import.meta.env.PUBLIC_API_URL ?? "https://mates-production.up.railw
     <section class="hero" id="features">
       <div class="hero-copy">
         <h1>Your personal team of <span class="hero-mate">AI mates<span class="headline-mascot" aria-hidden="true"><HeroMascot client:idle size={88} /></span></span>.</h1>
-        <p class="lede">One task. The right mates. Work you can review.</p>
-        <div id="download"><Platforms /></div>
+        <p class="lede">Ask one mate to take something off your plate. Your team gets to work and brings back a plan, drafts or answers for you to review.</p>
+        <div id="download"><WaitlistButton /><Platforms /></div>
       </div>
       <div class="hero-phones"><HeroStage /></div>
     </section>
@@ -53,25 +53,26 @@ const api = import.meta.env.PUBLIC_API_URL ?? "https://mates-production.up.railw
 
     <Roles />
 
-    <Calls />
-
-    <Meet />
-
-    <Computer />
-
-    <Apps />
+    <Memory />
 
     <Capabilities />
 
-    <Memory />
+    <Apps />
 
     <Pricing />
+
+    <FAQ />
+
+    <Closing />
   </main>
 
   <Footer />
   <BackToTop client:idle />
   <script>
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
+    motion.addEventListener("change", () => {
+      if (motion.matches) document.querySelectorAll(".reveal").forEach(section => section.classList.add("is-in"));
+    });
     if (!motion.matches && "IntersectionObserver" in window) {
       const observer = new IntersectionObserver((entries) => {
         for (const entry of entries) {
@@ -136,8 +137,8 @@ const api = import.meta.env.PUBLIC_API_URL ?? "https://mates-production.up.railw
   .hero-copy { text-align:center; margin-inline:auto; }
   .hero-copy :global(.options) { justify-content:center; }
   .hero-copy .lede { margin-inline:auto; }
-  .hero-phones { width:100%; height:620px; overflow:hidden; mask-image:linear-gradient(#000 85%,transparent); }
-  @media(max-width:860px) { .hero-phones { height:480px; } }
+  .hero-phones { width:100%; height:660px; overflow:hidden; mask-image:linear-gradient(#000 85%,transparent); }
+  @media(max-width:860px) { .hero-phones { height:auto; overflow:visible; mask-image:none; } }
   .hero {
     display: grid;
     grid-template-columns: 1fr;
