@@ -22,12 +22,6 @@ export function ChatContextMenu({
   preview: ReactNode;
   actions: ChatContextAction[];
   active?: boolean;
-  /**
-   * The row's own size. A row sizes itself from its parent (full width, text that flexes), so a
-   * host that sizes itself from the row ends up with no size at all and every row collapses onto
-   * the first. With a size, a plain view holds that space in the list's layout (the native host
-   * doesn't report its height back), and the host and the row fill it.
-   */
   size?: { width: number; height: number };
 }) {
   if (!active) return <Fragment>{children}</Fragment>;

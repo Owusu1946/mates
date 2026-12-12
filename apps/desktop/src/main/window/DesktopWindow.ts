@@ -4,19 +4,18 @@ import * as NodePath from "node:path";
 import { installTextContextMenu } from "./DesktopApplicationMenu.ts";
 import { WINDOW_COLOURS, parseColorScheme, titleBarOverlay, visibleBounds, windowOptions, type Appearance } from "./DesktopWindow.logic.ts";
 
-/** Where the window was and whether it was maximised, so it reopens the way it was left. */
 type SavedWindowState = { bounds: Electron.Rectangle; maximized: boolean };
 
 export type WindowSources = {
   preload: string;
-  /** The dev server in development, else mates://app (DesktopScheme.logic.ts). */
   url: string;
-  /** Linux needs the icon on the window while running unpackaged. */
   icon?: string;
 };
 
-/** The app's main windows: the ones with our title bar. The see-through summon bar isn't one. */
 const mainWindows = new Set<Electron.BrowserWindow>();
+
+/** The app's window, for what lives inside it, such as a project's app preview (code/AppPreview.ts). */
+export const mainWindow = () => [...mainWindows].find((window) => !window.isDestroyed()) ?? null;
 
 const stateFile = () => NodePath.join(Electron.app.getPath("userData"), "window-state.json");
 const appearance = (): Appearance => (Electron.nativeTheme.shouldUseDarkColors ? "dark" : "light");
@@ -27,19 +26,16 @@ function readSavedState(): { bounds: Electron.Rectangle | null; maximized: boole
     const bounds = visibleBounds(saved.bounds, Electron.screen.getAllDisplays().map((display) => display.workArea));
     return { bounds, maximized: bounds !== null && saved.maximized === true };
   } catch {
-    // First launch, or an unreadable file: open centred at the default size.
     return { bounds: null, maximized: false };
   }
 }
 
 function saveStateOnClose(window: Electron.BrowserWindow) {
   window.on("close", () => {
-    // The normal bounds, so a maximised window restores to its last real size.
     const state: SavedWindowState = { bounds: window.getNormalBounds(), maximized: window.isMaximized() };
     try {
       NodeFS.writeFileSync(stateFile(), JSON.stringify(state));
     } catch {
-      // Losing the position isn't worth a crash on quit.
     }
   });
 }
@@ -58,7 +54,6 @@ export function createMainWindow(sources: WindowSources): Electron.BrowserWindow
   mainWindows.add(window);
   window.on("closed", () => mainWindows.delete(window));
   installTextContextMenu(window.webContents);
-  // Full screen hides the traffic lights, so the title bar can stop leaving room for them.
   const sendFullScreen = () => window.webContents.send("mates:full-screen", window.isFullScreen());
   window.on("enter-full-screen", sendFullScreen);
   window.on("leave-full-screen", sendFullScreen);
@@ -67,11 +62,6 @@ export function createMainWindow(sources: WindowSources): Electron.BrowserWindow
   return window;
 }
 
-/**
- * The page's colour scheme (System, Light, Dark) drives Electron's, and every change repaints
- * what the system draws on the main windows: Windows' caption buttons and the window colour
- * behind the page. Other windows, like the see-through summon bar, have neither.
- */
 export function followAppearance() {
   Electron.ipcMain.on("mates:color-scheme", (_event, value: unknown) => {
     const scheme = parseColorScheme(value);

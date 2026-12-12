@@ -45,7 +45,6 @@ function configuration(): z.infer<typeof configSchema> {
   return parsed.data;
 }
 
-// Public metadata only; no credentials or inference. Reuse it across configured requests.
 let catalog: { expires: number; models: Capability[] } | undefined;
 let pending: Promise<Capability[]> | undefined;
 async function capabilities(): Promise<Capability[]> {
@@ -83,7 +82,6 @@ async function settingsFor(tasks: Task[], model: string): Promise<RequestSetting
     const reasoning = capability.reasoning;
     if (override.reasoning_effort === "none" && reasoning?.mandatory) throw new ModelSettingsError(`Unsupported ${label}: reasoning is mandatory.`);
     const efforts = reasoning?.supported_efforts;
-    // A null list accepts all gateway effort values; omission means no effort selector.
     if (efforts !== null && (!Array.isArray(efforts) || !efforts.includes(override.reasoning_effort))) throw new ModelSettingsError(`Unsupported ${label}: reasoning effort ${override.reasoning_effort} is not advertised.`);
   }
   if (override.verbosity !== undefined) requireParameter("verbosity");
@@ -96,12 +94,10 @@ async function settingsFor(tasks: Task[], model: string): Promise<RequestSetting
     ...(override.reasoning_effort !== undefined ? { reasoning: { effort: override.reasoning_effort } } : {}),
     ...(override.verbosity !== undefined ? { verbosity: override.verbosity } : {}),
     ...(override.max_tokens !== undefined ? { max_tokens: override.max_tokens } : {}),
-    // A model-level catalog is not proof every routed provider supports every parameter.
     provider: { require_parameters: true },
   };
 }
 
 export const taskSettings = (task: Task, model: string) => settingsFor([task], model);
-/** Greeting-only overrides never apply to actionable follow-ups classified as ordinary chat. */
 export const chatSettings = (model: string, trivial: boolean) => settingsFor(trivial ? ["chat", "greeting"] : ["chat"], model);
 export const summarySettings = (model: string) => taskSettings("summary", model);

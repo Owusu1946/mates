@@ -22,7 +22,6 @@ test("the reader's answer is checked, and places become points", () => {
 });
 
 test("text reads as a person would: letters joined, placeholders and blank runs gone", () => {
-  // As Edge reads GitHub's "Skip to content" link.
   assert.equal(cleanText("Open pull request\nS\nk\ni\np \nt\no \nc\no\nn\nt\ne\nn\nt\nOwusu1946\n￼\nmates\n\n\n\nCode   Issues"), "Open pull request\nSkip to content\nOwusu1946\n\nmates\n\nCode Issues");
   assert.equal(cleanText("x".repeat(20), 10), `${"x".repeat(10)}\n[more not shown]`);
 });
@@ -59,7 +58,6 @@ test("controls are the window's own, in reading order, numbered, with secrets le
     'e4 edit "Email" = "ada@example.com" at 120,260 80x30',
     'e5 edit "Password" at 120,300 80x30',
   ]);
-  // Places are from the display's top left.
   assert.deepEqual(screenElements([item("button", "OK", "", 2000, 50)], { x: 1920, y: 0, width: 800, height: 600 }, { x: 1920, y: 0, width: 1707, height: 960 })[0]?.rect, { x: 80, y: 50, width: 80, height: 30 });
 });
 

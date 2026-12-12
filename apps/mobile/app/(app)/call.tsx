@@ -3,7 +3,6 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition } from "react-native-reanimated";
-import { ChatIcon } from "../../src/chat/chat-icon";
 import { AddMatesSheet } from "../../src/call/add-mates-sheet";
 import { avatarState, formatDuration, useCall } from "../../src/call/call-model";
 import { CallControl, font, GlassIconButton, GlassPillButton, MateAvatar, ParticipantTile, SelfTile, SpeakingRing, useCallColors } from "../../src/call/call-ui";
@@ -20,14 +19,10 @@ export default function CallScreen() {
   const router = useRouter();
   const { activityCallId } = useLocalSearchParams<{ activityCallId?: string | string[] }>();
   const session = useSession();
-  // A card from a previous process/call must never open a fresh call lobby for another mate.
-  // Once accepted, preserve the normal ended-call screen when this call finishes.
   const acceptedActivityCallId = useRef<string | null>(null);
   if (typeof activityCallId === "string" && activityCallId === getCurrentCallActivityCallId()) {
     acceptedActivityCallId.current = activityCallId;
   }
-  // During an active call (connecting/live), never redirect on a stale activity link —
-  // the user should see their current call. Orphan cleanup handles the old activity.
   const hasActiveCall = call.phase === "connecting" || call.phase === "live";
   const staleActivityLink = activityCallId !== undefined && (
     typeof activityCallId !== "string"
@@ -55,7 +50,6 @@ type Call = ReturnType<typeof useCall>;
 
 function Lobby({ call, onClose }: { call: Call; onClose: () => void }) {
   const colors = useCallColors();
-  // Calling from a group brings its members along unless the user changes it.
   const { groupMembers, setInvited } = call;
   useEffect(() => {
     if (groupMembers.length) setInvited(groupMembers);

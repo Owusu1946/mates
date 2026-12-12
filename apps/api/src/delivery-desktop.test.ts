@@ -51,7 +51,6 @@ const notice = {
 };
 const noon = new Date("2026-11-25T12:00:00Z");
 
-/** The proactive dispatcher's reads, up to its "any way to reach them" check. */
 const dispatchReads = (phones: unknown[]) => db.selects.push([notice], [{ id: mateId }], [], [{ timezone: "Africa/Accra" }], phones);
 const proactive = () => pushProactiveToUser({ userId: "user_1", mateId, sourceKey: notice.sourceKey, title: notice.title, body: notice.body, data: notice.data }, noon);
 
@@ -112,7 +111,6 @@ describe("the desktop app as a notification channel", () => {
     db.executes = [[{ status: "sending" }]];
 
     expect(await proactive()).toBe(true);
-    // Under the outbox row's id, so a PC that links again later doesn't show it twice.
     expect(desktop.notice).toHaveBeenCalledWith("user_1", expect.anything(), undefined, { id: noticeId });
     expect(texting.notice).not.toHaveBeenCalled();
     expect(fetch).not.toHaveBeenCalled();

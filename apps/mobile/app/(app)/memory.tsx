@@ -19,13 +19,11 @@ import { useToast } from "../../src/components/toast";
 import { importedFrom } from "../../src/memory/import-prompts";
 import { font, Group, SmallButton } from "../../src/memory/memory-ui";
 
-/** `mateId` null: shared by every mate; set: that mate's own note for its role. */
 type Memory = { id: string; text: string; category: string; source: string; mateId?: string | null; updatedAt: string };
 
 const SOURCE_LABEL: Record<string, string> = { auto: "Saved automatically", bio: "From what you shared", briefing: "From a briefing", explicit: "You asked" };
 type Settings = { memoryEnabled: boolean; autoMemory: boolean; historyRecall: boolean };
 
-/** What the mates remember about you: the switches, what you told them, then every saved memory (shared, then each mate's own). */
 export default function MemoryScreen() {
   const { getToken, userId } = useAuth();
   const { colors } = useTheme();
@@ -42,14 +40,11 @@ export default function MemoryScreen() {
       return (await response.json()) as unknown as { memories: Memory[]; settings: Settings };
     },
   });
-  // The spinner follows a pull only, not the reloads after each toggle or edit.
   const pull = usePullToRefresh(() => query.refetch());
   const settings = query.data?.settings ?? { memoryEnabled: true, autoMemory: true, historyRecall: true };
   const memories = query.data?.memories ?? [];
   const shown = search.trim() ? memories.filter((m) => m.text.toLowerCase().includes(search.trim().toLowerCase())) : memories;
   const crew = useMates().data?.mates ?? [];
-  // Shared first, then each mate's own notes, in crew order (lead first). Notes of a mate that
-  // isn't loaded yet show as shared until it is.
   const known = new Set(crew.map((m) => m.id));
   const sections: { mate: Mate | null; rows: Memory[] }[] = [
     { mate: null, rows: shown.filter((m) => !m.mateId || !known.has(m.mateId)) },
@@ -78,7 +73,6 @@ export default function MemoryScreen() {
       { text: "Cancel", style: "cancel" },
       { text: "Delete all", style: "destructive", onPress: () => void run(() => api.v1.memories.$delete({ query: {} }), "Couldn’t delete memories.") },
     ]);
-  /** One import, all at once: everything that came from ChatGPT, say. */
   const removeImport = (source: string) => {
     const from = importedFrom(source);
     Alert.alert(`Remove everything imported from ${from}?`, "Your mates will forget what came over in that import. This can’t be undone.", [
@@ -87,7 +81,6 @@ export default function MemoryScreen() {
     ]);
   };
 
-  /** Everything they remember, as text: copied, or saved as a file to keep or take elsewhere. */
   const exportAll = async () => {
     haptic.light();
     setError(null);
@@ -121,14 +114,12 @@ export default function MemoryScreen() {
     else Alert.alert("Export memories", "Everything your mates remember about you, as text.", [...choices, { text: "Cancel", style: "cancel" }]);
   };
 
-  /** Edit or delete one memory, from the platform's own menu. */
   const options = (memory: Memory) => {
     haptic.light();
     const edit = () => setEditing({ id: memory.id, text: memory.text });
     const del = () => void remove(memory.id);
     const toShared = () => void share(memory.id);
     const from = importedFrom(memory.source);
-    // A mate's own note can be shared with every mate; an imported one can go with its whole import.
     const actions = [
       { text: "Edit", onPress: edit },
       ...(memory.mateId ? [{ text: "Share with all mates", onPress: toShared }] : []),
@@ -290,7 +281,6 @@ export default function MemoryScreen() {
   );
 }
 
-/** "About you": what the user told their mates in their own words, editable by typing or talking. */
 function AboutCard({ lead, disabled }: { lead: string; disabled: boolean }) {
   const { colors } = useTheme();
   const about = useAbout();
@@ -318,7 +308,6 @@ function AboutCard({ lead, disabled }: { lead: string; disabled: boolean }) {
                   toast.show({ message: about.bio ? `Saved. ${lead} will keep this in mind.` : "Cleared.", tone: "success" });
                 },
               };
-              // Clearing it: the memories it produced stay unless the user says otherwise.
               if (!draft.trim() && bio.trim())
                 Alert.alert("Clear what you shared?", "Your mates can also forget what they learned from it.", [
                   { text: "Cancel", style: "cancel" },
@@ -376,7 +365,6 @@ function ToggleRow({ title, detail, value, disabled, onChange }: { title: string
   );
 }
 
-/** Placeholder rows while the first load runs. */
 function Skeleton() {
   const { colors } = useTheme();
   return (

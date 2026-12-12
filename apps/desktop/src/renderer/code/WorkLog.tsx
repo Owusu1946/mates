@@ -1,11 +1,6 @@
 import { createContext, use, useId, useLayoutEffect, useRef, type ComponentProps, type ReactNode } from "react";
 import { cn } from "../lib/utils.ts";
 
-/**
- * The work log's slots, ported from T3 Code (components/chat/WorkLog.tsx). Every row of a
- * mate's work is built from these and none restyle them: a 24px icon column, a label in
- * secondary text that truncates, and an optional trailing part.
- */
 
 const GroupedRows = createContext(false);
 
@@ -19,7 +14,7 @@ export function WorkLogList({ children }: { children: ReactNode }) {
 
 type RowContent = { icon?: ReactNode; label: ReactNode; trailing?: ReactNode; wrapLabel?: boolean };
 
-const focusRing = "rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/70";
+const focusRing = "rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/70";
 
 type LineProps = Omit<ComponentProps<"div">, "className" | "style" | "children">;
 
@@ -37,7 +32,7 @@ function WorkLogLine({ icon, label, trailing, wrapLabel, ...lineProps }: RowCont
 
 function useRowClassName(interactive: boolean, focusable = interactive) {
   const grouped = use(GroupedRows);
-  return cn("group/row relative w-full min-w-0 rounded-md px-0.5 text-left transition-colors", grouped ? "py-0" : "py-0.5", interactive && "cursor-pointer hover:bg-hover-fill", focusable && focusRing);
+  return cn("group/row relative w-full min-w-0 rounded-full px-0.5 text-left transition-colors", grouped ? "py-0" : "py-0.5", interactive && "cursor-pointer hover:bg-hover-fill", focusable && focusRing);
 }
 
 export function WorkLogButton({ icon, label, trailing, wrapLabel = false, ...buttonProps }: RowContent & Omit<ComponentProps<"button">, "className" | "style" | "children">) {
@@ -51,7 +46,6 @@ export function WorkLogButton({ icon, label, trailing, wrapLabel = false, ...but
 
 type RowProps = Omit<ComponentProps<"div">, "className" | "style"> & { toggle?: LineProps };
 
-/** A div disclosure, so the detail stays selectable. `toggle` goes on the header line only. */
 export function WorkLogRow({ icon, label, trailing, wrapLabel = false, toggle, children, ...rowProps }: RowContent & RowProps) {
   const className = useRowClassName(rowProps.onClick !== undefined, false);
   const detailsId = useId();
@@ -65,7 +59,6 @@ export function WorkLogRow({ icon, label, trailing, wrapLabel = false, toggle, c
 
 const LIVE_EDGE_PX = 4;
 
-/** A row's expanded detail. With `followLive` it stays at the bottom while you're there. */
 export function WorkLogDetails({ children, kind = "text", followLive = false }: { children: ReactNode; kind?: "text" | "panel"; followLive?: boolean }) {
   const scroller = useRef<HTMLDivElement>(null);
   const atLiveEdge = useRef(true);

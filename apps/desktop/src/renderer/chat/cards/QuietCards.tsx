@@ -5,14 +5,9 @@ import { useOpenInPanel } from "../CitationChip.tsx";
 import { CardPopover, QuietAction, Sparkle } from "./CardParts.tsx";
 import { memoryLabel, sourcesPill } from "./cards.logic.ts";
 
-/**
- * The cards that aren't boxes: they sit under an answer like a footnote. Sources is a pill of
- * site icons that opens the list; a memory is one quiet line that opens what was remembered.
- */
 
 export function SourcesPill({ card }: { card: Extract<Card, { type: "sources" }> }) {
   const { domains, label } = sourcesPill(card.sources);
-  // Each site's icon as the API names it (the same the phone shows), else its first letter.
   const iconOf = (domain: string) => card.sources.find((source) => source.domain === domain)?.favicon;
   return (
     <CardPopover
@@ -43,7 +38,6 @@ export function SourcesPill({ card }: { card: Extract<Card, { type: "sources" }>
   );
 }
 
-/** One page in the sources list: opens beside the chat, like a citation. */
 function SourceLink({ source }: { source: Extract<Card, { type: "sources" }>["sources"][number] }) {
   const open = useOpenInPanel(source.url);
   return (
@@ -52,7 +46,7 @@ function SourceLink({ source }: { source: Extract<Card, { type: "sources" }>["so
       target="_blank"
       rel="noreferrer"
       onClick={open}
-      className="group flex items-start gap-2.5 rounded-lg px-2.5 py-2 outline-none transition-colors duration-100 hover:bg-hover-fill focus-visible:bg-hover-fill"
+      className="group flex items-start gap-2.5 rounded-surface px-2.5 py-2 outline-none transition-colors duration-100 hover:bg-hover-fill focus-visible:bg-hover-fill"
     >
       <Favicon domain={source.domain} src={source.favicon} size={18} className="mt-0.5 rounded-full" />
       <span className="min-w-0 flex-1">
@@ -67,7 +61,6 @@ function SourceLink({ source }: { source: Extract<Card, { type: "sources" }>["so
   );
 }
 
-/** `canUndo`: only a memory just saved can be taken back (as on the phone). */
 export function MemoryLine({ card, onChange, canUndo = true }: { card: Extract<Card, { type: "memory" }>; onChange: (card: Card) => void; canUndo?: boolean }) {
   const label = memoryLabel(card);
   if (card.undone) {

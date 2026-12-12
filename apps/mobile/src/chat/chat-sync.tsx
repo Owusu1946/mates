@@ -44,7 +44,6 @@ export function ChatSyncNotice() {
             await sync?.retry();
             await aui.threads.reload();
           } catch {
-            /* Keep the notice and local queue for another retry. */
           } finally {
             setRetrying(false);
           }

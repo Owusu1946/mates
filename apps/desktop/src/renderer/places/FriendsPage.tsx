@@ -15,7 +15,6 @@ const GRANTS: { key: keyof FriendGrants; label: string; detail: (friend: Friend)
 
 const SINCE = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
 
-/** A friend's initial. The API doesn't say which mate they have, so none is shown with it. */
 function FriendFace({ friend, size = 34 }: { friend: Friend; size?: number }) {
   return (
     <span className="relative block shrink-0" style={{ width: size, height: size }}>
@@ -35,7 +34,6 @@ type DetailProps = {
 
 function FriendDetail({ friend, notes, onGrants, onNickname, onRemove, onBlock }: DetailProps) {
   const [ending, setEnding] = useState(false);
-  // Saved when you leave the field, not on every key.
   const [nickname, setNickname] = useState(friend.nickname);
   return (
     <div className="mx-auto flex max-w-xl flex-col gap-6 px-6 py-6">
@@ -76,7 +74,7 @@ function FriendDetail({ friend, notes, onGrants, onNickname, onRemove, onBlock }
         <section className="flex flex-col gap-2">
           <h3 className="text-sm font-semibold">Lately</h3>
           {notes.map((note) => (
-            <div key={note.id} className={cn("rounded-xl border px-3 py-2.5 text-sm", note.waiting ? "border-caution/40 bg-caution-surface" : "border-line")}>
+            <div key={note.id} className={cn("rounded-surface border px-3 py-2.5 text-sm", note.waiting ? "border-caution/40 bg-caution-surface" : "border-line")}>
               {note.text}
               <span className="ms-2 text-2xs text-ink-soft">{timeAgo(note.at, Date.now())}</span>
               {note.detail && <span className="mt-0.5 block text-ink-soft">{note.detail}</span>}
@@ -87,7 +85,7 @@ function FriendDetail({ friend, notes, onGrants, onNickname, onRemove, onBlock }
 
       <section className="flex flex-col gap-2">
         {ending ? (
-          <div className="animate-fade rounded-xl border border-line p-3.5">
+          <div className="animate-fade rounded-surface border border-line p-3.5">
             <p className="text-sm">Your mates stop working together. You can connect again later.</p>
             <div className="mt-3 flex flex-wrap gap-2">
               <Button size="sm" variant="outline" onClick={onRemove}>
@@ -112,11 +110,6 @@ function FriendDetail({ friend, notes, onGrants, onNickname, onRemove, onBlock }
   );
 }
 
-/**
- * Friends whose mates can work with yours, as on the phone (apps/mobile/app/(app)/friends.tsx and
- * friend.tsx): requests, your friends and what their mates may do, inviting someone, and each
- * friend's permissions and what passed between your mates.
- */
 export function FriendsPage({ myEmail }: { myEmail: string }) {
   const { friends, requests, loading, error: loadError } = useFriends();
   const notesById = useFriendNotes(friends.map((candidate) => candidate.id));
@@ -126,11 +119,9 @@ export function FriendsPage({ myEmail }: { myEmail: string }) {
   const [sending, setSending] = useState(false);
   const [result, setResult] = useState<{ check: InviteCheck; linkCopied?: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // The one you picked while they're still a friend, else the first.
   const friend = friends.find((candidate) => candidate.id === selected) ?? friends[0];
   const notesOf = (id: string) => (notesById[id] ?? []).map(toNote);
 
-  /** Runs a change; when the API says no, its reason shows under the invite box. */
   const attempt = async <T,>(work: () => Promise<T>): Promise<T | undefined> => {
     setError(null);
     try {
@@ -152,7 +143,6 @@ export function FriendsPage({ myEmail }: { myEmail: string }) {
     setResult({ check: inviteCheck(status) });
   };
 
-  // Not on Mates yet: a link they can open anywhere, copied to send however you like.
   const sendLink = async () => {
     const link = await attempt(() => actions.createLink());
     if (!link) return;
@@ -174,7 +164,7 @@ export function FriendsPage({ myEmail }: { myEmail: string }) {
             <section className="flex flex-col gap-1">
               <h3 className="px-2.5 text-2xs font-medium text-ink-soft">Requests</h3>
               {requests.map((request) => (
-                <div key={request.code} className="flex flex-col gap-2 rounded-xl bg-soft px-3 py-2.5">
+                <div key={request.code} className="flex flex-col gap-2 rounded-surface bg-soft px-3 py-2.5">
                   <p className="text-sm">
                     <span className="font-medium">{request.name}</span> wants your mates to work with theirs.
                   </p>
@@ -198,14 +188,14 @@ export function FriendsPage({ myEmail }: { myEmail: string }) {
           )}
 
           <section className="flex flex-col gap-0.5">
-            {loading && [0, 1].map((row) => <div key={row} className="h-14 animate-pulse rounded-xl bg-soft" />)}
+            {loading && [0, 1].map((row) => <div key={row} className="h-14 animate-pulse rounded-surface bg-soft" />)}
             {friends.map((candidate) => (
               <button
                 key={candidate.id}
                 type="button"
                 aria-current={candidate.id === friend?.id ? "true" : undefined}
                 onClick={() => setSelected(candidate.id)}
-                className="flex items-center gap-3 rounded-xl px-2.5 py-2.5 text-left outline-none transition-colors hover:bg-hover-fill focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand aria-[current=true]:bg-soft"
+                className="flex items-center gap-3 rounded-surface px-2.5 py-2.5 text-left outline-none transition-colors hover:bg-hover-fill focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand aria-[current=true]:bg-soft"
               >
                 <FriendFace friend={candidate} />
                 <span className="min-w-0 flex-1">
@@ -220,7 +210,7 @@ export function FriendsPage({ myEmail }: { myEmail: string }) {
           </section>
 
           <form
-            className="mt-auto flex flex-col gap-2 rounded-xl border border-line p-3"
+            className="mt-auto flex flex-col gap-2 rounded-surface border border-line p-3"
             onSubmit={(event) => {
               event.preventDefault();
               void invite();

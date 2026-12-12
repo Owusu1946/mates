@@ -5,7 +5,6 @@ const envelope = { version: z.literal(1), status: z.string().min(1), setup: z.st
 const chatSchema = z.object({ ...envelope, cases: z.array(z.object({ ...common, user: z.string().min(1), context: z.string().min(1) })).min(1) });
 const specialistSchema = z.object({ ...envelope, cases: z.array(z.object({ ...common, task: z.enum(["memory", "review", "deck", "browser", "coding", "summary"]), input: z.record(z.string(), z.unknown()) })).min(1) });
 
-/** Validate fixture structure without grading expected prose as if it were a model response. */
 export function scenarioInventory(chatInput: unknown, specialistInput: unknown) {
   const chat = chatSchema.parse(chatInput);
   const specialist = specialistSchema.parse(specialistInput);

@@ -1,8 +1,3 @@
-/**
- * API keys and tokens taken out of text a mate saves for others to see (a live page's HTML), in
- * case one from the chat found its way in. Masked, not removed, so the page still reads right.
- */
-
 const PATTERNS = [
   /\bsk-(?:or-v1-|proj-|ant-)?[A-Za-z0-9_-]{20,}/g,
   /\bgh[pousr]_[A-Za-z0-9]{30,}/g,

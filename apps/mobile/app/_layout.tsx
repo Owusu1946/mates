@@ -26,11 +26,8 @@ import { ThemeProvider } from "../src/theme/provider";
 import { ToastProvider } from "../src/components/toast";
 import { InviteCapture } from "../src/friends/pending-invite";
 
-// Screens you can't see are frozen: a chat left underneath Routines or Settings stops rendering
-// and animating until you go back to it, and catches up then. Its state and scroll position stay.
 enableFreeze(true);
 
-// The native splash stays up until the animated one has drawn the same first frame over it.
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
 SplashScreen.setOptions({ fade: false });
 
@@ -38,7 +35,6 @@ Notifications.setNotificationHandler({
   handleNotification: async (notification) => notificationPresentation(notification.request.content.data, AppState.currentState),
 });
 
-/** Plays the splash until we know where to send the user. */
 function Splash() {
   const session = useSession();
   const onboarding = useOnboarding();
@@ -49,7 +45,6 @@ export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
     DMSans_400Regular,
     DMSans_500Medium,
-    // The slanted "Memory updated" line in chat.
     DMSans_500Medium_Italic,
     DMSans_600SemiBold,
     DMSans_700Bold,

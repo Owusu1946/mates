@@ -16,16 +16,9 @@ import { useAuthRequest } from "../../src/components/auth/use-auth-request";
 import { haptic } from "../../src/haptics";
 import { useSession } from "../../src/session/provider";
 
-/** Seconds before another code can be requested, so a tap-happy user doesn't trip rate limits. */
 const RESEND_AFTER = 30;
 const CODE_LENGTH = 6;
 
-/**
- * Sign-up with email: details first, then the emailed code. The screen moves to the code step only
- * once the password is accepted and the code is actually sent. Clerk can keep a half-made sign-up
- * after a rejected password (email set, password missing), so the step is ours, not inferred from
- * Clerk's status. From the code step the email can be changed without losing anything typed.
- */
 export default function SignUpScreen() {
   const session = useSession();
   const router = useRouter();
@@ -71,7 +64,6 @@ export default function SignUpScreen() {
     setFieldErrors({});
     setEmailTaken(false);
     setNotice(null);
-    // Say what's wrong here, before anything is sent, so nobody reaches the code step with a bad password.
     const local: FieldErrors = {};
     if (!isEmail(email)) local.email = "Enter a valid email address.";
     if (minLength && password.length < minLength) local.password = `Use at least ${minLength} characters.`;
@@ -115,7 +107,6 @@ export default function SignUpScreen() {
       );
   }
 
-  /** Back to the details with everything kept; submitting again updates this sign-up and sends a fresh code. */
   function changeEmail() {
     request.setError(null);
     setFieldErrors({});
@@ -155,7 +146,6 @@ export default function SignUpScreen() {
               const digits = text.replace(/\D/g, "").slice(0, CODE_LENGTH);
               setCode(digits);
               if (fieldErrors.code) setFieldErrors({});
-              // A full code (typed or filled from the keyboard's suggestion) is sent straight away.
               if (digits.length === CODE_LENGTH && !busy) void request.run(() => verify(digits));
             }}
             editable={!busy}

@@ -31,7 +31,7 @@ export const resultSchema = z.object({
         prompt: z.string().min(1).max(400),
       }),
     )
-    .max(3),
+    .max(2),
 });
 export const presentationTool = {
   type: "function" as const,
@@ -65,7 +65,6 @@ export const choiceTool = {
   },
 };
 
-/** Keep each app's evidence separate when Composio executes a mixed-app batch. */
 export function appSourceGroups(slugs: string[], value: unknown): { toolkit: string; result: unknown }[] {
   const toolkits = [...new Set(slugs.map(slug => slug.split("_")[0]!.toLowerCase()))];
   if (!slugs.length) return [];
@@ -181,7 +180,6 @@ export function groundedItems(
     };
   });
 }
-/** Extract text before truncating fallback email bodies. The client also handles historic cards. */
 function emailText(value: string | undefined) {
   return value
     ?.replace(/<!--[\s\S]*?(?:-->|$)/g, " ")

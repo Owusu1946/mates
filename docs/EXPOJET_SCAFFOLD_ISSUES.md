@@ -32,11 +32,11 @@ Report date: 2026-10-09. Target: Expojet source templates that generate Expo + H
 
 **Trigger:** Run both API and Expo through the original root `turbo dev`. Prefixed interleaved logs clutter startup and Expo does not show the expected foreground QR code and keyboard controls.
 
-**Local fix:** Root `dev` now runs `node scripts/dev.mjs`. The launcher resolves package-local CLI entrypoints, starts the API with stdout redirected to `.turbo/api-dev.log` and stderr inherited, and starts Expo with inherited terminal stdio. It prints the API log location. `dev:clear` passes `--clear` to Expo. Separate `dev:api` and `dev:mobile` commands remain available.
+**Previous local fix:** A custom root launcher started Expo with inherited terminal stdio and routed API output to a separate file. That launcher has since been replaced by Turbo's terminal UI. Root `dev` selects the API and mobile tasks; choose the mobile task and press `i` to use Expo's keyboard controls (`Ctrl+z` returns to Turbo). API logs stay in their own task view. `dev:clear` runs the API and the mobile workspace's cache-clearing task. Separate `dev:api` and `dev:mobile` commands remain available.
 
-**Source recommendation:** Generate an interactive foreground Expo command with backend logs routed to a documented file or separate terminal. Preserve visible backend errors and terminate child processes on exit. Keep Turbo for build/typecheck/test orchestration where interactive stdin is unnecessary.
+**Source recommendation:** Use Turbo's terminal UI with persistent development tasks so Expo's QR code, stdin and backend logs remain accessible without interleaving them. Document how to select and interact with the Expo task.
 
-**Lifecycle limit:** The launcher contains signal and child-exit cleanup, including Windows process-tree termination, but normal user Ctrl+C cleanup was not verified in this session. QA processes were force-cleaned. Test terminal interruption, child startup failures, and orphan prevention on supported platforms before upstream release. A watcher staying alive after a crashed API should also be considered separately from a successful server startup.
+**Lifecycle limit:** Turbo now owns task process cleanup. Terminal interruption and child process cleanup still need validation on supported platforms. A watcher staying alive after a crashed API should also be considered separately from a successful server startup.
 
 ## Related observations, not confirmed scaffold defects
 

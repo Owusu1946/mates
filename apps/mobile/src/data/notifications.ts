@@ -43,7 +43,6 @@ export async function enableNotifications(getToken: () => Promise<string | null>
   return token;
 }
 
-/** Reconciles an opted-in device with the current Expo token and server-side enabled state. */
 export function refreshNotificationRegistration(getToken: () => Promise<string | null>, userId: string) {
   const pending = registrationRefreshes.get(userId);
   if (pending) return pending;

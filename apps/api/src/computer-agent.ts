@@ -1,7 +1,7 @@
 import { taskSettings } from "./model-settings.js";
 import { providerCaching } from "./prompt-cache.js";
 import { createHash } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { attachmentToChat } from "./attachments.js";
 import { collectFiles, type ComputerFile } from "./computer-files.js";
 import { announceGoal, notifyWaiting, WAIT_LIMIT_MS } from "./computer-goals.js";
@@ -13,36 +13,23 @@ import { isSecretField, type Desktop, type OpenWindow, type ScreenElement } from
 import { COMPUTER_HARD_MODEL, COMPUTER_MODEL } from "./models.js";
 import { computerUsageLeft } from "./usage/gate.js";
 import { meterOpenRouter, type OpenRouterUsage } from "./usage/openrouter.js";
+import { commandComputerGoal, updateComputerGoalProgress, type ComputerGoalCommand, type ComputerGoalProgress } from "./computer-goal-state.js";
 
-/**
- * The mate driving the desktop: observe (screenshot + numbered controls) → think (one action) →
- * gate (code, not the model, decides what needs the user) → act → observe again, which is the
- * check. Nothing is claimed without evidence on screen.
- */
 
 export const MAX_STEPS = 60;
-/** Time spent working, not waiting on the user. */
 export const MAX_WORK_MS = 30 * 60_000;
 const POLL_MS = 3_000;
-/** How often a task waiting its turn checks whether the computer is free. */
 const QUEUE_POLL_MS = 5_000;
-/** After a sign-in: the user's word, not proof. */
 const SIGNED_IN = " That's their claim, not checked: look at the screen again before relying on it, and don't reuse element numbers from before.";
-/** How long bringing a task's files back may take before the task finishes without them. */
 const FILES_BUDGET_MS = 90_000;
-/** The same action on an unchanged screen this many times running: it isn't working. */
 const STUCK_WARN = 3;
 const STUCK_STOP = 5;
 const STEPS_KEPT = 40;
 const HISTORY_KEPT = 24;
-/** What the mate wrote down (the note tool): kept for the whole goal, unlike "So far", so a long task isn't redone. */
 const NOTES_KEPT = 20;
-/** Typing speed while someone watches, so the words appear at a pace people can follow. */
 const WATCHED_TYPE_DELAY_MS = 35;
 
-// ── Gates ─────────────────────────────────────────────────────────────────────────────────
 
-/** Clicks that spend money, commit the user or destroy something: always the user's call. */
 const RISKY = /\b(pay|payment|purchase|buy|order|checkout|check out|place order|transfer|send money|donate|subscribe|delete|remove account|close account|deactivate|confirm booking|book now|reserve|sign (?:the )?(?:contract|agreement|document)|accept (?:the )?offer|confirm payment)\b/i;
 const CARD_NUMBER = /\b(?:\d[ -]?){13,19}\b/;
 const REMOTE_SCRIPT = /\b(curl|wget)\b[^|;&]*\|\s*(sudo\s+)?(ba|z)?sh\b/i;
@@ -53,13 +40,6 @@ export const isRisky = (text: string) => RISKY.test(text);
 
 export type GateResult = { allow: true } | { allow: false; ask: Exclude<ComputerWaitingFor, "user_control">; message: string; intent?: string } | { allow: false; refuse: string };
 
-/**
- * Decides, in code, whether an action may run now. The model's own say-so never lifts a gate.
- *
- * `focus` is for desktops whose tree doesn't say which control has focus (the user's PC): the
- * control the mate last clicked, or null when that's unknown (after a key press, say), in which
- * case any private field on screen counts as possibly focused. Left out, only `focused` counts.
- */
 export function gate(action: Action, elements: ScreenElement[], approvals: string[], focus?: ScreenElement | null): GateResult {
   if (action.name === "type") {
     const focused = elements.find((element) => element.focused) ?? (focus === undefined ? undefined : focus ?? elements.find(isSecretField));
@@ -82,7 +62,6 @@ export function gate(action: Action, elements: ScreenElement[], approvals: strin
   return { allow: true };
 }
 
-// ── The model's tools ─────────────────────────────────────────────────────────────────────
 
 export type Action = { name: string; args: Record<string, unknown> };
 
@@ -115,7 +94,6 @@ export const AGENT_TOOLS = [
   fn("fail", "The goal can't be done; say why, honestly.", { reason: { type: "string" } }, ["reason"]),
 ];
 
-/** The tools for a place: the PC has no shell, and opens and switches apps instead. */
 export function toolsFor(place: ComputerPlace = "cloud") {
   if (place !== "pc") return AGENT_TOOLS;
   return [
@@ -144,7 +122,6 @@ Rules:
 - Keep labels short and plain; the user reads them as your progress.`;
 }
 
-/** The user's real Windows PC: their apps and signed-in accounts, one window at a time, no terminal. */
 function pcSystemPrompt(mateName: string) {
   return `You are ${mateName}, using the user's own Windows PC to do one goal for them, the way a careful person would. It's their real computer: their apps, their files and the accounts they're signed in to. They may be using it at the same time.
 
@@ -166,18 +143,17 @@ Rules:
 - Keep labels short and plain; the user reads them as your progress.`;
 }
 
-// ── What a goal run depends on, injectable so it can be tested without a desktop or a model ─
 
 export type Thought = { action: Action; model: string; costUsd: number };
 export type ThinkInput = {
   model: string; system: string; goal: string; history: string[]; notes?: string[]; earlier?: number; screenshot: string; elements: ScreenElement[]; note?: string; userId: string; goalId: string;
-  /** Where it runs (the tools differ); and on the PC, the user's other open windows. */
   place?: ComputerPlace; windows?: OpenWindow[];
 };
 
 export type GoalStore = {
   load(id: string): Promise<ComputerGoal | null>;
-  update(id: string, values: Partial<ComputerGoal>, expect?: Partial<Pick<ComputerGoal, "status">>): Promise<ComputerGoal | null>;
+  progress(id: string, values: ComputerGoalProgress): Promise<ComputerGoal | null>;
+  command(id: string, command: ComputerGoalCommand): Promise<ComputerGoal | null>;
   computer(userId: string): Promise<Computer | null>;
   touchComputer(id: string, values: Partial<Computer>): Promise<unknown>;
 };
@@ -190,24 +166,15 @@ export type AgentDeps = {
   usageLeft(userId: string): Promise<boolean>;
   announce(id: string): Promise<void>;
   notify(goal: ComputerGoal): Promise<void>;
-  /** Saves a file the task made as a private attachment in its chat; returns the attachment id. Missing: files stay on the computer. */
   saveFile?(goal: ComputerGoal, file: { name: string; contentType: string; bytes: Buffer }): Promise<string>;
   sleep(ms: number, signal: AbortSignal): Promise<void>;
   now(): number;
-  /** Resets the desktop provider's pause timer while the goal runs (computers.ts keepComputerAlive). */
   keepAlive?(computer: Computer): Promise<void>;
-  /** The user's own PC as the goal's desktop, for a goal with place "pc" (computers.ts ensurePcDesktop). */
   ensurePc?(goal: ComputerGoal, mateName: string): Promise<Desktop>;
 };
 
-/** How often a running goal resets the provider's pause timer: well inside E2B's shortest allowed timeout (1 minute). */
 const KEEP_ALIVE_MS = 45_000;
 
-/**
- * How many times running the mate has now tried the same action on the same screen: 1 for a new
- * action, or for one that changed what's on screen last time.
- */
-/** Typing the same thing again later in a goal usually means it lost its place and started over. */
 export function retyped(typed: Map<string, number>, signature: string, turn: number): boolean {
   const before = typed.get(signature);
   typed.set(signature, turn);
@@ -226,10 +193,8 @@ class Stop extends Error {
 export async function executeComputerGoal(goalId: string, signal: AbortSignal, deps: AgentDeps = realAgentDeps()) {
   const loaded = await deps.store.load(goalId);
   if (!loaded || loaded.status !== "queued") return;
-  const claim = () => deps.store.update(goalId, { status: "running" }, { status: "queued" }).catch(() => null);
+  const claim = () => deps.store.command(goalId, { type: "start" }).catch(() => null);
   let goal = (await claim())!;
-  // Another live goal holds the computer (the lease index refused this one): wait our turn, as the
-  // card's "2nd in line" says, rather than fail.
   const queuedAt = deps.now();
   while (!goal) {
     try {
@@ -240,11 +205,12 @@ export async function executeComputerGoal(goalId: string, signal: AbortSignal, d
     const latest = await deps.store.load(goalId);
     if (!latest || latest.status !== "queued") return;
     if (latest.cancelRequested) {
-      await deps.store.update(goalId, { status: "cancelled" }, { status: "queued" });
+      await deps.store.command(goalId, { type: "cancel-queued" });
       return;
     }
     if (deps.now() - queuedAt > WAIT_LIMIT_MS) {
-      await deps.store.update(goalId, { status: "failed", error: "The computer was busy with another task for too long. Try again." }, { status: "queued" });
+      const failed = await deps.store.command(goalId, { type: "fail-queued", error: "The computer was busy with another task for too long. Try again." });
+      if (!failed) await deps.store.command(goalId, { type: "cancel-queued" });
       await deps.announce(goalId);
       return;
     }
@@ -253,9 +219,7 @@ export async function executeComputerGoal(goalId: string, signal: AbortSignal, d
   // Files newer than this (less a little clock slack) are the task's own, to bring back.
   const startedAt = new Date(deps.now() - 5_000);
   const mateName = await deps.mateName(goal.mateId);
-  // On the user's own PC there's no cloud computer row to hold, keep on, watch, record or take files from.
   const pc = goal.place === "pc";
-  // What has focus on the PC, as far as the mate's own clicks say (see gate): unknown to start with.
   let focus: ScreenElement | null = null;
   let windows: OpenWindow[] = [];
   const steps: ComputerStep[] = [...goal.steps];
@@ -275,17 +239,18 @@ export async function executeComputerGoal(goalId: string, signal: AbortSignal, d
 
   const step = async (text: string) => {
     steps.push({ at: new Date(deps.now()).toISOString(), label: text.slice(0, 100) });
-    goal = (await deps.store.update(goalId, { steps: steps.slice(-STEPS_KEPT) })) ?? goal;
+    const latest = await deps.store.progress(goalId, { steps: steps.slice(-STEPS_KEPT) });
+    if (!latest) throw new Cancelled();
+    goal = latest;
     await desktop?.caption(`${mateName} · ${text.slice(0, 90)}`);
   };
   const checkCancel = async () => {
     if (signal.aborted) throw new Cancelled();
     const latest = await deps.store.load(goalId);
-    if (!latest || latest.cancelRequested) throw new Cancelled();
+    if (!latest || latest.cancelRequested || (latest.status !== "running" && latest.status !== "waiting")) throw new Cancelled();
     return latest;
   };
 
-  // The desktop must not pause under a working or waiting mate (see KEEP_ALIVE_MS).
   let keptAt = 0;
   const stayOn = async () => {
     if (!computer || !deps.keepAlive || deps.now() - keptAt < KEEP_ALIVE_MS) return;
@@ -293,10 +258,10 @@ export async function executeComputerGoal(goalId: string, signal: AbortSignal, d
     await deps.keepAlive(computer).catch(() => console.warn("computer_keep_alive_failed", { goal: goalId }));
   };
 
-  /** Waits for the user (an answer, a sign-in, or the end of a take-over). Returns their reply. */
   const waitForUser = async (waitingFor: ComputerWaitingFor, question: string | null) => {
-    goal = (await deps.store.update(goalId, { status: "waiting", waitingFor, question, reply: null })) ?? goal;
-    if (waitingFor !== "user_control") await deps.notify(goal);
+    const waiting = await deps.store.command(goalId, { type: "wait", waitingFor, question });
+    goal = waiting ?? await checkCancel();
+    if (waiting && waitingFor !== "user_control") await deps.notify(goal);
     await desktop?.caption(waitingFor === "user_control" ? "You have the mouse" : `${mateName} is waiting for you`);
     const started = deps.now();
     for (;;) {
@@ -304,8 +269,9 @@ export async function executeComputerGoal(goalId: string, signal: AbortSignal, d
       await stayOn();
       const latest = await checkCancel();
       if (latest.status === "running") {
-        goal = (await deps.store.update(goalId, { reply: null, question: null })) ?? latest;
-        // "Continue" after signing in means the user is done with the mouse too.
+        const resumed = await deps.store.command(goalId, { type: "consume-reply", reply: latest.reply });
+        if (!resumed) continue;
+        goal = resumed;
         if (computer) await deps.store.touchComputer(computer.id, { controller: "mate" });
         return latest.reply ?? "continue";
       }
@@ -322,8 +288,6 @@ export async function executeComputerGoal(goalId: string, signal: AbortSignal, d
       await step("Starting the computer");
       ({ computer, desktop } = await deps.ensure(goal.clerkUserId));
       recording = await desktop.startRecording(`goal-${goalId}`);
-      // The user is working on it by hand right now: wait for them rather than grab the mouse.
-      // If they've walked away, the mate takes it.
       const userHere = !!computer.lastViewedAt && deps.now() - computer.lastViewedAt.getTime() < WATCHING_MS;
       if (computer.controller === "user" && userHere) {
         await step("Waiting for you to hand back the mouse");
@@ -337,7 +301,6 @@ export async function executeComputerGoal(goalId: string, signal: AbortSignal, d
 
     for (let turn = 0; turn < MAX_STEPS; turn++) {
       const latest = await checkCancel();
-      // Take-over happened between steps: wait it out, then look afresh.
       if (latest.status === "waiting" && latest.waitingFor === "user_control") {
         await waitForUser("user_control", null);
         history.push("The user took over the mouse and handed it back. Check the screen again before doing anything.");
@@ -350,7 +313,6 @@ export async function executeComputerGoal(goalId: string, signal: AbortSignal, d
       const [shot, elements] = await Promise.all([desktop.screenshot(), desktop.elements(150)]);
       if (pc) windows = (await desktop.windows?.()) ?? [];
       else computer = (await deps.store.computer(goal.clerkUserId)) ?? computer;
-      // The PC's user watches their own screen; the mate's pace there is its own.
       const watching = !pc && !!computer?.lastViewedAt && deps.now() - computer.lastViewedAt.getTime() < WATCHING_MS;
 
       let thought: Thought;
@@ -392,7 +354,7 @@ export async function executeComputerGoal(goalId: string, signal: AbortSignal, d
         const kind = (["login", "approval", "question"].includes(String(action.args.kind)) ? action.args.kind : "question") as Exclude<ComputerWaitingFor, "user_control">;
         await step(stepLabel);
         const reply = await waitForUser(kind, String(action.args.message ?? "Can you help?").slice(0, 400));
-        if (kind === "approval" && reply === "approve" && action.args.intent) goal = (await deps.store.update(goalId, { approvals: [...goal.approvals, normalise(String(action.args.intent))] })) ?? goal;
+        if (kind === "approval" && reply === "approve" && action.args.intent) goal = (await deps.store.progress(goalId, { approvals: [...goal.approvals, normalise(String(action.args.intent))] })) ?? goal;
         history.push(`Asked the user (${kind}): ${String(action.args.message).slice(0, 160)} → they replied: ${reply === "approve" ? "approved" : reply === "decline" ? "declined, do not do it" : reply === "continue" ? `done, continue${kind === "login" ? SIGNED_IN : ""}` : reply}`);
         continue;
       }
@@ -406,7 +368,7 @@ export async function executeComputerGoal(goalId: string, signal: AbortSignal, d
         await step(verdict.ask === "approval" ? "Waiting for your OK" : "Waiting for you to sign in");
         const reply = await waitForUser(verdict.ask, verdict.message);
         if (verdict.ask === "approval" && reply === "approve" && verdict.intent) {
-          goal = (await deps.store.update(goalId, { approvals: [...goal.approvals, verdict.intent] })) ?? goal;
+          goal = (await deps.store.progress(goalId, { approvals: [...goal.approvals, verdict.intent] })) ?? goal;
           history.push(`The user approved "${verdict.intent}". Do it now if it's still right.`);
         } else if (verdict.ask === "approval") {
           history.push(`The user declined "${verdict.intent}". Do not do it; find another way or stop.`);
@@ -416,7 +378,6 @@ export async function executeComputerGoal(goalId: string, signal: AbortSignal, d
         continue;
       }
 
-      // The same action on a screen it didn't change last time: steer, then stop rather than loop.
       const signature = `${action.name}${describe(action)}`;
       const screen = createHash("sha1").update(shot.jpegBase64).digest("hex");
       const tries = repeats(last, signature, screen);
@@ -426,8 +387,6 @@ export async function executeComputerGoal(goalId: string, signal: AbortSignal, d
         history.push(`You already typed ${describe(action).trim()} earlier in this goal. Check your notes: if that part is done, don't start it over; move on to the next part.`);
       if (tries === STUCK_WARN) history.push(`You've done ${signature} ${tries} times and the screen hasn't changed. It isn't working: try another way, or ask the user.`);
 
-      // Taken over while it was thinking: the action is dropped, not held for later, and the next
-      // step starts from a fresh look once the mouse comes back.
       const now = await checkCancel();
       if (now.status === "waiting" && now.waitingFor === "user_control") {
         history.push(`${signature} was NOT performed: the user took the mouse. Look at the screen again before acting.`);
@@ -458,9 +417,7 @@ export async function executeComputerGoal(goalId: string, signal: AbortSignal, d
     if (!(error instanceof Stop) && !(error instanceof Cancelled)) console.warn("computer_goal_failed", { goalId, error: error instanceof Error ? error.message : String(error) });
   } finally {
     const recordingPath = recording && desktop ? await desktop.stopRecording(recording) : null;
-    // What it made comes back to the chat (checked and copied; the chat never reads the computer).
     let files: ComputerFile[] = [];
-    // Files on the user's PC stay there; only the cloud computer's come back to the chat.
     if (outcome && desktop && deps.saveFile && !pc) {
       const save = deps.saveFile;
       const finished = goal;
@@ -471,23 +428,21 @@ export async function executeComputerGoal(goalId: string, signal: AbortSignal, d
       });
     }
     await desktop?.caption(null);
-    // The mate's session on the PC ends with the goal (its cursor goes away).
     if (pc) await desktop?.end?.().catch(() => undefined);
-    // Stays on a couple of minutes for a follow-up, then the idle sweep pauses it (unless someone's watching).
     if (computer) await deps.store.touchComputer(computer.id, { lastActiveAt: afterGoalActivity(deps.now()), controller: "mate" }).catch(() => undefined);
-    await deps.store.update(goalId, {
-      status: outcome ? outcome.status : "cancelled",
-      waitingFor: null,
-      question: null,
-      ...(outcome?.detail.summary ? { summary: outcome.detail.summary } : {}),
-      ...(outcome?.detail.evidence ? { evidence: outcome.detail.evidence } : {}),
-      ...(outcome?.detail.error ? { error: outcome.detail.error } : {}),
+    const progress: ComputerGoalProgress = {
       steps: steps.slice(-STEPS_KEPT),
       ...(files.length ? { files } : {}),
       recordingPath,
       model,
       costUsd: Math.round(costUsd * 10_000) / 10_000,
+    };
+    const finished = await deps.store.command(goalId, { type: "finish", progress, outcome: outcome?.status === "done"
+      ? { status: "done", summary: outcome.detail.summary ?? "Done.", evidence: outcome.detail.evidence ?? [] }
+      : outcome ? { status: "failed", error: outcome.detail.error ?? "Something went wrong on the computer." }
+        : { status: "cancelled" },
     });
+    if (!finished) await deps.store.command(goalId, { type: "finish", outcome: { status: "cancelled" }, progress });
     await deps.announce(goalId).catch(() => undefined);
   }
 }
@@ -504,11 +459,6 @@ const describe = (action: Action) => {
   return "";
 };
 
-/**
- * What has focus on the PC after an action, as far as can be told: the control a click landed on
- * (by its number, or the smallest one under its x/y), unchanged by typing or waiting, and unknown
- * (null) after anything else that can move focus.
- */
 export function focusAfter(action: Action, elements: ScreenElement[], before: ScreenElement | null): ScreenElement | null {
   if (action.name === "type" || action.name === "wait" || action.name === "note") return before;
   if (action.name !== "click") return null;
@@ -523,11 +473,6 @@ export function focusAfter(action: Action, elements: ScreenElement[], before: Sc
 const centre = (element: ScreenElement) => ({ x: Math.round(element.bounds.x + element.bounds.width / 2), y: Math.round(element.bounds.y + element.bounds.height / 2) });
 const clamp = (value: unknown, max: number) => Math.max(0, Math.min(max - 1, Math.round(Number(value) || 0)));
 
-/**
- * Runs one allowed action on the desktop, at a watchable pace when someone is looking. Points are
- * kept on the current screenshot (`screen`), whatever its size: 1024×768 in the cloud, the window's
- * own size on the PC.
- */
 async function act(
   desktop: Desktop, action: Action, elements: ScreenElement[], watching: boolean, deps: AgentDeps, signal: AbortSignal,
   context: { screen: { width: number; height: number }; pc: boolean; windows: OpenWindow[] },
@@ -543,7 +488,6 @@ async function act(
         await desktop.move(point.x, point.y);
         await deps.sleep(250, signal);
       }
-      // The PC clicks a numbered control by its token (exact, even if it moved); the cloud by its centre.
       await desktop.click(point.x, point.y, { button: a.button === "right" ? "right" : "left", double: a.double === true, ...(context.pc && target ? { element: target.id } : {}) });
       await deps.sleep(600, signal);
       return "click sent, not confirmed: check the screen before clicking again";
@@ -558,7 +502,6 @@ async function act(
       await deps.sleep(300, signal);
       return "pressed";
     case "scroll":
-      // Default: the middle, a little low (512, 400 on the cloud's 1024×768).
       await desktop.scroll(a.x === undefined ? Math.round(width / 2) : clamp(a.x, width), a.y === undefined ? Math.round((height * 25) / 48) : clamp(a.y, height), (["up", "down", "left", "right"].includes(String(a.direction)) ? a.direction : "down") as "down", Math.min(10, Math.max(1, Number(a.amount) || 3)));
       return "scrolled";
     case "drag":
@@ -568,7 +511,6 @@ async function act(
       await deps.sleep(Math.min(10, Math.max(1, Number(a.seconds) || 2)) * 1000, signal);
       return "waited";
     case "shell": {
-      // The PC has no shell (its tools don't offer one); a model that asks anyway is told so.
       if (context.pc) return "there's no shell on the user's PC; use the apps instead";
       const result = await desktop.exec(String(a.command ?? ""), 120);
       return `exit ${result.code}: ${result.output.slice(-600) || "(no output)"}`;
@@ -590,9 +532,7 @@ async function act(
   }
 }
 
-// ── The real model and store ──────────────────────────────────────────────────────────────
 
-/** One OpenRouter call that must come back with exactly one tool call. */
 export async function think(input: ThinkInput): Promise<Thought> {
   const list = input.elements.map((e, i) => `${i + 1}. ${e.role}${e.name ? ` "${e.name}"` : ""} @${e.bounds.x},${e.bounds.y} ${e.bounds.width}×${e.bounds.height}${e.focused ? " (focused)" : ""}`).join("\n");
   const text = [
@@ -624,7 +564,6 @@ export async function think(input: ThinkInput): Promise<Thought> {
     }),
   });
   if (!response.ok) {
-    // The provider's own reason, so a bad request is visible in the logs instead of a bare status.
     const detail = (await response.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 300);
     console.warn("computer_model_failed", { goalId: input.goalId, model: input.model, status: response.status, detail });
     throw new Error(`model unavailable (${response.status})`);
@@ -647,12 +586,8 @@ export async function think(input: ThinkInput): Promise<Thought> {
 
 const dbGoalStore: GoalStore = {
   load: async (id) => (await getDb().select().from(computerGoals).where(eq(computerGoals.id, id)))[0] ?? null,
-  async update(id, values, expect) {
-    const where = [eq(computerGoals.id, id)];
-    if (expect?.status) where.push(eq(computerGoals.status, expect.status));
-    const [row] = await getDb().update(computerGoals).set({ ...values, updatedAt: new Date() }).where(and(...where)).returning();
-    return row ?? null;
-  },
+  progress: updateComputerGoalProgress,
+  command: commandComputerGoal,
   computer: (userId) => dbComputerStore.byUser(userId),
   touchComputer: (id, values) => dbComputerStore.update(id, values),
 };

@@ -1,10 +1,11 @@
 import { use, type MouseEvent, type ReactNode } from "react";
+import { Icon } from "../components/ui/Icon.tsx";
 import { Tooltip } from "../components/ui/Tooltip.tsx";
 import type { Source } from "../data/sampleCrew.ts";
+import { localAppPort } from "./appLink.logic.ts";
 import { Favicon } from "./Favicon.tsx";
 import { OpenPageContext } from "./openPage.ts";
 
-/** A click opens the page beside the chat; Ctrl or ⌘ (or a middle click) still opens your browser. */
 export function useOpenInPanel(href: string | undefined) {
   const openPage = use(OpenPageContext);
   return (event: MouseEvent<HTMLAnchorElement>) => {
@@ -16,10 +17,6 @@ export function useOpenInPanel(href: string | undefined) {
 
 const shortDomain = (domain: string) => domain.replace(/^www\./, "");
 
-/**
- * A page a mate's reply cites, where it cites it: the site's icon and name in a small pill.
- * Hovering shows the page's title and date; clicking opens it beside the chat.
- */
 export function CitationChip({ source, href }: { source: Source; href: string }) {
   const open = useOpenInPanel(href);
   return (
@@ -49,14 +46,22 @@ export function CitationChip({ source, href }: { source: Source; href: string })
   );
 }
 
-/** Any other web link, with its site's icon before it (T3 Code's MarkdownExternalLink). */
 export function ExternalLink({ href, children }: { href: string | undefined; children: ReactNode }) {
+  // An app on this computer opens in the preview panel (main/code/AppPreview.ts): it reads as the app.
+  const port = localAppPort(href);
+  if (port)
+    return (
+      <a href={href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 rounded-full bg-soft px-1.5 py-px align-baseline text-xs font-medium text-ink no-underline transition-colors hover:bg-hover-fill">
+        <Icon name="play" size={11} className="text-brand" />
+        Open the app
+        <span className="font-mono font-normal text-ink-soft">:{port}</span>
+      </a>
+    );
   let host = "";
   try {
     const url = new URL(href ?? "");
     if (url.protocol === "https:" || url.protocol === "http:") host = url.hostname;
   } catch {
-    // Not a web address: plain link.
   }
   return (
     <a href={href} target="_blank" rel="noreferrer" className="text-brand underline underline-offset-2 hover:opacity-80">

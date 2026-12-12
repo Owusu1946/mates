@@ -4,10 +4,6 @@ import { Menu, MenuItem, MenuLabel } from "../components/ui/Menu.tsx";
 import type { Message } from "../data/sampleCrew.ts";
 import { jumpToMessage } from "./MessageRow.tsx";
 
-/**
- * The chat's pinned messages, in a slim strip under the header: the latest one showing, all of
- * them a click away, each one jumping to where it was said. Nothing pinned, nothing shown.
- */
 export function PinnedBar({ pinned, nameOf, onUnpin }: { pinned: Message[]; nameOf: (author: string) => string; onUnpin: (message: Message) => void }) {
   const latest = pinned.at(-1);
   if (!latest) return null;
@@ -21,7 +17,7 @@ export function PinnedBar({ pinned, nameOf, onUnpin }: { pinned: Message[]; name
         <Menu
           align="end"
           trigger={
-            <button type="button" className="shrink-0 rounded-md px-1.5 py-0.5 font-medium text-ink-soft tabular-nums hover:bg-hover-fill hover:text-ink">
+            <button type="button" className="shrink-0 rounded-full px-1.5 py-0.5 font-medium text-ink-soft tabular-nums hover:bg-hover-fill hover:text-ink">
               {pinned.length} pinned
             </button>
           }
@@ -38,7 +34,7 @@ export function PinnedBar({ pinned, nameOf, onUnpin }: { pinned: Message[]; name
         </Menu>
       )}
       <Tooltip content="Unpin" side="top">
-        <button type="button" aria-label="Unpin" onClick={() => onUnpin(latest)} className="shrink-0 rounded-md p-1 text-ink-soft hover:bg-hover-fill hover:text-ink">
+        <button type="button" aria-label="Unpin" onClick={() => onUnpin(latest)} className="shrink-0 rounded-full p-1 text-ink-soft hover:bg-hover-fill hover:text-ink">
         <Icon name="x" size={12} />
         </button>
       </Tooltip>

@@ -4,7 +4,6 @@ import { MateAvatar } from "../mates/mate-avatar";
 import { useMates } from "../mates/data";
 import { useTheme } from "../theme/provider";
 
-/** The lead mate's decision summary, after the individual replies in the chat. */
 export function ComparisonCard({ state }: { state: WorkflowCard }) {
   const { colors } = useTheme();
   const mates = useMates();

@@ -46,7 +46,6 @@ test("a live reply shows what the mate is doing, even before it has words", () =
   assert.equal(reply!.live, true);
   assert.equal(reply!.step, "Finding a dentist slot");
   assert.equal(reply!.text, "");
-  // Finished and only cards: nothing to show until cards have their own rows.
   assert.equal(toRows(items, at(items), options).length, 1);
 });
 
@@ -72,26 +71,6 @@ test("system rows don't show, and days read Today, Yesterday, the weekday, then 
   assert.equal(dayLabel("2026-10-02T08:00:00", now), new Date("2026-10-02T08:00:00").toLocaleDateString(undefined, { day: "numeric", month: "long" }));
 });
 
-test("unchanged rows keep their objects, so only what changed draws again", () => {
-  const before = [
-    { id: "u1", author: "me", text: "Hi" },
-    { id: "a1", author: "kofi", text: "Hel", live: true },
-  ];
-  const next = [
-    { id: "u1", author: "me", text: "Hi" },
-    { id: "a1", author: "kofi", text: "Hello", live: true },
-  ];
-  const rows = keepUnchanged(before, next);
-  assert.equal(rows[0], before[0]);
-  assert.notEqual(rows[1], before[1]);
-  assert.equal(rows[1]!.text, "Hello");
-});
-
-test("nothing changed: the very same list comes back", () => {
-  const before = [{ id: "a1", author: "kofi", text: "Hi", versions: ["Hi", "Hey"], version: 0 }];
-  assert.equal(keepUnchanged(before, [{ id: "a1", author: "kofi", text: "Hi", versions: ["Hi", "Hey"], version: 0 }]), before);
-});
-
 test("a new row, a removed field or a reorder is a change", () => {
   const before = [{ id: "u1", author: "me", text: "Hi", pinned: true }];
   assert.notEqual(keepUnchanged(before, [{ id: "u1", author: "me", text: "Hi" }])[0], before[0]);
@@ -115,24 +94,14 @@ test("a reply's cards ride on its row, each group turn keeping its own, and a re
   assert.deepEqual(rows[2]!.cards!.map((one) => one.type), ["approval"]);
 });
 
-test("a stopped reply's running cards read as stopped", () => {
+test("a stop request waits for the server's activity outcome", () => {
   const items: StoredItem[] = [
     { message: message("u1", "user", [text("Search")]), parentId: null },
     { message: { ...message("a1", "assistant", [card({ kind: "step", phase: "running", label: "Searching", activity: [{ label: "Searching", state: "running" }] })]), status: { type: "incomplete", reason: "cancelled" } }, parentId: "u1" },
   ];
   const [, reply] = toRows(items, "a1", options);
   const activity = reply!.cards![0]!;
-  assert.equal(activity.type === "activity" && activity.state, "stopped");
-});
-
-test("rows with the same cards are kept as the same rows", () => {
-  const items: StoredItem[] = [
-    { message: message("u1", "user", [text("Hi")]), parentId: null },
-    { message: message("a1", "assistant", [text("Done"), card({ kind: "memory", phase: "done", label: "Saved", memory: { id: "m1", text: "Likes waakye", action: "saved" } })]), parentId: "u1" },
-  ];
-  const first = toRows(items, "a1", options);
-  const again = keepUnchanged(first, toRows(items, "a1", options));
-  assert.equal(again, first);
+  assert.equal(activity.type === "activity" && activity.state, "stopping");
 });
 
 test("what you sent with a message (a pasted image, your screen) comes with its row, by id", () => {

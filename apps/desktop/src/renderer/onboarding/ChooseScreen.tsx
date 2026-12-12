@@ -2,8 +2,8 @@ import { Button } from "../components/ui/Button.tsx";
 import { Mascot } from "../components/ui/Mascot.tsx";
 import { gradientOf } from "../theme/matePalette.ts";
 import { OnboardingScreen } from "./OnboardingScreen.tsx";
+import { platform } from "../platform.ts";
 
-/** The first screen: new to Mates, or already using it on the phone. */
 export function ChooseScreen({ onNew, onExisting }: { onNew: () => void; onExisting: () => void }) {
   return (
     <OnboardingScreen.Root className="max-w-110">
@@ -16,7 +16,7 @@ export function ChooseScreen({ onNew, onExisting }: { onNew: () => void; onExist
           <Mascot size={64} state="excited" gradient={gradientOf("rose")} shape="squircle" />
         </span>
       </OnboardingScreen.Hero>
-      <h1 className="text-[34px] leading-[1.12] font-semibold tracking-[-0.025em] text-balance">Your crew, on your computer.</h1>
+      <h1 className="text-[34px] leading-[1.12] font-semibold tracking-[-0.025em] text-balance">{platform.isDesktop ? "Your crew, on your computer." : "Your crew, wherever you are."}</h1>
       <OnboardingScreen.Body className="mt-3 text-base">Mates remember you, plan with you, and get things done.</OnboardingScreen.Body>
       <OnboardingScreen.Actions className="mt-10 flex max-w-80 flex-col gap-1">
         <Button size="xl" className="w-full" onClick={onNew}>

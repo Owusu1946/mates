@@ -2,12 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { haptic } from "../haptics";
 import { asMember, type BotMate, type CallMember, type CallPhase, type CallRoster, type CallSession, type CallSummary, type Caption } from "./call-types";
 
-// The Expo Go demo: real calls need LiveKit's native module, which only the Mates app build has.
-// Turns, captions and joins are simulated so the screens can still be reviewed.
 
 export function useSimCallSession(roster: CallRoster): CallSession {
   const [phase, setPhase] = useState<CallPhase>("lobby");
-  // A call keeps the cast it started with, even if the open chat changes underneath it.
   const rosterRef = useRef(roster);
   if (phase === "lobby") rosterRef.current = roster;
   const [invited, setInvited] = useState<string[]>([]);
@@ -78,7 +75,6 @@ export function useSimCallSession(roster: CallRoster): CallSession {
   useEffect(() => {
     if (phase !== "live") return;
     const clock = setInterval(() => setElapsed(s => s + 1), 1000);
-    // Rotate a simulated speaker so tiles, avatar states and captions can be reviewed.
     const talk = setInterval(() => {
       const ready = membersRef.current.filter(m => m.status === "joined");
       if (!ready.length) return;

@@ -3,7 +3,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { createApiClient } from "../data/api";
 
-/** What the user told their lead mate about themselves ("About you"). */
 export type About = { bio: string; updatedAt: string | null };
 
 export const MAX_BIO_CHARS = 4_000;
@@ -21,11 +20,6 @@ export function useAbout() {
   });
 }
 
-/**
- * Saves the bio. The mates turn it into memories in the background; with `wait` (onboarding) the
- * server holds the reply for up to ~20s so the lead's welcome is in its chat when it opens.
- * `forgetLearned` also removes the memories that came from the bio.
- */
 export function useSaveAbout() {
   const { getToken, userId } = useAuth();
   const api = useMemo(() => createApiClient(getToken), [getToken]);
@@ -38,7 +32,6 @@ export function useSaveAbout() {
     },
     onSuccess: (about) => {
       client.setQueryData(["about", userId], about);
-      // The memories it produces arrive a few seconds later; the Memory screen refetches on open.
       void client.invalidateQueries({ queryKey: ["memories"] });
       void client.invalidateQueries({ queryKey: ["chats"] });
     },

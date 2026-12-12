@@ -1,6 +1,5 @@
 import { THEMES } from "../theme/appearance.logic.ts";
 
-/** Navigation and searchable setting names. Keep names aligned with their settings pages. */
 export const SETTINGS_GROUPS = [
   [
     { id: "account", label: "Account", icon: "user", settings: ["Devices", "Sign out", "Delete account"] },
@@ -23,7 +22,6 @@ export const SETTINGS_GROUPS = [
   ],
 ] as const;
 
-/** Match every word across a section and its options, without loading pages or their data. */
 export function searchSettings(query: string) {
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   return SETTINGS_GROUPS.flat().filter((section) => {

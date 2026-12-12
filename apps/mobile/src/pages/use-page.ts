@@ -13,7 +13,6 @@ type ShareReply = { status: "shared"; url: string; card: WorkflowCard } | { stat
 const BUSY = ["queued", "outlining", "writing", "editing"];
 export const pageBusy = (status: string | undefined) => !!status && BUSY.includes(status);
 
-/** One page, kept live while it's being made or changed. */
 export function usePage(pageId: string | undefined) {
   const { getToken, userId } = useAuth();
   return useQuery({
@@ -21,16 +20,10 @@ export function usePage(pageId: string | undefined) {
     enabled: !!pageId,
     queryFn: () => runRequest<PageView>(getToken, `pages/${pageId}`),
     refetchInterval: (query) => (pageBusy(query.state.data?.page.status) ? 2_000 : false),
-    // A finished page is fresh for a while, so cards scrolled back into view don't refetch it; it
-    // can still change later (an edit from chat), so not for good.
     staleTime: (query) => (pageBusy(query.state.data?.page.status) ? 0 : 30_000),
   });
 }
 
-/**
- * Share, stop sharing and undo for a page. Sharing asks the server first: if the page shows personal
- * details (numbers, addresses, friends' names) the owner sees exactly what before the link goes out.
- */
 export function usePageActions(pageId: string | undefined) {
   const { getToken, userId } = useAuth();
   const client = useQueryClient();

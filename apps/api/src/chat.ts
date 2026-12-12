@@ -17,12 +17,10 @@ const turnSchema = z
     content: z.string().trim().max(8_000),
     attachments: z.array(attachmentRefSchema).max(4).optional(),
   })
-  // A photo or file alone is a complete message.
   .refine((turn) => turn.content.length > 0 || !!turn.attachments?.length, "A message needs text or an attachment");
 
 export const chatRequestSchema = z.object({
   messages: z.array(turnSchema).min(1).max(40),
-  /** The phone's IANA timezone, so times are read and written in the user's local time. */
   timezone: z.string().max(64).regex(/^[A-Za-z_]+(\/[A-Za-z0-9_+-]+)*$/).optional(),
   resumeRunId: z.string().uuid().optional(),
   choice: z.string().min(1).max(200).optional(),

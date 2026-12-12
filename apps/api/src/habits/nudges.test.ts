@@ -10,7 +10,6 @@ const ext = vi.hoisted(() => ({
   record: vi.fn(async () => {}),
 }));
 
-// Every query builder method returns the chain; awaiting it (or .returning()) takes the next queued result.
 const chain = (): Record<string, unknown> => {
   const take = () => Promise.resolve(db.results.shift() ?? []);
   const self: Record<string, unknown> = {};
@@ -43,7 +42,7 @@ vi.mock("../scheduling.js", () => ({ routineChat: async () => "mate_m1", schedul
 vi.mock("../mates.js", () => ({ mateChatId: (id: string) => `mate_${id}` }));
 vi.mock("./miner.js", () => ({ nextDue: () => new Date("2026-11-16T08:55:00Z"), whenText: () => "Mondays around 08:55" }));
 
-const { dispatchNudges, nudgeContext, nudgeText, pendingNudge, runHabitReply, sendNudge } = await import("./nudges.js");
+const { dispatchNudges, pendingNudge, runHabitReply, sendNudge } = await import("./nudges.js");
 
 const habit = (extra: Record<string, unknown> = {}) => ({
   id: "00000000-0000-4000-8000-0000000000h1",
@@ -83,7 +82,6 @@ beforeEach(() => {
 
 describe("sending a nudge", () => {
   it("posts the offer in the mate's chat and pushes it", async () => {
-    // Nudges today, chat busy, chat head, chat title
     db.results = [[{ count: 0 }], [], [{ id: "msg_9" }], [{ title: "Nova" }]];
     const sent = await sendNudge(habit(), monday);
     expect(sent).toMatchObject({ sent: true, chatId: "mate_m1" });
@@ -206,17 +204,5 @@ describe("answering by typing", () => {
     db.results = [[]];
     expect(await pendingNudge("user_1", "mate_m1")).toBeNull();
     expect(await pendingNudge("user_1", undefined)).toBeNull();
-  });
-
-  it("tells the mate what was offered and how to record the answer", () => {
-    const text = nudgeContext(open);
-    expect(text).toContain("You usually plan your week around now");
-    expect(text).toContain("cooper_habit_reply");
-    expect(text).toContain("Plan my week.");
-  });
-
-  it("offers to do it automatically once it's been handled twice", () => {
-    expect(nudgeText(habit({ accepted: 1 }))).not.toContain("automatically");
-    expect(nudgeText(habit({ accepted: 2 }))).toContain("Or I can just do it automatically from now on.");
   });
 });

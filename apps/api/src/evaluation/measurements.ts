@@ -7,7 +7,6 @@ const measurementSchema = z.object({
   resolvedModel: z.string().nullable(), upstreamProvider: z.string().nullable(),
   outcome: z.enum(["completed", "interrupted"]), usageReported: z.boolean(),
   inputTokens: count, outputTokens: count, cacheReadTokens: count, cacheWriteTokens: count, reasoningTokens: count,
-  // Earlier exports may omit this component; absence is not a measured zero.
   routerCostUsd: z.number().nonnegative().finite().nullable().optional().default(null),
   totalCostUsd: z.number().nonnegative().finite().nullable(), durationMs: count, firstTokenMs: count,
 });
@@ -42,7 +41,6 @@ function summarize(events: Measurement[]) {
   };
 }
 
-/** Aggregate exported JSON lines only. No inference, database access, pricing assumptions, or raw prompt output. */
 export function reportMeasurements(jsonl: string) {
   const events = new Map<string, Measurement>();
   const conflicts = new Set<string>();
@@ -63,7 +61,7 @@ export function reportMeasurements(jsonl: string) {
       duplicateEvents++;
       if (JSON.stringify(previous) !== JSON.stringify(event)) {
         conflicts.add(event.attemptId);
-        events.delete(event.attemptId); // Neither version is reliable enough to include.
+        events.delete(event.attemptId);
       }
     } else events.set(event.attemptId, event);
   }

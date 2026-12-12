@@ -1,10 +1,12 @@
 import type { ComposerEditorHandle } from "./ComposerEditor.tsx";
-import type { Dispatch, ReactNode, Ref } from "react";
+import { useMemo, useState, type Dispatch, type ReactNode, type Ref } from "react";
 import { RightPanel } from "../code/RightPanel.tsx";
 import { PanelBoundary } from "../components/PanelBoundary.tsx";
+import { latestRunMessages, RunLinesContext } from "./runLines.logic.ts";
 import type { Chat, Mate, Message } from "../data/sampleCrew.ts";
 import type { ChatAction, ChatFlow } from "./chatFlow.logic.ts";
 import { ChatComposer } from "./ChatComposer.tsx";
+import { ThreadFind } from "./ThreadFind.tsx";
 import { ChatHeader, type SidePanel } from "./ChatHeader.tsx";
 import type { MessageAction } from "./MessageActions.tsx";
 import { pinnedOf, quoteOf } from "./messageActions.logic.ts";
@@ -16,7 +18,7 @@ import { ComposeContext } from "./cards/CardParts.tsx";
 import { AppQuoteContext, AppSendContext } from "./appPages.ts";
 import { useAuth } from "../auth/account.ts";
 import { cardKey, useCardActions } from "../remote/cardActions.ts";
-import { useFeedback } from "../remote/feedback.ts";
+import { useMessageReactions } from "../remote/messageReactions.ts";
 import { shownStatus } from "./cards/cardAnswers.logic.ts";
 import { toggleMessagePin, useMessagePins } from "../remote/messagePins.ts";
 import { useRunWatch, useWatching } from "../remote/runWatch.ts";
@@ -24,67 +26,62 @@ import { useChatActions } from "../remote/send.ts";
 import { useThread } from "../remote/thread.ts";
 import { usableApps } from "../settings/apps.logic.ts";
 import { useAppList } from "../remote/apps.ts";
+import { useCompactLayout } from "../hooks/useCompactLayout.ts";
 import { uploadAttachment } from "../remote/attachments.ts";
 
 type ChatViewProps = {
+  personal?: boolean;
+  onRecall?: () => void;
+  onChangeSubject?: () => void;
   chat: Chat;
-  /** Mates as they are right now (a reply in progress shows in the header). */
   mates: Record<string, Mate>;
-  /** Mates for the timeline, which don't change while a reply streams. */
   timelineMates: Record<string, Mate>;
   flow: ChatFlow;
   dispatch: Dispatch<ChatAction>;
   composerRef: Ref<ComposerEditorHandle>;
   quiet: boolean;
-  /** The Call or Computer panel beside the chat, drawn by the layout. */
   side: SidePanel;
   sidePanel: ReactNode;
+  /** The side panel covers the chat (T3 Code's maximized panel); only some panels offer it. */
+  sideMaximized?: boolean;
+  onSideMaximize?: () => void;
   inCall: boolean;
   computerBusy: boolean;
   onSide: (side: SidePanel) => void;
   onEdit: () => void;
 };
 
-/**
- * One chat: header, timeline and composer, with the Call or Computer panel beside it. Keyed by
- * chat, so switching starts fresh and fades in.
- */
-export function ChatView({ chat, mates, timelineMates, flow, dispatch, composerRef, quiet, side, sidePanel, inCall, computerBusy, onSide, onEdit }: ChatViewProps) {
+export function ChatView({ personal = false, onRecall, onChangeSubject, chat, mates, timelineMates, flow, dispatch, composerRef, quiet, side, sidePanel, sideMaximized = false, onSideMaximize, inCall, computerBusy, onSide, onEdit }: ChatViewProps) {
+  const compact = useCompactLayout();
+  const [findRequest, setFindRequest] = useState(0);
   const lead = mates[chat.leadId]!;
-  // The chat's real history, with what you send and what streams back (remote/thread.ts, send.ts).
   const thread = useThread(chat.id, chat.leadId);
   const actions = useChatActions(chat.id);
   useRunWatch(chat.id);
   useWatching(chat.id);
-  const feedback = useFeedback();
+  const reactions = useMessageReactions(chat.id);
   const { userId, getToken } = useAuth();
   const pins = useMessagePins(userId, chat.id);
   const togglePin = (message: Message) => userId && toggleMessagePin(userId, chat.id, message.sourceId ?? message.id);
-  // What only this device knows about a row: a send that didn't go, your thumbs on a reply, your pins.
   const cardActions = useCardActions(chat.id);
   const fromApi = thread.rows.map((message) => {
-    const rating = message.author !== "me" ? feedback.ratings[message.sourceId ?? message.id] : undefined;
+    const selectedReactions = reactions.reactions.filter((reaction) => reaction.rowId === message.id);
     const failed = actions.failed.get(message.id);
     const pinned = pins.includes(message.sourceId ?? message.id);
-    // Answers to its cards in flight here, while each card still waits (cardAnswers.logic.ts).
     const statuses = message.cards ? Object.fromEntries(message.cards.flatMap((card, index) => {
       const status = shownStatus(card, cardActions.statuses[cardKey(message.id, index)]);
       return status ? [[index, status]] : [];
     })) : {};
     const answering = Object.keys(statuses).length > 0;
-    return failed || rating || pinned || answering ? { ...message, ...(failed ? { failed: true, failedReason: failed } : {}), ...(rating ? { rating } : {}), ...(pinned ? { pinned } : {}), ...(answering ? { cardStatuses: statuses } : {}) } : message;
+    return failed || selectedReactions.length || pinned || answering ? { ...message, ...(failed ? { failed: true, failedReason: failed } : {}), ...(selectedReactions.length ? { reactions: selectedReactions } : {}), ...(pinned ? { pinned } : {}), ...(answering ? { cardStatuses: statuses } : {}) } : message;
   });
-  // Notes only this window made (a call's summary, a hand-off from the summon bar) follow the real messages.
-  // Rows that didn't change stay the same objects, so a streamed word draws only its own row.
   const messages = stableRows(chat.id, [...fromApi, ...(flow.messages[chat.id] ?? [])]);
-  // One reply at a time per chat, as the API allows.
   const busy = messages.some((message) => message.live);
+  const runLines = useMemo(() => latestRunMessages(messages), [messages]);
   const replying = flow.replying[chat.id];
   const nameOf = (author: string) => (author === "me" ? "You" : (mates[author]?.name ?? ""));
-  // The @ menu offers the apps you've connected.
   const apps = useAppList("", true).apps;
   const connected = usableApps(apps);
-  // The draft goes to the API; the composer clears at once, and a send that fails stays in the chat to try again.
   const sendDraft = async (text = flow.drafts[chat.id] ?? "", files: File[] = []) => {
     if ((!text.trim() && !files.length) || busy) return;
     const attachments = await Promise.all(files.map(async (file) => {
@@ -95,9 +92,6 @@ export function ChatView({ chat, mates, timelineMates, flow, dispatch, composerR
     dispatch({ type: "draft", chatId: chat.id, text: "" });
     dispatch({ type: "reply", chatId: chat.id, quote: null });
   };
-  // The stored message a row shows, and the one it answers.
-  const sourceOf = (message: Message) => message.sourceId ?? message.id;
-  const parentOf = (message: Message) => thread.thread?.items.find((item) => item.message.id === sourceOf(message))?.parentId ?? null;
   const mentions = {
     mateOf: (id: string) => mates[id],
     appOf: (slug: string) => apps.find((app) => app.slug === slug),
@@ -113,34 +107,32 @@ export function ChatView({ chat, mates, timelineMates, flow, dispatch, composerR
         picks,
       }),
   };
-  const focusComposer = () => requestAnimationFrame(() => composerRef && "current" in composerRef && composerRef.current?.focus());
+  const focusComposer = () => requestAnimationFrame(() => {
+    if (document.querySelector('[aria-modal="true"]')) return;
+    if (composerRef && "current" in composerRef) composerRef.current?.focus();
+  });
 
   const onAction = (message: Message, action: MessageAction) => {
     if (action.type === "reply") {
       dispatch({ type: "reply", chatId: chat.id, quote: quoteOf(message) });
       focusComposer();
     } else if (action.type === "pin") togglePin(message);
-    else if (action.type === "rate") void feedback.rate(message.sourceId ?? message.id, action.rating, action.reason);
+    else if (action.type === "react") reactions.toggle(message.sourceId ?? message.id, message.id, action.emoji);
     else if (action.type === "version") {
       const version = message.versionIds?.[action.index];
       if (version) thread.showVersion(version);
-    } else if (action.type === "regenerate") {
-      const question = parentOf(message);
-      if (question) void actions.regenerate(question);
     } else if (action.type === "retry") void actions.retry(message.id);
   };
-  const editMessage = (message: Message, text: string) => void actions.edit(sourceOf(message), text.trim());
   return (
     <div data-run-row className="flex h-full min-w-0 animate-fade">
-      <div className="chat-column relative flex min-w-0 flex-1 flex-col" data-has-pins={pinnedOf(messages).length > 0}>
-        <div className="chat-header-overlay pointer-events-none absolute inset-x-0 top-0 z-20">
-          <div aria-hidden="true" className="chat-header-blur pointer-events-none absolute inset-x-0 top-0 -bottom-4">
-            {[2, 4, 8, 16].map((blur, index) => (
-              <span key={blur} className="absolute inset-0" style={{ backdropFilter: `blur(${blur}px)`, maskImage: `linear-gradient(to bottom, black, transparent ${100 - index * 20}%)` }} />
-            ))}
-          </div>
+      <div className="chat-column relative flex min-w-0 flex-1 flex-col data-[covered]:hidden" inert={compact && side !== null} data-covered={(side !== null && sideMaximized) || undefined}>
+        <div className="chat-header-surface relative z-20 shrink-0 bg-canvas">
         <ChatHeader
           chat={chat}
+          onFind={() => setFindRequest((request) => request + 1)}
+          personal={personal}
+          onRecall={onRecall}
+          onChangeSubject={onChangeSubject}
           lead={lead}
           mates={chat.mateIds.map((id) => mates[id]!)}
           side={side}
@@ -150,6 +142,7 @@ export function ChatView({ chat, mates, timelineMates, flow, dispatch, composerR
           onComputer={() => onSide(side === "computer" ? null : "computer")}
           onEdit={onEdit}
         />
+        <ThreadFind openRequest={findRequest} contentKey={messages.map((message) => `${message.id}:${message.text}`).join("|")} history={thread} onClose={focusComposer} />
         <PinnedBar pinned={pinnedOf(messages)} nameOf={nameOf} onUnpin={togglePin} />
         </div>
         <ComposeContext value={(text) => {
@@ -158,12 +151,12 @@ export function ChatView({ chat, mates, timelineMates, flow, dispatch, composerR
         }}>
         <AppSendContext value={(text) => void sendDraft(text)}>
         <AppQuoteContext value={({ page, text }) => {
-          // A quote from a live page goes above what you were writing, saying which page it's from.
           const draft = flow.drafts[chat.id] ?? "";
           const quote = `From ${page}:\n> ${text.replace(/\s+/g, " ")}\n\n`;
           dispatch({ type: "draft", chatId: chat.id, text: `${quote}${draft}` });
           focusComposer();
         }}>
+        <RunLinesContext value={runLines}>
         <MessagesTimeline
           chatId={chat.id}
           messages={messages}
@@ -175,18 +168,18 @@ export function ChatView({ chat, mates, timelineMates, flow, dispatch, composerR
           onCardAction={(message, index, action) => {
             const card = message.cards?.[index];
             const resumeRunId = card && "resumeRunId" in card ? card.resumeRunId : undefined;
-            // A connection's run may need several apps: it carries on once they're all connected.
             const apps = message.cards?.flatMap((other) => (other.type === "connect" && other.resumeRunId === resumeRunId ? [other.app.slug] : []));
             void cardActions.answer({ rowId: message.id, replyId: message.sourceId ?? message.id, index, resumeRunId, ...(card?.type === "connect" ? { app: card.app.slug, apps } : {}) }, action);
           }}
           onAction={onAction}
-          onEdit={editMessage}
-          history={{ loading: thread.loading, error: thread.error, hasMore: thread.hasMore, loadingEarlier: thread.loadingEarlier, onLoadEarlier: thread.loadEarlier, onRetry: thread.refresh }}
+          reactionsPending={reactions.pending}
+          reactionError={reactions.error}
+          history={{ loading: thread.loading, error: thread.error, hasMore: thread.hasMore, loadingEarlier: thread.loadingEarlier, earlierError: thread.earlierError, onRetryEarlier: thread.retryEarlier, onLoadEarlier: thread.loadEarlier, onRetry: thread.refresh }}
           composer={(
             <ChatComposer
               ref={composerRef}
               draft={flow.drafts[chat.id] ?? ""}
-              placeholder={chat.kind === "group" ? `Message ${chat.title}` : `Message ${lead.name}`}
+              placeholder={personal ? "What’s on your mind?" : chat.kind === "group" ? `Message ${chat.title}` : `Message ${lead.name}`}
               busy={busy}
               onDraft={(text) => dispatch({ type: "draft", chatId: chat.id, text })}
               attachments
@@ -198,11 +191,19 @@ export function ChatView({ chat, mates, timelineMates, flow, dispatch, composerR
             />
           )}
         />
+        </RunLinesContext>
         </AppQuoteContext>
         </AppSendContext>
         </ComposeContext>
       </div>
-      <RightPanel open={side !== null} tabs={side === "call" ? [{ id: "call", label: "Call", icon: "phone" }] : side === "page" ? [{ id: "page", label: "Page", icon: "globe" }] : side === "app" ? [{ id: "app", label: "Page", icon: "grid" }] : [{ id: "computer", label: "Computer", icon: "monitor" }]} active={side ?? "computer"} onClose={() => onSide(null)}>
+      <RightPanel
+        open={side !== null}
+        tabs={side === "call" ? [{ id: "call", label: "Call", icon: "phone" }] : side === "page" ? [{ id: "page", label: "Page", icon: "globe" }] : side === "app" ? [{ id: "app", label: "Page", icon: "grid" }] : side === "preview" ? [{ id: "preview", label: "App", icon: "play" }] : [{ id: "computer", label: "Computer", icon: "monitor" }]}
+        active={side ?? "computer"}
+        onClose={() => onSide(null)}
+        maximized={side !== null && sideMaximized}
+        onMaximize={onSideMaximize}
+      >
         <PanelBoundary key={side ?? "none"}>{sidePanel}</PanelBoundary>
       </RightPanel>
     </div>

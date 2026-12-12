@@ -1,18 +1,9 @@
 import * as Electron from "electron";
 import { PAGE_PARTITION, pageAction, pageBounds, pageUrl } from "./DesktopPageView.logic.ts";
 
-/**
- * The page panel (T3 Code's desktop web previews): a web page opened beside the chat, like a
- * citation, in a WebContentsView laid over the panel's place in the window. It's sandboxed in its
- * own session, with no preload, no permissions and no downloads, so a page can't reach the app or
- * your Mates session. Links stay in the panel; anything that isn't a web page goes nowhere. The
- * page tells the app what it shows (address, title, loading, back and forward), and the app says
- * where the panel is and when it's hidden.
- */
 
 const views = new Map<number, Electron.WebContentsView>();
 
-/** The pages' own session, set up once: nothing may ask for permissions, and nothing downloads. */
 let pageSession: Electron.Session | null = null;
 export function pagesSession(): Electron.Session {
   if (pageSession) return pageSession;
@@ -23,7 +14,6 @@ export function pagesSession(): Electron.Session {
   return pageSession;
 }
 
-/** Whether a webContents is the page panel's (the app's own link guards leave it to this module). */
 export const isPageContents = (contents: Electron.WebContents) => pageSession !== null && contents.session === pageSession;
 
 function sendState(window: Electron.BrowserWindow, view: Electron.WebContentsView, error?: string) {
@@ -47,7 +37,6 @@ function viewFor(window: Electron.BrowserWindow): Electron.WebContentsView {
   window.contentView.addChildView(view);
   views.set(window.id, view);
   const contents = view.webContents;
-  // Links open in the panel; only web pages, never other apps or files.
   contents.setWindowOpenHandler(({ url }) => {
     const page = pageUrl(url);
     if (page) void contents.loadURL(page);
@@ -64,7 +53,6 @@ function viewFor(window: Electron.BrowserWindow): Electron.WebContentsView {
   contents.on("did-navigate-in-page", update);
   contents.on("page-title-updated", update);
   contents.on("did-fail-load", (_event, code, description, _url, isMainFrame) => {
-    // -3 is a navigation the page itself replaced: not a failure.
     if (isMainFrame && code !== -3) sendState(window, view, description || "This page couldn’t load.");
   });
   window.once("closed", () => close(window.id));
@@ -82,7 +70,6 @@ function close(windowId: number) {
 
 const windowOf = (event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent) => Electron.BrowserWindow.fromWebContents(event.sender);
 
-/** The page panel's messages from the app's windows. Pages themselves can send nothing. */
 export function installPageView() {
   Electron.ipcMain.on("mates:page-open", (event, raw: unknown) => {
     const window = windowOf(event);

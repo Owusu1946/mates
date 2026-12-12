@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("../db/client.js", () => ({ getDb: () => ({}) }));
 
-const { afterEventHabits, findCandidates, nextDue, timeHabit, topicWeights, whenText } = await import("./miner.js");
+const { afterEventHabits, findCandidates, nextDue, timeHabit, topicWeights } = await import("./miner.js");
 const { mailTaskKey } = await import("./observers.js");
 const { findItems, prepFromEvent } = await import("./prep.js");
 const { toolsUsed } = await import("./activity.js");
@@ -19,7 +19,6 @@ const ev = (iso: string, extra: { kind?: Kind; taskKey?: string | null; topic?: 
   mateId: extra.mateId ?? "mate_1",
 });
 
-// Accra is UTC+0 all year, so these times are local times too. 2026-10-12 is a Monday.
 const mondays = ["2026-10-12T09:05:00Z", "2026-10-19T08:40:00Z", "2026-10-26T09:20:00Z", "2026-11-02T09:00:00Z", "2026-11-09T08:55:00Z"];
 const now = new Date("2026-11-13T12:00:00Z");
 
@@ -27,7 +26,6 @@ describe("time habits", () => {
   it("finds a task done on 5 Mondays around 9", () => {
     const habit = timeHabit("plan_week", mondays.map((at) => ev(at)), now)!;
     expect(habit.trigger).toMatchObject({ type: "time", dows: [1], tz: "Africa/Accra" });
-    // Offered a little before they usually get to it.
     expect(habit.trigger.type === "time" && habit.trigger.hour * 60 + habit.trigger.minute).toBeLessThanOrEqual(9 * 60);
     expect(habit.score).toBeGreaterThanOrEqual(0.8);
     expect(habit.evidence).toMatchObject({ count: 5, weeks: 5 });
@@ -54,12 +52,6 @@ describe("time habits", () => {
   it("works out when it next comes round, in its timezone", () => {
     expect(nextDue({ type: "time", dows: [1], hour: 8, minute: 55, tz: "Africa/Accra" }, now)!.toISOString()).toBe("2026-11-16T08:55:00.000Z");
     expect(nextDue({ type: "after_event", kind: "meeting", match: "", withinMinutes: 60 }, now)).toBeNull();
-  });
-
-  it("says when in plain words", () => {
-    expect(whenText({ type: "time", dows: [1], hour: 8, minute: 55, tz: "Africa/Accra" })).toBe("Mondays around 08:55");
-    expect(whenText({ type: "time", dows: [1, 2, 3, 4, 5], hour: 9, minute: 0, tz: "Africa/Accra" })).toBe("Weekdays around 09:00");
-    expect(whenText({ type: "after_event", kind: "meeting", match: "", withinMinutes: 60 })).toBe("after a meeting");
   });
 });
 

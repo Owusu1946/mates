@@ -9,14 +9,8 @@ import { useAppControls, useAppList, useConnecting } from "../remote/apps.ts";
 import { appState, STATE_LABEL, type AppConnection } from "./apps.logic.ts";
 import { SettingsPage } from "./SettingsParts.tsx";
 
-/** Typing settles this long before the search goes to the API. */
 const SEARCH_DELAY_MS = 250;
 
-/**
- * The apps your mates can use for you, as the phone's Settings → Apps: find one (searched by the
- * API, across every app Composio has), connect it in your browser, disconnect it. What needs you
- * (a sign-in that expired) comes first. A reply's Connect card is the same connection.
- */
 export function AppsSettings() {
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
@@ -34,8 +28,8 @@ export function AppsSettings() {
   return (
     <SettingsPage title="Apps" description="Connect an app and your mates can use it for you. They only use one when you ask.">
       <div className="flex flex-col gap-4">
-        <div className="flex items-center gap-2">
-          <label className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-lg border border-field-line bg-canvas px-3 transition-shadow has-focus-visible:border-brand has-focus-visible:ring-[3px] has-focus-visible:ring-brand/20 dark:bg-field-line/30">
+        <div className="flex items-center gap-2 max-[700px]:flex-wrap">
+          <label className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-lg border border-field-line bg-canvas px-3 transition-shadow has-focus-visible:border-brand has-focus-visible:ring-[3px] has-focus-visible:ring-brand/20 max-[700px]:basis-full dark:bg-field-line/30">
             <Icon name="search" size={15} className="text-ink-soft" />
             <input
               value={search}

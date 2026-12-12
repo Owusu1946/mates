@@ -7,20 +7,11 @@ import { recordPeriod } from "./billing.js";
 import { applyStoreGrant } from "./grants.js";
 import type { PlanId } from "./plans.js";
 
-/**
- * RevenueCat: store subscriptions become a plan grant, and what people pay becomes the revenue
- * ledger. RevenueCat is the source of truth for subscriptions; every sync reads its current state
- * rather than trusting an event, so delayed or out-of-order events can't apply stale data.
- */
+// Read current subscription state so delayed webhooks cannot apply stale grants.
 
 const PAID: Exclude<PlanId, "none">[] = ["max", "pro", "plus", "starter"];
 const RANK: Record<PlanId, number> = { none: 0, starter: 1, plus: 2, pro: 3, max: 4 };
 
-/**
- * Which plan a store product is: the app's products (`mates_<plan>_<monthly|yearly>`, and the Test
- * Store's `mates_starter_annual`) and RevenueCat promotional grants (`rc_promo_<plan>_<duration>`).
- * Anything else is unknown, and unknown products never grant or take away access.
- */
 export function productPlan(productId: string | null | undefined): Exclude<PlanId, "none"> | null {
   const match = /^(?:mates_(starter|plus|pro|max)_(?:monthly|yearly|annual)|rc_promo_(starter|plus|pro|max)_.+)$/.exec(productId ?? "");
   return (match?.[1] ?? match?.[2] ?? null) as Exclude<PlanId, "none"> | null;
@@ -51,11 +42,6 @@ const subscriberSchema = z.object({
 
 export type StoreState = { plan: Exclude<PlanId, "none"> | null; expiresAt: Date | null; environment: "production" | "sandbox" | null; productId: string | null; store: string | null; syncedAt: Date };
 
-/**
- * The best active subscription in a RevenueCat customer, judged per product, so a sandbox receipt
- * can't grant access on production or hide a real subscription. Refunded and lapsed ones don't
- * count; a billing grace period does. Promotional grants (no store receipt) count too.
- */
 export function subscriberState(data: unknown, sandboxAllowed: boolean, now = Date.now()): StoreState {
   const { request_date_ms, subscriber } = subscriberSchema.parse(data);
   type Candidate = Omit<StoreState, "syncedAt" | "plan"> & { plan: Exclude<PlanId, "none"> };
@@ -76,7 +62,6 @@ export function subscriberState(data: unknown, sandboxAllowed: boolean, now = Da
     const until = active(sub.grace_period_expires_date ?? sub.expires_date);
     if (until.ok) candidates.push({ plan, expiresAt: until.at, environment: sub.is_sandbox ? "sandbox" : "production", productId, store: sub.store ?? null });
   }
-  // Promotional entitlements granted in the dashboard may have no receipt of their own.
   for (const plan of PAID) {
     const entitlement = subscriber.entitlements[plan];
     if (!entitlement?.product_identifier.startsWith("rc_promo_") || subscriber.subscriptions[entitlement.product_identifier]) continue;
@@ -87,7 +72,6 @@ export function subscriberState(data: unknown, sandboxAllowed: boolean, now = Da
   return { ...(best ?? { plan: null, expiresAt: null, environment: null, productId: null, store: null }), syncedAt: new Date(request_date_ms) };
 }
 
-/** Reads the customer from RevenueCat and applies it as their store grant. Fails before writing anything if RevenueCat can't be read. */
 export async function syncFromRevenueCat(userId: string) {
   const key = process.env.REVENUECAT_SECRET_KEY;
   if (!key) throw new BillingUnavailable("RevenueCat isn't configured");
@@ -100,7 +84,6 @@ export async function syncFromRevenueCat(userId: string) {
   return { state, ...(await applyStoreGrant(userId, state)) };
 }
 
-// ---- Webhook events ---------------------------------------------------------------------------
 
 const num = z.number().nullable().optional();
 const eventSchema = z
@@ -127,13 +110,11 @@ export const revenueCatWebhookSchema = z.object({ event: eventSchema });
 
 const isUser = (id: unknown): id is string => typeof id === "string" && id.startsWith("user_");
 
-/** Everyone an event is about: both sides of a transfer, otherwise the customer and their aliases. */
 export function eventUsers(event: BillingEvent) {
   const ids = event.type === "TRANSFER" ? [...(event.transferred_from ?? []), ...(event.transferred_to ?? [])] : [event.app_user_id, event.original_app_user_id, ...(event.aliases ?? [])];
   return [...new Set(ids.filter(isUser))];
 }
 
-/** Keeps an event (once, by its id) and starts processing it; the dispatcher retries anything left over. */
 export async function storeEvent(event: BillingEvent) {
   const inserted = await getDb()
     .insert(billingEvents)
@@ -146,11 +127,6 @@ export async function storeEvent(event: BillingEvent) {
 
 const PAYING = new Set(["INITIAL_PURCHASE", "RENEWAL", "PRODUCT_CHANGE", "NON_RENEWING_PURCHASE"]);
 
-/**
- * What an event paid, as a ledger row, or null when it records nothing. Production only. A negative
- * price (a refund or reversal) is recorded as RevenueCat sends it, never negated again, under its
- * own id so it sits beside the original payment. Fees use the current commission and tax fields.
- */
 export function eventPeriod(event: BillingEvent) {
   if (event.environment !== "PRODUCTION") return null;
   const refund = typeof event.price === "number" && event.price < 0;
@@ -172,10 +148,6 @@ export function eventPeriod(event: BillingEvent) {
   };
 }
 
-/**
- * Processes one stored event: syncs everyone it names from RevenueCat's current state, then records
- * what it paid. Claimed first (attempts + 1, stamped), so it isn't run twice at once.
- */
 export async function processBillingEvent(id: string) {
   const [claimed] = await getDb()
     .update(billingEvents)
@@ -185,7 +157,6 @@ export async function processBillingEvent(id: string) {
   if (!claimed) return;
   const event = eventSchema.parse(claimed.payload);
   try {
-    // Sandbox events only count on a staging API; on production they're kept and closed.
     if (event.type !== "TEST" && (event.environment !== "SANDBOX" || allowSandbox())) {
       for (const userId of eventUsers(event)) await syncFromRevenueCat(userId);
       const paid = eventPeriod(event);
@@ -199,7 +170,6 @@ export async function processBillingEvent(id: string) {
 
 const MAX_ATTEMPTS = 8;
 
-/** The dispatcher's share: events never processed, and failed ones after a growing wait (up to 8 tries). */
 export async function processBillingEvents(now = new Date()) {
   const due = (await getDb().execute(sql`
     SELECT id FROM billing_events

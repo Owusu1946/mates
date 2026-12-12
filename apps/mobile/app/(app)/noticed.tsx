@@ -12,11 +12,6 @@ const font = { regular: "DMSans_400Regular", medium: "DMSans_500Medium", semibol
 
 const STATUS: Record<Habit["status"], string> = { candidate: "Noticed", confirmed: "Confirmed", paused: "Paused", dismissed: "Removed" };
 
-/**
- * "What I've noticed": the habits mates picked up from how you use them, why they think so, and
- * the switches. Every habit can be confirmed, moved, paused or removed; nothing is done without
- * a tap or your approval rules.
- */
 export default function NoticedScreen() {
   const { colors } = useTheme();
   const query = useHabits();
@@ -224,7 +219,6 @@ export default function NoticedScreen() {
   );
 }
 
-/** Rows on one rounded surface, separated by hairlines, as on the Memory screen. */
 function Group({ children }: { children: ReactNode }) {
   const { colors } = useTheme();
   const rows = (Array.isArray(children) ? children : [children]).flat().filter(Boolean);
@@ -266,7 +260,6 @@ function SmallButton({ label, strong, onPress }: { label: string; strong?: boole
   );
 }
 
-/** The native time wheel on iOS; the system dialog on Android. */
 function TimePicker({ value, onChange, onDone }: { value: Date; onChange: (date: Date) => void; onDone: () => void }) {
   const { isDark } = useTheme();
   if (Platform.OS === "android")

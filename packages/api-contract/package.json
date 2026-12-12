@@ -5,10 +5,13 @@
   "types": "./src/index.ts",
   "exports": {
     ".": { "types": "./src/index.ts" },
-    "./chat-mentions": "./src/chat-mentions.ts"
+    "./chat-mentions": "./src/chat-mentions.ts",
+    "./message-reactions": "./src/message-reactions.ts"
   },
   "dependencies": {
-    "@expojet/api": "workspace:*"
+    "@expojet/api": "workspace:*",
+    "@muse-clone/code-core": "workspace:*",
+    "@muse-clone/client-core": "workspace:*"
   },
   "scripts": {
     "typecheck": "tsrs --noEmit",

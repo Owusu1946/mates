@@ -1,11 +1,6 @@
 import * as pptxModule from "pptxgenjs";
 import { CANVAS, palette, sceneOf, type ChartShape, type Deck, type Shape } from "@muse-clone/decks";
 
-/**
- * A deck as a real PowerPoint file: every shape from the shared scene, editable text, native charts
- * and speaker notes. The page is 16:9 (13.333×7.5 in), which is the scene's 1280×720 at 96 px per
- * inch, so it matches the app exactly. Arial is on every machine and in Google Slides.
- */
 
 // The package's types declare an ES default export but it isn't marked as an ES module, so under
 // NodeNext the default import types as the whole module (bundler resolution, as in the app's
@@ -18,7 +13,6 @@ type PptxSlide = ReturnType<Pptx["addSlide"]>;
 const PX_PER_IN = 96;
 const FONT = "Arial";
 const inch = (px: number) => px / PX_PER_IN;
-/** Sizes in the scene are px; PowerPoint wants points. */
 const pt = (px: number) => Math.round(px * 0.75 * 10) / 10;
 const hex = (color: string) => color.replace("#", "").toUpperCase();
 
@@ -47,7 +41,6 @@ function draw(pptx: Pptx, slide: PptxSlide, shape: Shape) {
     case "text":
       slide.addText(
         shape.runs.map((run, i) => ({
-          // A run that starts with a line break begins a new paragraph.
           text: run.text.replace(/^\n/, ""),
           options: { color: hex(run.color), breakLine: i < shape.runs.length - 1 && shape.runs[i + 1]!.text.startsWith("\n") },
         })),
@@ -74,7 +67,6 @@ function draw(pptx: Pptx, slide: PptxSlide, shape: Shape) {
   }
 }
 
-/** A native, editable chart styled like the app's: quiet axes, direct labels, one accent. */
 function drawChart(pptx: Pptx, slide: PptxSlide, shape: ChartShape) {
   const { chart, colors } = shape;
   const box = { x: inch(shape.x), y: inch(shape.y), w: inch(shape.w), h: inch(shape.h) };
@@ -90,7 +82,6 @@ function drawChart(pptx: Pptx, slide: PptxSlide, shape: ChartShape) {
     dataLabelFontFace: FONT,
     dataLabelFontSize: 12,
     dataLabelColor: hex(colors.ink),
-    // Zero values (the gaps in a highlighted bar chart) get no label.
     dataLabelFormatCode: "#,##0.##;-#,##0.##;;",
     showLegend: chart.series.length > 1,
     legendPos: "t" as const,
@@ -132,8 +123,6 @@ function drawChart(pptx: Pptx, slide: PptxSlide, shape: ChartShape) {
     return;
   }
 
-  // One series with a highlight: split it into two stacked series so the highlighted bar alone
-  // takes the accent, while staying a single editable chart.
   if (chart.series.length === 1 && chart.type === "bar" && chart.highlight !== null) {
     const values = chart.series[0]!.values;
     const name = chart.series[0]!.name;
@@ -157,7 +146,6 @@ function drawChart(pptx: Pptx, slide: PptxSlide, shape: ChartShape) {
   });
 }
 
-/** The deck as .pptx bytes. Made on demand, never stored. */
 export async function renderPptx(deck: Deck): Promise<Buffer> {
   const pptx = new PptxGenJS();
   pptx.layout = "LAYOUT_WIDE";
@@ -172,7 +160,6 @@ export async function renderPptx(deck: Deck): Promise<Buffer> {
     if (item.notes) slide.addNotes(item.notes);
   });
   if (deck.sources.length) {
-    // The links behind the figures, as the last slide.
     const p = palette(deck.theme);
     const slide = pptx.addSlide();
     slide.background = { color: hex(p.paper) };

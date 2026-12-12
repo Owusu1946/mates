@@ -13,7 +13,6 @@ test("thinking until words or a step come", () => {
 test("working while it writes, named by the step it's on", () => {
   assert.deepEqual(liveChatOf([text("Looking")], "running", false), { phase: "working" });
   assert.deepEqual(liveChatOf([card("step", "done", "Read your calendar"), card("step", "running", "Finding a dentist slot")], "running", false), { phase: "working", step: "Finding a dentist slot" });
-  // Speaker labels in a group aren't steps.
   assert.deepEqual(liveChatOf([card("speaker", "running", "Esi")], "running", false), { phase: "thinking" });
 });
 

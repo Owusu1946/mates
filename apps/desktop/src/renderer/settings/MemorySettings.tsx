@@ -2,10 +2,10 @@ import { useEffect, useId, useState } from "react";
 import { Button } from "../components/ui/Button.tsx";
 import { Icon } from "../components/ui/Icon.tsx";
 import { Menu, MenuItem, MenuSeparator } from "../components/ui/Menu.tsx";
-import { Switch } from "../components/ui/Switch.tsx";
-import type { Mate, SampleProfile } from "../data/sampleCrew.ts";
+import type { Mate } from "../data/sampleCrew.ts";
 import { cn } from "../lib/utils.ts";
 import { timeAgo } from "../places/places.logic.ts";
+import { MAX_BIO_CHARS, useAbout, useSaveAbout } from "../remote/about.ts";
 import {
   editMemory,
   forgetAllMemories,
@@ -24,21 +24,21 @@ import {
   sourceLabel,
   type Memory,
 } from "./memory.logic.ts";
-import { setPreference, usePreferences } from "./preferences.ts";
+import { MemoryControls } from "../personal/MemoryControls.tsx";
+import { usePersonalMemory } from "../personal/data.ts";
 import { Group, Row, SettingsPage } from "./SettingsParts.tsx";
 
 const categoryLabel = (category: string) => category.replace(/[_-]+/g, " ");
 const UPDATED = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 
-/** Browse a compact index and inspect one memory at a time, using the existing memory store. */
-export function MemorySettings({ mates, profile }: { mates: Mate[]; profile?: SampleProfile }) {
-  const { memory: settings } = usePreferences();
+
+export function MemorySettings({ mates }: { mates: Mate[] }) {
+  const { settings } = usePersonalMemory();
   const memories = useMemories();
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [controlsOpen, setControlsOpen] = useState(false);
   const [forgotten, setForgotten] = useState<Memory | null>(null);
-  // Undo lasts as long as the forget waits before reaching the server (memories.ts).
   useEffect(() => {
     if (!forgotten) return;
     const timer = setTimeout(() => setForgotten(null), FORGET_AFTER_MS);
@@ -97,42 +97,13 @@ export function MemorySettings({ mates, profile }: { mates: Mate[]; profile?: Sa
     >
       {controlsOpen && (
         <div id={controlsId} className="flex flex-col gap-5">
-          <Group>
-            <Row label="Use saved memories" hint="Your mates can use what’s saved here">
-              <Switch
-                label="Use saved memories"
-                on={settings.enabled}
-                onChange={(enabled) => setPreference("memory", { enabled })}
-              />
-            </Row>
-            <Row label="Save useful details" hint="Remember useful details from your chats">
-              <Switch
-                label="Save useful details"
-                on={settings.saveAutomatically}
-                disabled={!settings.enabled}
-                onChange={(saveAutomatically) => setPreference("memory", { saveAutomatically })}
-              />
-            </Row>
-            <Row label="Refer to past chats" hint="Look back when more context would help">
-              <Switch
-                label="Refer to past chats"
-                on={settings.referenceChats}
-                disabled={!settings.enabled}
-                onChange={(referenceChats) => setPreference("memory", { referenceChats })}
-              />
-            </Row>
-          </Group>
-          {profile?.bio && (
-            <Group title="About you" description="What you shared when you set up.">
-              <p className="px-3.5 py-3 text-sm whitespace-pre-wrap wrap-anywhere select-text">
-                {profile.bio}
-              </p>
-            </Group>
-          )}
+          <MemoryControls />
         </div>
       )}
 
-      {!settings.enabled && (
+      <AboutYou />
+
+      {settings?.memoryEnabled === false && (
         <p role="status" className="text-xs text-ink-soft">
           Memory is off. You can still review and manage what’s saved here.
         </p>
@@ -188,7 +159,7 @@ export function MemorySettings({ mates, profile }: { mates: Mate[]; profile?: Sa
           )}
         </div>
         {memories.length > 0 && (
-          <label className="flex h-9 items-center gap-2 rounded-lg border border-field-line bg-canvas px-3 focus-within:ring-2 focus-within:ring-brand/20">
+          <label className="flex h-9 items-center gap-2 rounded-surface border border-field-line bg-canvas px-3 focus-within:ring-2 focus-within:ring-brand/20">
             <Icon name="search" size={15} className="text-ink-soft" />
             <input
               value={search}
@@ -217,7 +188,7 @@ export function MemorySettings({ mates, profile }: { mates: Mate[]; profile?: Sa
         {forgotten && (
           <div
             role="status"
-            className="flex items-center gap-3 rounded-lg bg-soft px-3 py-2 text-xs"
+            className="flex items-center gap-3 rounded-surface bg-soft px-3 py-2 text-xs"
           >
             <span className="min-w-0 flex-1 truncate">Memory forgotten.</span>
             <Button
@@ -258,7 +229,7 @@ export function MemorySettings({ mates, profile }: { mates: Mate[]; profile?: Sa
                     aria-pressed={memory.id === selected.id}
                     aria-controls={detailId}
                     onClick={() => setSelectedId(memory.id)}
-                    className="flex w-full flex-col gap-1 rounded-lg px-3 py-2.5 text-left outline-none transition-colors hover:bg-hover-fill focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand aria-pressed:bg-soft"
+                    className="flex w-full flex-col gap-1 rounded-surface px-3 py-2.5 text-left outline-none transition-colors hover:bg-hover-fill focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand aria-pressed:bg-soft"
                   >
                     <span className="line-clamp-2 text-sm wrap-anywhere">{memory.text}</span>
                     <span className="text-2xs text-ink-soft">
@@ -280,6 +251,134 @@ export function MemorySettings({ mates, profile }: { mates: Mate[]; profile?: Sa
         )}
       </section>
     </SettingsPage>
+  );
+}
+
+/** "About you": what you told your mates in your own words, editable as on the phone's Memory screen. */
+function AboutYou() {
+  const { about, loading, error, retry } = useAbout();
+  const save = useSaveAbout();
+  const [draft, setDraft] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  // Clearing it: the memories it produced stay unless you say otherwise.
+  const [clearing, setClearing] = useState(false);
+  const [saved, setSaved] = useState<string | null>(null);
+  const bio = about?.bio ?? "";
+  const close = () => {
+    setDraft(null);
+    setClearing(false);
+    setFailed(null);
+  };
+  const submit = async (input: { bio: string; forgetLearned?: boolean }) => {
+    setSaving(true);
+    setFailed(null);
+    try {
+      const result = await save(input);
+      close();
+      setSaved(result.bio ? "Saved. Your mates will keep this in mind." : "Cleared.");
+    } catch (cause) {
+      setFailed(cause instanceof Error ? cause.message : "Couldn’t save that. Try again.");
+    } finally {
+      setSaving(false);
+    }
+  };
+  useEffect(() => {
+    if (!saved) return;
+    const timer = setTimeout(() => setSaved(null), 3000);
+    return () => clearTimeout(timer);
+  }, [saved]);
+
+  if (draft !== null) {
+    const trimmed = draft.trim();
+    return (
+      <Group title="About you" description="Your work, your people and how you like things done.">
+        <div className="flex flex-col gap-2 p-3">
+          <textarea
+
+            aria-label="About you"
+            value={draft}
+            maxLength={MAX_BIO_CHARS}
+            placeholder="I work as… The people who matter most to me are… I’d love help with…"
+            onChange={(event) => {
+              setDraft(event.target.value);
+              setClearing(false);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                event.stopPropagation();
+                close();
+              }
+            }}
+            className="min-h-32 w-full resize-y rounded-surface border border-field-line bg-canvas p-3 text-sm leading-relaxed outline-none placeholder:text-ink-soft/80 focus:ring-2 focus:ring-brand/20"
+          />
+          {failed && (
+            <p role="alert" className="text-xs text-danger-ink">
+              {failed}
+            </p>
+          )}
+          {clearing ? (
+            <div className="flex flex-wrap items-center justify-end gap-2 text-xs">
+              <span className="flex-1">Clear what you shared? Your mates can also forget what they learned from it.</span>
+              <Button size="xs" variant="ghost" disabled={saving} onClick={() => setClearing(false)}>
+                Cancel
+              </Button>
+              <Button size="xs" variant="ghost" loading={saving} onClick={() => void submit({ bio: "" })}>
+                Keep what they learned
+              </Button>
+              <Button size="xs" variant="outline" className="text-danger-ink" disabled={saving} onClick={() => void submit({ bio: "", forgetLearned: true })}>
+                Forget that too
+              </Button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2">
+              <span className={cn("flex-1 text-2xs text-ink-soft", draft.length < MAX_BIO_CHARS - 200 && "invisible")}>
+                {draft.length}/{MAX_BIO_CHARS}
+              </span>
+              <Button size="xs" variant="ghost" onClick={close}>
+                Cancel
+              </Button>
+              <Button
+                size="xs"
+                loading={saving}
+                disabled={trimmed === bio.trim()}
+                onClick={() => (!trimmed && bio.trim() ? setClearing(true) : void submit({ bio: trimmed }))}
+              >
+                Save
+              </Button>
+            </div>
+          )}
+        </div>
+      </Group>
+    );
+  }
+  return (
+    <Group title="About you" description="What you told your mates about yourself.">
+      {loading ? (
+        <Row label="Loading…" />
+      ) : error ? (
+        <Row label="Couldn’t load what you shared." hint={error}>
+          <Button size="xs" variant="ghost" onClick={retry}>
+            Try again
+          </Button>
+        </Row>
+      ) : (
+        <Row
+          label={
+            bio ? (
+              <p className="line-clamp-6 whitespace-pre-wrap wrap-anywhere select-text">{bio}</p>
+            ) : (
+              <span className="text-ink-soft">Tell your mates about your work, your people and how you like things done.</span>
+            )
+          }
+          hint={saved ?? undefined}
+        >
+          <Button size="xs" variant="ghost" onClick={() => setDraft(bio)}>
+            {bio ? "Edit" : "Add"}
+          </Button>
+        </Row>
+      )}
+    </Group>
   );
 }
 
@@ -314,7 +413,7 @@ function MemoryDetail({
       {editing ? (
         <div className="flex w-full flex-col gap-2">
           <textarea
-            autoFocus
+
             aria-label="Edit memory"
             value={draft}
             maxLength={MAX_MEMORY_CHARS}
@@ -328,7 +427,7 @@ function MemoryDetail({
                 save();
               }
             }}
-            className="min-h-28 w-full resize-y rounded-lg border border-field-line bg-canvas p-3 text-sm leading-relaxed outline-none focus:ring-2 focus:ring-brand/20"
+            className="min-h-28 w-full resize-y rounded-surface border border-field-line bg-canvas p-3 text-sm leading-relaxed outline-none focus:ring-2 focus:ring-brand/20"
           />
           <div className="flex items-center gap-2">
             <span

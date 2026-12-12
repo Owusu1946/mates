@@ -16,7 +16,6 @@ describe("answer streaming", () => {
     const deltas = text.match(/.{1,7}/gs)!;
     const { shown, stream } = run(deltas);
     expect(shown.length).toBeGreaterThan(5);
-    // Every chunk ends between words, so nothing half-written is shown.
     for (const chunk of shown) expect(chunk.endsWith(" ")).toBe(true);
     stream.finish(false);
     expect(shown.join("")).toBe(text);

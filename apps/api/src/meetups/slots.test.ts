@@ -4,7 +4,6 @@ import { findSlots, type Person } from "./slots.js";
 
 const ACCRA = "Africa/Accra";
 const LONDON = "Europe/London";
-// Monday 23 November 2026, 09:00 in Accra (UTC+0).
 const NOW = DateTime.fromISO("2026-11-23T09:00", { zone: ACCRA }).toMillis();
 const at = (iso: string, zone = ACCRA) => DateTime.fromISO(iso, { zone }).toMillis();
 const local = (ms: number, zone = ACCRA) => DateTime.fromMillis(ms, { zone }).toFormat("ccc HH:mm");
@@ -22,7 +21,6 @@ describe("findSlots", () => {
     const busy = { start: at("2026-11-23T12:00"), end: at("2026-11-23T13:00") };
     const slots = findSlots({ kind: "lunch", durationMin: 60, now: NOW, ...week, people: [free(), { timezone: ACCRA, busy: [busy] }] }, 7);
     const monday = slots.find((s) => local(s.start).startsWith("Mon"));
-    // 13:00 + 15 minutes' gap; nothing touching 11:45–13:15.
     expect(monday && local(monday.start)).toBe("Mon 13:15");
   });
 
@@ -39,13 +37,11 @@ describe("findSlots", () => {
   });
 
   it("respects each person's own local time and quiet hours", () => {
-    // A London friend in winter is on the same clock; their quiet hours from 19:00 rule out dinner.
     const slots = findSlots({ kind: "dinner", durationMin: 90, now: NOW, ...week, people: [free(), { timezone: LONDON, busy: [], quiet: { start: 19, end: 8 } }] });
     expect(slots).toEqual([]);
   });
 
   it("never offers a time outside someone's waking hours across timezones", () => {
-    // Breakfast at 07:30 in Accra is 02:30 in New York.
     const slots = findSlots({ kind: "breakfast", durationMin: 60, now: NOW, ...week, people: [free(), free("America/New_York")] });
     expect(slots).toEqual([]);
   });

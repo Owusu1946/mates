@@ -9,7 +9,6 @@ function cleanSchema(value: unknown, depth = 0): unknown {
   return Object.fromEntries(Object.entries(value).filter(([key]) => key !== "$schema").map(([key, item]) => [key, cleanSchema(item, depth + 1)]));
 }
 
-/** Names remain reversible through the returned map, even after sanitizing and shortening. */
 export function bridgeTools(server: { id: string; name: string }, tools: Tool[]) {
   const names = new Map<string, string>();
   const definitions = tools.map((tool) => {

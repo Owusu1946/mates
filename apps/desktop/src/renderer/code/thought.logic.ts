@@ -1,24 +1,13 @@
-/**
- * A mate's reasoning as the timeline shows it (T3 Code's reasoning rows): a bold heading line
- * names the thought, the rest is a few paragraphs and lists. While it streams, the words arrive
- * one at a time; settled, the row shows the heading and opens to the whole thought.
- */
-
 export type Inline = { text: string; code?: true; bold?: true };
 export type Block = { type: "p"; text: string } | { type: "ol" | "ul"; items: string[] };
 
 const HEADING = /^\s*\*\*([^*\r\n]+)\*\*[ \t]*\r?(?:\n|$)/;
 
-/** The thought's heading, when it opens with one, and the text after it. */
 export function splitThought(text: string): { heading: string | null; body: string } {
   const match = HEADING.exec(text);
   return match ? { heading: match[1]!.trim(), body: text.slice(match[0].length).trim() } : { heading: null, body: text.trim() };
 }
 
-/**
- * One line for a thought (T3 Code's liveThoughtLine): its heading, or else its first sentence,
- * with the Markdown taken out.
- */
 export function thoughtLine(text: string): string {
   const { heading, body } = splitThought(text);
   const plain = (heading ?? body)
@@ -31,7 +20,6 @@ export function thoughtLine(text: string): string {
   return end ? plain.slice(0, end.index + 1) : plain;
 }
 
-/** Paragraphs, numbered lists and bullet lists, split on blank lines and list markers. */
 export function thoughtBlocks(body: string): Block[] {
   const blocks: Block[] = [];
   for (const chunk of body.split(/\n\s*\n/)) {
@@ -58,7 +46,6 @@ export function thoughtBlocks(body: string): Block[] {
   return blocks;
 }
 
-/** `code` and **bold** inside a line; an unclosed marker (mid-stream) stays as text. */
 export function inlineParts(text: string): Inline[] {
   const parts: Inline[] = [];
   let last = 0;
@@ -75,7 +62,6 @@ const pieces = (text: string) => text.split(/(\s+)/).filter(Boolean);
 
 export const wordCount = (text: string) => pieces(text).filter((piece) => !/^\s+$/.test(piece)).length;
 
-/** The first `words` words of the text, keeping its spacing and line breaks. */
 export function revealWords(text: string, words: number): string {
   let seen = 0;
   let out = "";

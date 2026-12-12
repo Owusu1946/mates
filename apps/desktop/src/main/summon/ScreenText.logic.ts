@@ -1,21 +1,13 @@
 import type { Rect } from "./ScreenContext.logic.ts";
 
-/**
- * The front window's text, as the system's accessibility reads it (ScreenText.ts): its visible
- * text, what you've selected, the page's address, and its controls with where they are. Sent in
- * "Screen details.json" next to the pictures, so the mate quotes exactly and can point at a real
- * control (`e12`) rather than guess from pixels.
- */
 
 export type ScreenItem = { role: string; name: string; value: string; rect: Rect };
 export type ScreenRead = { text: string | null; selected: string | null; partial: boolean; items: ScreenItem[] };
 export type ScreenElement = { id: string; role: string; name: string; value?: string; rect: Rect };
 
-/** How much of the window's text rides along. */
 export const TEXT_MAX_CHARS = 8_000;
 export const SELECTED_MAX_CHARS = 2_000;
 
-/** The reader's answer, with each control's place turned into the screen's points; null when unreadable. */
 export function parseRead(line: string | null, toPoints: (rect: Rect) => Rect = (rect) => rect): ScreenRead | null {
   if (!line) return null;
   let value: { text?: unknown; selected?: unknown; partial?: unknown; items?: unknown };
@@ -40,16 +32,11 @@ export function parseRead(line: string | null, toPoints: (rect: Rect) => Rect = 
   };
 }
 
-/**
- * Text as a person would read it: placeholder characters gone, words spelled out one letter per
- * line joined back up, and runs of blank lines and spaces collapsed.
- */
 export function cleanText(text: string, max = TEXT_MAX_CHARS): string {
   const lines = text.replace(/￼/g, "").replace(/\r/g, "").split("\n").map((line) => line.replace(/[ \t ]+/g, " "));
   const joined: string[] = [];
   let letters = "";
   for (const raw of lines) {
-    // One letter a line, a space after the last of each word.
     if (raw.trim().length === 1) {
       letters += raw.trim() + (raw.endsWith(" ") ? " " : "");
       continue;
@@ -64,10 +51,8 @@ export function cleanText(text: string, max = TEXT_MAX_CHARS): string {
   return cleaned.length > max ? `${cleaned.slice(0, max)}\n[more not shown]` : cleaned;
 }
 
-/** A field whose value is never sent, whatever the app says about it. */
 const SECRET_FIELD = /pass(word|code|phrase)|\bpin\b|\bcvv|\bcvc|security code|card number|\bssn\b|social security|one-time code|\botp\b/i;
 
-/** The page's address: a browser's document says it, or failing that its address bar. */
 export function pageUrl(items: readonly ScreenItem[]): string | null {
   const web = /^https?:\/\/\S+$/i;
   const document = items.find((item) => (item.role === "document" || item.role === "webarea") && web.test(item.value));
@@ -80,21 +65,15 @@ export function pageUrl(items: readonly ScreenItem[]): string | null {
 
 const overlaps = (a: Rect, b: Rect) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
-/**
- * The window's controls you could point at: inside the window, with a name or value, in reading
- * order, numbered `e1`, `e2`… Places are from the display's top left, like the window's.
- */
 export function screenElements(items: readonly ScreenItem[], window: Rect, display: Rect, max = 300): ScreenElement[] {
   const seen = new Set<string>();
   const kept: ScreenElement[] = [];
   for (const item of items) {
-    // A few pixels across is a placeholder, not something you'd see.
     if (!overlaps(item.rect, window) || item.rect.width < 4 || item.rect.height < 4) continue;
     const secret = SECRET_FIELD.test(item.name);
     const value = secret || item.value === item.name || item.role === "document" || item.role === "webarea" ? "" : item.value.slice(0, 200);
     if (!item.name && !value) continue;
     const rect = { x: Math.round(item.rect.x - display.x), y: Math.round(item.rect.y - display.y), width: Math.round(item.rect.width), height: Math.round(item.rect.height) };
-    // The same label in the same place twice (a link and the text inside it) is one thing to point at.
     const key = `${item.name}|${rect.x}|${rect.y}`;
     if (seen.has(key)) continue;
     seen.add(key);
@@ -105,11 +84,9 @@ export function screenElements(items: readonly ScreenItem[], window: Rect, displ
   return kept.map((element, index) => ({ ...element, id: `e${index + 1}` }));
 }
 
-/** One control as a line the mate reads: `e3 button "Save" at 1210,88 64x28`. */
 export const elementLine = (element: ScreenElement) =>
   `${element.id} ${element.role} ${JSON.stringify(element.name)}${element.value ? ` = ${JSON.stringify(element.value)}` : ""} at ${element.rect.x},${element.rect.y} ${element.rect.width}x${element.rect.height}`;
 
-/** When the app has no readable text body (a Mac app, a form), its labels in reading order are the text. */
 export function readingText(elements: readonly ScreenElement[]): string {
   return elements
     .filter((element) => ["text", "statictext", "heading", "label"].includes(element.role))
@@ -119,7 +96,6 @@ export function readingText(elements: readonly ScreenElement[]): string {
 
 export type ScreenTextDetails = {
   url: string | null;
-  /** Where the text below came from. */
   textSource: "accessibility" | "none";
   textNote?: string;
   text: string | null;
@@ -127,7 +103,6 @@ export type ScreenTextDetails = {
   elements: string[];
 };
 
-/** What the read adds to "Screen details.json". */
 export function screenTextDetails(read: ScreenRead | { unavailable: "permission" | "none" }, window: Rect, display: Rect): ScreenTextDetails {
   if ("unavailable" in read)
     return {

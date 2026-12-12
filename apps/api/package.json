@@ -6,6 +6,7 @@
     ".": "./src/index.ts",
     "./app": "./src/app.ts",
     "./integrations": "./src/integrations.ts",
+    "./code-session": "./src/code-session.ts",
     "./computers": "./src/computers.ts",
     "./usage": "./src/usage/gate.ts",
     "./performance": "./src/performance.ts"
@@ -32,6 +33,8 @@
     "@hono/node-ws": "^1.3.2",
     "@linqapp/sdk": "0.88.1",
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "@muse-clone/code-core": "workspace:*",
+    "@muse-clone/code-templates": "workspace:*",
     "@muse-clone/decks": "workspace:*",
     "@muse-clone/pages": "workspace:*",
     "@neondatabase/serverless": "^1.0.1",
@@ -46,7 +49,8 @@
     "luxon": "^3.7.2",
     "modal": "^0.11.1",
     "pptxgenjs": "4.0.1",
-    "zod": "4.4.3"
+    "zod": "4.4.3",
+    "@muse-clone/client-core": "workspace:*"
   },
   "devDependencies": {
     "@trigger.dev/build": "4.7.3",

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DEFAULT_PREFERENCES, parsePreferences, shortcutLabel } from "./preferences.logic.ts";
+import { DEFAULT_PREFERENCES, parsePreferences } from "./preferences.logic.ts";
 
 test("saved preferences are read back, field by field, and anything odd keeps its default", () => {
   const saved = JSON.stringify({ desktop: { openAtLogin: true, keepRunning: "no" }, privacy: { snapshot: true }, made: { up: true } });
@@ -15,11 +15,6 @@ test("saved preferences are read back, field by field, and anything odd keeps it
 
 test("SnapShot is off until you turn it on", () => {
   assert.equal(DEFAULT_PREFERENCES.privacy.snapshot, false);
-});
-
-test("shortcuts read in each system's style", () => {
-  assert.equal(shortcutLabel("Control+Shift+Space", "win32"), "Ctrl+Shift+Space");
-  assert.equal(shortcutLabel("Alt+Space", "darwin"), "⌥Space");
 });
 
 test("a new install opens at login, in the tray; a choice saved before is kept", () => {

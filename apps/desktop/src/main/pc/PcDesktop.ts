@@ -3,7 +3,6 @@ import * as NodeFS from "node:fs";
 import { createRequire } from "node:module";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
-// Types only: the driver itself (a native library) loads on the first screen call, never at start.
 import type * as Cua from "@trycua/cua-driver";
 import type { Handler } from "./DeviceLink.logic.ts";
 import {
@@ -39,23 +38,6 @@ import {
 } from "./PcDesktop.logic.ts";
 import { createMateCursor } from "./MateCursor.ts";
 
-/**
- * This PC's screen, for mates (PR 2 of docs/desktop "This PC"): the device methods the API's
- * computer agent calls over the PC link (apps/api/src/desktop/pc.ts), done with Cua Driver
- * (@trycua/cua-driver, MIT) in this process.
- *
- * - One driver, created on the first screen call (nothing native loads while the app starts:
- *   docs/desktop/stack.md) and shut down when the app quits. It's the SDK's same-process runtime
- *   (`CuaDriver.create`), which on Windows needs no daemon or executable of its own.
- * - One driver session per goal, named after the mate ("Kofi · Mates"): the agent cursor shows
- *   that name, and the session's window is the one the mate looks at and acts in.
- * - Background delivery first. Only when the driver refuses with `background_unavailable` is the
- *   same action sent again in the foreground, where the driver raises the window, acts, and gives
- *   the user's previous window back.
- * - No shell and no files: there's no `exec` here. Typed text is never logged.
- * - The app's own windows are never the mate's: they're left out of the windows it can pick, and
- *   every overlay of ours already keeps out of captures (setContentProtection).
- */
 
 type Driver = Cua.CuaDriverLike;
 type Sdk = typeof Cua;
@@ -63,20 +45,15 @@ type Target = { pid: number; windowId: bigint; id: string };
 type Session = {
   name: string;
   target: Target | null;
-  /** The last screenshot's scaling, to map the mate's x/y back to the driver's pixels. */
   shrink: number;
   usedAt: number;
-  /** The last screenshot's place on screen and its controls, so the mate's cursor can glide to them. */
   map?: { origin: { x: number; y: number }; scale: number };
   boxes?: Map<string, { x: number; y: number; width: number; height: number }>;
 };
 
-/** Sessions nobody has used for this long are dropped (a goal whose worker died never ends its own). */
 const SESSION_IDLE_MS = 30 * 60_000;
-/** How long after a paste the user's clipboard is put back. */
 const PASTE_SETTLE_MS = 250;
 
-/** Where the SDK's entry file is: unpacked from the asar when packaged, so its native library loads from a real path. */
 function sdkEntry(): string | null {
   try {
     if (Electron.app.isPackaged) {
@@ -90,10 +67,6 @@ function sdkEntry(): string | null {
   }
 }
 
-/**
- * Whether the driver's native package for this PC is installed, without loading it: the platform
- * package (@trycua/cua-driver-win32-x64-msvc…) sits next to the SDK, as an optional dependency.
- */
 export function screenSupported(): boolean {
   if (!screenPlatform(process.platform) || (process.arch !== "x64" && process.arch !== "arm64")) return false;
   const entry = sdkEntry();
@@ -132,7 +105,6 @@ export function createPcDesktop() {
       const entry = sdkEntry();
       if (!entry || !screenSupported()) throw new Error("PC_UNSUPPORTED");
       const sdk = (await import(/* @vite-ignore */ NodeURL.pathToFileURL(entry).href)) as Sdk;
-      // `embedded` keeps it in this process everywhere (on macOS create() would look for CuaDriver.app).
       const driver = sdk.CuaDriver.create({ embedded: true, claudeCodeCompatibility: false });
       return { sdk, driver };
     })().catch((error: unknown) => {
@@ -143,7 +115,6 @@ export function createPcDesktop() {
     return loading;
   };
 
-  /** The app's own processes: their windows are never the mate's to see or drive. */
   const ownPids = () => new Set([process.pid, ...Electron.app.getAppMetrics().map((metric) => metric.pid)]);
 
   const prune = () => {
@@ -151,7 +122,6 @@ export function createPcDesktop() {
     for (const [goalId, session] of sessions) if (now - session.usedAt > SESSION_IDLE_MS) sessions.delete(goalId);
   };
 
-  /** The goal's session; one that wasn't started (an older API) gets a plain name. */
   const sessionFor = (goalId: string): Session => {
     prune();
     let session = sessions.get(goalId);
@@ -168,9 +138,7 @@ export function createPcDesktop() {
 
   const asTarget = (w: PcWindow): Target => ({ pid: w.pid, windowId: BigInt(w.id), id: w.id });
 
-  /** The session's window, picking the frontmost one of the user's when it has none (or it closed). */
   const targetOf = async (session: Session, driver: Driver, sdk: Sdk, all?: PcWindow[]): Promise<Target> => {
-    // Acting: the window the last look was at, with no extra call (the driver refuses one that's gone).
     if (!all && session.target) return session.target;
     const list = all ?? (await windows(driver, sdk));
     const own = ownPids();
@@ -186,10 +154,8 @@ export function createPcDesktop() {
 
   const windowTarget = (sdk: Sdk, target: Target) => new sdk.ActionTarget.Window({ pid: target.pid, windowId: target.windowId });
 
-  /** Runs a ToolResult action in the background, and again in the foreground only when the driver says background can't reach it. */
   const withFallback = async (background: () => Promise<Cua.ToolResult>, foreground: () => Promise<Cua.ToolResult | void>) => {
     const failed = (result: Cua.ToolResult) => new Error(result.errorCode ? driverMessage({ inner: { errorCode: result.errorCode } }) : "PC_ACTION_FAILED");
-    // A refusal can come back as an error result or be thrown (DriverError.Tool); both carry the code.
     const first = await background().catch((error: unknown) => {
       if (backgroundUnavailable(error)) return null;
       throw new Error(driverMessage(error));
@@ -205,17 +171,14 @@ export function createPcDesktop() {
     return { ok: true as const, route: "foreground" as const };
   };
 
-  /** Glides the mate's cursor to a point in its last screenshot (nothing to do before the first look). */
   const glideTo = async (session: Session, point: { x: number; y: number } | null) => {
     if (!point || !session.map) return;
     await cursor.moveTo(toScreenPoint(point.x, point.y, session.map)).catch(() => undefined);
   };
 
-  /** The generic tool call, for the explicit foreground retry the typed inputs don't carry. */
   const tool = (driver: Driver, name: string, args: Record<string, unknown>) => driver.callTool(name, JSON.stringify(args));
   const windowArgs = (session: Session, target: Target) => ({ pid: target.pid, window_id: Number(target.windowId), session: session.name });
 
-  // ── Methods ───────────────────────────────────────────────────────────────────────────
 
   const startSession: Handler = async (raw) => {
     const params = readSessionStart(raw);
@@ -223,8 +186,6 @@ export function createPcDesktop() {
     const session = sessionFor(params.goalId);
     session.name = params.mateName;
     cursor.show(params.mateName.replace(/ · Mates$/, ""), params.color);
-    // The mate's name rides on the cursor's badge. Cua's cursor colour comes from installed themes
-    // only (no per-session colour yet), so the default theme it is; reduced motion follows Windows.
     await driver.startSession(sdk.StartSessionInput.new({
       session: session.name,
       cursorTheme: { themeId: "cua.default", reducedMotion: sdk.CursorReducedMotion.Auto },
@@ -244,7 +205,6 @@ export function createPcDesktop() {
     return { ok: true };
   };
 
-  /** The window's tree and screenshot in one driver call, plus the user's windows to switch to. */
   const state: Handler = async (raw) => {
     const params = readState(raw);
     const { sdk, driver } = await load();
@@ -257,7 +217,6 @@ export function createPcDesktop() {
       session.target = asTarget(chosen);
     }
     const target = await targetOf(session, driver, sdk, all).catch(() => null);
-    // Nothing open (or everything minimised): a blank look, so the mate can still open an app.
     if (!target) {
       const blank = Electron.nativeImage.createFromBitmap(Buffer.alloc(640 * 360 * 4, 255), { width: 640, height: 360 });
       return { jpegBase64: blank.toJPEG(JPEG_QUALITY).toString("base64"), width: 640, height: 360, scale: 1, origin: { x: 0, y: 0 }, window: null, elements: [], windows: listedWindows(all, own) };
@@ -330,10 +289,6 @@ export function createPcDesktop() {
     return { ok: true, route };
   };
 
-  /**
-   * Text into the focused field. When the driver can't type there in the background, it's pasted:
-   * the user's clipboard is kept, the text goes on it for the paste, and theirs is put back.
-   */
   const type: Handler = async (raw) => {
     const params = readType(raw);
     const { sdk, driver } = await load();
@@ -346,7 +301,6 @@ export function createPcDesktop() {
         const saved = await saveClipboard();
         try {
           await Electron.clipboard.writeText(params.text);
-          // Paste is itself background first; Ctrl+V goes in the foreground only if the driver says it must.
           ({ route: pasted } = await withFallback(
             () => driver.hotkey(sdk.HotkeyInput.new({ keys: ["ctrl", "v"], target: windowTarget(sdk, target), session: session.name })),
             () => tool(driver, "hotkey", { keys: ["ctrl", "v"], ...windowArgs(session, target), delivery_mode: "foreground" }),
@@ -411,7 +365,6 @@ export function createPcDesktop() {
     );
   };
 
-  /** Moves only the mate's own cursor overlay, never the user's pointer. */
   const move: Handler = async (raw) => {
     const params = readMove(raw);
     const { sdk, driver } = await load();
@@ -439,7 +392,6 @@ export function createPcDesktop() {
     return { windows: listedWindows(await windows(driver, sdk), ownPids()) };
   };
 
-  /** Opens an app without bringing it in front of the user (launch_app), and makes its window the mate's. */
   const openApp: Handler = async (raw) => {
     const params = readOpenApp(raw);
     const { sdk, driver } = await load();
@@ -451,9 +403,7 @@ export function createPcDesktop() {
       const value = JSON.parse(launched.structuredJson ?? "{}") as { pid?: unknown };
       if (typeof value.pid === "number") pid = value.pid;
     } catch {
-      // No structured answer: look for its window below by what's newly open.
     }
-    // Its window can take a moment to appear (launch_app's own note): look a few times.
     for (let tries = 0; pid !== undefined && tries < 6; tries++) {
       const picked = pickWindow(await windows(driver, sdk, pid), ownPids());
       if (picked) {
@@ -465,7 +415,6 @@ export function createPcDesktop() {
     return { ok: true, window: null };
   };
 
-  /** Makes a window the mate's: it looks and acts there from now on. Nothing is raised. */
   const focusWindow: Handler = async (raw) => {
     const params = readFocusWindow(raw);
     const { sdk, driver } = await load();
@@ -476,7 +425,6 @@ export function createPcDesktop() {
     return { ok: true, window: { id: chosen.id, title: chosen.title.slice(0, 80), app: chosen.app.slice(0, 40) } };
   };
 
-  /** Errors from the driver come back as short codes, never with what was typed or seen. */
   const guarded = (handler: Handler): Handler => async (params) => {
     try {
       return await handler(params);
@@ -505,7 +453,6 @@ export function createPcDesktop() {
     }).map(([method, handler]) => [method, guarded(handler)]),
   );
 
-  /** Ends every session and stops the driver; called once as the app quits. */
   const shutdown = async () => {
     if (closed) return;
     closed = true;
@@ -519,14 +466,12 @@ export function createPcDesktop() {
       const destroyable = driver as Driver & { uniffiDestroy?: () => void };
       destroyable.uniffiDestroy?.();
     } catch {
-      // It never loaded, or it's already gone.
     }
   };
 
   return { handlers, shutdown };
 }
 
-/** Everything on the user's clipboard, every format, so it can be put back exactly after a paste. */
 async function saveClipboard(): Promise<Electron.ClipboardItem[]> {
   try {
     const items = await Electron.clipboard.read();
@@ -541,7 +486,6 @@ async function restoreClipboard(saved: Electron.ClipboardItem[]) {
     if (saved.length) await Electron.clipboard.write(saved);
     else Electron.clipboard.clear();
   } catch {
-    // Best effort: the clipboard is the user's, and an empty one is better than our text left on it.
     Electron.clipboard.clear();
   }
 }

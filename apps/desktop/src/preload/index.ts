@@ -1,22 +1,14 @@
 import { exposeClerkBridge } from "@clerk/electron/preload";
 import { contextBridge, ipcRenderer } from "electron";
 
-// Clerk's narrow bridge: the session token kept by the app (encrypted on disk), and Apple or
-// Google sign-in opened in the system browser. Only a window's main frame may use it.
 exposeClerkBridge();
 
-/** Listens to one message from the app; the returned function stops listening. */
 function subscribe(channel: string, listener: () => void) {
   const handler = () => listener();
   ipcRenderer.on(channel, handler);
   return () => ipcRenderer.off(channel, handler);
 }
 
-/**
- * The only things a page can reach in the app: which system it's on, the colour scheme, the
- * summon bar's few controls, and conversations handed over from the bar. Nothing here can reach
- * Node or the disk, and the app checks everything a page sends.
- */
 contextBridge.exposeInMainWorld("mates", {
   platform: process.platform,
   setColorScheme: (scheme: string) => ipcRenderer.send("mates:color-scheme", scheme),
@@ -33,12 +25,10 @@ contextBridge.exposeInMainWorld("mates", {
     openInMates: (handoff: unknown) => ipcRenderer.send("mates:notch-open", handoff),
     onToggle: (listener: () => void) => subscribe("mates:notch-toggle", listener),
   },
-  /** Your computer's live view beside the chat (main/window/DesktopComputerView.ts). */
   computer: {
     show: (url: string, bounds: unknown, visible: boolean) => ipcRenderer.send("mates:computer-view", url, bounds, visible),
     close: () => ipcRenderer.send("mates:computer-view-close"),
   },
-  /** "Look at my screen" from the summon bar or the notch (main/summon/ScreenCapture.ts). */
   screen: {
     permission: () => ipcRenderer.invoke("mates:screen-permission"),
     capture: () => ipcRenderer.invoke("mates:screen-capture"),
@@ -48,7 +38,30 @@ contextBridge.exposeInMainWorld("mates", {
     openSettings: () => ipcRenderer.send("mates:screen-settings"),
     glow: (request: unknown) => ipcRenderer.send("mates:screen-glow", request),
   },
-  /** The page panel: a web page beside the chat (main/window/DesktopPageView.ts). */
+  // A project's running app in the side panel (main/code/AppPreview.ts).
+  appPreview: {
+    place: (projectId: string, bounds: unknown, visible: boolean) => ipcRenderer.send("mates:app-preview-place", projectId, bounds, visible),
+    dock: (projectId: string) => ipcRenderer.send("mates:app-preview-dock", projectId),
+    float: (projectId: string) => ipcRenderer.send("mates:app-preview-float", projectId),
+    leave: (projectId: string) => ipcRenderer.send("mates:app-preview-leave", projectId),
+    act: (projectId: string, action: string) => ipcRenderer.send("mates:app-preview-action", projectId, action),
+    stop: (projectId: string) => ipcRenderer.send("mates:app-preview-stop", projectId),
+    onOpen: (listener: (preview: unknown) => void) => {
+      const handler = (_event: unknown, preview: unknown) => listener(preview);
+      ipcRenderer.on("mates:app-preview-open", handler);
+      return () => ipcRenderer.off("mates:app-preview-open", handler);
+    },
+    onState: (listener: (state: unknown) => void) => {
+      const handler = (_event: unknown, state: unknown) => listener(state);
+      ipcRenderer.on("mates:app-preview-state", handler);
+      return () => ipcRenderer.off("mates:app-preview-state", handler);
+    },
+    onClosed: (listener: (projectId: unknown) => void) => {
+      const handler = (_event: unknown, projectId: unknown) => listener(projectId);
+      ipcRenderer.on("mates:app-preview-closed", handler);
+      return () => ipcRenderer.off("mates:app-preview-closed", handler);
+    },
+  },
   pages: {
     open: (url: string) => ipcRenderer.send("mates:page-open", url),
     place: (bounds: unknown, visible: boolean) => ipcRenderer.send("mates:page-bounds", bounds, visible),
@@ -61,7 +74,6 @@ contextBridge.exposeInMainWorld("mates", {
       return () => ipcRenderer.off("mates:page-state", handler);
     },
   },
-  /** This PC's link to Mates (main/pc/DeviceLink.ts): the main page connects it once signed in. */
   pc: {
     connect: (request: unknown) => ipcRenderer.send("mates:pc-connect", request),
     disconnect: () => ipcRenderer.send("mates:pc-disconnect"),
@@ -73,6 +85,38 @@ contextBridge.exposeInMainWorld("mates", {
       return () => ipcRenderer.off("mates:pc-status", handler);
     },
     onTokenNeeded: (listener: () => void) => subscribe("mates:pc-token-needed", listener),
+  },
+  /** Repos linked to folders here, where mates can code (main/code/CodeHost.ts). */
+  code: {
+    repos: () => ipcRenderer.invoke("mates:code-repos"),
+    link: () => ipcRenderer.invoke("mates:code-repos-link"),
+    unlink: (repo: string) => ipcRenderer.invoke("mates:code-repos-unlink", repo),
+    folders: () => ipcRenderer.invoke("mates:code-folders"),
+    pickFolder: () => ipcRenderer.invoke("mates:code-folder-pick"),
+    addFolder: (folder: { projectId: string; name: string; path: string }) => ipcRenderer.invoke("mates:code-folder-add", folder),
+    removeFolder: (projectId: string) => ipcRenderer.invoke("mates:code-folder-remove", projectId),
+    folderInfo: (projectId: string) => ipcRenderer.invoke("mates:code-folder-info", projectId),
+    diff: (projectId: string, source: unknown) => ipcRenderer.invoke("mates:code-diff", projectId, source),
+    commits: (projectId: string) => ipcRenderer.invoke("mates:code-commits", projectId),
+  },
+  /** Your own terminals in a project folder on this computer (main/code/CodeHost.ts, host/terminals.ts). */
+  terminal: {
+    open: (projectId: string, id: string, size: { cols: number; rows: number }, label: string) => ipcRenderer.invoke("mates:terminal-open", projectId, id, size, label),
+    list: (projectId: string) => ipcRenderer.invoke("mates:terminal-list", projectId),
+    scripts: (projectId: string) => ipcRenderer.invoke("mates:terminal-scripts", projectId),
+    write: (id: string, data: string) => ipcRenderer.send("mates:terminal-input", id, data),
+    resize: (id: string, cols: number, rows: number) => ipcRenderer.send("mates:terminal-resize", id, cols, rows),
+    close: (id: string) => ipcRenderer.send("mates:terminal-close", id),
+    onData: (listener: (id: string, data: string) => void) => {
+      const handler = (_event: unknown, id: unknown, data: unknown) => typeof id === "string" && typeof data === "string" && listener(id, data);
+      ipcRenderer.on("mates:terminal-data", handler);
+      return () => ipcRenderer.off("mates:terminal-data", handler);
+    },
+    onExit: (listener: (id: string, code: number) => void) => {
+      const handler = (_event: unknown, id: unknown, code: unknown) => typeof id === "string" && listener(id, Number(code));
+      ipcRenderer.on("mates:terminal-exit", handler);
+      return () => ipcRenderer.off("mates:terminal-exit", handler);
+    },
   },
   setDesktopPrefs: (prefs: unknown) => ipcRenderer.send("mates:desktop-prefs", prefs),
   /** Native notifications (main/app/DesktopNotifications.ts) and the badge (main/app/DesktopBadge.ts). */

@@ -29,7 +29,6 @@
   -webkit-transform: none;
   transform: none;
 }
-/* Tapped: a hop upward while the page scrolls away beneath. */
 .btt.flying .btt-orb {
   -webkit-animation: btt-hop 0.6s ease;
   animation: btt-hop 0.6s ease;
@@ -74,7 +73,6 @@
   outline-offset: 3px;
 }
 
-/* Reading progress: an amber arc that fills as you go down the page. */
 .btt-ring {
   position: absolute;
   top: 0;
@@ -97,7 +95,6 @@
   transition: stroke-dashoffset 0.15s linear;
 }
 
-/* A tiny arrow badge so it reads as "up" at a glance. */
 .btt-arrow {
   position: absolute;
   top: -4px;
@@ -143,7 +140,6 @@
     right: calc(14px + env(safe-area-inset-right, 0px));
     bottom: calc(14px + env(safe-area-inset-bottom, 0px));
   }
-  /* No hover on phones: the label would only flash on tap. */
   .btt-label {
     display: none;
   }

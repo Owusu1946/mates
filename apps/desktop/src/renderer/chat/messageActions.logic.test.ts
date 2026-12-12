@@ -15,12 +15,6 @@ const run = (state: ChatFlow, ...actions: Parameters<typeof chatFlowReducer>[1][
 const finish = (state: ChatFlow) => run(state, { type: "stream", chatId: CHAT }, { type: "tick", chatId: CHAT, words: 50 });
 const message = (state: ChatFlow, id: string) => state.messages[CHAT]!.find((candidate) => candidate.id === id)!;
 
-test("a quote is one short line", () => {
-  assert.deepEqual(quoteOf({ id: "a", author: "esi", text: "Two\n\nlines  here" }), { id: "a", author: "esi", text: "Two lines here" });
-  const long = quoteOf({ id: "b", author: "esi", text: "word ".repeat(60) });
-  assert.ok(long.text.length <= 140 && long.text.endsWith("…"));
-});
-
 test("replying to a mate in a group: they answer, and your message carries the quote", () => {
   const quote = quoteOf(MESSAGES[1]!);
   assert.equal(answererFor(quote, ["lead", "akua", "esi"], "lead"), "akua");

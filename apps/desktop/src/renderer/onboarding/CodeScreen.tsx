@@ -4,30 +4,24 @@ import { Button } from "../components/ui/Button.tsx";
 import { CodeInput } from "../components/ui/CodeInput.tsx";
 import { OnboardingScreen } from "./OnboardingScreen.tsx";
 
-/** As on the phone: a new code can be asked for 30 seconds after the last one. */
 const RESEND_AFTER = 30;
 
 type CodeScreenProps = {
-  /** Verifying a new account's email, signing in, a new device, or a password reset. */
   mode: "signUp" | "signIn" | "device" | "reset";
   email: string;
-  /** A line from the step before, like "New device. We emailed you a code." */
   notice?: string;
   onBack: () => void;
-  /** Resolves with an error to show, or null once the flow has moved on. */
   onVerify: (code: string) => Promise<ReadError | null>;
   onResend: () => Promise<ReadError | null>;
 };
 
 const TITLE = { signUp: "Verify your email", signIn: "Check your inbox", device: "Confirm it’s you", reset: "Reset your password" };
 
-/** The six-digit code Clerk emails; it sends itself once all six digits are in. */
 export function CodeScreen({ mode, email, notice, onBack, onVerify, onResend }: CodeScreenProps) {
   const [code, setCode] = useState("");
   const [error, setError] = useState<ReadError | null>(null);
   const [sent, setSent] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // The step before just sent a code, so the wait starts now.
   const [cooldown, setCooldown] = useState(RESEND_AFTER);
 
   useEffect(() => {

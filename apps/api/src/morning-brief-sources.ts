@@ -33,7 +33,6 @@ function limited<T>(promise: Promise<T>, ms = 12_000): Promise<T> {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
-/** Only saved facts become lines. App data may affect selection but cannot supply instructions. */
 export async function collectBriefCandidates(userId: string, at: Date, timezone: string, sections: BriefSection[], commuteOrigin?: string | null): Promise<Candidate[]> {
   const { start, end } = briefDayWindow(at, timezone);
   const includeCommute = sections.includes("rides") && !!commuteOrigin && ridesEnabled();
@@ -49,7 +48,6 @@ export async function collectBriefCandidates(userId: string, at: Date, timezone:
   return [calendar, commute, email, tasks, deferred].flatMap((result) => result.status === "fulfilled" ? result.value : []);
 }
 
-/** Over-budget items stay pending until a posted brief includes them. */
 async function deferredNotificationCandidates(userId: string): Promise<Candidate[]> {
   const [rows, blocked, computers, teams] = await Promise.all([
     getDb().select({ id: proactiveNotifications.id, mateId: proactiveNotifications.mateId, title: proactiveNotifications.title, body: proactiveNotifications.body, data: proactiveNotifications.data })
@@ -110,7 +108,6 @@ function calendarCandidates(events: Record<string, unknown>[], at: Date, start: 
 
 const quote = z.object({ provider: z.string(), price: z.object({ amount: z.number().finite().nonnegative(), currency: z.string().length(3) }), durationMinutes: z.number().finite().positive().max(240).optional() }).passthrough();
 
-/** A commute requires an explicit origin and an unambiguous physical destination. */
 async function commuteCandidate(events: Record<string, unknown>[], origin: string, at: Date, start: Date, end: Date, timezone: string): Promise<Candidate[]> {
   const upcoming = timedEvents(events, at, start, end, timezone)
     .filter((item) => !item.allDay && item.begins > at && item.location && !/https?:\/\/|\b(?:zoom|meet\.google|teams\.microsoft)\b/i.test(item.location))
@@ -169,7 +166,6 @@ function waitingLabel(content: Record<string, unknown>[]) {
 
 const selectionSchema = { type: "object", properties: { ids: { type: "array", items: { type: "string" } } }, required: ["ids"], additionalProperties: false };
 
-/** The model selects relevant facts once; code owns line text, order, actions and hard limits. */
 export async function composeBriefLines(userId: string, briefId: string, candidates: Candidate[], light: boolean): Promise<BriefLine[]> {
   if (!candidates.length) return [];
   let selected: string[] = [];
@@ -181,7 +177,7 @@ export async function composeBriefLines(userId: string, briefId: string, candida
     ], { userId, source: "routine", ref: briefId, key: `morning_brief:${briefId}` }, 400);
     const parsed = z.object({ ids: z.array(z.string()) }).safeParse(reply);
     if (parsed.success) { selected = parsed.data.ids; selectionFailed = false; }
-  } catch { /* Keep known calendar and task facts if the model is unavailable. */ }
+  } catch {   }
   return selectBriefLines(candidates, selected, light, selectionFailed);
 }
 

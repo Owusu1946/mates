@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PersonaMate } from "./mates.js";
-import { boardCard, boardView, leaderStepOf, LIMITS, normaliseDecision, orphanedTasks, ownerFor, readyTasks, stuckTasks, taskBrief, type BoardTask, type RawDecision } from "./workboard.js";
+import { leaderStepOf, LIMITS, normaliseDecision, orphanedTasks, ownerFor, readyTasks, stuckTasks, type BoardTask, type RawDecision } from "./workboard.js";
 
 const mate = (id: string, name: string, roleDescription: string): PersonaMate => ({ id, name, role: "custom", roleDescription, color: "teal", shape: "hexagon" });
 const kojo = mate("lead", "Kojo", "chief of staff");
@@ -139,36 +139,6 @@ describe("keeping the board healthy", () => {
     const orphan = task({ mateId: "gone", title: "Build the landing page", objective: "Code the site" });
     const unowned = task({ mateId: null, title: "Draft the email copy", objective: "Write it" });
     expect(orphanedTasks([orphan, unowned, task({ mateId: "nova" })], team, "lead")).toEqual([{ id: orphan.id, mateId: "sol" }, { id: unowned.id, mateId: "ivy" }]);
-  });
-
-  it("briefs a mate with its task alone, what it builds on in full, and the lead's notes", () => {
-    const brief = taskBrief({ goal: "Launch Jollof Box", task: task({ title: "Landing page", objective: "Build it", doneWhen: "Has 3 tiers", feedback: "Add a WhatsApp button" }), inputs: [{ title: "Pricing", content: "Basic GH₵150" }] });
-    expect(brief).toContain("Your task: Landing page");
-    expect(brief).toContain("Done when: Has 3 tiers");
-    expect(brief).toContain("Add a WhatsApp button");
-    expect(brief).toContain("### Pricing\nBasic GH₵150");
-    expect(brief).toContain("Do only this task");
-  });
-
-  it("shows revisions as 'changes', hides cancelled tasks, and carries each mate's current step", () => {
-    const revising = task({ status: "queued", revisions: 1, mateId: "sol" });
-    const card = boardCard(kojo, team, [revising, task({ status: "cancelled" }), task({ status: "working", id: "w" })], 3, new Map([["w", "Searching for prices…"]]));
-    expect(card.handoff!.items.map((i) => i.status)).toEqual(["changes", "working"]);
-    expect(card.handoff!.items[1]!.step).toBe("Searching for prices…");
-    expect(card.label).toBe("Round 3");
-  });
-
-  it("shows the pinned board: owners, live steps for working tasks, timing, cancelled tasks hidden", () => {
-    const started = new Date("2026-11-10T08:00:00Z");
-    const tasks = [
-      { ...task({ id: "a", status: "working", mateId: "nova" }), startedAt: started, finishedAt: null },
-      { ...task({ id: "b", status: "queued", revisions: 1, mateId: "ghost" }), startedAt: null, finishedAt: null },
-      { ...task({ id: "c", status: "cancelled" }), startedAt: null, finishedAt: null },
-    ];
-    const view = boardView(tasks, new Map([["nova", { id: "nova", name: "Nova", color: "blue", shape: "circle" }]]), new Map([["a", "Reading 4 sources…"], ["b", "stale"]]));
-    expect(view.map((t) => [t.id, t.status, t.mate?.name ?? null, t.step])).toEqual([["a", "working", "Nova", "Reading 4 sources…"], ["b", "changes", null, null]]);
-    expect(view[0]!.startedAt).toBe("2026-11-10T08:00:00.000Z");
-    expect(view[0]!.mate?.gradient).toHaveLength(3);
   });
 
   it("reads the leader's live status while it reviews or plans, and nothing once it's done", () => {

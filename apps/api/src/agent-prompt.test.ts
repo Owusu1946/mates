@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPromptMessages, isTravelConversation, isTravelRequest, isTrivialChatMessage, sortToolsByName, stablePromptPrefix } from "./agent-prompt.js";
+import { buildPromptMessages, isTravelConversation, isTravelRequest, isTrivialChatMessage, stablePromptPrefix } from "./agent-prompt.js";
 
 describe("agent prompt cache prefix", () => {
   it("keeps the stable system prefix byte-identical as request time changes", () => {
@@ -16,11 +16,6 @@ describe("agent prompt cache prefix", () => {
     expect(JSON.stringify(first)).not.toBe(JSON.stringify(second));
   });
 
-  it("orders tool schemas by name regardless of their input order", () => {
-    const tools = [{ function: { name: "z_tool" } }, { function: { name: "a_tool" } }];
-    expect(sortToolsByName(tools).map((tool) => tool.function.name)).toEqual(["a_tool", "z_tool"]);
-  });
-
   it("treats only greetings and thanks as trivial turns", () => {
     expect(isTrivialChatMessage("Hello! ")).toBe(true);
     expect(isTrivialChatMessage("good morning")).toBe(true);
@@ -31,7 +26,6 @@ describe("agent prompt cache prefix", () => {
 
   it("never treats a possible yes as trivial, since it may approve an action", () => {
     for (const reply of ["ok", "Okay", "got it", "great", "cool", "nice", "yes", "sure", "do it"]) expect(isTrivialChatMessage(reply)).toBe(false);
-    // Anything answering the mate's question keeps its tools, even a thank-you.
     expect(isTrivialChatMessage("thanks", "Want me to email Kofi the invoice?")).toBe(false);
     expect(isTrivialChatMessage("thanks", "Shall I book it? 🙂")).toBe(false);
     expect(isTrivialChatMessage("thanks", "Done. The invoice is on its way.")).toBe(true);

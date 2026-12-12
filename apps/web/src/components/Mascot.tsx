@@ -15,14 +15,6 @@ import { SHAPES, type ShapeName } from "../shapes";
 
 type Props = { size: number; state?: PolygonState; gradient?: [string, string, string]; shape?: ShapeName; className?: string };
 
-/**
- * The app's own mascot, the same engine the phone runs. Cheap enough to put many on a page:
- *  - the server renders the engine's opening frame, so the face is there before any script;
- *    after hydrating, the live mascot takes over from that exact frame;
- *  - use with `client:visible`, so mascots in hidden or far-off places never load early;
- *  - it pauses whenever it is off screen, so only the mascots you can see are animating.
- * `shape` picks the silhouette; the hexagon is the default and the brand's own.
- */
 export default function Mascot({ size, state = "happy", gradient = DEFAULT_GRADIENT, shape = "hexagon", className }: Props) {
   const box = useRef<HTMLSpanElement>(null);
   const [live, setLive] = useState(false);
@@ -57,7 +49,6 @@ export default function Mascot({ size, state = "happy", gradient = DEFAULT_GRADI
   );
 }
 
-/** The engine's first frame (expression 0), drawn without the engine. */
 function OpeningFrame({ size, gradient, shape }: { size: number; gradient: [string, string, string]; shape: PolygonShape }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, "");
   const rings = EXPRESSIONS[0]!;
@@ -71,7 +62,6 @@ function OpeningFrame({ size, gradient, shape }: { size: number; gradient: [stri
           <stop offset="55%" stopColor={gradient[1]} />
           <stop offset="100%" stopColor={gradient[2]} />
         </linearGradient>
-        {/* The face stays inside the silhouette, as in the engine. */}
         <clipPath id={`${id}c`} transform={shape.fit || undefined}>
           <path d={body} />
         </clipPath>

@@ -8,17 +8,9 @@ import { pages, pageState, pageVersions } from "./db/schema.js";
 import { mateOf, newSlug, ownedPage, pageCard, saveVersion, type PageRow } from "./pages.js";
 import { redactSecrets } from "./redact.js";
 
-/**
- * Live app pages: the mate writes a page of its own (HTML, CSS and JS) in the chat, and it shows
- * inline, sized to itself, talking to the app through a small bridge (packages/pages app/). It
- * lives in the same pages table as block pages, so versions, undo and sharing work the same. The
- * page itself never runs on our origin: each version is served at its own address, signed for the
- * one person and day, with a sandbox policy as a header (`appDocument`).
- */
 
 export const pageAppsEnabled = () => process.env.PAGE_APPS_ENABLED === "true";
 
-// ── Tools ─────────────────────────────────────────────────────────────────────────────────
 
 const showHtmlParameters = {
   type: "object",
@@ -77,10 +69,10 @@ export const readHtmlTool = {
   },
 } as const;
 
-/** The live page tools, still offered once results are shown so a page built from them lands in the same reply. */
 export const PAGE_APP_TOOLS: ReadonlySet<string> = new Set(["cooper_show_html", "cooper_update_html", "cooper_read_html", "cooper_save_page_data"]);
 
 export const pageAppInstructions = `Live pages: when the user wants something to use rather than read (a calculator, converter, quiz, game, form, planner with inputs, interactive chart, small tool), write it yourself with cooper_show_html; it shows in the chat at once. Documents to read or share (a trip plan, guide, comparison) stay cooper_create_page. If the user says which, do that.
+Do not use cooper_show_html to restate email, Drive or other lookup results that cooper_show_results already shows in the same reply. Put links and records in cooper_show_results; keep prose short. For next-step ideas, use cooper_show_results follow-ups (short labels), not a vertical stack of m-btn-lg buttons or a multi-section catalog page.
 Write one self-contained HTML file: CSS and JS inline; libraries only from cdnjs.cloudflare.com, cdn.jsdelivr.net or unpkg.com with an exact version; fonts only from Google Fonts. Nothing else loads: no other images (draw with CSS or SVG, or data: URLs), no calls to other sites, no forms posting anywhere.
 Design with the Mates UI kit, already in every page; don't restyle what it gives. It's iOS-standard: system font (SF), Dynamic Type, light and dark, tinted with your colour.
 - Structure: <main class="m-screen"> (m-wide for dashboards); <header class="m-nav"><h1 class="m-large-title">…</h1><p>subtitle</p></header>; <section class="m-section"><h2 class="m-section-header">…</h2><ul class="m-list"><li class="m-row"><svg class="m-icon">…</svg><span class="m-row-main">Label<small>detail</small></span><span class="m-row-value">value</span></li></ul><p class="m-section-footer">…</p></section>. Rows can be <button class="m-row">.
@@ -95,12 +87,9 @@ In the page: window.mates.send(text) says something in this chat as the user; wi
 To change a page, read it with cooper_read_html, then cooper_update_html with edits (each find copied exactly, once); send the whole html only to rewrite it. Never paste the page's code into your reply; say in a sentence what it does.
 Never say you're making, building or adding a page unless you call cooper_show_html or cooper_update_html in that same reply. When a page needs the user's data (their email, calendar, a sheet), gather it and build the page in one reply: look it up, then call cooper_show_html with it, without stopping in between to say what you'll do.`;
 
-// ── Showing and changing ─────────────────────────────────────────────────────────────────
 
-/** A saved page, and what in it reads as default design (packages/pages app/lint.ts), for the mate to fix. */
 type Shown = { pageId: string; card: ReturnType<typeof pageCard>; designWarnings: string[] } | { error: string };
 
-/** A new app page from the mate's tool call: saved as version 1 and shown at once. */
 export async function showApp(userId: string, chatId: string | null, mateId: string | null, raw: unknown): Promise<Shown> {
   const parsed = parseShowHtml(raw);
   if (!parsed.ok) return { error: parsed.error };
@@ -128,7 +117,6 @@ export async function showApp(userId: string, chatId: string | null, mateId: str
   return { pageId: row!.id, card: pageCard(row!), designWarnings: appStyleWarnings(clean) };
 }
 
-/** The latest app page in this chat, for a change asked for without naming it. */
 async function appInChat(userId: string, chatId: string | null, pageId: string) {
   const row = await ownedPage(userId, pageId);
   if (row?.format === "app") return row;
@@ -137,7 +125,6 @@ async function appInChat(userId: string, chatId: string | null, pageId: string) 
   return latest ?? null;
 }
 
-/** A change from the mate: edits applied exactly, or a new page; either way a new version. */
 export async function updateApp(userId: string, chatId: string | null, raw: unknown): Promise<Shown> {
   const parsed = parseUpdateHtml(raw);
   if (!parsed.ok) return { error: parsed.error };
@@ -176,7 +163,6 @@ export async function readApp(userId: string, chatId: string | null, raw: unknow
   return row?.html ? { pageId: row.id, title: row.title, version: row.version, html: row.html } : { error: "I can't find that live page." };
 }
 
-/** The latest app in a chat, and what it last told the mate it shows, for the next turn. */
 export async function appContext(userId: string, chatId: string | null) {
   if (!chatId || !pageAppsEnabled()) return null;
   const [row] = await getDb()
@@ -189,16 +175,11 @@ export async function appContext(userId: string, chatId: string | null) {
   return `The latest live page in this chat (id ${row.id}, "${row.title}", version ${row.version}).${row.context ? `\nWhat it shows now, as it told you:\n${row.context}` : ""}`;
 }
 
-// ── Serving ───────────────────────────────────────────────────────────────────────────────
 
 const DAY = 24 * 60 * 60_000;
 const docKey = () => createHmac("sha256", process.env.PAGE_DOC_SECRET ?? process.env.CLERK_SECRET_KEY ?? "").update("mates-page-doc").digest();
 const sign = (payload: string) => createHmac("sha256", docKey()).update(payload).digest("base64url");
 
-/**
- * A version's address for one person: good until the end of tomorrow (UTC), and the same all day,
- * so the browser's cache of the version is used every time it's opened that day.
- */
 export function signedDocPath(pageId: string, version: number, userId: string, now = Date.now()) {
   const until = (Math.floor(now / DAY) + 2) * DAY;
   const user = createHmac("sha256", docKey()).update(userId).digest("base64url").slice(0, 16);
@@ -206,7 +187,6 @@ export function signedDocPath(pageId: string, version: number, userId: string, n
   return `/v1/pages/${pageId}/v/${version}/doc?t=${token}`;
 }
 
-/** Whether a token opens this version; the person is only checked to be the one it was made for. */
 export function docTokenValid(pageId: string, version: number, token: string, now = Date.now()) {
   const [until, user, mac] = token.split(".");
   if (!until || !user || !mac || !/^\d{10,16}$/.test(until) || Number(until) < now) return false;
@@ -215,10 +195,8 @@ export function docTokenValid(pageId: string, version: number, token: string, no
   return expected.length === given.length && timingSafeEqual(expected, given);
 }
 
-/** Where the app's frame may sit: the desktop app, its dev server, and the shared-page site. */
 const frameAncestors = () => (process.env.PAGE_FRAME_ANCESTORS ?? "mates: http://localhost:* https://pages.askorin.app").split(/\s+/).filter(Boolean);
 
-/** A version's document, with the theme and bridge, behind the sandbox policy; null when there's no such version. */
 export async function appDocument(pageId: string, version: number) {
   const [row] = await getDb()
     .select({ html: pageVersions.html, mateId: pages.mateId })
@@ -231,12 +209,10 @@ export async function appDocument(pageId: string, version: number) {
   return { html, headers: appDocumentHeaders({ frameAncestors: frameAncestors(), cache: "immutable" }) };
 }
 
-/** What the app's viewer needs: the current version's signed address and how it starts. */
 export function appView(row: PageRow, userId: string) {
   return { pageId: row.id, version: row.version, title: row.title, height: row.height, uses: row.uses ?? { uses: [], apps: [] }, doc: signedDocPath(row.id, row.version, userId) };
 }
 
-// ── State and context ─────────────────────────────────────────────────────────────────────
 
 const STATE_PAGE_BYTES = 1024 * 1024;
 
@@ -257,7 +233,6 @@ export async function stateKeys(userId: string, pageId: string) {
   return { keys: rows.map((row) => row.key) };
 }
 
-/** Saves a key (no value removes it), keeping the page within 1 MB of state. */
 export async function setState(userId: string, pageId: string, key: string, value: unknown): Promise<{ ok: true } | { error: string; status: 404 | 413 }> {
   const page = await ownedApp(userId, pageId);
   if (!page || !page.uses?.uses.includes("state")) return { error: "This page doesn’t save state.", status: 404 };
@@ -278,7 +253,6 @@ export async function setState(userId: string, pageId: string, key: string, valu
   return { ok: true };
 }
 
-/** What the page says it shows, kept for the mate's next turn in this chat. */
 export async function setContext(userId: string, pageId: string, text: string) {
   const page = await ownedApp(userId, pageId);
   if (!page) return false;

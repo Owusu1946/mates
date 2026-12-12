@@ -9,7 +9,6 @@ import { GroupForm } from "../../src/mates/group-form";
 import { MateForm } from "../../src/mates/mate-form";
 import { useTheme } from "../../src/theme/provider";
 
-/** Presented as the native page sheet: create a mate or a group, then open its conversation. */
 export default function NewMateScreen() {
   const { colors, isDark } = useTheme();
   const insets = useSafeAreaInsets();

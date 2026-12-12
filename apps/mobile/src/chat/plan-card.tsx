@@ -15,12 +15,6 @@ import { ShimmerText } from "./shimmer-text";
 const GREEN = "#30A46C";
 type Undone = Record<string, "busy" | "done" | "failed">;
 
-/**
- * What a mate is about to do (one approval for the whole plan) or has done, without a box: a
- * summary line, then one compact row per action with its app's logo and quiet Open and Undo links.
- * Repeated finished actions fold into one row. Unticked actions are skipped; the server runs the
- * stored plan, so only the chosen ids travel back, never the actions themselves.
- */
 export function PlanCard({ state }: { state: WorkflowCard }) {
   const aui = useAui();
   const running = useAuiState((s) => s.thread.isRunning);
@@ -72,7 +66,6 @@ export function PlanCard({ state }: { state: WorkflowCard }) {
 
   return (
     <Animated.View style={{ marginVertical: 4, gap: 8 }}>
-      {/* The summary line: what's proposed, happening, or done. Finished, it folds the rows away. */}
       <Pressable
         accessibilityRole={finished ? "button" : "header"}
         accessibilityState={finished ? { expanded: open } : undefined}
@@ -113,7 +106,7 @@ export function PlanCard({ state }: { state: WorkflowCard }) {
   );
 }
 
-/** Existing receipt rows retain their grouping; each completed action exposes its own supported controls. */
+
 export function ActionRow({ row, reviewing, selected, onToggle, undone, onUndo, zone }: { row: Row; reviewing: boolean; selected: Set<string>; onToggle: (id: string) => void; undone: Undone; onUndo: (action: Action) => void; zone: string }) {
   const { colors } = useTheme();
   const [open, setOpen] = useState(false);
@@ -195,7 +188,6 @@ export function Pill({ label, strong, disabled, onPress }: { label: string; stro
   );
 }
 
-/** Points right when folded, down when open. */
 function Chevron({ open }: { open: boolean }) {
   const { colors } = useTheme();
   const reducedMotion = useReducedMotion();

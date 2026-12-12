@@ -2,9 +2,7 @@
 import Menu01Icon from "@hugeicons/core-free-icons/Menu01Icon";
 import SVG from "@mhaadi/svg/astro";
 import { iconSource } from "@muse-clone/client-core/svg";
-// The phone menu: a button in the header and a full-screen sheet with the page's sections. Plain
 // HTML and a small script (no framework), written for Safari 14+. The sheet is moved under <body>
-// on load, because the sticky header's backdrop-filter would trap a fixed panel inside it.
 import Logo from "./Logo.astro";
 
 interface Props {
@@ -42,8 +40,6 @@ const { items } = Astro.props;
 </div>
 
 <script>
-  // Open, close, Escape, a focus trap, and a scroll lock. Closes by itself if the window grows
-  // past the phone layout. ES2019-safe for older iPhones.
   const sheet = document.getElementById("mobile-menu");
   const opener = document.querySelector<HTMLButtonElement>("[data-menu-open]");
   if (sheet && opener) {
@@ -58,7 +54,6 @@ const { items } = Astro.props;
       if (isOpen) return;
       isOpen = true;
       sheet.hidden = false;
-      // Next frame, so the entrance transition runs from the hidden state.
       window.requestAnimationFrame(() => { if (isOpen) sheet.classList.add("open"); });
       opener.setAttribute("aria-expanded", "true");
       previousOverflow = document.documentElement.style.overflow;
@@ -77,7 +72,6 @@ const { items } = Astro.props;
 
     opener.addEventListener("click", open);
     sheet.querySelector("[data-menu-close]")?.addEventListener("click", () => close());
-    // A link closes the sheet, then the browser scrolls to its section (or the waitlist opens).
     sheet.querySelectorAll("[data-menu-link]").forEach((link) => link.addEventListener("click", () => close(false)));
     document.addEventListener("keydown", (event) => {
       if (!isOpen) return;
@@ -136,7 +130,6 @@ const { items } = Astro.props;
     }
   }
 
-  /* The sheet: moved under <body> by the script, so these are global. */
   :global(.menu-sheet) {
     position: fixed;
     top: 0;
@@ -224,7 +217,6 @@ const { items } = Astro.props;
     outline-offset: -2px;
     border-radius: 8px;
   }
-  /* Each link settles in a beat after the one above. */
   :global(.menu-sheet.open .menu-links a),
   :global(.menu-sheet.open .menu-foot) {
     -webkit-animation: menu-in 0.35s ease both;

@@ -1,7 +1,6 @@
 import { useEffect, useReducer, useState } from "react";
 import type { ReadError } from "../auth/clerkErrors.logic.ts";
 import { useEmailSignIn, useEmailSignUp, usePasswordMinLength, useSocialSignIn, type AuthStep } from "../auth/useAuthSteps.ts";
-import type { SampleProfile } from "../data/sampleCrew.ts";
 import { useStableCallback } from "../hooks/useStableCallback.ts";
 import { AboutScreen } from "./AboutScreen.tsx";
 import { BrowserScreen } from "./BrowserScreen.tsx";
@@ -17,15 +16,9 @@ import { StepIndicator } from "./StepIndicator.tsx";
 import { messageOf, useSetupApi } from "./useSetupApi.ts";
 import { cn } from "../lib/utils.ts";
 
-/** What setup made, for the crew the app opens with. */
-export type OnboardingResult = { leader: Leader; myName: string; profile: SampleProfile; codes: boolean };
 
-/**
- * Getting in, and setting up. Signed out it starts at the choice of signing in or creating an
- * account, and ends when Clerk's session turns active (the app then takes over). A new account
- * comes back with start="leader": the lead mate, about you and memories, each saved to the API,
- * then onFinish.
- */
+export type OnboardingResult = { leader: Leader; myName: string; codes: boolean };
+
 export function Onboarding({ start = "choose", onFinish }: { start?: Screen; onFinish?: (result: OnboardingResult) => void }) {
   const [flow, dispatch] = useReducer(flowReducer, { ...INITIAL_FLOW, screen: start });
   const [leader, setLeader] = useState<Leader | null>(null);
@@ -40,19 +33,13 @@ export function Onboarding({ start = "choose", onFinish }: { start?: Screen; onF
 
   const go = (to: Screen, email?: string, provider?: SocialProvider) => dispatch({ type: "go", to, email, provider });
   const back = () => dispatch({ type: "back" });
-  /**
-   * Acts on where a step left you. Signed in needs nothing here: the session is active, so the app
-   * replaces these screens. Errors go back to the screen that asked.
-   */
   const follow = (step: AuthStep): ReadError | null => {
     if (step.kind === "error") return step.error;
     if (step.kind === "go") dispatch({ type: "go", to: step.to, notice: step.notice });
     return null;
   };
-  // Apple or Google already confirmed the email, so a new account skips the password and code.
   const startSocial = useStableCallback(social);
 
-  // Escape steps back, like a sheet closing; the setup steps after sign-up have nowhere to go back to.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !event.defaultPrevented) dispatch({ type: "back" });
@@ -131,14 +118,13 @@ export function Onboarding({ start = "choose", onFinish }: { start?: Screen; onF
           )
         );
       case "import":
-        return leader && <ImportScreen leader={leader} api={setup} onDone={(memories) => onFinish?.({ leader, myName: about.name, profile: { bio: about.bio, memories }, codes: about.codes })} />;
+        return leader && <ImportScreen leader={leader} api={setup} onDone={() => onFinish?.({ leader, myName: about.name, codes: about.codes })} />;
     }
   }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-6 pt-2 pb-8">
       {step && <StepIndicator index={step.index} />}
-      {/* Keyed by screen, so each one enters fresh and slides in from the side it came from. */}
       <div key={flow.screen} className={cn("my-auto flex w-full justify-center", flow.direction === "back" ? "animate-enter-back" : "animate-enter")}>
         {screen()}
       </div>

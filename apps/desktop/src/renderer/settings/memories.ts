@@ -4,20 +4,12 @@ import { useAuth } from "../auth/account.ts";
 import { apiFetch, read } from "../lib/api.ts";
 import type { Memory } from "./memory.logic.ts";
 
-/**
- * Your memories, from the API, changed the way the phone's Memory screen changes them
- * (GET /v1/memories, PATCH /v1/memories/:id, DELETE /v1/memories/:id, DELETE /v1/memories).
- *
- * The API can't bring a deleted memory back, so forgetting one hides it at once and deletes it on
- * the server only after FORGET_AFTER_MS; undo within that window simply cancels the delete.
- */
 
 export const FORGET_AFTER_MS = 10_000;
 
 type Served = { id: string; text: string; category: string; source: string; mateId: string | null; updatedAt: string };
 type Link = { getToken: () => Promise<string | null>; client: QueryClient; key: readonly unknown[] };
 
-/** Set by useMemories, so the plain functions below can reach the API as the signed-in user. */
 let link: Link | null = null;
 const pending = new Map<string, ReturnType<typeof setTimeout>>();
 const listeners = new Set<() => void>();
@@ -34,14 +26,13 @@ async function call(path: string, init?: RequestInit) {
   return read(await apiFetch(link.getToken, path, init), "Couldn’t save that. Try again.");
 }
 
-/** Changes the cached list at once, then saves; a failed save puts the server's version back. */
 function change(update: (list: Memory[]) => Memory[], save: () => Promise<unknown>) {
   const current = link;
   if (!current) return;
   current.client.setQueryData<Memory[]>(current.key, (list) => update(list ?? []));
   void save()
     .catch((error) => console.warn("memory_save_failed", error instanceof Error ? error.message : error))
-    .finally(() => void current.client.invalidateQueries({ queryKey: current.key }));
+    .finally(() => void Promise.all([current.client.invalidateQueries({ queryKey: current.key }), current.client.invalidateQueries({ queryKey: ["personal-memory", current.key[1]] })]));
 }
 
 const json = (body: unknown): RequestInit => ({ method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -49,7 +40,6 @@ const json = (body: unknown): RequestInit => ({ method: "PATCH", headers: { "con
 export const editMemory = (id: string, text: string) =>
   change((list) => list.map((memory) => (memory.id === id ? { ...memory, text, updatedAt: Date.now() } : memory)), () => call(`/v1/memories/${encodeURIComponent(id)}`, json({ text })));
 
-/** Moves a mate's own note into the memories all your mates share. */
 export const shareMemory = (id: string) =>
   change((list) => list.map((memory) => (memory.id === id ? { ...memory, mateId: null } : memory)), () => call(`/v1/memories/${encodeURIComponent(id)}`, json({ mateId: null })));
 
@@ -63,7 +53,6 @@ export function forgetMemory(id: string) {
   changed();
 }
 
-/** Undo: cancels a forget that hasn't reached the server yet. */
 export function restoreMemory(memory: Memory) {
   clearTimeout(pending.get(memory.id));
   pending.delete(memory.id);
@@ -77,6 +66,11 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener);
 };
 
+export function usePendingMemoryIds() {
+  useSyncExternalStore(subscribe, () => hiddenVersion);
+  return new Set(pending.keys());
+}
+
 export function useMemories(): Memory[] {
   const { userId, getToken } = useAuth();
   const client = useQueryClient();
@@ -88,6 +82,6 @@ export function useMemories(): Memory[] {
     queryFn: async ({ signal }) => (await read<{ memories: Served[] }>(await apiFetch(() => getToken(), "/v1/memories", { signal }), "Couldn’t load your memories.")).memories.map(toMemory),
     refetchInterval: 60_000,
   });
-  useSyncExternalStore(subscribe, () => hiddenVersion);
-  return (query.data ?? []).filter((memory) => !pending.has(memory.id));
+  const hidden = usePendingMemoryIds();
+  return (query.data ?? []).filter((memory) => !hidden.has(memory.id));
 }

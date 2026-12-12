@@ -40,10 +40,6 @@ export async function cancelReminder(userId: string, id: string) {
   return rows.length > 0;
 }
 
-/**
- * Run by the minute dispatcher. Each due reminder is claimed atomically before sending, so a
- * second dispatcher can never deliver it twice; a reminder over an hour late is not sent at all.
- */
 export async function deliverReminders() {
   const now = new Date();
   const claimed = await getDb()

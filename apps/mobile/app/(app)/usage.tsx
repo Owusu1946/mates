@@ -10,10 +10,8 @@ import { useTheme } from "../../src/theme/provider";
 import { resetIn, resetTime, useUsage, type UsageWindow } from "../../src/usage/use-usage";
 
 const font = { regular: "DMSans_400Regular", medium: "DMSans_500Medium", semibold: "DMSans_600SemiBold" };
-/** From here a bar turns to the warning colour. */
 const HIGH_PCT = 90;
 
-/** Your plan, and how much of each allowance is used and when it refills. */
 export default function UsageScreen() {
   const { colors } = useTheme();
   const query = useUsage();
@@ -21,7 +19,6 @@ export default function UsageScreen() {
   const trialEnd = formatTrialEnd(trial.expirationDate);
   const pull = usePullToRefresh(() => query.refetch());
   const usage = query.data;
-  // Keep the relative reset time current while the screen is open.
   const [, tick] = useState(0);
   useEffect(() => {
     const timer = setInterval(() => tick((n) => n + 1), 30_000);
@@ -144,7 +141,6 @@ function WindowCard({ title, window, blocked }: { title: string; window: UsageWi
           {blocked ? "Limit reached" : `${window.usedPct}% used`}
         </Text>
       </View>
-      {/* The track is the fill's own colour, faint, so the bar reads as one piece. */}
       <View style={{ height: 6, borderRadius: 3, overflow: "hidden", backgroundColor: `${fill}24` }}>
         <View style={{ width: `${Math.min(100, Math.max(window.usedPct, window.usedPct > 0 ? 2 : 0))}%`, height: "100%", borderRadius: 4, backgroundColor: fill }} />
       </View>

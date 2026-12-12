@@ -8,17 +8,8 @@ import { nextMode, OPEN_WIDTH, parseNotch, shapeSize, type NotchEvent, type Notc
 
 const notch = parseNotch(window.location.search);
 
-/** A hover has to settle this long before the notch peeks, so passing the pointer over it doesn't. */
 const PEEK_DELAY_MS = 90;
 
-/**
- * Mates in the MacBook notch. At rest, the camera housing has an ear each side: your lead mate on
- * the left, a dot on the right when a mate is working on what you asked (blue) or has replied and
- * you haven't looked (amber). Signed out, it says so and opens to a way in. Hover and it
- * widens to say who. Click it, or press Alt+Space, and it grows down into the summon bar; Escape
- * or clicking elsewhere tucks it back in. The shape is one black element whose size animates; the
- * window never resizes, and only the shape takes the pointer.
- */
 export function Notch({ signedIn }: { signedIn: boolean }) {
   const [mode, setMode] = useState<NotchMode>("rest");
   const [session, setSession] = useState(0);
@@ -30,7 +21,6 @@ export function Notch({ signedIn }: { signedIn: boolean }) {
   const send = (event: NotchEvent) => setMode((current) => nextMode(current, event));
   const open = mode === "open";
 
-  // Alt+Space on this screen, and clicking anywhere else (the window loses focus) to close.
   useEffect(() => window.mates.notch.onToggle(() => send("toggle")), []);
   useEffect(() => {
     const close = () => send("close");
@@ -38,7 +28,6 @@ export function Notch({ signedIn }: { signedIn: boolean }) {
     return () => window.removeEventListener("blur", close);
   }, []);
 
-  // Open, it takes the keyboard so you can type; closed, it hands it straight back.
   useEffect(() => {
     if (open) {
       window.mates.notch.focus();
@@ -48,7 +37,6 @@ export function Notch({ signedIn }: { signedIn: boolean }) {
     }
   }, [open]);
 
-  // The panel is measured even while closed, so opening grows straight to the right height.
   useLayoutEffect(() => {
     const element = content.current!;
     const observer = new ResizeObserver(() => setContentHeight(element.offsetHeight));
@@ -121,7 +109,6 @@ export function Notch({ signedIn }: { signedIn: boolean }) {
   );
 }
 
-/** The ears at rest: your lead mate, and what's going on (an ask from here running, a reply you haven't seen). */
 function Ears() {
   const live = useCrew();
   const running = useLiveChats();

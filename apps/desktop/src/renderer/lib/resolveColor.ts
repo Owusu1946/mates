@@ -1,9 +1,3 @@
-/**
- * A theme token as a concrete colour, for code that can't read CSS (the terminal's canvas).
- * Our tokens are oklch and color-mix, so the browser resolves them: the token is painted onto a
- * 1px canvas and read back as rgba.
- */
-
 let probe: HTMLSpanElement | null = null;
 let context: CanvasRenderingContext2D | null = null;
 

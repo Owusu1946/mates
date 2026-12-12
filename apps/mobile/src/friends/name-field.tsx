@@ -6,10 +6,6 @@ import { font } from "../memory/memory-ui";
 import { useTheme } from "../theme/provider";
 import { useMyName, useSetMyName } from "./data";
 
-/**
- * "What should friends call you?": the one name friends and their mates see, and what they say to
- * reach you ("ask Kwame's mate…"). Pre-filled from Apple or Google sign-in when there's one.
- */
 export function NameField({ onSaved, compact }: { onSaved?: (name: string) => void; compact?: boolean }) {
   const { colors } = useTheme();
   const toast = useToast();

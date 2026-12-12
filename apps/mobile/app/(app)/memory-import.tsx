@@ -11,7 +11,6 @@ import { font, SmallButton } from "../../src/memory/memory-ui";
 import { useMates } from "../../src/mates/data";
 import { useTheme } from "../../src/theme/provider";
 
-/** Settings → Memory → Import: the same flow as onboarding's, with memory switched on first. */
 export default function MemoryImportScreen() {
   const { getToken, userId } = useAuth();
   const { colors } = useTheme();

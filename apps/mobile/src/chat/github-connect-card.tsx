@@ -6,14 +6,9 @@ import { GitHubMark, useConnectGitHub } from "../connections/github-card";
 import { haptic } from "../haptics";
 import { useTheme } from "../theme/provider";
 
-/**
- * Shown when a mate was asked to code but can't reach GitHub yet: connect right here, then
- * Continue, which asks the mate to carry on with the request already in the chat.
- */
 export function GitHubConnectCard({ state }: { state: WorkflowCard }) {
   const { colors } = useTheme();
   const aui = useAui();
-  // Back to the chat after GitHub, not to Apps & connections.
   const { github, busy, connect } = useConnectGitHub("/");
   const [continued, setContinued] = useState(false);
   const mate = state.github?.mate ?? "your mate";

@@ -7,9 +7,6 @@ import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
 import Wifi01Icon from "@hugeicons/core-free-icons/Wifi01Icon";
 import SVG from "@mhaadi/svg/astro";
 import { iconSource } from "@muse-clone/client-core/svg";
-// The phone itself: titanium frame, status bar, glass header and composer. Conversations go in
-// the default slot and use the classes below (.me, .mate, .card, .stamp, .event, .note, .in).
-// Styles are global but scoped under .device so pages can reuse the app look without clashing.
 import type { PolygonState } from "@muse-clone/mascot";
 import type { ShapeName } from "../shapes";
 import Mascot from "./Mascot";
@@ -19,12 +16,8 @@ export type Face = { gradient: [string, string, string]; state?: PolygonState; s
 interface Props {
   title?: string;
   faces?: Face[];
-  /** "stack": faces above the title, like a group. "pill": one face beside it in a glass pill. */
   header?: "stack" | "pill";
-  /** "full": the slot owns the whole screen under the status bar (no chat header or composer),
-   * and the phone is reachable by keyboard and screen readers, for screens people can use. */
   screen?: "chat" | "full";
-  /** Screen colour behind the status bar, for full screens with their own background. */
   background?: string;
 }
 
@@ -101,7 +94,6 @@ const full = screen === "full";
 <style is:global>
 
   .device {
-    /* The screen speaks the page palette, so phone and page read as one. */
     --ink: var(--text);
     --sub: var(--muted);
     --mute: var(--muted);
@@ -111,7 +103,6 @@ const full = screen === "full";
     height: 760px;
     padding: 4px;
     border-radius: 64px;
-    /* Titanium band: light catches the top-left edge. */
     background: linear-gradient(145deg, #d6d6d8 0%, #8a8a8f 18%, #3d3d40 50%, #8a8a8f 82%, #c9c9cc 100%);
     box-shadow:
       0 50px 100px -30px rgba(15, 23, 42, 0.45),
@@ -146,7 +137,6 @@ const full = screen === "full";
     display: flex;
     flex-direction: column;
   }
-  /* A full screen: the slot takes everything between the status bar and the home bar. */
   .device .fill {
     position: relative;
     flex: 1;
@@ -212,7 +202,6 @@ const full = screen === "full";
     background: rgba(15, 23, 42, 0.4);
   }
 
-  /* Liquid Glass stand-in: frosted fill, hairline rim, soft lift. */
   .device .glass {
     background: rgba(255, 255, 255, 0.72);
     -webkit-backdrop-filter: blur(18px) saturate(180%);
@@ -437,7 +426,6 @@ const full = screen === "full";
     transform: translateX(-50%);
   }
 
-  /* Messages arrive in order, then the work keeps ticking. */
   .device .in {
     opacity: 0;
     animation: arrive 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) var(--d) forwards;

@@ -477,6 +477,97 @@
       "when": 1796466642887,
       "tag": "0067_pc_device_secret",
       "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "7",
+      "when": 1796694752251,
+      "tag": "0068_code_run_items",
+      "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1796785873695,
+      "tag": "0069_code_projects",
+      "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "7",
+      "when": 1796787808645,
+      "tag": "0070_code_previews",
+      "breakpoints": true
+    },
+    {
+      "idx": 71,
+      "version": "7",
+      "when": 1796789557129,
+      "tag": "0071_code_on_device",
+      "breakpoints": true
+    },
+    {
+      "idx": 72,
+      "version": "7",
+      "when": 1796791617389,
+      "tag": "0072_code_folders",
+      "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1796849337771,
+      "tag": "0073_code_permission_mode",
+      "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1796885872743,
+      "tag": "0074_code_run_undo",
+      "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1796905534426,
+      "tag": "0075_code_run_activities",
+      "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1796950258039,
+      "tag": "0076_code_project_snapshots",
+      "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1796954206589,
+      "tag": "0077_code_sites",
+      "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1796956311528,
+      "tag": "0078_code_site_publish_chat",
+      "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1797004962432,
+      "tag": "0079_message_reactions",
+      "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1797005461351,
+      "tag": "0080_single_participant_reaction",
+      "breakpoints": true
     }
   ]
 }

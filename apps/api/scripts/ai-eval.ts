@@ -1,4 +1,3 @@
-/** Offline only. Never imports server initialization or invokes an inference API. */
 import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -17,7 +16,7 @@ const prompts = [
 function literal(source: string, name: string) {
   const match = new RegExp("const " + name + " = `((?:\\\\.|[^`])*)`;").exec(source);
   if (!match) throw new Error(`Cannot locate static prompt literal: ${name}`);
-  return match[1]!; // Source characters, not decoded request text or tokens.
+  return match[1]!;
 }
 function fingerprint(source: string) {
   return { sourceLiteralChars: source.length, sha256: createHash("sha256").update(source).digest("hex") };
@@ -27,7 +26,7 @@ function baselinePrompt(revision: string, locations: string[][]) {
     try {
       const source = execFileSync("git", ["show", `${revision}:apps/api/src/${path}`], { cwd: apiRoot, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
       return fingerprint(literal(source, name!));
-    } catch { /* A prompt may have moved between the compared revisions. */ }
+    } catch {   }
   }
   throw new Error("Cannot locate baseline prompt in known source locations");
 }

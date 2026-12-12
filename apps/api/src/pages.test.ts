@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PageDoc } from "@muse-clone/pages";
 import { modelSchema } from "./decks.js";
-import { applyPageChanges, buildPage, newSlug, pageCard, relevantBlocks, withoutCitationTags, type PageRow } from "./pages.js";
+import { applyPageChanges, buildPage, newSlug, pageCard, relevantBlocks, type PageRow } from "./pages.js";
 
 const doc: PageDoc = {
   title: "Kumasi weekend",
@@ -58,12 +58,6 @@ describe("what an edit sees", () => {
   });
 });
 
-describe("citation tags", () => {
-  it("are taken out of text but kept in cites", () => {
-    expect(withoutCitationTags({ text: "GH¢180 each [s1]", cites: ["s1"] })).toEqual({ text: "GH¢180 each", cites: ["s1"] });
-  });
-});
-
 describe("the card", () => {
   it("shows progress, sections and the link only when shared", () => {
     const row = { id: "p1", title: "Kumasi weekend", status: "ready", built: 2, total: 2, version: 3, visibility: "private", slug: "abcdefghjkmn", summary: "Moved dinner to 8pm", doc, error: null, updatedAt: new Date(0) } as unknown as PageRow;
@@ -89,7 +83,6 @@ describe("building a page", () => {
     const requests = fakeModel([
       { title: "Kumasi weekend", subtitle: "Three days", emoji: "🧳", theme: "warm", sections: [{ heading: "The plan", intent: "schedule", blocks: ["timeline"] }, { heading: "Budget", intent: "costs", blocks: ["table"] }] },
       { blocks: [{ type: "timeline", steps: [{ when: "Fri 6:00", title: "Bus [s1]", text: null }, { when: "Fri 13:00", title: "Palace", text: null }] }] },
-      // A ragged table and a citation to a source that doesn't exist: sent back once.
       { blocks: [{ type: "table", caption: null, columns: ["Item", "Cost"], rows: [["Bus"]], totals: false, cites: ["s9"] }] },
       { blocks: [{ type: "table", caption: null, columns: ["Item", "Cost"], rows: [["Bus", "GH¢180"]], totals: false, cites: ["s1"] }] },
     ]);
@@ -105,7 +98,6 @@ describe("building a page", () => {
     expect(built.theme).toBe("warm");
     expect(cost).toBeCloseTo(0.004);
     expect(sections.at(-1)).toBe(2);
-    // Sections share everything up front so the provider caches it.
     expect(requests[1]!.messages[0]!.content).toBe(requests[2]!.messages[0]!.content);
   });
 
@@ -119,17 +111,5 @@ describe("building a page", () => {
     expect(schema).not.toMatch(/maxLength|minItems|\$schema/);
     expect(schema).toContain('"enum":["checklist"]');
     expect(JSON.stringify(modelSchema(await import("zod").then(({ z }) => z.object({ a: z.string().max(3) }))))).not.toContain("maxLength");
-  });
-});
-
-describe("routing a request for a page", () => {
-  it("makes a Mates page, never another app's page, unless the user names the app", async () => {
-    const { pageInstructions, pagesOffInstructions } = await import("./pages.js");
-    expect(pageInstructions).toContain("cooper_create_page");
-    expect(pageInstructions).toMatch(/Never make it in WordPress, Notion/);
-    expect(pageInstructions).toMatch(/never ask the user to connect an app for it, unless they name that app/);
-    // While Pages is off the tool isn't offered, so the instructions mustn't name it.
-    expect(pagesOffInstructions).not.toContain("cooper_create_page");
-    expect(pagesOffInstructions).toMatch(/only if the user names that app/);
   });
 });

@@ -43,7 +43,6 @@ export function nextOccurrence(spec: RoutineSpec, after = new Date()): Date | nu
 }
 
 export const scheduleInstructions = `For requests to do work later or on a repeat, call cooper_schedule_draft. Ask a short question only when the time or the task is genuinely missing. The user asking is the decision: the routine is active as soon as you call the tool, so never ask them to confirm it, and tell them when it next runs. Write the prompt as the task to do each time, keeping every action the user asked for (who to email, what to draft or send). It runs in this chat, as you, and the user is notified. The user's timezone is given below; use it unless they name another. Support once, daily and weekly. Weekdays are ISO Monday=1 through Sunday=7. onceAt must include a UTC offset. Anything conditional ("tell me when", "if the price drops", "as soon as") is a watch, not a routine: use cooper_watch instead. Never turn an ordinary question into a routine.`;
-/** The phone's timezone when known; Accra is only the fallback for older clients. */
 export function scheduleContext(timezone?: string) {
   const zone = timezone && IANAZone.isValidZone(timezone) ? timezone : "Africa/Accra";
   const now = DateTime.now().startOf("minute");
@@ -52,7 +51,6 @@ export function scheduleContext(timezone?: string) {
 }
 export const scheduleTool = { type: "function" as const, function: { name: "cooper_schedule_draft", description: "Schedule work for later or on a repeat. It is active at once and runs in this chat; the user can pause or cancel it from the card.", parameters: z.toJSONSchema(routineSpecSchema) } };
 
-/** A routine as the user asked for it in chat: active at once, keeping their own words as its scope. */
 export async function scheduleRoutine(userId: string, spec: RoutineSpec, chatId: string | undefined, request: string) {
   if (!workerConfigured()) throw new Error("Scheduled work isn't available right now.");
   if (chatId && !(await createChatStore().get(userId, chatId))) throw new Error("Chat not found");
@@ -63,11 +61,6 @@ export async function scheduleRoutine(userId: string, spec: RoutineSpec, chatId:
   return routine!;
 }
 
-/**
- * Where a routine's runs go: the mate or group chat it was set up in, so that mate does the
- * work under its own name and look. Anything else (older chats, a deleted chat) goes to the
- * lead mate's chat.
- */
 export async function routineChat(userId: string, chatId: string | null): Promise<string> {
   if (chatId) {
     const [chat] = await getDb().select({ kind: chats.kind }).from(chats).where(and(eq(chats.id, chatId), eq(chats.clerkUserId, userId)));
@@ -76,7 +69,6 @@ export async function routineChat(userId: string, chatId: string | null): Promis
   return mateChatId((await ensureDefaultMate(userId)).id);
 }
 
-/** The run's user turn: shown in the app as a small "scheduled" marker rather than a message. */
 export function routineMessage(id: string, routine: { id: string; title: string }, prompt: string, createdAt: Date) {
   return { id, role: "user", createdAt: createdAt.toISOString(), content: [{ type: "text", text: prompt }], metadata: { custom: { routine: { id: routine.id, title: routine.title } } } };
 }
@@ -107,7 +99,6 @@ export async function changeRoutine(userId: string, id: string, action: "confirm
 export async function editRoutine(userId: string, id: string, spec: RoutineSpec, version: number) {
   const nextRunAt = nextOccurrence(spec);
   if (!nextRunAt) throw new Error("Choose a future time");
-  // Editing always returns to draft so changed work needs renewed confirmation.
   return (await getDb().update(routines).set({ spec: spec as unknown as Record<string, unknown>, title: spec.title, status: "draft", version: version + 1, nextRunAt, updatedAt: new Date() }).where(and(eq(routines.id, id), eq(routines.clerkUserId, userId), eq(routines.version, version))).returning())[0] ?? null;
 }
 
@@ -124,7 +115,6 @@ export async function runRoutineNow(userId: string, id: string, requestKey: stri
   const prompt = scheduledPrompt(spec, requestOf(routine));
   const chatId = await routineChat(userId, routine.chatId);
   const parentId = `user_${requestKey}`;
-  // The marker joins the chat after its newest message; submitRun keeps this row as is.
   const [head] = await getDb().select({ id: chatMessages.id }).from(chatMessages).where(eq(chatMessages.chatId, chatId)).orderBy(desc(chatMessages.createdAt)).limit(1);
   await getDb().insert(chatMessages).values({ chatId, id: parentId, parentId: head?.id ?? null, message: routineMessage(parentId, routine, prompt, new Date()) }).onConflictDoNothing();
   const run = await submitRun(userId, { chatId, parentId, assistantMessageId: `assistant_${requestKey}`, requestKey: `manual_${id}_${requestKey}`, messages: [{ role: "user", content: prompt }] });
@@ -132,13 +122,8 @@ export async function runRoutineNow(userId: string, id: string, requestKey: stri
   return run;
 }
 
-/** The user's own words from when they set the routine up, if it was set up in chat. */
 const requestOf = (routine: { spec: Record<string, unknown> }) => (typeof routine.spec.request === "string" ? routine.spec.request : "");
 
-/**
- * The scheduled run's instructions. The user's request is standing consent for exactly what it
- * describes, so the run doesn't stop to ask; anything beyond it still needs the user.
- */
 export function scheduledPrompt(spec: RoutineSpec, request = "") {
   return [
     `Scheduled task "${spec.title}", which the user set up: ${spec.prompt}`,
@@ -152,10 +137,9 @@ export async function dispatchDueRoutines() {
   const now = new Date();
   const due = await getDb().select().from(routines).where(and(eq(routines.status, "active"), lte(routines.nextRunAt, now))).limit(50);
   for (const routine of due) {
-    // One routine failing (e.g. its chat is mid-run, so it retries next tick) never blocks the rest.
     try {
       const spec = routineSpecSchema.parse(routine.spec);
-      const next = nextOccurrence(spec, now); // Coalesce missed occurrences into one useful run.
+      const next = nextOccurrence(spec, now);
       const id = randomUUID();
       const chatId = await routineChat(routine.clerkUserId, routine.chatId);
       const prompt = scheduledPrompt(spec, requestOf(routine));
@@ -168,8 +152,6 @@ export async function dispatchDueRoutines() {
   await publishOutbox();
 }
 
-// Claim, occurrence, user message, job and submission outbox are one SQL transaction. The run joins
-// the routine's chat after its newest message (read before this statement's own insert).
 export async function claimRoutineOccurrence(routine: typeof routines.$inferSelect, next: Date | null, id: string, chatId: string, prompt: string, request: Record<string, unknown> & { requestKey: string; assistantMessageId: string; parentId: string }, now: Date) {
     await getDb().execute(sql`
       WITH claimed AS (

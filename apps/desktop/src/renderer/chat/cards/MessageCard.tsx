@@ -8,7 +8,7 @@ import { LiveMemoryLine, LiveScheduleCard, LiveWatchCard } from "./LiveCards.tsx
 import { SummaryCard } from "./SummaryCard.tsx";
 import { CardMatesContext } from "./CardParts.tsx";
 import { MemoryLine, SourcesPill } from "./QuietCards.tsx";
-import { RunCard } from "./RunCard.tsx";
+import { RunLine } from "./RunLine.tsx";
 import { ConnectCard, ScheduleCard, WatchCard } from "./StandingCards.tsx";
 import { ComparisonCard, PlanCard, ResultsCard } from "./WorkCards.tsx";
 import { WorkActivity } from "../WorkActivity.tsx";
@@ -19,18 +19,13 @@ import { ComputerCard } from "./ComputerCard.tsx";
 
 type MessageCardProps = {
   card: Card;
-  /** Who posted it, for "Kofi is carrying on" and "Kofi's take". */
   authorId: string;
   onAnswer: (state: "allowed" | "skipped") => void;
-  /** A card that changes (a plan running, a routine paused) saves its new state here. */
   onChange: (card: Card) => void;
-  /** Answers it: the reply's run carries on with the answer (remote/cardActions.ts). */
   onAction?: (action: CardAction) => void;
-  /** The answer in flight, or why it couldn't go. */
   status?: CardStatus;
 };
 
-/** The card a message carries, whichever kind it is. */
 export function MessageCard({ card, authorId, onAnswer, onChange, onAction, status }: MessageCardProps) {
   const mates = use(CardMatesContext);
   switch (card.type) {
@@ -59,7 +54,7 @@ export function MessageCard({ card, authorId, onAnswer, onChange, onAction, stat
     case "approval":
       return <ApprovalCard card={card} onAnswer={onAnswer} onAction={onAction} status={status} />;
     case "run":
-      return <RunCard card={card} />;
+      return <RunLine card={card} mateName={mates[authorId]?.name ?? "Your mate"} />;
     case "sources":
       return <SourcesPill card={card} />;
     case "memory":

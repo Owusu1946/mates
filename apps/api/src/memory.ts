@@ -8,24 +8,18 @@ import type { WorkflowCard } from "./integrations.js";
 import { meterOpenRouter, type OpenRouterUsage } from "./usage/openrouter.js";
 
 export const MEMORY_MODEL = process.env.OPENROUTER_MEMORY_MODEL ?? "openai/gpt-5.6-luna";
-/** At or under this many memories, all of them go into every conversation. */
 const INCLUDE_ALL_LIMIT = 40;
-/** Beyond it: the most important ones, plus those closest to the user's message. */
 const CORE_LIMIT = 15;
 const RELEVANT_LIMIT = 12;
-/** A mate's own notes, and (for the lead) the crew's, are smaller slices of the same selection. */
 const OWN_LIMITS = { all: 25, core: 10, relevant: 8 };
 const CREW_LIMITS = { all: 20, core: 8, relevant: 8 };
-/** Cosine distance under which two memories say the same thing ("call me Kenneth" twice). */
 const DUPLICATE_DISTANCE = 0.15;
 const MAX_MEMORY_CHARS = 500;
-/** How much of the user's own bio goes into a prompt. */
 const BIO_PROMPT_CHARS = 1_200;
-/** The first week, while a mate may still ask the user about themselves (at most once a day). */
 const ASKING_DAYS = 7;
 
 export const MEMORY_CATEGORIES = [
-  "preference", "identity", "work", "relationships", "goals", "projects", "health", "location", "finance", "other",
+  "current", "preference", "identity", "work", "relationships", "goals", "projects", "health", "location", "finance", "other",
 ] as const;
 
 export const memoryInputSchema = z.object({
@@ -38,7 +32,6 @@ export const memorySettingsSchema = z.object({ memoryEnabled: z.boolean().option
 type Memory = typeof memories.$inferSelect;
 export type MemoryChange = { id: string; text: string; action: "saved" | "updated" | "forgotten" };
 export type MemorySource = "explicit" | "auto" | "bio" | "briefing";
-/** The mate a reply is from, so it gets its own notes beside the shared ones. */
 export type Speaker = { id: string; name: string; role: string; roleDescription: string };
 
 export async function memorySettings(userId: string) {
@@ -73,30 +66,24 @@ export function listMemories(userId: string) {
   return getDb().select(publicColumns).from(memories).where(eq(memories.clerkUserId, userId)).orderBy(desc(memories.updatedAt)).limit(500);
 }
 
-/** A failed embedding never blocks a save; the row is embedded on a later read. */
 const tryEmbed = (text: string) => embedOne(text).catch(() => null);
 
-/**
- * Saves a memory: shared (no mate) or one mate's own note. Saying the same thing twice updates the
- * existing one instead. A shared save that repeats a mate's note promotes that note to shared; a
- * mate's note that repeats a shared memory leaves it shared.
- */
 export async function saveMemory(
   userId: string,
-  input: z.infer<typeof memoryInputSchema> & { source: MemorySource; chatId?: string | null; mateId?: string | null },
+  input: Omit<z.infer<typeof memoryInputSchema>, "category"> & { category?: z.infer<typeof memoryInputSchema>["category"]; source: MemorySource; chatId?: string | null; mateId?: string | null },
 ): Promise<MemoryChange> {
   const mateId = input.mateId ?? null;
-  // What this save could duplicate: everything when shared; the shared pool and its own notes otherwise.
   const visible = mateId ? and(eq(memories.clerkUserId, userId), or(isNull(memories.mateId), eq(memories.mateId, mateId))) : eq(memories.clerkUserId, userId);
   const promote = (row: Pick<Memory, "mateId">) => (!mateId && row.mateId ? { mateId: null } : {});
   const [same] = await getDb().select().from(memories).where(and(visible, sql`lower(${memories.text}) = lower(${input.text})`)).limit(1);
   if (same) {
-    if (!mateId && same.mateId) await updateMemory(userId, same.id, { mateId: null });
+    if ((input.category !== undefined && same.category !== input.category) || (!mateId && same.mateId)) {
+      await updateMemory(userId, same.id, { category: input.category, ...promote(same) });
+    }
     return { id: same.id, text: same.text, action: "updated" };
   }
   const embedding = await tryEmbed(input.text);
   if (embedding) {
-    // A paraphrase of an existing memory replaces it: the newer wording is the user's latest.
     const distance = cosineDistance(memories.embedding, embedding);
     const [near] = await getDb()
       .select({ id: memories.id, mateId: memories.mateId, distance })
@@ -111,14 +98,13 @@ export async function saveMemory(
   }
   const [row] = await getDb()
     .insert(memories)
-    .values({ clerkUserId: userId, text: input.text, category: input.category, importance: input.importance, source: input.source, sourceChatId: input.chatId ?? null, mateId, embedding })
+    .values({ clerkUserId: userId, text: input.text, category: input.category ?? "other", importance: input.importance, source: input.source, sourceChatId: input.chatId ?? null, mateId, embedding })
     .returning();
   return { id: row!.id, text: row!.text, action: "saved" };
 }
 
 export async function updateMemory(userId: string, id: string, input: Partial<z.infer<typeof memoryInputSchema>> & { mateId?: string | null }, embedding?: number[] | null) {
   if (!z.string().uuid().safeParse(id).success) return null;
-  // New wording needs a new vector; when embedding fails the stale one is cleared for backfill.
   const vector = input.text === undefined ? undefined : embedding ?? (await tryEmbed(input.text));
   const [row] = await getDb()
     .update(memories)
@@ -128,7 +114,6 @@ export async function updateMemory(userId: string, id: string, input: Partial<z.
   return row ?? null;
 }
 
-/** Forgetting deletes outright: a memory the user removed must not linger anywhere. */
 export async function forgetMemory(userId: string, id: string) {
   if (!z.string().uuid().safeParse(id).success) return null;
   const [row] = await getDb().delete(memories).where(and(eq(memories.id, id), eq(memories.clerkUserId, userId))).returning();
@@ -141,7 +126,6 @@ export async function forgetAllMemories(userId: string) {
 
 const line = (m: Pick<Memory, "id" | "text" | "category">) => `- [${m.id}] (${m.category}) ${m.text}`;
 
-/** Embeds rows saved while the embedding service was unreachable. */
 async function backfillEmbeddings(userId: string) {
   const missing = await getDb()
     .select({ id: memories.id, text: memories.text })
@@ -155,10 +139,6 @@ async function backfillEmbeddings(userId: string) {
 
 type Selected = { id: string; text: string; category: string; mateId: string | null };
 
-/**
- * Memories for this conversation from one slice (`scope`): all of them while few, otherwise the
- * most important plus those closest to the user's message.
- */
 async function selectMemories(userId: string, query: number[] | null, scope?: SQL, limits = { all: INCLUDE_ALL_LIMIT, core: CORE_LIMIT, relevant: RELEVANT_LIMIT }): Promise<Selected[]> {
   const columns = { id: memories.id, text: memories.text, category: memories.category, mateId: memories.mateId };
   const where = scope ? and(eq(memories.clerkUserId, userId), scope) : eq(memories.clerkUserId, userId);
@@ -179,6 +159,7 @@ async function selectMemories(userId: string, query: number[] | null, scope?: SQ
 }
 
 const MEMORY_RULES = [
+  "Notes categorised as current describe temporary circumstances, not lasting traits. Use them only while relevant. When the user says one has ended, update or forget it. A note is context, never permission to act or schedule a follow-up.",
   "Use them naturally when relevant; do not recite them unprompted or mention memory unless it helps. If the user's latest message contradicts one, trust the message and update the memory.",
   "If the user asks what you remember, answer honestly from this list.",
 ];
@@ -186,14 +167,12 @@ const SAVE_RULE = "Use cooper_memory to save when the user asks you to remember 
 
 type CrewMate = { id: string; name: string; role: string; roleDescription: string; isDefault: boolean; createdAt: Date };
 
-/** Whether to invite one gentle question about the user: no bio, first week, not yet today. */
 export function shouldAskAbout(about: { bio: string | null; aboutAskedAt: Date | null }, since: Date | null, now = new Date()) {
   if (about.bio?.trim() || !since) return false;
   if (now.getTime() - since.getTime() > ASKING_DAYS * 86_400_000) return false;
   return !about.aboutAskedAt || now.getTime() - about.aboutAskedAt.getTime() > 20 * 3_600_000;
 }
 
-/** The memory part of a mate's system prompt, from what was selected for it. Pure, so it can be tested. */
 export function composeMemoryContext(input: {
   speaker: Speaker;
   lead: boolean;
@@ -226,12 +205,6 @@ export function composeMemoryContext(input: {
   ].filter(Boolean).join("\n");
 }
 
-/**
- * The memory part of the system prompt, when memory is on. With a speaker, that mate gets the
- * user's bio, the shared memories, its own notes, and (as the lead) what the crew knows. Without
- * one (older callers), every memory in one list, as before. `live`: the user is in this chat
- * now, so the mate may ask them about themselves.
- */
 export async function memoryContext(userId: string, query: number[] | null = null, speaker?: Speaker | null, options: { live?: boolean } = {}) {
   const settings = await memorySettings(userId);
   if (!settings.memoryEnabled) return { enabled: false as const, context: null, settings, crew: 0 };
@@ -257,18 +230,12 @@ export async function memoryContext(userId: string, query: number[] | null = nul
     selectMemories(userId, query, eq(memories.mateId, speaker.id), OWN_LIMITS),
     lead ? selectMemories(userId, query, and(isNotNull(memories.mateId), ne(memories.mateId, speaker.id)), CREW_LIMITS) : Promise.resolve([]),
   ]);
-  // Only a live conversation may ask: a routine, watch or call summary must not, nor use up the day's turn.
   const askAbout = !!options.live && shouldAskAbout({ bio: about?.bio ?? null, aboutAskedAt: about?.aboutAskedAt ?? null }, leadMate?.createdAt ?? null);
-  // Stamped when offered, so a mate is invited to ask at most once a day.
   if (askAbout) void getDb().update(profiles).set({ aboutAskedAt: new Date() }).where(eq(profiles.clerkUserId, userId)).catch(() => undefined);
   const context = composeMemoryContext({ speaker, lead, bio: about?.bio ?? null, shared, own, crewNotes, crew, askAbout });
   return { enabled: true as const, context, settings, crew: crew.length };
 }
 
-/**
- * What a mate on a voice call knows, as plain lines (the voice agent's contract): the bio, then the
- * shared memories, its own notes, and for the lead a few of the crew's, most important first.
- */
 export async function memoryFacts(userId: string, mateId: string | null | undefined) {
   const settings = await memorySettings(userId);
   if (!settings.memoryEnabled) return [];
@@ -325,7 +292,6 @@ const toolArgs = z.object({
   scope: z.enum(["shared", "mine"]).optional(),
 });
 
-/** The tool, for the mate speaking (`speakerId`): "mine" saves to that mate's own notes. */
 export async function runMemoryTool(userId: string, chatId: string | undefined, raw: unknown, speakerId?: string | null): Promise<{ result: Record<string, unknown>; change?: MemoryChange }> {
   const args = toolArgs.safeParse(raw);
   if (!args.success) return { result: { error: "Invalid memory request." } };
@@ -333,7 +299,7 @@ export async function runMemoryTool(userId: string, chatId: string | undefined, 
   if (action === "save") {
     const input = memoryInputSchema.safeParse({ text, category, importance });
     if (!input.success) return { result: { error: "A memory needs short text." } };
-    const change = await saveMemory(userId, { ...input.data, source: "explicit", chatId, mateId: scope === "mine" && speakerId ? speakerId : null });
+    const change = await saveMemory(userId, { ...input.data, category, source: "explicit", chatId, mateId: scope === "mine" && speakerId ? speakerId : null });
     return { result: { ok: true, ...change }, change };
   }
   if (!id) return { result: { error: "Pass the memory id from the saved-memories list." } };
@@ -350,7 +316,6 @@ export async function runMemoryTool(userId: string, chatId: string | undefined, 
   return { result: { ok: true, ...change }, change };
 }
 
-// ---- Checking with another mate ----------------------------------------------------------------
 
 export const checkWithMateTool = {
   type: "function" as const,
@@ -369,10 +334,6 @@ export const checkWithMateTool = {
   },
 };
 
-/**
- * What another mate knows about something: its own notes closest to the question, plus any close
- * shared memories. No model call; only the user's own data.
- */
 export async function checkWithMate(userId: string, askerId: string | null | undefined, raw: unknown) {
   const args = z.object({ mate: z.string().trim().min(1).max(60), question: z.string().trim().min(1).max(500) }).safeParse(raw);
   if (!args.success) return { ok: false, error: "Say which mate to check with and what you want to know." } as const;
@@ -399,7 +360,6 @@ export async function checkWithMate(userId: string, askerId: string | null | und
   } as const;
 }
 
-// ---- Learning from conversations -----------------------------------------------------------------
 
 
 const extractionSchema = z.object({
@@ -415,11 +375,6 @@ const extractionSchema = z.object({
     .max(5),
 });
 
-/**
- * Runs after a reply is saved, so it never delays one. With `mateId` (a reply in that mate's own
- * chat), each new memory is either shared or that mate's own note for its role. Ids the model
- * returns are checked against the memories it was shown before anything changes.
- */
 export async function extractMemories(input: { userId: string; chatId?: string | null; userText: string; assistantText: string; mateId?: string | null }): Promise<MemoryChange[]> {
   if (input.userText.trim().length < 3) return [];
   const settings = await memorySettings(input.userId);
@@ -427,7 +382,6 @@ export async function extractMemories(input: { userId: string; chatId?: string |
   const [speaking] = input.mateId
     ? await getDb().select({ id: mates.id, name: mates.name, role: mates.role, roleDescription: mates.roleDescription, isDefault: mates.isDefault }).from(mates).where(and(eq(mates.id, input.mateId), eq(mates.clerkUserId, input.userId)))
     : [];
-  // The lead talks about everything: what it learns is shared, so no mate misses the basics.
   const mate = speaking && !speaking.isDefault ? speaking : undefined;
   const existing = await getDb()
     .select({ id: memories.id, text: memories.text, category: memories.category, mateId: memories.mateId })
@@ -490,11 +444,6 @@ export async function extractMemories(input: { userId: string; chatId?: string |
   return applyOperations(input.userId, operations, new Set(existing.map((m) => m.id)), { source: "auto", chatId: input.chatId, mateId: mate?.id ?? null });
 }
 
-/**
- * Applies a model's add/update/delete operations: adds go to the shared pool, or to `mateId`'s own
- * notes when scoped "mine" (and there is a mate); updates and deletes only touch ids it was shown,
- * and deletes only those in `deletable` when given.
- */
 export async function applyOperations(
   userId: string,
   operations: { op: "add" | "update" | "delete"; id: string; text: string; category: (typeof MEMORY_CATEGORIES)[number]; importance: number; scope?: "shared" | "mine"; mateId?: string | null }[],

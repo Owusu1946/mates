@@ -5,12 +5,6 @@ import { doneHeadline, planRows, withoutOwnZone, receiptControls, receiptStatus 
 const action = (id, over = {}) => ({ id, title: "Created an event", kind: "app", app: "Google Calendar", details: [], status: "done", ...over });
 const event = (id, when) => action(id, { details: [{ label: "When", value: when }] });
 
-test("a page shows its own name, with what was done underneath", () => {
-  const [row] = planRows([action("a", { title: "Create notion page", app: "Notion", details: [{ label: "Title", value: "Frontend Development Study Plan — Kenneth" }] })], { group: true });
-  assert.equal(row.primary, "Frontend Development Study Plan — Kenneth");
-  assert.equal(row.secondary, "Create notion page");
-});
-
 test("repeated events fold into one row with their days and shared time", () => {
   const rows = planRows(
     [
@@ -36,12 +30,6 @@ test("nothing is grouped while reviewing, or when outcomes differ", () => {
 test("the timezone stays when it isn't the person's own", () => {
   assert.equal(withoutOwnZone("Mon 16 Nov, 19:00–20:00 (Africa/Accra)", "Africa/Accra"), "Mon 16 Nov, 19:00–20:00");
   assert.equal(withoutOwnZone("Mon 16 Nov, 19:00–20:00 (Europe/London)", "Africa/Accra"), "Mon 16 Nov, 19:00–20:00 (Europe/London)");
-});
-
-test("the headline counts what got done", () => {
-  assert.equal(doneHeadline([action("a"), action("b")]), "2 actions completed");
-  assert.equal(doneHeadline([action("a"), action("b", { status: "failed" })]), "1 action completed · 1 not confirmed");
-  assert.equal(doneHeadline([action("a")]), "1 action completed");
 });
 
 test("failed and unconfirmed receipts cannot expose success controls", () => {

@@ -16,10 +16,6 @@ function Swatch({ color }: { color: string }) {
   return <span aria-hidden="true" className="size-3 shrink-0 rounded-full ring-1 ring-line" style={{ background: color }} />;
 }
 
-/**
- * You, at the foot of the sidebar: your usage at a glance (opening Settings → Usage), the colour
- * scheme as one row of icons, the themes beside it, then Settings and Sign out.
- */
 export function ProfileMenu({ you, onOpenSettings, onOpenUsage, onSignOut }: { you: string; onOpenSettings: () => void; onOpenUsage: () => void; onSignOut: () => void }) {
   const usage = useUsage();
   const plan = usage ? PLANS.find((candidate) => candidate.id === usage.plan)?.label ?? usage.label : "";

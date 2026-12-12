@@ -1,4 +1,3 @@
-import { Checkbox } from "../components/ui/Checkbox.tsx";
 import { useState } from "react";
 import { MateAvatar } from "../chat/MateAvatar.tsx";
 import { Button } from "../components/ui/Button.tsx";
@@ -26,13 +25,12 @@ function Row({ item, mate, now, onOpen, onRead }: { item: ActivityItem; mate: Ma
   const [open, setOpen] = useState(false);
   const status = STATUS[item.status];
   const toggle = () => {
-    // Seeing the result counts as reading it, as on the phone.
     if (!open && item.unread) onRead();
     setOpen(!open);
   };
   return (
-    <li className="rounded-xl transition-colors hover:bg-hover-fill">
-      <button type="button" aria-expanded={open} onClick={toggle} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand">
+    <li className="rounded-surface transition-colors hover:bg-hover-fill">
+      <button type="button" aria-expanded={open} onClick={toggle} className="flex w-full items-center gap-3 rounded-surface px-3 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand">
         {mate && <MateAvatar mate={{ ...mate, status: item.status === "working" ? "working" : "idle" }} size={30} />}
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-medium">{item.title}</span>
@@ -57,34 +55,27 @@ function Row({ item, mate, now, onOpen, onRead }: { item: ActivityItem; mate: Ma
   );
 }
 
-/**
- * Everything your mates did for you, newest first, as on the phone (apps/mobile/app/(app)/feed.tsx):
- * what's running, what needs you, what's done and what didn't finish, each with its result and the
- * chat it came from.
- */
-export function ActivityPage({ mates, mateOf, onOpenChat }: { mates: Record<string, Mate>; mateOf: (chatId: string | null) => string | null; onOpenChat: (chatId: string) => void }) {
+export function ActivityPage({ mates, mateOf, onOpenChat, embedded = false, extraItems = [] }: { mates: Record<string, Mate>; mateOf: (chatId: string | null) => string | null; onOpenChat: (chatId: string) => void; embedded?: boolean; extraItems?: ActivityItem[] }) {
   const [filter, setFilter] = useState<ActivityFilter>("all");
-  const [notify, setNotify] = useState(true);
   const activity = useActivity(mateOf);
   const now = Date.now();
-  const groups = groupActivity(activity.items, filter, now);
-  const needsYou = activity.items.filter((item) => item.status === "needsYou").length;
+  const combined = new Map(extraItems.map((item) => [item.id, item]));
+  for (const item of activity.items) combined.set(item.id, item);
+  const items = [...combined.values()];
+  const groups = groupActivity(items, filter, now);
+  const needsYou = items.filter((item) => item.status === "needsYou").length;
 
   return (
-    <div className="flex h-full animate-fade flex-col">
-      <header className="workspace-page-header flex h-13 shrink-0 items-center gap-3 border-b border-line px-6">
+    <div className={cn("flex animate-fade flex-col", !embedded && "h-full")}>
+      {!embedded && <header className="workspace-page-header flex h-13 shrink-0 items-center gap-3 border-b border-line px-6">
         <div className="min-w-0 flex-1">
-          <h2 className="text-sm font-semibold">What mates did</h2>
+          <h2 className="text-sm font-semibold">Updates</h2>
           <p className="text-2xs text-ink-soft">{needsYou ? `${needsYou} need${needsYou === 1 ? "s" : ""} your input` : "All caught up"}</p>
         </div>
-        <label className="flex cursor-pointer items-center gap-2 text-xs text-ink-soft">
-          <Checkbox checked={notify} onCheckedChange={setNotify} />
-          Notify me when a mate is done
-        </label>
-      </header>
+      </header>}
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-(--chat-max-width) flex-col gap-5 px-6 py-5">
-          <div role="radiogroup" aria-label="Show" className="flex w-fit gap-0.5 rounded-lg bg-soft p-0.5">
+          <div role="radiogroup" aria-label="Show" className="flex w-fit gap-0.5 rounded-surface bg-soft p-0.5">
             {FILTERS.map((option) => (
               <button
                 key={option.value}
@@ -101,7 +92,7 @@ export function ActivityPage({ mates, mateOf, onOpenChat }: { mates: Record<stri
           {activity.loading ? (
             <div className="flex flex-col gap-1">
               {[0, 1, 2].map((row) => (
-                <div key={row} className="h-13 animate-pulse rounded-xl bg-soft" />
+                <div key={row} className="h-13 animate-pulse rounded-surface bg-soft" />
               ))}
             </div>
           ) : activity.error ? (

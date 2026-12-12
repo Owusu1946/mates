@@ -55,3 +55,31 @@ export function lookupEmptyState(scopes: LookupScope[] | undefined) {
     returned: { title: "Response received", detail: "No verified records are displayed in this card. Check the scope details." },
   })[scopeOutcome(scopes)];
 }
+
+const AUDIT_DETAILS = new Set([
+  "Results from the lookups listed here. Search completeness is not verified.",
+  "No matches were returned for these lookups. This does not establish that other sources have no matches.",
+  "Some lookups returned a response; others could not be verified. These results are incomplete.",
+  "This source could not be checked. No conclusion can be drawn about matching records.",
+  "The lookup response could not be verified. This is not a confirmed empty result.",
+  "From the records checked for this request.",
+]);
+
+/** Audit copy belongs in the scope panel, not as the card’s explanation. */
+export function isAuditDetail(detail: string | undefined) {
+  return !!detail && AUDIT_DETAILS.has(detail);
+}
+
+/** Full inspector only when there is nothing else to show. Records stay in front. */
+export function shouldShowLookupScope(scopes: LookupScope[] | undefined, itemCount: number) {
+  if (!scopes?.length) return false;
+  return itemCount === 0;
+}
+
+/** A short warning when some lookups failed but others still returned records. */
+export function lookupWarning(scopes: LookupScope[] | undefined, itemCount: number) {
+  if (!scopes?.length || itemCount <= 0) return null;
+  const outcome = scopeOutcome(scopes);
+  if (outcome === "returned" || outcome === "empty") return null;
+  return "Some of this lookup couldn’t be checked, so this may be incomplete.";
+}

@@ -2,10 +2,6 @@ import { useRef, type ClipboardEvent, type KeyboardEvent } from "react";
 
 const LENGTH = 6;
 
-/**
- * Six boxes for an emailed code. Typing moves to the next box, Backspace to the one before, and a
- * pasted code fills them all; `onComplete` fires once all six are in.
- */
 export function CodeInput({ value, onChange, onComplete, label }: { value: string; onChange: (code: string) => void; onComplete: (code: string) => void; label: string }) {
   const boxes = useRef<(HTMLInputElement | null)[]>([]);
   const digits = Array.from({ length: LENGTH }, (_, i) => value[i] ?? "");
@@ -45,8 +41,8 @@ export function CodeInput({ value, onChange, onComplete, label }: { value: strin
           autoComplete={index === 0 ? "one-time-code" : "off"}
           aria-label={`Digit ${index + 1}`}
           maxLength={1}
-          autoFocus={index === 0}
-          className="h-13 w-11 rounded-lg border border-field-line bg-canvas text-center text-xl font-semibold tabular-nums shadow-xs/5 outline-none transition-shadow focus:border-brand focus:ring-[3px] focus:ring-brand/20 dark:bg-field-line/30"
+
+          className="h-13 w-11 min-w-0 shrink rounded-field border border-field-line bg-canvas text-center text-xl font-semibold tabular-nums outline-none transition-shadow focus:border-brand focus:ring-[3px] focus:ring-brand/20 dark:bg-field-line/30"
           onChange={(event) => {
             const typed = event.target.value.replace(/\D/g, "").slice(-1);
             if (!typed) return set(value.slice(0, index) + value.slice(index + 1), index);

@@ -4,11 +4,6 @@ import { apiFetch, read } from "../lib/api.ts";
 import type { FriendGrants } from "../places/places.logic.ts";
 import { toFriend, toPermissions, waitsOnYou, type ApiFriendActivity, type EmailInviteStatus, type FriendsBody } from "./friends.logic.ts";
 
-/**
- * Friends whose mates work with yours, through the same routes the phone uses
- * (apps/mobile/src/friends/data.ts): the list with requests, what passed between your mates, and
- * every change, each refreshing the list when it lands.
- */
 
 export const friendsKey = (userId: string | null | undefined) => ["friends", userId] as const;
 const activityKey = (userId: string | null | undefined, friendId: string) => ["friend-activity", userId, friendId] as const;
@@ -29,7 +24,6 @@ export function useFriends() {
   };
 }
 
-/** What passed between your mates and each friend's, newest first; one request per friend, shared with the page. */
 export function useFriendNotes(friendIds: string[]) {
   const { userId, getToken } = useAuth();
   const results = useQueries({
@@ -45,7 +39,6 @@ export function useFriendNotes(friendIds: string[]) {
   return Object.fromEntries(friendIds.map((friendId, index) => [friendId, results[index]?.data ?? []]));
 }
 
-/** The sidebar's Friends count: requests to answer, and friends whose mate is waiting on yours. */
 export function useFriendsBadge() {
   const { friends, requests } = useFriends();
   const notes = useFriendNotes(friends.map((friend) => friend.id));
@@ -58,7 +51,6 @@ export function useFriendActions() {
   const call = async <T,>(path: string, init: RequestInit, fallback: string) => read<T>(await apiFetch(() => getToken(), path, init), fallback);
   const json = (method: string, body: unknown): RequestInit => ({ method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   const refresh = () => client.invalidateQueries({ queryKey: friendsKey(userId) });
-  /** Runs a change, then loads the list again whether or not it worked. */
   const settle = async <T,>(work: () => Promise<T>) => {
     try {
       return await work();
@@ -66,7 +58,6 @@ export function useFriendActions() {
       await refresh();
     }
   };
-  /** Shows a friend's change at once; the reload afterwards puts it right if the API said no. */
   const patchFriend = (friendId: string, change: (friend: FriendsBody["friends"][number]) => FriendsBody["friends"][number]) =>
     client.setQueryData<FriendsBody>(friendsKey(userId), (data) => data && { ...data, friends: data.friends.map((friend) => (friend.userId === friendId ? change(friend) : friend)) });
 

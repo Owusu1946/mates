@@ -20,7 +20,6 @@ import {
 
 const DEVICE = "6f1c2b0e-4a0d-4d8e-9b3e-1f2a3b4c5d6e";
 
-/** A clock whose timers run only when told to. */
 function fakeClock() {
   let next = 0;
   const timers = new Map<number, { run: () => void; ms: number }>();
@@ -65,8 +64,26 @@ const codeOf = (promise: Promise<unknown>) => promise.then(() => "resolved", (er
 describe("PC link frames", () => {
   it("reads a hello with the device, filling what's optional", () => {
     const frame = parseAppFrame(JSON.stringify({ type: "hello", token: "t", device: { id: DEVICE, name: "Desk", platform: "win32", appVersion: "0.1.0", capabilities: [] }, paused: true }));
-    expect(frame).toEqual({ type: "hello", token: "t", device: { id: DEVICE, name: "Desk", platform: "win32", appVersion: "0.1.0", capabilities: [] }, paused: true, notifications: true });
+    expect(frame).toEqual({ type: "hello", token: "t", device: { id: DEVICE, name: "Desk", platform: "win32", appVersion: "0.1.0", capabilities: [] }, paused: true, notifications: true, codeRepos: [] });
     expect(parseAppFrame(JSON.stringify({ type: "hello", token: "t", device: { id: DEVICE } }))).toMatchObject({ paused: false, device: { name: "", capabilities: [] } });
+  });
+
+  it("reads the repos linked on the computer, refusing anything that isn't owner/name", () => {
+    const hello = (codeRepos: unknown) => parseAppFrame(JSON.stringify({ type: "hello", token: "t", device: { id: DEVICE }, codeRepos }));
+    expect(hello(["Owusu1946/mates"])).toMatchObject({ codeRepos: ["Owusu1946/mates"] });
+    expect(hello(["../../etc"])).toBeNull();
+    expect(hello(["../etc"])).toBeNull();
+    expect(hello(["a/.."])).toBeNull();
+    expect(parseAppFrame(JSON.stringify({ type: "repos", codeRepos: ["a/b", "c/d"] }))).toEqual({ type: "repos", codeRepos: ["a/b", "c/d"] });
+  });
+
+  it("reads what a run on the computer reports, and refuses a run that isn't a run", () => {
+    const runId = "00000000-0000-4000-8000-000000000001";
+    expect(parseAppFrame(JSON.stringify({ type: "code", runId, activity: "Running npm test", status: "checking" }))).toEqual({ type: "code", runId, activity: "Running npm test", status: "checking" });
+    expect(parseAppFrame(JSON.stringify({ type: "code", runId, outcome: { kind: "failed", error: "Insufficient credits. Nothing was pushed.", notes: [] } }))).toMatchObject({ outcome: { kind: "failed" } });
+    expect(parseAppFrame(JSON.stringify({ type: "code", runId, outcome: { kind: "saved", stat: "hello-world.txt | 1 +", coderNotes: "Added it.", checks: [], notes: [] } }))).toMatchObject({ outcome: { kind: "saved" } });
+    expect(parseAppFrame(JSON.stringify({ type: "code", runId, outcome: { kind: "merged" } }))).toBeNull();
+    expect(parseAppFrame(JSON.stringify({ type: "code", runId: "not-a-run" }))).toBeNull();
   });
 
   it("reads the hello's timezone and notifications switch, dropping a strange timezone", () => {
@@ -191,7 +208,6 @@ describe("PC registry", () => {
     registry.attach(DEVICE, "u1", second, false);
     expect(await codeOf(call)).toBe("PC_OFFLINE");
     expect(first.closes).toEqual([{ code: 4000, reason: "Replaced" }]);
-    // The old socket closing afterwards doesn't take the new link down.
     registry.detach(DEVICE, first);
     expect(registry.online(DEVICE)).toBe(true);
     void registry.call("u1", DEVICE, "ping", null).catch(() => undefined);
@@ -320,7 +336,6 @@ describe("catching up on notices", () => {
     const acks = new NoticeAcks();
     acks.cover("batch", ["r1"], NOW);
     acks.ack("desk", "r2", NOW);
-    // A minute past the window: the next write prunes both.
     acks.ack("laptop", "x", NOW + PC_REPLAY_MS + 60_001);
     acks.ack("desk", "batch", NOW + PC_REPLAY_MS + 60_001);
     expect(acks.has("desk", "r1", NOW + PC_REPLAY_MS + 60_001)).toBe(false);

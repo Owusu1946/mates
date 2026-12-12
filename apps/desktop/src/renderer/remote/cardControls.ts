@@ -3,16 +3,11 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { isConnectUrl } from "../chat/cards/cardAnswers.logic.ts";
 import { apiFetch, ensureOk, type GetToken } from "../lib/api.ts";
+import { platform } from "../platform.ts";
 
-/**
- * What a card does straight through the API, without the reply carrying on: undoing what a plan
- * did, connecting an app, pausing a routine or a watch, taking back a memory. Each resolves on the
- * card itself, which says how it went.
- */
 
 type Undo = { kind: "app" | "reminder"; id: string };
 
-/** Undoing a plan's done actions (POST /v1/undo/:id, or /v1/reminders/:id/cancel for a reminder), per action. */
 export function usePlanUndo() {
   const { getToken } = useAuth();
   const [state, setState] = useState<Record<string, "busy" | "done">>({});
@@ -35,26 +30,32 @@ export function usePlanUndo() {
   return { state, error, run };
 }
 
-/** How often a connection in progress is checked, as the phone does; coming back to the window checks at once. */
 const CHECK_MS = 3500;
-/** Giving up waiting after this long; Connect starts again. */
 const GIVE_UP_MS = 10 * 60_000;
 
-/**
- * Connecting an app the way the phone does (app-connection.tsx): the API gives a sign-in link
- * (POST /v1/apps/:slug/connect, coming back to mates://app/connected), it opens in your browser,
- * and the app is checked (GET /v1/apps/:slug) until it's connected, you give up, or it's been too
- * long. Resolves with "connected", "cancelled", or why it couldn't.
- */
 export async function connectApp(getToken: GetToken, slug: string, signal: AbortSignal): Promise<"connected" | "cancelled" | string> {
+  let popup: Window | null = null;
   try {
     const path = `/v1/apps/${encodeURIComponent(slug)}`;
-    const started = await ensureOk(await apiFetch(getToken, `${path}/connect`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ callbackUrl: "mates://app/connected" }), signal }), "Couldn’t start connecting.");
+    const configuredBrowserCallback = import.meta.env.VITE_BROWSER_APP_CALLBACK_URL;
+    const browserCallback = configuredBrowserCallback && /^https:\/\//i.test(configuredBrowserCallback) ? configuredBrowserCallback : null;
+    if (!platform.isDesktop && !browserCallback) return "App connections aren’t configured for this browser deployment yet.";
+    const callbackUrl = platform.isDesktop ? "mates://app/connected" : browserCallback!;
+    // Open during the click, before the API request, so mobile browsers don't block the sign-in tab.
+    if (!platform.isDesktop) {
+      popup = window.open("about:blank", "_blank");
+      if (!popup) return "Allow pop-ups for Mates, then try connecting again.";
+      popup.opener = null;
+    }
+    const started = await ensureOk(await apiFetch(getToken, `${path}/connect`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ callbackUrl }), signal }), "Couldn’t start connecting.");
     const { connected, connectUrl } = (await started.json()) as { connected?: boolean; connectUrl?: unknown };
-    if (connected) return "connected";
-    if (!isConnectUrl(connectUrl)) return "The sign-in link didn’t look right. Try again.";
+    if (connected) { popup?.close(); return "connected"; }
+    if (!isConnectUrl(connectUrl)) { popup?.close(); return "The sign-in link didn’t look right. Try again."; }
     // Opens in your browser: the app never navigates its own windows away (DesktopWebLinks.ts).
-    window.open(connectUrl, "_blank");
+    if (popup) {
+      popup.location.replace(connectUrl);
+      popup = null;
+    } else window.open(connectUrl, "_blank");
     const until = Date.now() + GIVE_UP_MS;
     while (Date.now() < until) {
       await waitOrFocus(CHECK_MS, signal);
@@ -65,12 +66,12 @@ export async function connectApp(getToken: GetToken, slug: string, signal: Abort
     }
     return "That took too long. Connect again when you’re ready.";
   } catch (cause) {
+    popup?.close();
     if (signal.aborted) return "cancelled";
     return cause instanceof Error ? cause.message : "Couldn’t connect.";
   }
 }
 
-/** Waits `ms`, or until the window has focus again (you're back from the browser), or until cancelled. */
 function waitOrFocus(ms: number, signal: AbortSignal) {
   return new Promise<void>((resolve) => {
     const done = () => {
@@ -88,11 +89,6 @@ function waitOrFocus(ms: number, signal: AbortSignal) {
 type RoutineRow = { id: string; version: number; status: string; nextRunAt?: string | null };
 type WatchState = { watchId: string; version: number; status: string; lastNote: string | null; lastCheckedAt: string | null };
 
-/**
- * A routine set up in chat, kept current from your schedules (GET /v1/schedules, as the phone
- * polls it), and paused, resumed or cancelled through its control (POST /v1/schedules/:id/control
- * with the version it's at, so a change made elsewhere isn't overwritten).
- */
 export function useRoutine(routineId: string | undefined) {
   const { userId, getToken } = useAuth();
   const client = useQueryClient();
@@ -125,7 +121,6 @@ export function useRoutine(routineId: string | undefined) {
   return { routine, error, control };
 }
 
-/** A watch, kept current from your watches (GET /v1/watches) and controlled with its version (POST /v1/watches/:id/control). */
 export function useWatch(watchId: string | undefined) {
   const { userId, getToken } = useAuth();
   const client = useQueryClient();
@@ -159,7 +154,6 @@ export function useWatch(watchId: string | undefined) {
   return { watch, error, control };
 }
 
-/** Taking back a memory a mate just saved (DELETE /v1/memories/:id); one already gone counts as undone. */
 export function useMemoryUndo() {
   const { getToken } = useAuth();
   const [undone, setUndone] = useState(false);

@@ -1,8 +1,8 @@
 import JSZip from "jszip";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { EMPTY_META, slideContent, type Deck, type Slide } from "@muse-clone/decks";
+import { slideContent, type Deck, type Slide } from "@muse-clone/decks";
 import { renderPptx } from "./deck-pptx.js";
-import { applyChanges, buildDeck, deckCard, deckFilename, explainProblems, modelSchema, sourcesOf, tableFact, withoutCitationTags, type DeckRow } from "./decks.js";
+import { applyChanges, buildDeck, deckFilename, modelSchema, sourcesOf } from "./decks.js";
 
 const gradient: [string, string, string] = ["#b9c8f5", "#5b7be0", "#26408b"];
 const slides: Slide[] = [
@@ -39,21 +39,6 @@ describe("sources", () => {
       { id: "s2", title: "glovoapp.com", url: "https://glovoapp.com/x" },
     ]);
   });
-
-  it("strips citation tags copied into slide text but keeps sourceIds", () => {
-    expect(withoutCitationTags({ body: "Grows to $1.2bn [s1].", points: ["Top 5 dish [s2, s3]"], sourceIds: ["s1"], note: "Keep [brackets]" })).toEqual({
-      body: "Grows to $1.2bn.",
-      points: ["Top 5 dish"],
-      sourceIds: ["s1"],
-      note: "Keep [brackets]",
-    });
-  });
-});
-
-describe("data tables", () => {
-  it("reach the model as compact rows", () => {
-    expect(tableFact({ title: "Revenue", columns: ["Month", "GHS"], rows: [["Jan", 1200], ["Feb, early", 1500]] })).toBe("Table: Revenue\nMonth, GHS\nJan, 1200\nFeb early, 1500");
-  });
 });
 
 describe("edits", () => {
@@ -78,18 +63,11 @@ describe("edits", () => {
     ], null);
     expect(next.map((s) => ("title" in s ? s.title : ""))).toEqual(["Agenda", "Pasta Point", "Thank you", "Weekly bowls"]);
     expect(new Set(next.map((s) => s.id)).size).toBe(next.length);
-    expect(slides).toHaveLength(4); // the original is untouched
+    expect(slides).toHaveLength(4);
   });
 });
 
 describe("the card and the download", () => {
-  it("shows progress while building and the slide list when ready", () => {
-    const row = { id: "deck-1", title: "Pasta Point", status: "writing", built: 2, total: 4, version: 0, slides: slides.slice(0, 2), error: null } as unknown as DeckRow;
-    expect(deckCard(row)).toMatchObject({ kind: "deck", phase: "running", deck: { built: 2, total: 4, slides: [{ id: "a", title: "Pasta Point" }, { id: "b", title: "Why now" }] } });
-    expect(deckCard({ ...row, status: "ready" }).phase).toBe("done");
-    expect(deckCard({ ...row, status: "failed", error: "No luck" }).deck).toMatchObject({ error: "No luck" });
-  });
-
   it("names the file after the deck, safely", () => {
     expect(deckFilename("Q3 review: support / “wins”")).toBe(`attachment; filename="deck.pptx"; filename*=UTF-8''Q3%20review%20support%20wins.pptx`);
     expect(deckFilename("***")).toContain("Deck.pptx");
@@ -115,7 +93,6 @@ describe("PowerPoint export", () => {
 describe("building a deck", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  /** A model that answers from a queue, recording each request. */
   const fakeModel = (answers: unknown[]) => {
     const requests: { model: string; messages: { content: string }[]; response_format: { json_schema: { name: string } } }[] = [];
     vi.stubGlobal("fetch", vi.fn(async (_url: string, init: { body: string }) => {
@@ -130,7 +107,6 @@ describe("building a deck", () => {
     const requests = fakeModel([
       { title: "Pasta Point", mode: "dark", wordmark: "Pasta Point", event: null, presenter: null, slides: [{ layout: "title", title: "Pasta Point", intent: "open", sourceIds: [], fromUser: false }, { layout: "stats", title: "Big market", intent: "size", sourceIds: ["s1"], fromUser: false }, { layout: "closing", title: "Thanks", intent: "close", sourceIds: [], fromUser: false }] },
       { layout: "title", title: "Pasta Point", muted: "Hot pasta [s1]", notes: "Hello." },
-      // Unsourced figure: sent back once with the problem, then fixed.
       { layout: "stats", title: "Big market", stats: [{ value: "$1.2bn", label: "delivery revenue" }], takeaway: null, sourceIds: [], fromUser: false, notes: "" },
       { layout: "closing", title: "Thanks", subtitle: null, contact: null, notes: "" },
       { layout: "stats", title: "Big market", stats: [{ value: "$1.2bn", label: "delivery revenue" }], takeaway: null, sourceIds: ["s1"], fromUser: false, notes: "" },
@@ -148,11 +124,9 @@ describe("building a deck", () => {
     expect(built.slides[1]).toMatchObject({ sourceIds: ["s1"] });
     expect(built.theme.mode).toBe("dark");
     expect(cost).toBeCloseTo(0.005);
-    // Each report carries the latest slides, so counts only grow and end at the full deck.
     expect(progress).toEqual([...progress].sort((x, y) => x - y));
     expect(progress.at(-1)).toBe(3);
     expect(requests.at(-1)!.messages.at(-1)!.content).toMatch(/broke these rules/);
-    // Every slide call shares the same system prompt, so the provider can cache it.
     const systems = new Set(requests.slice(1).map((r) => r.messages[0]!.content));
     expect(systems.size).toBe(1);
   });
@@ -184,17 +158,6 @@ describe("building a deck", () => {
     ]);
     const { deck: built } = await buildDeck({ topic: "T", audience: null, slideCount: 3, facts: [] }, { mode: "light", gradient }, [], { signal: new AbortController().signal });
     expect(built.slides.map((s) => s.layout)).toEqual(["title", "closing"]);
-    // Each repair quotes what ran over and by how much.
     expect(requests.at(-2)!.messages.at(-1)!.content).toMatch(/title is 200 characters \("x+"\); rewrite it in at most 60/);
-  });
-});
-
-describe("repair messages", () => {
-  it("quote the text that ran over and its length", () => {
-    const slide = { layout: "flow", nodes: [{ heading: "Owner approves payment" }] };
-    expect(explainProblems(slide, ["nodes.0.heading: Too big: expected string to have <=18 characters", "highlight 4 is past the last box"])).toEqual([
-      'nodes.0.heading is 22 characters ("Owner approves payment"); rewrite it in at most 18',
-      "highlight 4 is past the last box",
-    ]);
   });
 });

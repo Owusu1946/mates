@@ -3,7 +3,6 @@ import { createApp } from "../app.js";
 import { internalAuthorized } from "./pc-call.js";
 import { pcRegistry } from "./pc-link.js";
 
-// Never the database: the activity log is checked in pc-link.logic.test.ts.
 vi.mock("./pc-devices.js", async (original) => ({ ...(await original<typeof import("./pc-devices.js")>()), logActivity: vi.fn(async () => {}) }));
 
 const DEVICE = "6f1c2b0e-4a0d-4d8e-9b3e-1f2a3b4c5d6e";

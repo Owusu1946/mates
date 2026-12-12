@@ -1,4 +1,3 @@
-/** Choose the text that describes this transition, not an earlier step copied into a resumed run. */
 export function returnTripSummary(run: {
   status: string;
   error: string | null;

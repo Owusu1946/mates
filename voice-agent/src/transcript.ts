@@ -1,10 +1,8 @@
 import type { TranscriptLine } from './api.ts';
 
-/** Lines the API accepts in one report; a long call keeps its most recent part. */
 export const MAX_LINES = 400;
 const MAX_CHARS = 1_500;
 
-/** The call as it happened, with who said each line: "You" for the user, a mate's name otherwise. */
 export class Transcript {
   readonly startedAt = Date.now();
   #lines: TranscriptLine[] = [];

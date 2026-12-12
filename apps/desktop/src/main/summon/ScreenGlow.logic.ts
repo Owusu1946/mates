@@ -1,16 +1,7 @@
-/**
- * The glow around your screen while a mate can see it (ScreenGlow.ts): a soft light along the
- * edges in the mate's colour, breathing while the bar's eye is on, brightening for a moment when
- * the screen is captured, then fading. It never covers what you're looking at, takes no clicks,
- * and is left out of the capture itself.
- */
-
-/** "watching": the bar's Keep watching, on even while the bar is hidden. */
 export type GlowState = "off" | "armed" | "watching" | "captured";
 
 export const GLOW_STATES: readonly GlowState[] = ["off", "armed", "watching", "captured"];
 
-/** What the bar asks for, checked: a state, a tint and the mate's name, or null when it isn't one. */
 export function parseGlow(value: unknown): { state: GlowState; tint: string; name: string } | null {
   if (typeof value !== "object" || value === null) return null;
   const { state, tint, name } = value as Record<string, unknown>;
@@ -22,7 +13,6 @@ export function parseGlow(value: unknown): { state: GlowState; tint: string; nam
   };
 }
 
-/** The overlay's page: transparent, all CSS, its state set on <html data-state>. */
 export function glowPage(tint: string, name: string, cornerRadius: number): string {
   const label = name ? `${name} can see your screen` : "Your mate can see your screen";
   const watching = name ? `${name} is watching your screen` : "Your mate is watching your screen";

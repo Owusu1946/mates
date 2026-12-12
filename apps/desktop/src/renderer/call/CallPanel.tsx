@@ -18,7 +18,6 @@ type CallPanelProps = {
 
 const roundButton = "flex size-11 items-center justify-center rounded-full outline-none transition-colors focus-visible:ring-2 focus-visible:ring-brand [&_svg]:size-5";
 
-/** One person on the call: a ring and a talking face while they speak; the others listen. */
 function Member({ call, mate, size }: { call: CallState; mate: Mate; size: number }) {
   const speaking = call.speaker === mate.id;
   const live = call.phase === "live";
@@ -35,11 +34,6 @@ function Member({ call, mate, size }: { call: CallState; mate: Mate; size: numbe
   );
 }
 
-/**
- * A call with your mates beside the chat, as on the phone: whoever's talking shows it on their
- * face, the others listen, captions follow along, and the summary lands in the chat when it ends.
- * The timer writes its own text every second, so nothing re-renders for it.
- */
 export function CallPanel({ call, mates, you, dispatch, onEnd, onClose }: CallPanelProps) {
   const members = call.memberIds.flatMap((id) => (mates[id] ? [mates[id]] : []));
   const [lead, ...others] = members;

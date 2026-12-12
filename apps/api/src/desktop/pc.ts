@@ -1,22 +1,10 @@
 import type { Desktop, ScreenElement, Screenshot } from "./types.js";
 
-/**
- * The user's own PC as the agent's Desktop: every method is a call over the PC link (pc/pc-call.ts
- * callPc) to the desktop app, which does it with Cua Driver (apps/desktop/src/main/pc/PcDesktop.ts).
- *
- * - One `state` call per step gives both the screenshot and the controls: screenshot() asks for a
- *   fresh one, and elements() reads the same answer.
- * - The screenshot is one window of theirs (at most 1366 px on the long edge). Every x/y the agent
- *   sends is a pixel in that screenshot; the PC maps it back to the window.
- * - Elements carry the driver's token as their id, so a click on a numbered control goes by token.
- * - No shell (exec throws), no files (no readFile), no caption or recording yet: it's their screen.
- */
 
 export type PcCall = (method: string, params: Record<string, unknown>, timeoutMs?: number) => Promise<unknown>;
 
 export type PcWindow = { id: string; title: string; app: string };
 
-/** What the PC's `state` answers (PcDesktop.ts), as far as the agent reads it. */
 type PcState = {
   jpegBase64: string;
   width: number;
@@ -26,7 +14,6 @@ type PcState = {
   windows: (PcWindow & { minimized?: boolean })[];
 };
 
-/** A failure on the PC, in words for the user: the goal fails with this message, not a generic one. */
 export class PcDesktopError extends Error {
   readonly code: string | undefined;
   constructor(message: string, code?: string) {
@@ -36,7 +23,6 @@ export class PcDesktopError extends Error {
   }
 }
 
-/** The PC link's codes (pc-link.logic.ts PcError, PcDesktop's refusals) as sentences. */
 export function pcErrorMessage(code: string | undefined): string | null {
   switch (code) {
     case "PC_OFFLINE": return "Your PC went offline. Open Mates on your PC and try again.";
@@ -52,7 +38,6 @@ export function pcErrorMessage(code: string | undefined): string | null {
 
 const codeOf = (error: unknown) => (error && typeof error === "object" && "code" in error ? String((error as { code: unknown }).code) : undefined);
 
-/** Errors that end the goal (the PC is gone, paused or not allowed) become PcDesktopError; others stay as they are, for the step's history. */
 function rethrow(error: unknown): never {
   const code = codeOf(error);
   const message = pcErrorMessage(code);
@@ -62,13 +47,8 @@ function rethrow(error: unknown): never {
 
 const STATE_TIMEOUT_MS = 30_000;
 const ACT_TIMEOUT_MS = 20_000;
-/** Opening an app can take a few seconds for its window to appear. */
 const OPEN_TIMEOUT_MS = 30_000;
 
-/**
- * Starts the goal's session on the PC (the mate's named cursor) and returns its Desktop.
- * `end()` closes the session; the agent calls it when the goal ends.
- */
 export async function connectPcDesktop(options: { deviceId: string; goalId: string; mateName: string; call: PcCall }): Promise<Desktop> {
   const { goalId, call } = options;
   const send = (method: string, params: Record<string, unknown> = {}, timeoutMs = ACT_TIMEOUT_MS) => call(method, { goalId, ...params }, timeoutMs).catch(rethrow);
@@ -82,7 +62,6 @@ export async function connectPcDesktop(options: { deviceId: string; goalId: stri
       return state;
     });
     latest = pending;
-    // A failed look isn't kept: the next screenshot() asks again.
     pending.catch(() => {
       if (latest === pending) latest = null;
     });
@@ -119,7 +98,6 @@ export async function connectPcDesktop(options: { deviceId: string; goalId: stri
     async scroll(x, y, direction, amount = 3) {
       await send("scroll", { x, y, direction, amount });
     },
-    // The PC types at its own pace; text is never logged on either side.
     async type(text) {
       await send("type", { text });
     },
@@ -141,7 +119,6 @@ export async function connectPcDesktop(options: { deviceId: string; goalId: stri
       return result?.window ? `now working in "${result.window.title}" (${result.window.app})` : "switched";
     },
     async caption() {
-      // The HUD on the PC comes with PR 3; the user sees the mate's cursor meanwhile.
     },
     async startRecording() {
       return null;

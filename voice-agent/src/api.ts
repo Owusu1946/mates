@@ -1,18 +1,12 @@
 import { z } from 'zod';
 
-/**
- * The agent's only way to reach Mates: the API, authorised by the call's signed token from the
- * dispatch metadata. The agent holds no database or provider secrets.
- */
 
 export const dispatchSchema = z.object({
   callId: z.string().uuid(),
   callToken: z.string().min(10),
   userName: z.string().optional(),
   timezone: z.string().optional(),
-  /** "meeting": the mate is sitting in on someone's meeting (Google Meet, Zoom, Teams), not a call with the user. */
   mode: z.enum(['call', 'meeting']).optional(),
-  /** Set when the user's plan usage runs out before the usual cap: the call wraps up then. */
   maxMs: z.number().int().positive().optional(),
 });
 export type Dispatch = z.infer<typeof dispatchSchema>;
@@ -36,7 +30,6 @@ export const contextSchema = z.object({
   memories: z.array(z.string()),
   recent: z.array(z.object({ role: z.string(), content: z.string() })),
   keyterms: z.array(z.string()),
-  /** For a meeting that was prepped: who's there and what's still open. */
   brief: z.string().nullish(),
 });
 export type CallContext = z.infer<typeof contextSchema>;
@@ -59,14 +52,10 @@ export type PresentResult = z.infer<typeof presentSchema>;
 
 export interface CallApi {
   context(): Promise<CallContext>;
-  /** Hands work to the call's chat as a background run; resolves to the run id. In a meeting, `context` is the transcript so far. */
   startTask(mateId: string, task: string, context?: readonly TranscriptLine[]): Promise<string>;
-  /** The owner's decks, this chat's newest first; `query` matches a title. */
   findDecks(query?: string): Promise<DeckSummary[]>;
-  /** Shows a slide (1-based) of a deck in the meeting; the first time, the bot shares its screen. */
   present(deckId: string, slide: number): Promise<PresentResult>;
   stopPresenting(): Promise<void>;
-  /** Brings a mate into the call; resolves to everyone who has joined, with voices. */
   invite(mateId: string): Promise<CallMate[]>;
   end(report: { durationSec: number; transcript: TranscriptLine[] }): Promise<void>;
 }
@@ -101,7 +90,6 @@ export function createCallApi(options: { baseUrl: string; dispatch: Dispatch; fe
       return body.decks;
     },
     async present(deckId, slide) {
-      // Starting a screen share can take Recall a few seconds.
       return presentSchema.parse(await request('/present', { method: 'POST', body: JSON.stringify({ deckId, slide }), timeoutMs: 20_000 }));
     },
     async stopPresenting() {
@@ -112,7 +100,6 @@ export function createCallApi(options: { baseUrl: string; dispatch: Dispatch; fe
       return body.mates;
     },
     async end(report) {
-      // Shutdown hooks get about ten seconds; the API saves the transcript and answers at once.
       await request('/end', { method: 'POST', body: JSON.stringify(report), timeoutMs: 7_000 });
     },
   };

@@ -9,6 +9,7 @@ import type { useComputer } from "../remote/computer.ts";
 import { usePcDevices, usePcLinkStatus, useUpdatePc } from "../remote/pc.ts";
 import { bootStep, needsYou, statusLine, WAITING_TITLE, youHaveTheMouse, type ComputerGoalView, type ComputerPlace } from "./computer.logic.ts";
 import { LiveView } from "./LiveView.tsx";
+import { platform } from "../platform.ts";
 
 type Computer = ReturnType<typeof useComputer>;
 
@@ -19,7 +20,6 @@ const PLACES: { value: ComputerPlace; label: string; icon: IconName }[] = [
 
 const TONES = { off: "bg-ink-soft", busy: "status-pulse bg-brand", ok: "bg-ok", needs: "status-pulse bg-caution", you: "bg-brand" } as const;
 
-/** Starting up: the boot steps, counted from when it started, written in place each second. */
 function Boot({ since, setup }: { since: string; setup: boolean }) {
   const started = Date.parse(since) || Date.now();
   return (
@@ -30,7 +30,6 @@ function Boot({ since, setup }: { since: string; setup: boolean }) {
   );
 }
 
-/** A task stopped for you: your OK, a sign-in you do yourself, or a question to answer. */
 function Waiting({ goal, driver, computer, busy, run }: { goal: ComputerGoalView; driver: string; computer: Computer; busy: boolean; run: (work: () => Promise<unknown>) => void }) {
   const [reply, setReply] = useState("");
   const kind = goal.waitingFor;
@@ -86,10 +85,6 @@ function Waiting({ goal, driver, computer, busy, run }: { goal: ComputerGoalView
 
 const LINK_TEXT = { off: "Not linked", connecting: "Connecting…", online: "Connected", offline: "Offline, reconnecting" } as const;
 
-/**
- * This PC, for real: whether it's linked, whether mates may use its screen and apps (a grant kept on
- * your account, so the PC and the API agree), and Pause, which holds every mate until you resume.
- */
 function ThisPcSettings() {
   const link = usePcLinkStatus();
   const devices = usePcDevices();
@@ -99,7 +94,7 @@ function ThisPcSettings() {
   const change = (body: { grants?: { screen: boolean }; paused?: boolean }) => {
     if (!me) return;
     setError(null);
-    if (body.paused !== undefined) void window.mates.pc.setPaused(body.paused);
+    if (body.paused !== undefined) void platform.pc.setPaused(body.paused);
     void update(me.id, body).catch((cause) => setError(cause instanceof Error ? cause.message : "Couldn’t save that."));
   };
   const state = link ? (link.paused ? "Paused" : LINK_TEXT[link.state]) : LINK_TEXT.off;
@@ -132,13 +127,12 @@ function ThisPcSettings() {
   );
 }
 
-/** Where your computer is: the app's cloud computer, or this PC (lending, from the desktop plan). */
 function PlaceSettings() {
   const [place, setPlace] = useState<ComputerPlace>("cloud");
   return (
     <section className="flex flex-col gap-3">
       <h3 className="text-sm font-semibold">Where your mates work</h3>
-      <div role="radiogroup" aria-label="Where your mates work" className="grid grid-cols-2 gap-1 rounded-xl bg-soft p-1">
+      {platform.isDesktop && <div role="radiogroup" aria-label="Where your mates work" className="grid grid-cols-2 gap-1 rounded-xl bg-soft p-1">
         {PLACES.map((option) => (
           <button
             key={option.value}
@@ -152,7 +146,7 @@ function PlaceSettings() {
             {option.label}
           </button>
         ))}
-      </div>
+      </div>}
       {place === "cloud" ? (
         <p className="rounded-xl border border-line p-3.5 text-sm text-ink-soft">
           A desktop of your own in the cloud, with Chrome, documents and files. Your mates use it for you, and you can too. It keeps your sign-ins and files, uses your plan's usage by the minute, and pauses a couple of minutes after a task.
@@ -169,11 +163,6 @@ type ComputerPanelProps = {
   mates: Record<string, Mate>;
 };
 
-/**
- * Your computer beside the chat. One desktop your mates share (apps/api/src/computers.ts): who's
- * using it now, its screen live, Take over and Turn off, anything waiting on you, and where it is.
- * The same in every chat, because it's the same computer.
- */
 export function ComputerPanel({ computer, mates }: ComputerPanelProps) {
   const [confirmOff, setConfirmOff] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -280,7 +269,7 @@ export function ComputerPanel({ computer, mates }: ComputerPanelProps) {
       <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4 pt-1">
         {youHave && (
           <p className="text-xs text-ink-soft">
-            You have the mouse. Click and type on the screen; {goal ? `${driverName} waits until you hand back, and never sees what you type.` : "hand back when you're done."}
+            You have the mouse. {platform.isDesktop ? "Click and type on the screen" : "Open the remote screen in a new tab"}; {goal ? `${driverName} waits until you hand back, and never sees what you type.` : "hand back when you're done."}
           </p>
         )}
         {goal && needsYou(goal) && <Waiting goal={goal} driver={driverName} computer={computer} busy={busy} run={run} />}

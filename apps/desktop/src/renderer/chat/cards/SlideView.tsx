@@ -2,7 +2,6 @@ import { CANVAS, sceneHtml, sceneOf } from "@muse-clone/decks";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { DeckContent } from "../../remote/decks.ts";
 
-/** A slide's HTML, from the shared deck engine the phone and the PowerPoint export use; null if it can't be drawn yet. */
 function slideHtml(deck: DeckContent, index: number) {
   try {
     return deck.slides[index] ? sceneHtml(sceneOf(deck, index)) : null;
@@ -11,11 +10,6 @@ function slideHtml(deck: DeckContent, index: number) {
   }
 }
 
-/**
- * One slide, drawn at its real size (1280×720) and scaled to the width it's given, so the card,
- * the viewer and its thumbnails all show exactly what the PowerPoint will. The text in it is
- * escaped by the engine. A slide not written yet is a quiet placeholder.
- */
 export function SlideView({ deck, index, className }: { deck: DeckContent; index: number; className?: string }) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);

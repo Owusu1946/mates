@@ -15,10 +15,8 @@ test("the app's root and its pages are files in the renderer folder", () => {
 });
 
 test("nothing outside the renderer folder, and no other host or scheme", () => {
-  // The URL parser folds plain and encoded dot segments away, so these stay in the folder.
   assert.equal(rendererFile("mates://app/../main/index.js", root), NodePath.join(root, "main", "index.js"));
   assert.equal(rendererFile("mates://app/%2e%2e/main/index.js", root), NodePath.join(root, "main", "index.js"));
-  // An encoded slash survives the parser, so decoding it would climb out.
   assert.equal(rendererFile("mates://app/..%2f..%2fpackage.json", root), null);
   assert.equal(rendererFile("mates://app/assets/..%5c..%5cpackage.json", root), null);
   assert.equal(rendererFile("mates://app/%E0%A4%A", root), null);

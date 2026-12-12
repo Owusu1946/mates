@@ -1,14 +1,58 @@
-// Reads a window's text through macOS accessibility, for asking a mate about your screen
-// (src/main/summon/ScreenText.ts). Prints one JSON line, the same shape as the Windows reader:
-// { text, selected, partial, items: [[role, name, value, x, y, width, height]] }, in screen points.
-//
 // Usage: ScreenText <pid> <x> <y> <width> <height> <budgetMs> <maxItems>
-// The window is the app's window nearest that rectangle. Off-window controls are skipped, a secure
-// text field's value is never read, and it stops at the budget, returning what it has.
-// Built by scripts/mac-helper.mjs (swiftc), shipped in the app's Resources.
 
 import ApplicationServices
 import Foundation
+
+struct ScreenItem: Encodable {
+  let role: String
+  let name: String
+  let value: String
+  // Accessibility frames are already in screen points.
+  let x: Int
+  let y: Int
+  let width: Int
+  let height: Int
+
+  func encode(to encoder: Encoder) throws {
+    // parseRead consumes this positional wire format on both macOS and Windows.
+    var row = encoder.unkeyedContainer()
+    try row.encode(role)
+    try row.encode(name)
+    try row.encode(value)
+    try row.encode(x)
+    try row.encode(y)
+    try row.encode(width)
+    try row.encode(height)
+  }
+}
+
+struct ScreenRead: Encodable {
+  let text: String? = nil
+  let selected: String?
+  let partial: Bool
+  let items: [ScreenItem]
+
+  enum CodingKeys: String, CodingKey {
+    case text, selected, partial, items
+  }
+
+  func encode(to encoder: Encoder) throws {
+    var answer = encoder.container(keyedBy: CodingKeys.self)
+    // Keep absent text fields as explicit nulls in the existing response shape.
+    try answer.encode(text, forKey: .text)
+    try answer.encode(selected, forKey: .selected)
+    try answer.encode(partial, forKey: .partial)
+    try answer.encode(items, forKey: .items)
+  }
+}
+
+func printRead(_ read: ScreenRead) {
+  if let data = try? JSONEncoder().encode(read), let line = String(data: data, encoding: .utf8) {
+    print(line)
+  } else {
+    print("{}")
+  }
+}
 
 let arguments = CommandLine.arguments
 guard arguments.count >= 8, let pid = Int32(arguments[1]),
@@ -52,7 +96,6 @@ func clip(_ text: String, _ limit: Int) -> String {
 }
 
 let app = AXUIElementCreateApplication(pid)
-// A hung app answers nothing rather than holding the look up.
 AXUIElementSetMessagingTimeout(app, 0.25)
 // Chromium and Electron apps build their web content's tree only when asked.
 AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
@@ -63,11 +106,11 @@ func distance(_ element: AXUIElement) -> Double {
   return abs(rect.minX - target.minX) + abs(rect.minY - target.minY) + abs(rect.width - target.width) + abs(rect.height - target.height)
 }
 guard let window = windows.min(by: { distance($0) < distance($1) }) else {
-  print("{\"text\":null,\"selected\":null,\"partial\":false,\"items\":[]}")
+  printRead(ScreenRead(selected: nil, partial: false, items: []))
   exit(0)
 }
 
-var items: [[Any]] = []
+var items: [ScreenItem] = []
 var partial = false
 var stack: [AXUIElement] = [window]
 while let element = stack.popLast() {
@@ -84,25 +127,18 @@ while let element = stack.popLast() {
     let secure = role == "securetextfield" || subrole == "AXSecureTextField"
     let value = secure ? "" : clip(role == "webarea" ? string(element, "AXURL") : string(element, kAXValueAttribute), 300)
     if !name.isEmpty || !value.isEmpty {
-      items.append([role, name, value, Int(rect.minX), Int(rect.minY), Int(rect.width), Int(rect.height)])
+      items.append(ScreenItem(role: role, name: name, value: value, x: Int(rect.minX), y: Int(rect.minY), width: Int(rect.width), height: Int(rect.height)))
     }
   }
   if let children = attribute(element, kAXChildrenAttribute) as? [AXUIElement] {
-    // Reversed onto the stack, so they're read in order.
     stack.append(contentsOf: children.reversed())
   }
 }
 
-// What you've selected: the app remembers its focused field even while Mates is in front.
 var selected: String? = nil
 if let focused = attribute(app, kAXFocusedUIElementAttribute), CFGetTypeID(focused) == AXUIElementGetTypeID() {
   let text = string(focused as! AXUIElement, kAXSelectedTextAttribute)
   if !text.isEmpty { selected = clip(text, 2000) }
 }
 
-let answer: [String: Any] = ["text": NSNull(), "selected": selected ?? NSNull(), "partial": partial, "items": items]
-if let data = try? JSONSerialization.data(withJSONObject: answer), let line = String(data: data, encoding: .utf8) {
-  print(line)
-} else {
-  print("{}")
-}
+printRead(ScreenRead(selected: selected, partial: partial, items: items))

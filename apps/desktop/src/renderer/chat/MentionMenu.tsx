@@ -18,10 +18,6 @@ function Glyph({ name }: { name: "globe" | "users" }) {
   );
 }
 
-/**
- * What the @ offers, floating above the box: tools first, then mates, then connected apps, each
- * under a quiet label. Arrow keys move, Enter or Tab picks, Escape closes; the pointer works too.
- */
 export function MentionMenu({ choices, active, hint, lookups, onPick, onActive }: { choices: MentionChoice[]; active: number; hint?: string; lookups: MentionLookups; onPick: (choice: MentionChoice) => void; onActive: (index: number) => void }) {
   return (
     <div role="listbox" aria-label="Mention" className="motion-popover absolute bottom-full left-2 z-30 mb-2 max-h-80 w-80 origin-bottom-left overflow-y-auto overscroll-contain rounded-xl border border-line bg-raised p-1 shadow-lg shadow-black/10 dark:shadow-black/50">
@@ -61,7 +57,6 @@ export function MentionMenu({ choices, active, hint, lookups, onPick, onActive }
   );
 }
 
-/** What's picked for the next message, as chips above the box; each one can go. */
 export function MentionChips({ picks, lookups, onRemove }: { picks: MentionPicks; lookups: MentionLookups; onRemove: (next: MentionPicks) => void }) {
   const chip = "motion-swap flex h-7 items-center gap-1.5 rounded-full border border-line bg-canvas ps-1 pe-1 text-xs font-medium";
   const remove = (label: string, next: MentionPicks) => (

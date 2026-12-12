@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { WSContext } from "hono/ws";
 import { hashSecret } from "./pc-link.logic.js";
 
-// The link's database calls and Clerk, faked: a PC row with its secret's hash, and the sent notices.
 const store = vi.hoisted(() => ({
   row: null as { userId: string; secretHash: string | null } | null,
   notices: [] as { id: string; title: string; body: string; data: Record<string, unknown>; sentAt: Date | null }[],
@@ -45,7 +44,6 @@ const { createApp } = await import("../app.js");
 const DEVICE = "6f1c2b0e-4a0d-4d8e-9b3e-1f2a3b4c5d6e";
 const device = { id: DEVICE, name: "Desk" };
 
-/** One link from a fake app: what it was sent and how it was closed. */
 function connect() {
   const events = pcLink();
   const sent: Record<string, any>[] = [];
@@ -60,7 +58,6 @@ function connect() {
   events.onOpen?.(new Event("open"), ws);
   const say = async (frame: unknown) => {
     await events.onMessage?.(new MessageEvent("message", { data: JSON.stringify(frame) }), ws);
-    // Catch-up runs after ready, without being awaited.
     await new Promise((resolve) => setTimeout(resolve, 0));
   };
   return { sent, closes, say, end: () => events.onClose?.(new CloseEvent("close"), ws) };
@@ -85,7 +82,6 @@ describe("linking with a device secret", () => {
     expect(vi.mocked(upsertDevice).mock.calls[0]![3]).toMatchObject({ secretHash: hashSecret(ready.deviceSecret) });
     first.end();
 
-    // Linking again with a token rotates it: the old secret stops working.
     const second = connect();
     await second.say({ type: "hello", token: "good-token", device });
     const rotated = second.sent.find((frame) => frame.type === "ready")!.deviceSecret;

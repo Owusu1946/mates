@@ -15,7 +15,6 @@ const STATUS: Record<string, string> = {
   editing: "Updating the page",
 };
 
-/** "2h ago", "yesterday", "3 Nov". */
 function ago(iso: string) {
   const minutes = Math.round((Date.now() - Date.parse(iso)) / 60_000);
   if (minutes < 1) return "just now";
@@ -26,10 +25,6 @@ function ago(iso: string) {
   return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 }
 
-/**
- * A page in the chat: its emoji and title, the sections as they're written, then Open and Share.
- * Kept live while it's made or changed; once shared, the link is one tap away.
- */
 export function PageCard({ state }: { state: WorkflowCard }) {
   const { colors } = useTheme();
   const router = useRouter();

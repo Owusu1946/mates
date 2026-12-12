@@ -11,7 +11,6 @@ import { ChatIcon } from "./chat-icon";
 
 type Source = NonNullable<WorkflowCard["sources"]>[number];
 
-/** A site's icon, or its first letter if the icon can't load. */
 function Favicon({ source, size, ring }: { source: Source; size: number; ring?: string }) {
   const { colors } = useTheme();
   const [failed, setFailed] = useState(false);
@@ -41,10 +40,6 @@ function Favicon({ source, size, ring }: { source: Source; size: number; ring?: 
 const published = (date: string | null) =>
   date ? new Date(`${date}T00:00:00Z`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : null;
 
-/**
- * The pages an answer drew on, the way ChatGPT shows them: a pill of site icons under the answer
- * that opens the full list. Each source opens in the in-app browser.
- */
 export function SourcesCard({ state }: { state: WorkflowCard }) {
   const { colors } = useTheme();
   const { getToken } = useAuth();

@@ -20,7 +20,6 @@ function sailData(value: unknown): unknown {
 }
 
 function serviceFor(option: z.infer<typeof rideOption>): RideService | undefined {
-  // Sail's category is authoritative. Older responses only supplied service labels.
   const category = option.category?.trim().toLowerCase();
   if (category) return category === "ride" ? "passenger" : category === "courier" ? "delivery" : undefined;
   const labels = [option.name, option.type, option.vehicleType].filter(Boolean).join(" ").replace(/([a-z])([A-Z])/g, "$1 $2");
@@ -50,7 +49,6 @@ export type TripPoint = z.infer<typeof tripPoint>;
 export type RideMode = "best" | "rides" | "transit";
 export type RideService = "passenger" | "delivery";
 
-/** Injectable connection keeps the adapter independent of transport and easy to test. */
 export function createSailAdapter(connection: Pick<McpConnection, "callTool">) {
   return {
     async searchPlaces(query: string, country: "gh" | "gb", near?: z.infer<typeof coordinates>) {

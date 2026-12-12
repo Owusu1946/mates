@@ -4,13 +4,13 @@ import {
   type Computer, type ComputerDeps, type ComputerGoal, type DesktopProvider,
 } from "./computers.js";
 import type { Desktop } from "./desktop/types.js";
+import { applyComputerGoalCommand } from "./computer-goal-state.js";
 
 vi.mock("./db/client.js", () => ({ getDb: () => { throw new Error("no database in tests"); } }));
 
 const USER = "user_1";
 let sandboxes = 0;
 
-/** An in-memory store and a fake provider that records what it was asked to do. */
 function harness(start?: Partial<Computer>) {
   const sbx = `sbx${++sandboxes}`;
   let clock = 1_000_000;
@@ -41,11 +41,11 @@ function harness(start?: Partial<Computer>) {
         return next;
       },
       liveGoal: async (computerId) => [...goals.values()].find((g) => g.computerId === computerId && ["running", "waiting"].includes(g.status)) ?? null,
-      updateGoal: async (id, values, expect) => {
+      commandGoal: async (id, command) => {
         const goal = goals.get(id);
-        if (!goal || !fits(goal, expect)) return null;
-        const next = { ...goal, ...values };
-        goals.set(id, next);
+        if (!goal) return null;
+        const next = applyComputerGoalCommand(goal, command, new Date(clock));
+        if (next) goals.set(id, next);
         return next;
       },
       idleSince: async (before, onBefore) => [...rows.values()].filter((r) => r.state === "on"
@@ -69,7 +69,6 @@ function harness(start?: Partial<Computer>) {
       error: (error) => (error instanceof Error && error.message.length < 200 ? error.message : "The computer couldn't be reached."),
       configured: () => true,
       },
-      // The other service: records its calls with a prefix, for the switch.
       e2b: {
         create: async () => { calls.push("e2b:create"); return { providerId: "e2b-sbx", snapshot: "mates-desktop-v1" }; },
         start: async () => { calls.push("e2b:start"); return desktop; },
@@ -117,7 +116,6 @@ describe("ensureComputer", () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     await expect(ensureComputer(USER, h.deps)).rejects.toThrow("socket hang up");
     expect(h.row()).toMatchObject({ state: "error", error: "socket hang up" });
-    // The log keeps what actually went wrong, whatever the user is shown.
     expect(logged).toHaveBeenCalledWith("computer_start_failed", expect.objectContaining({ provider: "daytona", error: expect.objectContaining({ name: "Error", message: "socket hang up" }) }));
     logged.mockRestore();
   });
@@ -153,7 +151,6 @@ describe("sweepComputers", () => {
     h.addGoal("running");
     h.tick(30_000);
     await sweepComputers(h.deps);
-    // Under a minute built up: nothing yet.
     expect(h.recorded).toHaveLength(0);
     h.tick(3 * 60_000);
     await sweepComputers(h.deps);
@@ -164,7 +161,6 @@ describe("sweepComputers", () => {
     h.tick(20_000);
     await stopComputer(h.row(), h.deps);
     expect(h.recorded[2]).toMatchObject({ seconds: 20, key: `computer:c1:${1_000_000 + 300_000}` });
-    // Only the first span carries the minute's minimum.
     expect(h.recorded[2]!.costMicros).toBe(Math.round((5_520 * 20) / 60));
     expect(h.recorded.reduce((total, entry) => total + (entry.seconds ?? 0), 0)).toBe(320);
     expect(h.row()).toMatchObject({ state: "off", chargedUntil: null });
@@ -207,7 +203,7 @@ describe("take over and hand back", () => {
     const view = await takeOver(USER, h.deps);
     expect(view.controller).toBe("user");
     expect(view.liveUrl).toBe("https://live/control");
-    expect(h.goals.get("g1")).toMatchObject({ status: "waiting", waitingFor: "user_control" });
+    expect(h.goals.get("g1")).toMatchObject({ status: "waiting", waitingFor: "user_control", question: null, reply: null, error: null });
   });
 
   it("hands back, resumes the goal and returns to a view-only link", async () => {
@@ -216,7 +212,7 @@ describe("take over and hand back", () => {
     const view = await handBack(USER, h.deps);
     expect(view.controller).toBe("mate");
     expect(view.liveUrl).toBe("https://live/view");
-    expect(h.goals.get("g1")).toMatchObject({ status: "running", waitingFor: null, reply: "handback" });
+    expect(h.goals.get("g1")).toMatchObject({ status: "running", waitingFor: null, question: null, reply: "handback", error: null });
   });
 
   it("won't take over a computer that is off", async () => {
@@ -411,8 +407,6 @@ describe("switching providers", () => {
   });
 
   it("keeps using a computer's own service until it moves", async () => {
-    // On Daytona and on; the setting changed to E2B meanwhile. Stopping, the live view and typing
-    // all go to Daytona, where the desktop actually is.
     const h = harness({ providerId: "sbx", state: "on", controller: "user", onSince: new Date(999_000) });
     h.deps.active = "e2b";
     await computerView(USER, h.deps, { watching: true });

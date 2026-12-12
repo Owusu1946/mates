@@ -1,10 +1,5 @@
 import { getComposio } from "./integrations.js";
 
-/**
- * Known-good tools for the apps people use most. Their argument schemas are fetched live from
- * Composio, so names are never guessed; a slug Composio no longer has is simply left out.
- * Listing them lets Cooper execute straight away instead of searching first.
- */
 const PLAYBOOKS: Record<string, { tools: string[]; guidance: string }> = {
   gmail: {
     tools: ["GMAIL_FETCH_EMAILS", "GMAIL_FETCH_MESSAGE_BY_MESSAGE_ID", "GMAIL_SEND_EMAIL", "GMAIL_CREATE_EMAIL_DRAFT", "GMAIL_REPLY_TO_THREAD"],
@@ -38,13 +33,12 @@ async function describe(slug: string) {
       .join(", ");
     line = `- ${slug}(${args}) — ${(tool.description ?? "").split(/(?<=\.)\s/)[0]!.slice(0, 140)}`;
   } catch {
-    line = null; // Unknown or renamed slug: leave it out rather than advertise a broken tool.
+    line = null;
   }
   cache.set(slug, { line, at: Date.now() });
   return line;
 }
 
-/** Ready-to-use tools for the connected apps that have a playbook; null when none do. */
 export async function playbookContext(connectedToolkits: string[]) {
   const toolkits = connectedToolkits.filter((slug) => PLAYBOOKS[slug]);
   if (!toolkits.length) return null;
@@ -61,5 +55,4 @@ export async function playbookContext(connectedToolkits: string[]) {
     : null;
 }
 
-/** The tip given with one app's tools, for checking what the model is steered to do. */
 export const playbookGuidance = (toolkit: string) => PLAYBOOKS[toolkit]?.guidance ?? null;

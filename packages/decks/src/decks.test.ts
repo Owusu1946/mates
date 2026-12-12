@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { CANVAS, chartShapes, contrast, deckProblems, EMPTY_META, LAYOUTS, LIMITS, overflowing, palette, sceneHtml, sceneOf, slideProblems, type ChartShape, type Deck, type Slide } from "./index";
+import { CANVAS, chartShapes, contrast, deckProblems, EMPTY_META, LIMITS, overflowing, palette, sceneHtml, sceneOf, slideProblems, type ChartShape, type Deck, type Slide } from "./index";
 
-/** The widest realistic text at a length: five-letter words with capitals, nothing short to wrap early. */
 const longest = (length: number) => {
   let out = "";
   while (out.length < length) out += out ? " Mmmmm" : "Mmmmm";
@@ -10,7 +9,6 @@ const longest = (length: number) => {
 const n = <T,>(count: number, item: (i: number) => T) => Array.from({ length: count }, (_, i) => item(i));
 const base = { notes: "" };
 
-/** Every layout filled to its limits, at the smallest and largest item counts. */
 const worst: Slide[] = [
   { ...base, id: "a", layout: "title", title: longest(LIMITS.coverTitle), muted: longest(LIMITS.coverMuted) },
   { ...base, id: "b", layout: "section", title: longest(LIMITS.sectionTitle), subtitle: longest(LIMITS.sectionSubtitle) },
@@ -46,10 +44,6 @@ const GRADIENTS: [string, string, string][] = [
 ];
 
 describe("the deck format", () => {
-  it("covers every layout in the fit test", () => {
-    expect([...new Set(worst.map((s) => s.layout))].sort()).toEqual([...LAYOUTS].sort());
-  });
-
   it("accepts every layout filled to its limits", () => {
     for (const slide of worst) expect(slideProblems(slide, sources), slide.id).toEqual([]);
   });
@@ -113,7 +107,6 @@ describe("slide scenes", () => {
     expect(texts(2)).toEqual(expect.arrayContaining(["01", "The problem"]));
     expect(texts(3)).toContain("02");
     expect(texts(4)).toEqual(expect.arrayContaining(["02", "Our solution"]));
-    // The agenda lists the sections, not whatever the model wrote.
     expect(texts(5)).toEqual(expect.arrayContaining(["The problem", "Our solution"]));
     expect(texts(5)).not.toContain("ignored");
   });

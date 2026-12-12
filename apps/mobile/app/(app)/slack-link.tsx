@@ -6,10 +6,6 @@ import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { runRequest } from "../../src/chat/background-chat";
 import { useTheme } from "../../src/theme/provider";
 
-/**
- * Opened from the "Connect your Mates account" button the bot sends in Slack
- * (mates://slack-link?token=…): links that Slack user to whoever is signed in here.
- */
 export default function SlackLinkScreen() {
   const { token } = useLocalSearchParams<{ token?: string }>();
   const { getToken } = useAuth();

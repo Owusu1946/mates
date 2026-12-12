@@ -1,17 +1,15 @@
 import { Collapsible } from "@base-ui/react/collapsible";
 import { memo, useState } from "react";
 import { Icon } from "../components/ui/Icon.tsx";
-import type { Step } from "../data/sampleRuns.ts";
 import { tickTextContent } from "../lib/tickTextContent.ts";
 import { observeVisibleAnimation } from "../lib/visibleAnimation.ts";
 import { cn } from "../lib/utils.ts";
 import { LiveThought } from "./LiveThought.tsx";
-import type { LiveGroup } from "./runPlayer.logic.ts";
+import type { LiveGroup, Step } from "./runItems.ts";
 import { StepIcon, StepLabel, WorkEntryRow } from "./WorkEntryRow.tsx";
 import { WorkLogButton, WorkLogList } from "./WorkLog.tsx";
 import { formatElapsed, groupIcon, groupSummary } from "./workGroup.logic.ts";
 
-/** An open group's steps, in a list that scrolls past 18rem (T3 Code: min(18rem, 50dvh)). */
 function StepList({ steps }: { steps: Step[] }) {
   return (
     <div className="ms-1 max-h-[min(18rem,50dvh)] overflow-y-auto border-s border-line ps-2">
@@ -24,7 +22,6 @@ function StepList({ steps }: { steps: Step[] }) {
   );
 }
 
-/** A finished turn's steps folded into one row: "Worked for 1m 12s · read 4 files, edited 3". */
 export const WorkGroup = memo(function WorkGroup({ steps, durationMs }: { steps: Step[]; durationMs: number }) {
   const [open, setOpen] = useState(false);
   const summary = groupSummary(steps);
@@ -47,12 +44,6 @@ export const WorkGroup = memo(function WorkGroup({ steps, durationMs }: { steps:
   );
 });
 
-/**
- * The turn in progress (T3 Code's WorkingTimelineRow and LiveActivityRow): "Working for 12s",
- * the steps so far, open while it works (fold them with the toggle), and the current step: a
- * thought streams in as the mate reasons, a tool call has a light passing over it. The timer
- * writes its own text every second; nothing re-renders for it.
- */
 export function LiveWorkGroup({ group }: { group: LiveGroup }) {
   const [open, setOpen] = useState(true);
   const { startedAt, steps, current } = group;

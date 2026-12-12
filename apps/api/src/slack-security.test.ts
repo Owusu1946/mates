@@ -42,7 +42,7 @@ describe("Slack secrets at rest and in flight", () => {
     const stored = encryptToken("xoxb-123-secret");
     expect(stored).not.toContain("xoxb");
     expect(decryptToken(stored)).toBe("xoxb-123-secret");
-    expect(encryptToken("xoxb-123-secret")).not.toBe(stored); // fresh IV each time
+    expect(encryptToken("xoxb-123-secret")).not.toBe(stored);
     const [iv, tag, data] = stored.split(".");
     const flipped = Buffer.from(data!, "base64url");
     flipped[0]! ^= 1;

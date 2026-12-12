@@ -1,0 +1,1 @@
+export const APP_PROTOCOL_VERSION = "2026-01-26";

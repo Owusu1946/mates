@@ -12,12 +12,6 @@ import Mascot from "./Mascot";
 import { useScene } from "./useScene";
 import "./MeetDemo.css";
 
-/**
- * A Google Meet call with a mate in it, drawn after Meet's own layout: four tiles, live captions,
- * the control bar. People talk; when someone says "Nova", the mate's tile lights up and it answers
- * in the captions. When the call ends, its notes slide in. Captions can be switched off like in
- * Meet; Replay starts the meeting again.
- */
 
 type Person = { id: string; name: string; tint: Gradient };
 const PEOPLE: Person[] = [

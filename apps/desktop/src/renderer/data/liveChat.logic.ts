@@ -1,10 +1,3 @@
-/**
- * What a chat's mate is doing because of a reply in progress, for its face and its sidebar line:
- * thinking until words come, working while it writes or runs a step (named by the step), and
- * waiting when the run stopped for you (an approval, a choice, an app to connect). A run that
- * finished or failed leaves nothing to show.
- */
-
 export type LiveChat = { phase: "thinking" | "working" | "waiting"; step?: string };
 
 type Card = { kind?: string; phase?: string; label?: string };

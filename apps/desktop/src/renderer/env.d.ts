@@ -1,29 +1,27 @@
-/** apps/desktop/.env (see .env.example): public values only. */
 interface ImportMetaEnv {
   readonly VITE_CLERK_PUBLISHABLE_KEY?: string;
   readonly VITE_CLERK_FRONTEND_API_HOST?: string;
   readonly VITE_API_URL?: string;
+  readonly VITE_BROWSER_APP_CALLBACK_URL?: string;
 }
 
-/** One picture of your screen, named for what it shows ("Front window.jpg", "Whole screen.jpg", "Selected area.jpg"). */
 type ScreenShot = { name: string; data: Uint8Array<ArrayBuffer>; width: number; height: number };
 
-/** This PC's link: off (signed out), connecting, online, or offline and retrying. */
 type PcLinkStatus = { state: "off" | "connecting" | "online" | "offline"; paused: boolean; deviceId: string };
 
-/** What the preload puts on window (src/preload/index.ts). */
+type AppPreviewOpen = { projectId: string; name: string; url: string };
+type AppPreviewState = { projectId: string; url: string; title: string; loading: boolean; canGoBack: boolean; canGoForward: boolean; pip: boolean; error?: string };
+
 interface Window {
   mates: {
     platform: "win32" | "darwin" | "linux" | string;
     setColorScheme(scheme: "system" | "light" | "dark"): void;
-    /** The summon bar's page only. */
     summon: {
       resize(height: number): void;
       hide(): void;
       openInMates(handoff: { mateId: string | null }): void;
       onShown(listener: () => void): () => void;
     };
-    /** The notch's page only: take the pointer over the shape, the keyboard while open, and hand-offs. */
     notch: {
       setInteractive(interactive: boolean): void;
       focus(): void;
@@ -31,28 +29,30 @@ interface Window {
       openInMates(handoff: { mateId: string | null }): void;
       onToggle(listener: () => void): () => void;
     };
-    /**
-     * The summon bar's and the notch's look at your screen (main/summon/ScreenCapture.ts): the window
-     * you were in, sharp, the whole screen, small, and "Screen details.json"; JPEGs under 4 MB each.
-     */
     screen: {
       permission(): Promise<"granted" | "denied" | "not-determined" | "restricted" | "unknown">;
       capture(): Promise<{ shots: ScreenShot[]; details: string } | { error: "permission" | "failed" } | { error: "private"; app: string }>;
-      /** Drag over part of the screen; it comes back captured sharp, or cancelled. */
       area(): Promise<{ shot: ScreenShot } | { cancelled: true } | { error: "permission" | "failed" }>;
-      /** A mate's marks (its screen card) drawn over what it looked at; "moved" when that window isn't in front any more. */
       point(point: import("./data/sampleCrew.ts").ScreenPoint): Promise<{ shown: number; steps: number } | { error: "moved" | "none" }>;
       clearPoint(): void;
       openSettings(): void;
-      /** The glow along the screen's edges: on while the eye is, off when it isn't. */
       glow(request: { state: "off" | "armed" | "watching"; tint: string; name: string }): void;
     };
-    /** Your computer's live view (the API's noVNC link) in its own sandboxed view, laid over `bounds`. */
     computer: {
       show(url: string, bounds: { x: number; y: number; width: number; height: number }, visible: boolean): void;
       close(): void;
     };
-    /** The page panel beside the chat: a web page in its own sandboxed view, laid over `place`. */
+    appPreview: {
+      place(projectId: string, bounds: { x: number; y: number; width: number; height: number }, visible: boolean): void;
+      dock(projectId: string): void;
+      float(projectId: string): void;
+      leave(projectId: string): void;
+      act(projectId: string, action: "back" | "forward" | "reload" | "stop" | "external"): void;
+      stop(projectId: string): void;
+      onOpen(listener: (preview: AppPreviewOpen) => void): () => void;
+      onState(listener: (state: AppPreviewState) => void): () => void;
+      onClosed(listener: (projectId: string) => void): () => void;
+    };
     pages: {
       open(url: string): void;
       place(bounds: { x: number; y: number; width: number; height: number }, visible: boolean): void;
@@ -61,11 +61,6 @@ interface Window {
       close(): void;
       onState(listener: (state: { url: string; title: string; loading: boolean; canGoBack: boolean; canGoForward: boolean; error?: string }) => void): () => void;
     };
-    /**
-     * This PC's link to Mates (main/pc/DeviceLink.ts). connect hands over the API and a fresh
-     * sign-in token, at sign-in and whenever onTokenNeeded asks; disconnect is for signing out (it
-     * also forgets the PC's device secret, which signOutPc in remote/pc.ts revokes with the API).
-     */
     pc: {
       connect(request: { apiUrl: string; token: string }): void;
       disconnect(): void;
@@ -74,13 +69,38 @@ interface Window {
       onStatus(listener: (status: PcLinkStatus) => void): () => void;
       onTokenNeeded(listener: () => void): () => void;
     };
-    /** Settings → This computer and Keyboard: open at login, closing, the summon shortcut, the notch. */
+    code: {
+      repos(): Promise<{ repo: string; path: string }[]>;
+      link(): Promise<{ linked: { repo: string; path: string } } | { cancelled: true } | { error: string }>;
+      unlink(repo: string): Promise<{ repo: string; path: string }[]>;
+      folders(): Promise<{ projectId: string; name: string; path: string }[]>;
+      pickFolder(): Promise<{ path: string; name: string } | { cancelled: true }>;
+      addFolder(folder: { projectId: string; name: string; path: string }): Promise<{ projectId: string; name: string; path: string }[]>;
+      removeFolder(projectId: string): Promise<{ projectId: string; name: string; path: string }[]>;
+      /** A folder project on this computer: where it is, and its branch when it's a Git repo. */
+      folderInfo(projectId: string): Promise<{ path: string; branch: string | null } | null>;
+      /** A Git folder's diff for one source (main/code/CodeDiff.ts); `base` names the branch a branch is compared with. */
+      diff(
+        projectId: string,
+        source: { kind: "run"; runId: string } | { kind: "uncommitted" } | { kind: "branch" } | { kind: "commit"; sha: string },
+      ): Promise<{ files: { path: string; patch: string; additions?: number; deletions?: number }[]; truncated: boolean; base: string | null } | { error: string }>;
+      /** The branch's commits since it left its base, newest first. */
+      commits(projectId: string): Promise<{ commits: { sha: string; subject: string; committedAt: string }[]; truncated: boolean }>;
+    };
+    /** Your own terminals in a project folder on this computer. */
+    terminal: {
+      /** Opens it, or finds it open: what it has printed so far, and whether it has exited. */
+      open(projectId: string, id: string, size: { cols: number; rows: number }, label: string): Promise<{ history: string; exited: number | null } | { error: string }>;
+      list(projectId: string): Promise<{ id: string; label: string }[]>;
+      scripts(projectId: string): Promise<{ name: string; command: string }[]>;
+      write(id: string, data: string): void;
+      resize(id: string, cols: number, rows: number): void;
+      close(id: string): void;
+      onData(listener: (id: string, data: string) => void): () => void;
+      onExit(listener: (id: string, code: number) => void): () => void;
+    };
     setDesktopPrefs(prefs: { openAtLogin: boolean; startHidden: boolean; keepRunning: boolean; summonShortcut: string; notch: boolean }): void;
-    /**
-     * Native notifications on this computer: Settings → Notifications, the chat on screen (a notice
-     * about it isn't shown while you're in the window), the count of results that need you (the
-     * taskbar or Dock badge), and a notice arriving, so counts can catch up.
-     */
+
     notifications: {
       setPrefs(prefs: { show: boolean; done: boolean; needsYou: boolean; friends: boolean; sound: boolean; badge: boolean }): void;
       setCurrentChat(chatId: string | null): void;
@@ -88,10 +108,9 @@ interface Window {
       onNotice(listener: () => void): () => void;
     };
     appInfo(): Promise<{ version: string; shortcut: string | null; shortcutChoices: string[] }>;
-    /** A conversation handed over from the summon bar, or where a clicked notification points, if one is waiting. */
+
     takeHandoff(): Promise<{ mateId: string | null; target?: import("@muse-clone/client-core").NotificationTarget } | null>;
     onHandoff(listener: () => void): () => void;
-    /** Whether the main window is full screen (on a Mac, the traffic lights are hidden then). */
     onFullScreen(listener: (fullScreen: boolean) => void): () => void;
   };
 }

@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { getComposio, getApp, getIntegrationSession } from "./integrations.js";
 
-/** Calls one app tool as the user, through the same Composio session the mates use. */
 export async function appTool(userId: string, slug: string, args: Record<string, unknown>): Promise<unknown> {
   const session = await getIntegrationSession(userId);
   const output = await getComposio().provider.executeToolCall(session, {
@@ -12,7 +11,6 @@ export async function appTool(userId: string, slug: string, args: Record<string,
   return JSON.parse(output);
 }
 
-/** The first array anywhere in a tool's output whose items look right; tool outputs nest differently. */
 export function findItems(value: unknown, looksRight: (item: Record<string, unknown>) => boolean, depth = 0): Record<string, unknown>[] {
   if (depth > 6 || !value || typeof value !== "object") return [];
   if (Array.isArray(value)) {
@@ -32,7 +30,6 @@ export function findItems(value: unknown, looksRight: (item: Record<string, unkn
 }
 
 
-/** Whether the user has this app connected and working (e.g. "googlecalendar"). */
 export async function appConnected(userId: string, slug: string) {
   try {
     const app = await getApp(await getIntegrationSession(userId), slug);

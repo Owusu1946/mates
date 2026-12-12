@@ -1,33 +1,25 @@
 import { DateTime } from "luxon";
 import { z } from "zod";
-import { and, eq, gte, inArray, lte, sql } from "drizzle-orm";
+import { and, eq, inArray, lte, sql } from "drizzle-orm";
 import { getDb } from "./db/client.js";
 import { chats, computerGoals, delegations, deliveries, deviceTokens, findings, morningBriefs, proactiveNotifications } from "./db/schema.js";
 import { canBeTexted, textNotice } from "./texting/texting.js";
 import { canNotifyDesktop, desktopNotice, type NoticeRef } from "./pc/pc-notify.js";
 import { getMateNotificationSettings, isWithinQuietHours, MATE_DAILY_UNPROMPTED_LIMIT, nextQuietHoursEnd, resolveMateIdForChat, USER_DAILY_UNPROMPTED_LIMIT } from "./notification-settings.js";
 
-/** A reply still going after this is long enough to notify even while the app is open. */
 export const WATCHED_REPLY_MS = 60_000;
 const RETURN_TRIP_BATCH_MS = 20_000;
 const WATCHING_MS = 30_000;
 
-/** Routines, watches, habits, calls, missions, and Slack asks are not a reply the person is reading. */
 const UNSOLICITED_RUN = /^(occurrence_|watch_|habit_|call_|manual_|mission_|slack:|text:)/;
 const PROACTIVE_RUN = /^(occurrence_|watch_|habit_)/;
 export const isProactiveRun = (requestKey: string) => PROACTIVE_RUN.test(requestKey);
 
-/**
- * Short chat replies stay quiet while the app is open. The push is still sent, so the phone
- * shows it once the app is in the background. Longer work, and anything the person did not
- * just ask for in the app, always notifies.
- */
 export function quietInForeground(run: { requestKey: string; createdAt: Date }, now = Date.now()) {
   if (UNSOLICITED_RUN.test(run.requestKey)) return false;
   return now - run.createdAt.getTime() < WATCHED_REPLY_MS;
 }
 
-/** Keep lock-screen copy brief and plain while retaining the useful result signal. */
 export function findingPushBody(status: string, finding: { summary: string | null } | undefined) {
   const summary = finding?.summary?.split(/\r?\n/)[0]?.replace(/[*_`#>]/g, "").replace(/\s+/g, " ").trim();
   const failedPlaceholder = status === "failed" && /^(?:your result is ready(?: to view)?|this task couldn’t be completed)\.?$/i.test(summary ?? "");
@@ -45,7 +37,6 @@ export async function deliverFindings() {
   const results = await getDb().select({ run: delegations, summary: findings.summary, title: chats.title, kind: chats.kind, mateId: chats.mateId, leaderMateId: chats.leaderMateId })
     .from(findings).innerJoin(delegations, eq(delegations.id, findings.delegationId))
     .leftJoin(chats, eq(chats.id, delegations.chatId))
-    // A run started by a text is answered by text (texting/), not a push as well.
     .where(sql`${delegations.requestKey} !~ '^(occurrence_|watch_|habit_|text:)' AND ${delegations.status} <> 'cancelled'
       AND ${findings.createdAt} > now() - interval '7 days'
       AND (EXISTS (SELECT 1 FROM device_tokens device WHERE device.clerk_user_id = ${delegations.clerkUserId}
@@ -59,13 +50,12 @@ export async function deliverFindings() {
     .orderBy(findings.createdAt).limit(50);
   for (const item of results) {
     const mateId = item.mateId ?? item.leaderMateId ?? await resolveMateIdForChat(item.run.clerkUserId, item.run.chatId);
-    if (!mateId) continue; // Legacy chats retain their per-device delivery path.
+    if (!mateId) continue;
     await pushReturnTripToUser({ userId: item.run.clerkUserId, chatId: item.run.chatId, mateId,
       sourceKey: `run:${item.run.id}`, title: item.title ?? "Mates", body: findingPushBody(item.run.status, { summary: item.summary }),
       data: { delegationId: item.run.id, chatId: item.run.chatId, chatKind: item.kind },
     });
   }
-  // Opt-in never sends a backlog; retries are independent from agent execution.
   await getDb().execute(sql`INSERT INTO deliveries(delegation_id,token)
     SELECT f.delegation_id,d.token FROM findings f
     JOIN delegations r ON r.id=f.delegation_id
@@ -82,12 +72,10 @@ export async function deliverFindings() {
       await getDb().update(deliveries).set({ status: "disabled" }).where(eq(deliveries.id, delivery.id));
       continue;
     }
-    // A queued result can become irrelevant before the dispatcher sends it.
     if (delivery.status === "pending" && run.status === "cancelled") {
       await getDb().update(deliveries).set({ status: "disabled", error: "Run was cancelled before notification delivery" }).where(eq(deliveries.id, delivery.id));
       continue;
     }
-    // Older pending rows created before the proactive outbox was deployed must not bypass it.
     if (delivery.status === "pending" && isProactiveRun(run.requestKey)) {
       await getDb().update(deliveries).set({ status: "disabled", error: "Moved to proactive notification policy" }).where(eq(deliveries.id, delivery.id));
       continue;
@@ -107,7 +95,7 @@ export async function deliverFindings() {
         if (!receipt) continue;
         await getDb().update(deliveries).set({ status: receipt.status === "ok" ? "delivered" : "failed", error: receipt.status === "ok" ? null : "Push delivery was rejected" }).where(eq(deliveries.id, delivery.id));
         if (receipt.details?.error === "DeviceNotRegistered") await getDb().update(deviceTokens).set({ enabled: false }).where(eq(deviceTokens.token, device.token));
-      } catch { /* Receipt polling never repeats the notification. */ }
+      } catch {   }
       continue;
     }
     const local = DateTime.now().setZone(device.timezone);
@@ -121,8 +109,6 @@ export async function deliverFindings() {
     const [claimed] = await getDb().update(deliveries).set({ status: "sending", attempts: sql`${deliveries.attempts} + 1` }).where(and(eq(deliveries.id, delivery.id), eq(deliveries.status, "pending"))).returning();
     if (!claimed) continue;
     try {
-      // Mates and groups speak under their own name, and a tap opens their chat; everything else
-      // comes from the app and opens the result in the feed.
       const [chat] = run.chatId ? await getDb().select({ kind: chats.kind, title: chats.title }).from(chats).where(eq(chats.id, run.chatId)) : [];
       const [finding] = await getDb().select({ summary: findings.summary }).from(findings).where(eq(findings.delegationId, run.id)).limit(1);
       const title = chat && (chat.kind === "mate" || chat.kind === "group") ? chat.title : "Mates";
@@ -168,10 +154,6 @@ export async function deliverFindings() {
 
 type PushMessage = { title: string; body: string; data: Record<string, unknown> };
 
-/**
- * Sends one notification to the user's desktop app and every enabled phone. While the desktop got it
- * and was in use in the last few minutes, the phone stays quiet (`desktopActive`, also no text).
- */
 async function pushToUserDetailed(userId: string, message: PushMessage, ref: NoticeRef = {}) {
   const desktop = await desktopNotice(userId, message, undefined, ref);
   if (desktop.delivered && desktop.active) return { accepted: true, desktopActive: true };
@@ -182,12 +164,11 @@ async function pushToUserDetailed(userId: string, message: PushMessage, ref: Not
       const result = await expoRequest("send", { to: device.token, ...message, sound: "default", priority: "high" });
       if (result.data?.status === "ok") pushed = true;
       if (result.data?.details?.error === "DeviceNotRegistered") await getDb().update(deviceTokens).set({ enabled: false }).where(eq(deviceTokens.token, device.token));
-    } catch { /* One failing device must not block the others. */ }
+    } catch {   }
   }
   return { accepted: pushed || desktop.delivered, desktopActive: false };
 }
 
-/** Sends one notification to the desktop app and every enabled phone; true when any of them accepted it. */
 export async function pushToUser(userId: string, message: PushMessage) {
   return (await pushToUserDetailed(userId, message)).accepted;
 }
@@ -195,7 +176,6 @@ export async function pushToUser(userId: string, message: PushMessage) {
 export type ProactivePushInput = {
   userId: string;
   mateId: string;
-  /** Stable source identity so dispatcher retries do not create another notification. */
   sourceKey: string;
   title: string;
   body: string;
@@ -203,7 +183,6 @@ export type ProactivePushInput = {
   urgent?: boolean;
 };
 
-/** Persist, budget and send one unprompted notification. Quiet-hour and brief deferrals survive restarts. */
 export async function pushProactiveToUser(input: ProactivePushInput, now = new Date()) {
   const data = typeof input.data.chatId === "string"
     ? input.data
@@ -223,7 +202,6 @@ export async function pushProactiveToUser(input: ProactivePushInput, now = new D
   return dispatchProactiveNotification(queued.id, now);
 }
 
-/** A user-requested result uses the same durable outbox without consuming the unprompted budget. */
 export async function pushReturnTripToUser(input: Omit<ProactivePushInput, "mateId" | "urgent"> & { chatId: string | null; mateId?: string | null }) {
   const mateId = input.mateId ?? await resolveMateIdForChat(input.userId, input.chatId);
   if (!mateId) return false;
@@ -235,7 +213,6 @@ export async function pushReturnTripToUser(input: Omit<ProactivePushInput, "mate
   return !!queued;
 }
 
-/** The minute dispatcher resumes quiet-hour deferrals and marks abandoned send claims uncertain. */
 export async function deliverPendingProactiveNotifications(now = new Date()) {
   await getDb().update(proactiveNotifications)
     .set({ status: "uncertain", updatedAt: now })
@@ -272,7 +249,6 @@ async function obsoleteReturnTripNotice(sourceKey: string) {
   return !goal || goal.status !== "waiting";
 }
 
-/** Claim a user's ready results together, then send one push with an inbox target when needed. */
 async function dispatchReturnTripBatch(userId: string, now: Date) {
   const candidates = await getDb().select().from(proactiveNotifications)
     .where(and(eq(proactiveNotifications.clerkUserId, userId), inArray(proactiveNotifications.status, ["queued", "quiet"]),
@@ -309,9 +285,7 @@ async function dispatchReturnTripBatch(userId: string, now: Date) {
   const message = claimed.length === 1
     ? { title: claimed[0]!.title, body: claimed[0]!.body, data: claimed[0]!.data }
     : { title: "Mates", body: `${claimed.length} updates from your mates. Open to see them.`, data: { url: "/return-trips", returnTripIds: claimed.map((item) => item.id) } };
-  // The desktop gets the row's id, or, for a batch, a notice that covers each row (pc/pc-notify.ts).
   const pushed = await pushToUserDetailed(userId, message, claimed.length === 1 ? { id: claimed[0]!.id } : { covers: claimed.map((item) => item.id) });
-  // Also as a text to a linked phone (texting/), unless they're at the desktop; one result opens its chat from the text.
   const single = claimed.length === 1 ? claimed[0]! : null;
   const texted = !pushed.desktopActive && await textNotice(userId, {
     key: claimed[0]!.id, mateId: single?.mateId ?? null, items: claimed.map(({ title, body }) => ({ title, body })),
@@ -403,7 +377,6 @@ async function dispatchProactiveNotification(id: string, now: Date) {
   if (status !== "sending") return false;
 
   const pushed = await pushToUserDetailed(notice.clerkUserId, { title: notice.title, body: notice.body, data: notice.data }, { id: notice.id });
-  // Also as a text to a linked phone (texting/), unless they're at the desktop; something that needs them links to its chat.
   const texted = !pushed.desktopActive && await textNotice(notice.clerkUserId, {
     key: notice.id, mateId: notice.mateId, items: [{ title: notice.title, body: notice.body }],
     chatId: typeof notice.data.chatId === "string" ? notice.data.chatId : null, withLink: notice.urgent || notice.sourceKey.endsWith(":blocked-reminder"),

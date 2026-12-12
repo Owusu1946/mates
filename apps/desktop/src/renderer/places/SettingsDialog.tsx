@@ -5,7 +5,7 @@ import { ACTIVITY_MODES, type ChatActivityMode } from "../chat/activityModes.ts"
 import { ChatActivityPreview } from "../chat/ChatActivityPreview.tsx";
 import { buttonVariants } from "../components/ui/Button.tsx";
 import { Icon } from "../components/ui/Icon.tsx";
-import type { Mate, SampleProfile } from "../data/sampleCrew.ts";
+import type { Mate } from "../data/sampleCrew.ts";
 import { cn } from "../lib/utils.ts";
 import { AboutSettings } from "../settings/AboutSettings.tsx";
 import { AccountSettings } from "../settings/AccountSettings.tsx";
@@ -26,10 +26,8 @@ import type { ColorScheme } from "../theme/appearance.logic.ts";
 import { THEMES } from "../theme/appearance.logic.ts";
 import { setAppearance, useAppearance } from "../theme/appearance.ts";
 
-/**
- * The previews' own colours. They show a scheme or theme whatever the app is using right now, so
- * they can't use the live tokens; the values are the themes' canvas, raised, line and brand.
- */
+import { useCompactLayout } from "../hooks/useCompactLayout.ts";
+
 const SCHEME_PREVIEW = {
   light: { canvas: "#fcfcfc", raised: "#ffffff", line: "#e4e4e7", ink: "#d4d4d8" },
   dark: { canvas: "#000000", raised: "#0f0f0f", line: "#262626", ink: "#404040" },
@@ -80,41 +78,36 @@ type SettingsDialogProps = ChatActivitySettingsProps & {
   onOpenChange: (open: boolean) => void;
   you: string;
   onSignOut: () => void;
-  /** The crew, lead first, for each mate's own memories. */
   mates: Mate[];
-  profile?: SampleProfile;
-  /** Whether the coding tools show right now, for the Coding tab's status line. */
+
   codingShown: boolean;
-  /** The tab it opens on, e.g. Usage from the profile menu. */
   section?: string;
 };
 
 const PANEL = "motion-swap col-start-1 row-start-1 min-h-0 min-w-0 overflow-y-auto overscroll-contain outline-none";
 
-export function SettingsDialog({ open, onOpenChange, you, onSignOut, mates, activityMode, onActivityMode, profile, codingShown, section = "account" }: SettingsDialogProps) {
+export function SettingsDialog({ open, onOpenChange, you, onSignOut, mates, activityMode, onActivityMode, codingShown, section = "account" }: SettingsDialogProps) {
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Backdrop className="motion-backdrop fixed inset-0 z-50 bg-black/25 backdrop-blur-[2px] dark:bg-black/55" />
-        <Dialog.Popup initialFocus={false} className="motion-dialog fixed top-1/2 left-1/2 z-50 flex h-[min(42rem,calc(100dvh-3rem))] w-[min(60rem,calc(100vw-2.5rem))] -translate-1/2 flex-col overflow-hidden rounded-2xl border border-line bg-raised text-ink shadow-2xl shadow-black/20 outline-none">
-          <SettingsTabs key={open ? section : "closed"} {...{ you, onSignOut, mates, activityMode, onActivityMode, profile, codingShown, section }} />
+        <Dialog.Popup initialFocus={false} className="settings-dialog motion-dialog fixed top-1/2 left-1/2 z-50 flex h-[min(42rem,calc(100dvh-3rem))] w-[min(60rem,calc(100vw-2.5rem))] -translate-1/2 flex-col overflow-hidden rounded-panel border border-line bg-rail text-ink shadow-none outline-none">
+          <SettingsTabs key={open ? section : "closed"} {...{ you, onSignOut, mates, activityMode, onActivityMode, codingShown, section }} />
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>
   );
 }
 
-/** Search stays local to the open dialog; choosing a result opens its settings section. */
-function SettingsTabs({ you, onSignOut, mates, activityMode, onActivityMode, profile, codingShown, section = "account" }: Omit<SettingsDialogProps, "open" | "onOpenChange">) {
+
+function SettingsTabs({ you, onSignOut, mates, activityMode, onActivityMode, codingShown, section = "account" }: Omit<SettingsDialogProps, "open" | "onOpenChange">) {
+  const compact = useCompactLayout();
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(section);
   const searchInput = useRef<HTMLInputElement>(null);
   const searching = query.trim().length > 0;
   const results = searchSettings(query);
-  return (
-    <Tabs.Root value={selected} onValueChange={(value) => { if (typeof value === "string") { setSelected(value); setQuery(""); } }} orientation="vertical" className="flex min-h-0 flex-1">
-      <aside className="flex w-40 shrink-0 flex-col border-r border-line bg-rail min-[850px]:w-48">
-        <div className="m-2 flex h-8 shrink-0 items-center gap-2 rounded-control px-2 text-ink-soft focus-within:bg-rail-hover focus-within:ring-2 focus-within:ring-brand">
+  const search = (<div className="m-2 flex h-10 min-w-0 shrink-0 items-center gap-2 rounded-control px-2 text-ink-soft focus-within:bg-rail-hover focus-within:ring-2 focus-within:ring-brand">
           <Icon name="search" size={14} />
           <input
             ref={searchInput}
@@ -133,14 +126,18 @@ function SettingsTabs({ you, onSignOut, mates, activityMode, onActivityMode, pro
             className="min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-ink-soft [&::-webkit-search-cancel-button]:appearance-none"
           />
           {query && <button type="button" aria-label="Clear settings search" onClick={() => { setQuery(""); searchInput.current?.focus(); }} className="flex size-5 shrink-0 items-center justify-center rounded-sm hover:text-ink focus-visible:outline-2 focus-visible:outline-brand"><Icon name="x" size={12} /></button>}
-        </div>
-        <Tabs.List aria-label="Settings sections" activateOnFocus className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 pb-2">
+        </div>);
+  return (
+    <Tabs.Root value={selected} onValueChange={(value) => { if (typeof value === "string") { setSelected(value); setQuery(""); } }} orientation="vertical" className="flex min-h-0 flex-1">
+      <aside className="flex w-40 shrink-0 flex-col border-r border-line bg-raised min-[850px]:w-48 max-[700px]:w-14">
+        {!compact && search}
+        <Tabs.List aria-label="Settings sections" activateOnFocus className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 pb-2 ">
           {SETTINGS_GROUPS.map((group, index) => (
             <div key={group[0].id} className={cn("flex flex-col gap-0.5", index > 0 && "mt-2 border-t border-line pt-2")}>
               {group.map((section) => (
-                <Tabs.Tab key={section.id} value={section.id} onClick={() => setQuery("")} className="flex h-8 cursor-pointer items-center gap-2 rounded-control px-2 text-left text-sm text-ink-soft outline-none transition-colors duration-150 hover:bg-rail-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-inset data-active:bg-rail-selected data-active:text-ink">
+                <Tabs.Tab key={section.id} value={section.id} aria-label={section.label} title={compact ? section.label : undefined} onClick={() => setQuery("")} className="flex h-8 max-[700px]:h-11 max-[700px]:justify-center cursor-pointer items-center gap-2 rounded-control px-2 text-left text-sm text-ink-soft outline-none transition-colors duration-150 hover:bg-rail-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-inset data-active:bg-rail-selected data-active:text-ink">
                   <Icon name={section.icon} size={16} />
-                  {section.label}
+                  <span className="max-[700px]:sr-only">{section.label}</span>
                 </Tabs.Tab>
               ))}
             </div>
@@ -148,8 +145,9 @@ function SettingsTabs({ you, onSignOut, mates, activityMode, onActivityMode, pro
         </Tabs.List>
       </aside>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <header className="flex h-10 shrink-0 items-center justify-between border-b border-line px-4">
-          <Dialog.Title className="text-xs font-normal text-ink-soft">Settings</Dialog.Title>
+        <header className="flex h-10 max-[700px]:h-14 shrink-0 items-center justify-between border-b border-line px-4 max-[700px]:px-1">
+          <Dialog.Title className="text-xs font-normal text-ink-soft max-[700px]:sr-only">Settings</Dialog.Title>
+          {compact && <div className="min-w-0 flex-1">{search}</div>}
           <Dialog.Close aria-label="Close settings" className={buttonVariants({ variant: "ghost-muted", size: "icon-sm" })}>
             <Icon name="x" />
           </Dialog.Close>
@@ -184,7 +182,7 @@ function SettingsTabs({ you, onSignOut, mates, activityMode, onActivityMode, pro
             <MatesSettings />
           </Tabs.Panel>
           <Tabs.Panel value="memory" className={PANEL}>
-            <MemorySettings mates={mates} profile={profile} />
+            <MemorySettings mates={mates} />
           </Tabs.Panel>
           <Tabs.Panel value="apps" className={PANEL}>
             <AppsSettings />
@@ -227,7 +225,7 @@ function ChatActivitySettings({ activityMode, onActivityMode }: ChatActivitySett
         <p className="mb-3 text-xs text-ink-soft">How much progress to see while a mate works.</p>
         <div className="grid gap-2 sm:grid-cols-2">
           {ACTIVITY_MODES.map((option) => (
-            <label key={option.value} className="grid cursor-pointer grid-cols-[1rem_minmax(0,1fr)] content-start items-center gap-x-2.5 gap-y-0.5 rounded-lg border border-line px-3 py-2.5 transition-colors duration-150 hover:bg-hover-fill has-checked:border-brand has-checked:bg-soft has-focus-visible:ring-2 has-focus-visible:ring-brand/35">
+            <label key={option.value} className="grid cursor-pointer grid-cols-[1rem_minmax(0,1fr)] content-start items-center gap-x-2.5 gap-y-0.5 rounded-surface border border-line px-4 py-3 transition-colors duration-150 hover:bg-hover-fill has-checked:border-brand has-checked:bg-soft has-focus-visible:ring-2 has-focus-visible:ring-brand/35">
               <input
                 type="radio"
                 name="chat-activity"
@@ -246,10 +244,6 @@ function ChatActivitySettings({ activityMode, onActivityMode }: ChatActivitySett
   );
 }
 
-/**
- * Whether Mates shows its coding tools. Mates is a personal assistant first, so by default they
- * appear only once you start coding; until then, code a mate does shows as a card in its chat.
- */
 function CodingSettings({ shown }: { shown: boolean }) {
   const { preference, engaged } = useCoding();
   return (
@@ -259,7 +253,7 @@ function CodingSettings({ shown }: { shown: boolean }) {
         <p className="mb-3 text-xs text-ink-soft">Projects in the sidebar, coding runs, the Diff panel and the terminal.</p>
         <div className="grid gap-2 sm:grid-cols-3">
           {CODING_CHOICES.map((option) => (
-            <label key={option.value} className="grid cursor-pointer grid-cols-[1rem_minmax(0,1fr)] content-start items-center gap-x-2.5 gap-y-0.5 rounded-lg border border-line px-3 py-2.5 transition-colors duration-150 hover:bg-hover-fill has-checked:border-brand has-checked:bg-soft has-focus-visible:ring-2 has-focus-visible:ring-brand/35">
+            <label key={option.value} className="grid cursor-pointer grid-cols-[1rem_minmax(0,1fr)] content-start items-center gap-x-2.5 gap-y-0.5 rounded-surface border border-line px-4 py-3 transition-colors duration-150 hover:bg-hover-fill has-checked:border-brand has-checked:bg-soft has-focus-visible:ring-2 has-focus-visible:ring-brand/35">
               <input type="radio" name="coding" checked={preference === option.value} onChange={() => setCodingPreference(option.value)} className="activity-radio m-0 size-4" />
               <span className="text-sm leading-5 font-medium">{option.label}</span>
               <span className="col-start-2 text-xs leading-4 text-ink-soft">{option.detail}</span>

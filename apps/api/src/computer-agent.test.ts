@@ -7,6 +7,7 @@ import { PcDesktopError } from "./desktop/pc.js";
 import { PcError } from "./pc/pc-link.logic.js";
 import type { Desktop, ScreenElement } from "./desktop/types.js";
 import { COMPUTER_HARD_MODEL, COMPUTER_MODEL } from "./models.js";
+import { applyComputerGoalCommand } from "./computer-goal-state.js";
 
 vi.mock("@trigger.dev/sdk", () => ({ tasks: { trigger: vi.fn() } }));
 vi.mock("./db/client.js", () => ({ getDb: () => { throw new Error("no database in tests"); } }));
@@ -14,12 +15,9 @@ vi.mock("./db/client.js", () => ({ getDb: () => { throw new Error("no database i
 const field = (over: Partial<ScreenElement> = {}): ScreenElement => ({ id: "e", role: "entry", name: "Search", bounds: { x: 100, y: 100, width: 200, height: 30 }, focused: false, ...over });
 const button = (name: string): ScreenElement => ({ id: name, role: "push button", name, bounds: { x: 400, y: 300, width: 100, height: 40 }, focused: false });
 
-/** What a test's onSleep hook can see and change between steps. */
 type Harness = { goal: ComputerGoal; actions: string[] };
 
-/** A fake desktop, a scripted model and an in-memory goal, so a whole run can be driven in a test. */
 function harness(script: (Action | Error | ((input: ThinkInput) => Action))[], options: { elements?: ScreenElement[]; watching?: boolean; controller?: Computer["controller"]; onSleep?: (h: Harness) => void; busy?: number; place?: "cloud" | "pc"; screen?: { width: number; height: number } } = {}) {
-  // Claims refused this many times first, as when another task holds the computer.
   let busy = options.busy ?? 0;
   let clock = 1_000_000;
   const actions: string[] = [];
@@ -70,11 +68,16 @@ function harness(script: (Action | Error | ((input: ThinkInput) => Action))[], o
     deps: {
       store: {
         load: async () => goal,
-        update: async (_id, values, expect) => {
-          if (expect?.status && goal.status !== expect.status) return null;
-          if (values.status === "running" && expect?.status === "queued" && busy > 0) { busy--; return null; }
+        progress: async (_id, values) => {
+          if (!["running", "waiting"].includes(goal.status) || goal.cancelRequested) return null;
           goal = { ...goal, ...values };
           return goal;
+        },
+        command: async (_id, command) => {
+          if (command.type === "start" && busy > 0) { busy--; return null; }
+          const next = applyComputerGoalCommand(goal, command, new Date(clock));
+          if (next) goal = next;
+          return next;
         },
         computer: async () => computer,
         touchComputer: async (_id, values) => { touched.push(values); },
@@ -146,6 +149,10 @@ describe("executeComputerGoal", () => {
     expect(h.goal.evidence).toHaveLength(1);
     expect(h.goal.costUsd).toBe(0.03);
     expect(h.announced).toEqual(["g1"]);
+    const completed = h.goal;
+    expect(await h.deps.store.command("g1", { type: "finish", outcome: { status: "failed", error: "A stale worker failed" } })).toBeNull();
+    expect(await h.deps.store.progress("g1", { steps: [] })).toBeNull();
+    expect(h.goal).toEqual(completed);
   });
 
   it("refuses a done without evidence once", async () => {
@@ -196,7 +203,6 @@ describe("executeComputerGoal", () => {
       (input) => { seen = input.history; return done(); },
     ], {
       onSleep: (x) => {
-        // The user takes over during the first step, then hands back.
         if (x.goal.status === "running" && !x.goal.reply && x.actions.length === 0 && !seen.length) x.goal = { ...x.goal, status: "waiting", waitingFor: "user_control" };
         else if (x.goal.waitingFor === "user_control") x.goal = { ...x.goal, status: "running", waitingFor: null, reply: "handback" };
       },
@@ -241,7 +247,6 @@ describe("executeComputerGoal", () => {
   });
 
   it("gives up after the step budget", async () => {
-    // Different actions each step, so it's the step budget that stops it, not the loop guard.
     const h = harness(Array.from({ length: MAX_STEPS + 5 }, (_, i) => ({ name: "scroll", args: { label: "Scrolling", direction: i % 2 ? "up" : "down" } })));
     await executeComputerGoal("g1", signal(), h.deps);
     expect(h.goal.status).toBe("failed");
@@ -253,7 +258,6 @@ describe("executeComputerGoal", () => {
     let current!: Harness;
     const h = harness([
       () => {
-        // The user takes over while the model is thinking.
         current.goal = { ...current.goal, status: "waiting", waitingFor: "user_control" };
         return { name: "click", args: { label: "Click", element: 2, intent: "search" } };
       },
@@ -343,7 +347,6 @@ describe("executeComputerGoal", () => {
     await executeComputerGoal("g1", signal(), h.deps);
     const last = h.touched.at(-1)!;
     expect(last.controller).toBe("mate");
-    // Stamped so the 5-minute idle sweep stops it about 2 minutes from now.
     expect(last.lastActiveAt!.getTime()).toBeLessThan(Date.now());
   });
 
@@ -381,14 +384,12 @@ describe("staying on", () => {
     const h = harness([...clicks, { name: "done", args: { summary: "Done.", evidence: [{ label: "page" }] } }]);
     let kept = 0;
     let clock = 0;
-    // Each look at the clock is a second, so 30 steps take minutes.
     await executeComputerGoal("g1", signal(), { ...h.deps, now: () => (clock += 1_000), keepAlive: async () => { kept++; } });
     expect(kept).toBeGreaterThan(1);
     expect(kept).toBeLessThan(30);
   });
 });
 
-// ── The user's own PC (place "pc") ─────────────────────────────────────────────────────────
 
 const secretField = (over: Partial<ScreenElement> = {}): ScreenElement => ({ id: "s1:2", role: "password text", name: "Password", bounds: { x: 20, y: 140, width: 200, height: 20 }, focused: false, secret: true, ...over });
 
@@ -396,7 +397,6 @@ describe("gates for secret fields", () => {
   it("counts an element marked secret as a password field, whatever its role or name", () => {
     const pin = field({ role: "entry", name: "Field 3278926", focused: true, secret: true });
     expect(gate({ name: "type", args: { text: "x" } }, [pin], [])).toMatchObject({ allow: false, ask: "login" });
-    // The AT-SPI rule still holds without the flag.
     expect(gate({ name: "type", args: { text: "x" } }, [field({ role: "password text", focused: true })], [])).toMatchObject({ allow: false, ask: "login" });
   });
 
@@ -460,7 +460,6 @@ describe("a goal on the user's PC", () => {
     expect(saved).toEqual([]);
     expect(h.ended).toBe(1);
     expect(h.actions).toEqual(["open Notepad", "click 450,320"]);
-    // A numbered control is clicked by its token on the PC.
     expect(h.clicks).toEqual([{ x: 450, y: 320, element: "Search" }]);
     expect(h.inputs[0]).toMatchObject({ place: "pc", windows: [{ id: "65812", title: "Notes", app: "Notepad" }, { id: "1234", title: "Inbox", app: "Outlook" }] });
     expect(h.inputs[0]!.system).toContain("Windows PC");

@@ -1,7 +1,8 @@
+import { useReplyMate } from "./use-reply-mate";
 import type { WorkflowCard } from "@expojet/api-contract";
 import { useEffect, useState } from "react";
 import { AppState, Pressable, Text, View } from "react-native";
-import { activityDuration, activityElapsed, activityLabel, activityStatus, type ActivityMessageStatus } from "./activity-model";
+import { activityDuration, activityElapsed, mateActivityHeadline, activityStatus, type ActivityMessageStatus } from "./activity-model";
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
@@ -13,6 +14,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { ChatIcon } from "./chat-icon";
+import { MateAvatar } from "../mates/mate-avatar";
 
 function Dot({ index, color }: { index: number; color: string }) {
   const reduced = useReducedMotion();
@@ -28,7 +30,6 @@ function Dot({ index, color }: { index: number; color: string }) {
   return <Animated.View style={[{ width: 5, height: 5, borderRadius: 3, backgroundColor: color }, style]} />;
 }
 
-/** Three softly pulsing dots: "working on it". Still under reduced motion. */
 export function WorkingDots({ color }: { color: string }) {
   return (
     <View style={{ flexDirection: "row", gap: 3 }}>
@@ -37,8 +38,8 @@ export function WorkingDots({ color }: { color: string }) {
   );
 }
 
-/** One compact receipt, expandable while working or after a recorded outcome. */
 export function ActivityLine({ state, messageRunning, messageStatus, isDark }: { state: WorkflowCard; messageRunning: boolean; messageStatus?: ActivityMessageStatus; isDark: boolean }) {
+  const { mate, mateName } = useReplyMate();
   const [open, setOpen] = useState(false);
   const [now, setNow] = useState(Date.now);
   const status = activityStatus(state, messageRunning, messageStatus);
@@ -60,7 +61,7 @@ export function ActivityLine({ state, messageRunning, messageStatus, isDark }: {
   const foreground = isDark ? "#fafafa" : "#18181b";
   const warning = isDark ? "#fda4af" : "#be123c";
   const steps = state.activity ?? [];
-  const label = activityLabel(state, status);
+  const label = mateActivityHeadline({ mateName, card: state, status });
   const elapsed = activityElapsed(state, status, now);
   const detail = status === "unknown" ? "Reopen this chat to refresh the saved status. Work may still be running." : status === "stopping" ? "Waiting for the server to confirm cancellation." : state.detail;
   const hasDetails = steps.length > 0 || !!detail;
@@ -73,13 +74,14 @@ export function ActivityLine({ state, messageRunning, messageStatus, isDark }: {
         accessibilityRole={hasDetails ? "button" : undefined}
         accessibilityLabel={`${label}${hasDetails ? ". Activity details" : ""}`}
         accessibilityHint={[elapsed !== null ? `${activityDuration(elapsed)} elapsed` : "", hasDetails ? "Shows the stages reported by your mate" : ""].filter(Boolean).join(". ") || undefined}
-        accessibilityLiveRegion="none"
+        accessibilityLiveRegion="polite"
         accessibilityState={hasDetails ? { expanded: open } : undefined}
         disabled={!hasDetails}
         onPress={() => setOpen(value => !value)}
         style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44, paddingVertical: 8 }}
       >
-        <Text accessibilityLiveRegion="polite" style={{ flexShrink: 1, fontFamily: "DMSans_500Medium", fontSize: 14, lineHeight: 20, color: status === "failed" ? warning : muted }}>{label}</Text>
+        <MateAvatar gradient={mate?.gradient} shape={mate?.shape} size={22} still />
+        <Text accessible={false} importantForAccessibility="no" style={{ flexShrink: 1, fontFamily: "DMSans_500Medium", fontSize: 14, lineHeight: 20, color: status === "failed" ? warning : muted }}>{label}</Text>
         {elapsed !== null && <Text accessible={false} importantForAccessibility="no" style={{ fontFamily: "DMSans_400Regular", fontSize: 12, color: muted, fontVariant: ["tabular-nums"] }}>{activityDuration(elapsed)}</Text>}
         {live && <View accessible={false} importantForAccessibility="no-hide-descendants"><WorkingDots color={muted} /></View>}
         {hasDetails && <View accessible={false} style={{ transform: [{ rotate: open ? "90deg" : "0deg" }] }}><ChatIcon name="next" color={muted} size={14} /></View>}

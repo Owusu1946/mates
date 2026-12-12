@@ -7,7 +7,6 @@ import { useUsage } from "../usage/use-usage";
 
 const trialKey = (userId: string | null | undefined) => ["billing", "customer-info", userId] as const;
 
-/** RevenueCat is authoritative for whether Starter is currently in its introductory period. */
 export function useStarterTrial() {
   const { userId } = useAuth();
   const usage = useUsage();

@@ -100,7 +100,6 @@ test("a big window's screenshot is scaled to 1366 on the long edge, and points m
   assert.equal(map.scale, 0.5);
   assert.deepEqual(map.origin, { x: 100, y: 50 });
   assert.deepEqual(toDriverPoint(683, 384, map.shrink), { x: 1366, y: 768 });
-  // Already small enough (the driver scaled it): nothing more, and the driver's pixels are ours.
   const small = geometry({ x: 0, y: 0, width: 2000, height: 1000 }, { width: 1366, height: 683 });
   assert.equal(small.shrink, 1);
   assert.equal(small.scale, 0.683);
@@ -139,7 +138,6 @@ test("only the driver's background_unavailable refusal sends an action to the fo
   assert.equal(backgroundUnavailable({ tag: "Tool", inner: { tool: "click", message: "x", errorCode: "background_unavailable" } }), true);
   assert.equal(backgroundUnavailable({ isError: true, errorCode: "background_unavailable" }), true);
   assert.equal(backgroundUnavailable({ effect: 4, error: { code: "background_unavailable" } }), true);
-  // Sent but not verified is not a refusal: the next look at the screen is the check.
   assert.equal(backgroundUnavailable({ isError: false, action: { effect: 2, escalation: { target: 1, reason: 1 } } }), false);
   assert.equal(backgroundUnavailable({ isError: true, errorCode: "stale_revision" }), false);
   assert.equal(driverMessage({ inner: { errorCode: "foreground_unavailable" } }), "DRIVER_FOREGROUND_UNAVAILABLE");

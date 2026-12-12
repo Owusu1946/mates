@@ -11,7 +11,6 @@ describe("texting rules", () => {
   it("knows Linq's opt-out keywords exactly, and a stop said in words", () => {
     for (const keyword of ["STOP", "UNSUBSCRIBE", "OPTOUT", "CANCEL", "END", "QUIT", " STOP "]) expect(optOutOf(keyword)).toBe("keyword");
     for (const optOut of ["OPT OUT", "opt out", "Opt-Out", "optout "]) expect(optOutOf(optOut)).toBe(optOut.trim().toUpperCase() === "OPTOUT" ? "keyword" : "keyword");
-    // Case-sensitive: "stop" alone isn't a Linq keyword, and "stop the timer" isn't a request at all.
     expect(optOutOf("stop")).toBeNull();
     expect(optOutOf("Cancel my 3pm meeting")).toBeNull();
     expect(optOutOf("stop the timer")).toBeNull();

@@ -1,36 +1,16 @@
-/**
- * The pure half of This PC's screen (PcDesktop.ts): which calls need the screen, how the mate's
- * params are read, how Cua Driver's window state becomes what the API's agent sees, and how its
- * coordinates map back. No Electron and no driver here, so it's tested with node:test.
- *
- * Coordinates: Cua Driver addresses a window in "window-local screenshot pixels", the pixels of the
- * PNG its get_window_state returned. We ask it for that PNG at most MAX_LONG_EDGE on the long edge,
- * so the mate's screenshot and the driver's share one space; `shrink` covers the rare case where we
- * still have to make it smaller ourselves. Element frames come back in screen pixels, so they're
- * moved into the screenshot with the window's origin and the screenshot's scale.
- */
-
-/** The longest edge of a screenshot the mate sees, in pixels. */
 export const MAX_LONG_EDGE = 1366;
 export const MAX_ELEMENTS = 150;
 export const JPEG_QUALITY = 80;
-/** The most windows `windows.list` describes, frontmost first. */
 export const MAX_WINDOWS = 20;
 export const MAX_APPS = 60;
 
-/** Device methods that look at or act on the screen: they need the driver and the user's screen grant. */
 export const SCREEN_METHODS = new Set([
   "pc.session.start", "pc.session.end", "state", "click", "type", "press", "hotkey", "scroll", "drag", "move",
   "apps.list", "windows.list", "app.open", "window.focus",
 ]);
 
-/** Whether This PC can drive the screen at all: Windows for now (macOS next, with its permissions). */
 export const screenPlatform = (platform: NodeJS.Platform) => platform === "win32";
 
-/**
- * Why a screen call can't run, or null when it can. The PC link's own refusals (an unknown method,
- * paused) come first in answerCall; this adds the platform and the user's screen grant.
- */
 export function refuseScreen(method: string, options: { supported: boolean; granted: boolean }): string | null {
   if (!SCREEN_METHODS.has(method)) return null;
   if (!options.supported) return "PC_UNSUPPORTED";
@@ -38,13 +18,11 @@ export function refuseScreen(method: string, options: { supported: boolean; gran
   return null;
 }
 
-/** The session the driver keeps for one goal, named after the mate so its cursor badge says who's working. */
 export function sessionName(mateName: unknown): string {
   const name = typeof mateName === "string" ? mateName.replace(/[\u0000-\u001f\u007f]/g, "").replace(/\s+/g, " ").trim().slice(0, 40) : "";
   return `${name || "Your mate"} · Mates`;
 }
 
-// ── Params ────────────────────────────────────────────────────────────────────────────────
 
 export class ParamError extends Error {
   constructor(message: string) {
@@ -69,7 +47,6 @@ const number = (params: Params, key: string): number => {
   return value;
 };
 const goal = (params: Params) => text(params, "goalId", 100);
-/** Window ids are HWNDs: whole numbers carried as strings, since they may not fit a double. */
 const windowId = (value: unknown): string => {
   const id = typeof value === "number" && Number.isSafeInteger(value) ? String(value) : value;
   if (typeof id !== "string" || !/^\d{1,20}$/.test(id)) throw new ParamError("window must be a window id");
@@ -99,7 +76,6 @@ export function readClick(raw: unknown): ClickParams {
   return { ...base, x: number(params, "x"), y: number(params, "y") };
 }
 
-/** Typed text is never logged or echoed; a cap keeps one call within its deadline. */
 export function readType(raw: unknown): { goalId: string; text: string } {
   const params = object(raw);
   const value = params.text;
@@ -115,7 +91,6 @@ const KEY_NAMES: Record<string, string> = {
 };
 const MODIFIERS: Record<string, string> = { ctrl: "ctrl", control: "ctrl", shift: "shift", alt: "alt", option: "alt", win: "win", meta: "win", super: "win", cmd: "win", command: "win" };
 
-/** A key as Cua Driver names it on Windows (return, escape, pagedown, f5, a…), or null for one it doesn't know. */
 export function keyName(key: string): string | null {
   const lower = key.trim().toLowerCase();
   if (KEY_NAMES[lower]) return KEY_NAMES[lower]!;
@@ -135,7 +110,6 @@ export function readPress(raw: unknown): { goalId: string; key: string; modifier
   return { goalId: goal(params), key, modifiers: [...new Set(modifiers as string[])] };
 }
 
-/** "ctrl+shift+t" or ["ctrl", "shift", "t"]: modifiers first, then exactly one key. */
 export function readHotkey(raw: unknown): { goalId: string; keys: string[] } {
   const params = object(raw);
   const parts = Array.isArray(params.keys) ? params.keys : typeof params.keys === "string" ? params.keys.split("+") : null;
@@ -174,25 +148,17 @@ export function readFocusWindow(raw: unknown): { goalId: string; window: string 
   return { goalId: goal(params), window: windowId(params.id ?? params.window) };
 }
 
-// ── Windows ───────────────────────────────────────────────────────────────────────────────
 
-/** A window as list_windows reports it, with the id as a string. */
 export type PcWindow = { id: string; pid: number; app: string; title: string; bounds: { x: number; y: number; width: number; height: number }; onScreen: boolean; minimized: boolean; z: number | null; kind?: string };
 
-/**
- * The window a mate works in when it hasn't picked one: the frontmost ordinary window that's on
- * screen and isn't ours (the app's own windows are never the mate's to drive or see).
- */
 export function pickWindow(windows: readonly PcWindow[], ownPids: ReadonlySet<number>): PcWindow | null {
   const usable = windows.filter((w) => usable_(w, ownPids));
   if (!usable.length) return null;
-  // Higher z is closer to the front; with no order known, the driver's own order is kept.
   return [...usable].sort((a, b) => (b.z ?? -Infinity) - (a.z ?? -Infinity))[0]!;
 }
 
 const usable_ = (w: PcWindow, ownPids: ReadonlySet<number>) => !ownPids.has(w.pid) && !w.kind && w.onScreen && !w.minimized && w.bounds.width > 40 && w.bounds.height > 40;
 
-/** Windows the mate may switch to, frontmost first, without ours. */
 export function listedWindows(windows: readonly PcWindow[], ownPids: ReadonlySet<number>) {
   return windows
     .filter((w) => !ownPids.has(w.pid) && !w.kind && w.bounds.width > 40 && w.bounds.height > 40 && (w.title || w.app))
@@ -201,14 +167,9 @@ export function listedWindows(windows: readonly PcWindow[], ownPids: ReadonlySet
     .map((w) => ({ id: w.id, title: w.title.slice(0, 80), app: w.app.slice(0, 40), minimized: w.minimized }));
 }
 
-// ── Screenshot and elements ───────────────────────────────────────────────────────────────
 
 export type Box = { x: number; y: number; width: number; height: number };
 
-/**
- * How the window's screen pixels map into the mate's screenshot. `shot` is the driver's PNG size,
- * `bounds` the window on screen; `shrink` (≤ 1) is any further scaling we apply to the PNG.
- */
 export function geometry(bounds: Box, shot: { width: number; height: number }) {
   const long = Math.max(shot.width, shot.height);
   const shrink = long > MAX_LONG_EDGE ? MAX_LONG_EDGE / long : 1;
@@ -218,17 +179,14 @@ export function geometry(bounds: Box, shot: { width: number; height: number }) {
   return { width, height, shrink, scale, origin: { x: bounds.x, y: bounds.y } };
 }
 
-/** A point in the mate's screenshot as the driver's window-local screenshot pixel. */
 export const toDriverPoint = (x: number, y: number, shrink: number) => ({ x: Math.round(x / shrink), y: Math.round(y / shrink) });
 
-/** Windows UI Automation control types, as the driver names them, in the words the agent already knows (apps/api desktop/types.ts INTERACTIVE_ROLES). */
 const ROLES: Record<string, string> = {
   button: "push button", splitbutton: "split button", hyperlink: "link", link: "link", edit: "entry", document: "document",
   checkbox: "check box", radiobutton: "radio button", combobox: "combo box", menuitem: "menu item", tabitem: "page tab",
   listitem: "list item", treeitem: "tree item", dataitem: "table cell", slider: "slider", spinner: "spin button", menu: "menu",
 };
 
-/** Our role for a UIA control type, or null for layout and chrome (panes, title bars, scroll bars, text). */
 export function mapRole(role: string | undefined, isPassword: boolean | undefined): string | null {
   const key = (role ?? "").replace(/^ControlType\./i, "").replace(/[\s_-]/g, "").toLowerCase();
   const mapped = ROLES[key] ?? null;
@@ -236,13 +194,10 @@ export function mapRole(role: string | undefined, isPassword: boolean | undefine
   return mapped;
 }
 
-/** One element as get_window_state returns it (tree_format "elements"), as far as we read it. */
 export type DriverElement = { elementToken?: string; role: string; label?: string; enabled?: boolean; isPassword?: boolean; actions?: string[]; frame?: { x: number; y: number; w: number; h: number } };
 
-/** What the API's agent sees: never a field's value, and password fields marked secret. */
 export type PcElement = { id: string; role: string; name: string; bounds: Box; focused: boolean; secret: boolean };
 
-/** The window's controls in screenshot coordinates: interactive, on the screenshot, at most `limit`. */
 export function toElements(raw: readonly DriverElement[], map: { origin: { x: number; y: number }; scale: number; width: number; height: number }, limit = MAX_ELEMENTS): PcElement[] {
   const out: PcElement[] = [];
   for (const element of raw) {
@@ -258,10 +213,8 @@ export function toElements(raw: readonly DriverElement[], map: { origin: { x: nu
     out.push({
       id: element.elementToken,
       role,
-      // A password field's label can be an automation id; it's still only a name, never the value.
       name: (element.label ?? "").replace(/\s+/g, " ").trim().slice(0, 80),
       bounds: { x: Math.max(0, x), y: Math.max(0, y), width: Math.min(width, map.width - Math.max(0, x)), height: Math.min(height, map.height - Math.max(0, y)) },
-      // Windows' UIA walk doesn't say which control has focus; the API gates typing on the last target instead.
       focused: false,
       secret,
     });
@@ -269,13 +222,7 @@ export function toElements(raw: readonly DriverElement[], map: { origin: { x: nu
   return out;
 }
 
-// ── Driver refusals ───────────────────────────────────────────────────────────────────────
 
-/**
- * Whether the driver refused because background delivery can't reach this target. It says so with
- * the `background_unavailable` code, as a thrown DriverError.Tool (click) or an error ToolResult
- * (the other actions). Only then is the same action sent again in the foreground.
- */
 export function backgroundUnavailable(outcome: unknown): boolean {
   if (!outcome || typeof outcome !== "object") return false;
   const value = outcome as { errorCode?: unknown; isError?: unknown; inner?: { errorCode?: unknown }; action?: { error?: { code?: unknown } }; error?: { code?: unknown } };
@@ -283,7 +230,6 @@ export function backgroundUnavailable(outcome: unknown): boolean {
   return codes.some((code) => code === "background_unavailable");
 }
 
-/** A short, value-free error from a driver failure, safe to send back over the link. */
 export function driverMessage(error: unknown): string {
   if (error && typeof error === "object") {
     const inner = (error as { inner?: { errorCode?: unknown; reason?: unknown; message?: unknown } }).inner;
@@ -294,11 +240,9 @@ export function driverMessage(error: unknown): string {
   return "PC_DRIVER_FAILED";
 }
 
-/** A point in the mate's screenshot as a physical screen pixel, for the mate's cursor (main/pc/MateCursor.ts). */
 export const toScreenPoint = (x: number, y: number, map: { origin: { x: number; y: number }; scale: number }) => ({
   x: Math.round(map.origin.x + x / (map.scale || 1)),
   y: Math.round(map.origin.y + y / (map.scale || 1)),
 });
 
-/** The middle of a box. */
 export const centre = (box: Box) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });

@@ -9,7 +9,6 @@ const ext = vi.hoisted(() => ({
   usageLeft: true,
 }));
 
-// Every query builder method returns the chain; awaiting it (or .returning()) takes the next queued result.
 const chain = (): Record<string, unknown> => {
   const take = () => Promise.resolve(db.results.shift() ?? []);
   const self: Record<string, unknown> = {};
@@ -19,7 +18,6 @@ const chain = (): Record<string, unknown> => {
       return self;
     };
   self.returning = take;
-  // History lines are written with a .catch() and never read back; they don't use up a queued result.
   self.catch = () => Promise.resolve([]);
   self.then = (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) => take().then(resolve, reject);
   return self;

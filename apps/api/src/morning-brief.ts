@@ -19,7 +19,6 @@ export type BriefSettingsInput = z.infer<typeof briefSettingsInput>;
 
 const defaultSections: BriefSection[] = ["calendar", "email", "tasks"];
 
-/** A brief is due at the person's wall-clock time; off weekends skip to Monday. */
 export function nextBriefAt(settings: BriefSettingsInput, after = new Date()): Date | null {
   if (!settings.enabled) return null;
   let cursor = after;
@@ -49,7 +48,6 @@ export async function putBriefSettings(userId: string, input: BriefSettingsInput
   return { enabled: saved!.enabled, time: saved!.time, timezone: saved!.timezone, weekends: saved!.weekends, sections: saved!.sections, mutedSections: saved!.mutedSections, commuteOrigin: saved!.commuteOrigin ?? "", nextRunAt: saved!.nextRunAt };
 }
 
-/** Viewing is recorded once, including if the chat is reopened or loaded from a push twice. */
 export async function viewMorningBrief(userId: string, id: string) {
   const [viewed] = await getDb().update(morningBriefs).set({ viewedAt: sql`coalesce(${morningBriefs.viewedAt}, now())` })
     .where(and(eq(morningBriefs.id, id), eq(morningBriefs.clerkUserId, userId), eq(morningBriefs.status, "posted")))
@@ -57,7 +55,6 @@ export async function viewMorningBrief(userId: string, id: string) {
   return !!viewed;
 }
 
-/** A line can only mute its own section in one of this user's saved briefs. */
 export async function markBriefLineNotUseful(userId: string, id: string, lineId: string) {
   const [brief] = await getDb().select({ lines: morningBriefs.lines }).from(morningBriefs)
     .where(and(eq(morningBriefs.id, id), eq(morningBriefs.clerkUserId, userId), eq(morningBriefs.status, "posted"))).limit(1);
@@ -70,7 +67,6 @@ export async function markBriefLineNotUseful(userId: string, id: string, lineId:
   return !!saved;
 }
 
-/** Restoring one section leaves feedback for every other section intact. */
 export async function restoreBriefSection(userId: string, section: BriefSection) {
   const [saved] = await getDb().update(morningBriefSettings).set({
     mutedSections: sql`${morningBriefSettings.mutedSections} - ${section}`,

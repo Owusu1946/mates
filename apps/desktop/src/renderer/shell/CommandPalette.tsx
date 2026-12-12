@@ -13,16 +13,12 @@ type CommandPaletteProps = {
   items: PaletteItem[];
 };
 
-/**
- * Ctrl/⌘ K: jump to any mate, group or run, or do something, from the keyboard (T3 Code's
- * command palette). Base UI's dialog traps focus and closes on Escape or a click outside.
- */
 export function CommandPalette({ open, onOpenChange, items }: CommandPaletteProps) {
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Backdrop className="motion-backdrop fixed inset-0 z-50 bg-black/20 dark:bg-black/50" />
-        <Dialog.Popup className="motion-dialog fixed top-[14vh] left-1/2 z-50 flex max-h-[min(28rem,70vh)] w-[min(36rem,calc(100vw-2rem))] -translate-x-1/2 flex-col overflow-hidden rounded-2xl border border-line bg-raised text-ink shadow-2xl shadow-black/20 outline-none">
+        <Dialog.Popup initialFocus={false} tabIndex={-1} className="motion-dialog fixed top-[14vh] left-1/2 z-50 flex max-h-[min(28rem,70vh)] w-[min(36rem,calc(100vw-2rem))] -translate-x-1/2 flex-col overflow-hidden rounded-panel border border-line bg-raised text-ink shadow-none outline-none">
           <Dialog.Title className="sr-only">Search or jump to</Dialog.Title>
           <PaletteBody items={items} onDone={() => onOpenChange(false)} />
         </Dialog.Popup>
@@ -54,7 +50,7 @@ function PaletteBody({ items, onDone }: { items: PaletteItem[]; onDone: () => vo
       <div className="flex h-12 shrink-0 items-center gap-2.5 border-b border-line px-4">
         <Icon name="search" size={16} className="text-ink-soft" />
         <input
-          autoFocus
+
           value={query}
           placeholder="Search mates, groups and runs, or type a command"
           aria-label="Search or jump to"
@@ -98,7 +94,7 @@ function PaletteBody({ items, onDone }: { items: PaletteItem[]; onDone: () => vo
                     aria-selected={index === current}
                     onMouseMove={() => index !== current && setActive(index)}
                     onClick={() => choose(item)}
-                    className={cn("flex h-9 cursor-default items-center gap-2.5 rounded-lg px-2.5 text-sm [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-ink-soft", index === current && "bg-hover-fill")}
+                    className={cn("flex h-9 cursor-default items-center gap-2.5 rounded-surface px-2.5 text-sm [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-ink-soft", index === current && "bg-hover-fill")}
                   >
                     {item.leading}
                     <span className="min-w-0 flex-1 truncate">{item.label}</span>

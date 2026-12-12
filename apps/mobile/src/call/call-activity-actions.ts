@@ -1,4 +1,3 @@
-/** Targets carry the session ID so a stale Lock Screen button cannot control a later call. */
 export function callActivityAction(
   event: { source: string; target: string },
   activeCallId: string | null,

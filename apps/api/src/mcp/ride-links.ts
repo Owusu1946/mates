@@ -1,10 +1,10 @@
+import type { RideHandoff } from "@muse-clone/client-core";
 import type { TripPoint } from "./sail.js";
 
-export type RideHandoff = { url: string; fallbackUrl?: string; prefilled: boolean };
+export type { RideHandoff } from "@muse-clone/client-core";
 
 const validPoint = (point: TripPoint) => Number.isFinite(point.lat) && Math.abs(point.lat) <= 90 && Number.isFinite(point.lng) && Math.abs(point.lng) <= 180;
 
-/** Only provider-owned URLs are built here. Never use a link returned in a quote. */
 export function rideHandoff(provider: string, from: TripPoint, to: TripPoint): RideHandoff | null {
   const name = provider.toLowerCase();
   if (name === "bolt") return { url: "https://bolt.eu/en/rides/", prefilled: false };

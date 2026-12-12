@@ -1,15 +1,6 @@
 import { APP_PROTOCOL_VERSION } from "./helper.js";
 import { APP_LIMITS, utf8Bytes, type AppAppUse, type AppUse } from "./input.js";
 
-/**
- * The host side of an app's bridge (MCP Apps, io.modelcontextprotocol/ui): what the desktop, the
- * phone and a shared link's page each run for one app frame. It never touches a window: the
- * platform hands it each message from the frame (only ones whose source is that frame) and an
- * adapter for the rest, so the same rules hold everywhere and are tested once.
- *
- * Read-only (a shared link): send and setContext resolve and do nothing, and apps are never called.
- * Shared data and questions to the mate still work there, when the page asked for them.
- */
 
 export const BRIDGE_LIMITS = {
   messageBytes: 1_000_000,
@@ -18,10 +9,8 @@ export const BRIDGE_LIMITS = {
   linkChars: 2_048,
   stateKey: 200,
   stateValueBytes: 64 * 1024,
-  /** A question to the mate, and what a selection or a pick may carry. */
   askChars: 4_000,
   quoteChars: 1_000,
-  /** [window ms, max calls]: every window must have room. */
   rates: {
     message: [[3_000, 1], [600_000, 10]],
     openLink: [[2_000, 1]],
@@ -36,25 +25,19 @@ type Rate = keyof typeof BRIDGE_LIMITS.rates;
 type Json = Record<string, unknown>;
 
 export type BridgeAdapter = {
-  /** To the frame. */
   post(message: Json): void;
   send(text: string): Promise<void>;
   open(url: string): Promise<void> | void;
   setContext(text: string): Promise<void> | void;
   state: { get(key: string): Promise<unknown>; set(key: string, value: unknown): Promise<void>; keys(): Promise<string[]> };
-  /** The same data for everyone with the page; append adds to a list without overwriting anyone. */
   shared: { get(key: string): Promise<unknown>; set(key: string, value: unknown): Promise<void>; keys(): Promise<string[]>; append(key: string, item: unknown): Promise<void> };
-  /** A question to the mate; its short answer. */
   ask(prompt: string): Promise<string>;
-  /** A snapshot the mate saved for the page, by name. */
   data(name: string): Promise<unknown>;
   callApp(app: string, tool: string, args: Json): Promise<unknown>;
-  /** Text the person selected in the page (empty when they let go), and a part they picked in Point mode. */
   selected?(text: string): void;
   pointed?(part: { tag: string; text: string; selector: string }): void;
   pointEnded?(): void;
   resize(height: number): void;
-  /** The host's own word that the person clicked or typed in the frame just now; never the page's. */
   engaged(): boolean;
   now(): number;
 };
@@ -72,14 +55,12 @@ export type BridgeOptions = {
 export type AppBridge = {
   handle(data: unknown): void;
   setTheme(theme: "light" | "dark"): void;
-  /** Point mode: the person picks parts of the page to talk about. */
   point(on: boolean): void;
   readonly initialized: boolean;
 };
 
 const record = (value: unknown): value is Json => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 
-/** Text from MCP content blocks ({type: "text", text}), joined; null when there's none. */
 function textOf(params: Json): string | null {
   const content = Array.isArray(params.content) ? params.content : [];
   const text = content.map((part) => (record(part) && part.type === "text" && typeof part.text === "string" ? part.text : "")).join("\n").trim();
@@ -90,7 +71,6 @@ function jsonBytes(value: unknown): number | null {
   try {
     const text = JSON.stringify(value);
     if (text === undefined) return null;
-    // A third of the limit in UTF-16 units is under it in bytes.
     return text.length * 3 <= BRIDGE_LIMITS.messageBytes ? text.length : utf8Bytes(text);
   } catch {
     return null;
@@ -228,7 +208,6 @@ export function createAppBridge(options: BridgeOptions): AppBridge {
     if (method === "ui/notifications/size-changed" && typeof params.height === "number" && Number.isFinite(params.height)) {
       adapter.resize(Math.round(Math.min(options.maxHeight ?? BRIDGE_LIMITS.maxHeight, Math.max(BRIDGE_LIMITS.minHeight, params.height))));
     }
-    // What the page says the person selected or picked is the page's word: clipped, and only ever quoted.
     const clip = (value: unknown, max: number) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "");
     if (method === "mates/notifications/selection") adapter.selected?.(clip(params.text, BRIDGE_LIMITS.quoteChars));
     if (method === "mates/pointed") {

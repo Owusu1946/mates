@@ -5,6 +5,7 @@ import {
   answerCall,
   BACKOFF_CAP_MS,
   backoffDelay,
+  callDeadline,
   dropsSecret,
   fromAppPage,
   helloWithSecret,
@@ -127,10 +128,8 @@ test("the kept link file needs an http(s) API and a sealed secret", () => {
 
 test("a reconnect uses the kept secret for its API, and asks the page for a token otherwise", () => {
   const kept = { apiUrl: "https://api.example.com", secret: "the-secret" };
-  // Started in the tray: no API from the page yet, so the kept one.
   assert.deepEqual(helloWithSecret(kept, null), { apiUrl: "https://api.example.com", deviceSecret: "the-secret" });
   assert.deepEqual(helloWithSecret(kept, "https://api.example.com"), { apiUrl: "https://api.example.com", deviceSecret: "the-secret" });
-  // The page is on another API: its own token.
   assert.equal(helloWithSecret(kept, "http://localhost:3000"), null);
   assert.equal(helloWithSecret(null, "https://api.example.com"), null);
   assert.equal(helloWithSecret(null, null), null);
@@ -153,8 +152,13 @@ test("a notice already shown in the last 30 minutes isn't passed on again", () =
   const shown = new ShownNotices();
   assert.equal(shown.fresh(["batch", "r1", "r2"], 0), true);
   assert.equal(shown.fresh(["batch"], 1_000), false);
-  // Sent again one by one after the API restarted: already shown in the batch.
   assert.equal(shown.fresh(["r2"], 2_000), false);
   assert.equal(shown.fresh(["r3"], 3_000), true);
   assert.equal(shown.fresh(["r3"], 3_000 + SHOWN_KEEP_MS + 1), true);
+});
+
+test("a call gets 20 s, except starting an app or browsing it, which stay inside the API's 120 s", () => {
+  assert.equal(callDeadline("screen.capture"), 20_000);
+  assert.equal(callDeadline("code.app.start"), 110_000);
+  assert.ok(callDeadline("code.app.browse") < 120_000);
 });

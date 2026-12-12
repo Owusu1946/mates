@@ -1,12 +1,5 @@
-/**
- * The clear tells that a page was designed by default rather than on purpose, found in its HTML.
- * Each warning says what to change; the mate fixes them with edits in the same reply. Warnings
- * never block a save: a person can ask for a purple gradient and get one.
- */
-
 const EMOJI = /\p{Extended_Pictographic}/u;
 
-/** Tag contents, for the elements where emoji stand in for icons. */
 function textsOf(html: string, tags: string[]): string[] {
   const pattern = new RegExp(`<(${tags.join("|")})\\b[^>]*>([\\s\\S]*?)<\\/\\1>`, "gi");
   return [...html.matchAll(pattern)].map((match) => match[2]!.replace(/<[^>]+>/g, "").trim());

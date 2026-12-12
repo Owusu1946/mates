@@ -25,7 +25,6 @@ import { useSession } from "../../src/session/provider";
 import { authLayout, useAuthTheme } from "../../src/theme/auth";
 
 type Gradient = [string, string, string];
-// The mate palette (apps/api/src/mates.ts), so the crew here looks like the mates people create.
 const TEAL: Gradient = ["#9fd8d1", "#3a9c94", "#155e63"];
 const BLUE: Gradient = ["#b9c8f5", "#5b7be0", "#26408b"];
 const ROSE: Gradient = ["#f6c1c7", "#e0607a", "#8f1d3a"];
@@ -57,7 +56,6 @@ const PAGES: Page[] = [
 ];
 const HERO = 280;
 
-/** Slow vertical drift so a page never sits completely still. */
 function useFloat(delay: number) {
   const reduced = useReducedMotion();
   const y = useSharedValue(0);
@@ -73,7 +71,6 @@ function CastMember({ member, index, active }: { member: Page["cast"][number]; i
   const float = useFloat(index * 500);
   return (
     <Animated.View style={[{ position: "absolute", left: HERO / 2 - member.size / 2 + member.x, top: HERO / 2 - member.size / 2 + member.y }, float]}>
-      {/* Off-screen pages hold still: three live avatars at once is wasted work. */}
       <PolygonAvatar size={member.size} state={member.state} gradient={member.gradient} paused={!active} frameRate={member.size >= 150 ? 60 : 30} title={null} />
     </Animated.View>
   );
@@ -82,7 +79,6 @@ function CastMember({ member, index, active }: { member: Page["cast"][number]; i
 function PageView({ page, index, width, scroll, active }: { page: Page; index: number; width: number; scroll: SharedValue<number>; active: boolean }) {
   const { colors, isDark } = useAuthTheme();
   const range = [(index - 1) * width, index * width, (index + 1) * width];
-  // The hero drifts slower than the page and the copy trails it, for a little depth.
   const hero = useAnimatedStyle(() => ({
     opacity: interpolate(scroll.get(), range, [0, 1, 0], Extrapolation.CLAMP),
     transform: [
@@ -117,7 +113,6 @@ function Dot({ index, width, scroll }: { index: number; width: number; scroll: S
   return <Animated.View style={[{ height: 7, borderRadius: 4, backgroundColor: colors.text }, style]} />;
 }
 
-/** First run: three swipeable pages, then sign-in. Shown once, before an account exists. */
 export default function OnboardingScreen() {
   const { preview } = useLocalSearchParams<{ preview?: string }>();
   const onboarding = useOnboarding();
@@ -141,7 +136,6 @@ export default function OnboardingScreen() {
     onMomentumEnd: (event) => runOnJS(settle)(Math.round(event.contentOffset.x / width)),
   });
 
-  // Saving can fail (secure storage); onboarding is a courtesy, so move on regardless.
   const finish = async () => {
     if (pending) return;
     if (preview === "1") {
@@ -151,7 +145,6 @@ export default function OnboardingScreen() {
     }
     setPending(true);
     await onboarding.finish().catch(() => undefined);
-    // An explicit destination: "/" also matches this group's own index and would restart the intro.
     router.replace(session.status === "authenticated" ? "/(app)" : "/(public)/sign-in");
   };
   const next = () => {

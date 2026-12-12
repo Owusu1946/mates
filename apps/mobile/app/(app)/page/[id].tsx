@@ -10,11 +10,6 @@ import { haptic } from "../../../src/haptics";
 import { pageBusy, usePage, usePageActions } from "../../../src/pages/use-page";
 import { useTheme } from "../../../src/theme/provider";
 
-/**
- * A page full screen: the same renderer as the public link, loaded with the user's sign-in so a
- * private page shows too. It reloads itself when a new version lands. Share, stop sharing and undo
- * are in the header; changes are asked for in the chat.
- */
 export default function PageScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
@@ -83,7 +78,6 @@ export default function PageScreen() {
             onLoadStart={() => setLoading(true)}
             setSupportMultipleWindows={false}
             allowsLinkPreview={false}
-            // Links inside the page (sources, cards) open in the browser, not in this view.
             onShouldStartLoadWithRequest={(request) => {
               if (request.url.startsWith(`${api}/v1/pages/`) || request.url.startsWith("about:") || request.url.includes("#")) return true;
               void Linking.openURL(request.url);

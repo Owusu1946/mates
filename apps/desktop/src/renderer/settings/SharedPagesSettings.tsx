@@ -5,10 +5,6 @@ import { Switch } from "../components/ui/Switch.tsx";
 import { useSharedPages, type SharedPage } from "../remote/pages.ts";
 import { SettingsPage } from "./SettingsParts.tsx";
 
-/**
- * Every page you've shared by link, in one place: open it, turn its link off, and for a live page,
- * whether visitors may ask its mate questions (on your usage) and clearing what visitors added.
- */
 export function SharedPagesSettings() {
   const shared = useSharedPages();
   return (

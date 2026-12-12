@@ -3,12 +3,6 @@ import { frontWindow } from "./FrontWindow.ts";
 import type { Rect } from "./ScreenContext.logic.ts";
 import { type DrawnMark, type Look, MARK_MS, type Mark, marksPage, overlayMarks, placeMark, type Point, stepsPage, windowMoved } from "./ScreenMarks.logic.ts";
 
-/**
- * Draws a mate's marks over your real screen (ScreenMarks.logic.ts): a see-through overlay on the
- * display it looked at, that takes no clicks and is left out of captures, with rings that fade
- * after a few seconds; for steps, a small panel at the bottom with Back and Next that stays while
- * you work through them (you click in your app between steps, so it never takes focus).
- */
 
 export type PointResult = { shown: number; steps: number } | { error: "moved" | "none" };
 
@@ -41,7 +35,6 @@ export function createScreenMarks() {
   let overlay: Electron.BrowserWindow | null = null;
   let panel: Electron.BrowserWindow | null = null;
   let fadeTimer: ReturnType<typeof setTimeout> | undefined;
-  // Each new point (or a clear) supersedes the one before, even mid-await.
   let current = 0;
 
   const clear = () => {
@@ -54,7 +47,6 @@ export function createScreenMarks() {
 
   const draw = (marks: DrawnMark[], display: Rect) => overlay && !overlay.isDestroyed() ? overlay.webContents.executeJavaScript(`window.draw(${JSON.stringify(overlayMarks(marks, display))})`).catch(() => undefined) : undefined;
 
-  /** Steps: the panel shows each in turn and the rings follow; Done or ✕ ends them. */
   const walk = async (run: number, point: Point, look: Look, place: (marks: Mark[], moved: { x: number; y: number }) => DrawnMark[], moved: { x: number; y: number }) => {
     let index = 0;
     while (run === current && panel && !panel.isDestroyed()) {
@@ -64,7 +56,6 @@ export function createScreenMarks() {
       if (run !== current) return;
       if (action === "done" || (action === "next" && index === point.steps.length - 1)) return clear();
       index = Math.max(0, Math.min(point.steps.length - 1, index + (action === "next" ? 1 : -1)));
-      // You've been working in the window: follow it if it moved, keep the last place if it's gone.
       const now = windowMoved(look, await frontWindow()) ?? moved;
       await draw(place(point.steps[index]!.marks, now), look.display);
     }

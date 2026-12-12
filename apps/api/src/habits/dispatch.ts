@@ -7,10 +7,6 @@ import { dispatchNudges } from "./nudges.js";
 import { claimDuePreps, claimPrepSync } from "./prep.js";
 import { habitsEnabled } from "./shared.js";
 
-/**
- * The habits share of the every-minute dispatcher: nightly mining at each person's 3am, calendar
- * reads for meeting prep every few hours, preps coming due, and nudges coming due.
- */
 export async function dispatchHabits(now = new Date()) {
   if (!habitsEnabled() || !workerConfigured()) return;
   const minute = Math.floor(now.getTime() / 60_000);

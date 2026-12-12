@@ -6,28 +6,16 @@ import type { WorkflowCard } from "./integrations.js";
 import { applyOperations, MEMORY_CATEGORIES, MEMORY_MODEL, memorySettings, type MemoryChange } from "./memory.js";
 import { meterOpenRouter, type OpenRouterUsage } from "./usage/openrouter.js";
 
-/**
- * "About you": what the user tells their lead mate about themselves (in onboarding or on the
- * Memory screen), turned into organised memories, and how a new mate gets briefed from it.
- *
- * Saving the bio is instant. Turning it into memories is due whenever bio_processed_at is behind
- * bio_updated_at; a lease makes overlapping saves run one at a time, and the dispatcher retries
- * failures, picks up work lost to a restart, and catches up when memory is switched back on.
- */
 
 export const MAX_BIO_CHARS = 4_000;
 export const aboutSchema = z.object({
   bio: z.string().max(MAX_BIO_CHARS),
-  /** Onboarding: wait (briefly) for the memories, so the lead's welcome is there when the chat opens. */
   wait: z.boolean().optional(),
-  /** Also forget the memories that came from the bio (when clearing it). */
   forgetLearned: z.boolean().optional(),
 });
 
-/** How long onboarding waits before the work carries on in the background. */
 const WAIT_MS = 20_000;
 const LEASE_SECONDS = 180;
-/** Failed tries at one bio version before the dispatcher stops (a new save starts again). */
 const MAX_ATTEMPTS = 5;
 
 const mateChat = (mateId: string) => `mate_${mateId}`;
@@ -37,7 +25,6 @@ export async function getAbout(userId: string) {
   return { bio: row?.bio ?? "", updatedAt: row?.updatedAt?.toISOString() ?? null };
 }
 
-/** Saves the bio straight away; its memories follow (awaited for up to WAIT_MS with `wait`). */
 export async function saveAbout(userId: string, input: z.infer<typeof aboutSchema>) {
   const bio = input.bio.trim().slice(0, MAX_BIO_CHARS);
   const now = new Date();
@@ -51,10 +38,6 @@ export async function saveAbout(userId: string, input: z.infer<typeof aboutSchem
   return { bio, updatedAt: now.toISOString() };
 }
 
-/**
- * Turns the latest bio into memories if that's due and nobody else is on it. On failure the
- * attempt is counted and the dispatcher tries again; a save made meanwhile is picked up next.
- */
 export async function processBio(userId: string) {
   const [claimed] = await getDb()
     .update(profiles)
@@ -72,7 +55,6 @@ export async function processBio(userId: string) {
   }
 }
 
-/** A bio version not yet turned into memories, not being worked on, with tries left. */
 const dueBio = () =>
   and(
     isNotNull(profiles.bioUpdatedAt),
@@ -81,7 +63,6 @@ const dueBio = () =>
     lt(profiles.bioAttempts, MAX_ATTEMPTS),
   );
 
-/** The dispatcher's sweep: bios whose memories are still due (a failure, a restart, memory back on). */
 export async function processPendingBios() {
   const due = await getDb().select({ userId: profiles.clerkUserId }).from(profiles).where(and(dueBio(), eq(profiles.memoryEnabled, true))).limit(20);
   for (const { userId } of due) await processBio(userId).catch((error) => console.warn("bio_memories_retry_failed", { message: error instanceof Error ? error.message : String(error) }));
@@ -89,7 +70,6 @@ export async function processPendingBios() {
 
 type Message = { role: "system" | "user"; content: string };
 
-/** One structured call on the memory model, metered as memory. */
 async function structured<T>(name: string, schema: object, messages: Message[], userId: string, ref: string, maxTokens: number): Promise<T> {
   const modelStartedAt = performance.now();
   const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
@@ -142,10 +122,6 @@ const bioOperations = z.object({
     .max(15),
 });
 
-/**
- * Turns the bio into memories (updating, not duplicating, on later edits; only memories that came
- * from the bio can be deleted by it). The lead's chat shows a "Memory updated" chip, once ever.
- */
 export async function memoriesFromBio(userId: string, bio: string): Promise<MemoryChange[]> {
   const settings = await memorySettings(userId);
   if (!settings.memoryEnabled || !bio.trim()) return [];
@@ -184,12 +160,10 @@ export async function memoriesFromBio(userId: string, bio: string): Promise<Memo
   );
   const lead = crew.find((m) => m.isDefault);
   const saved = changes.filter((c) => c.action !== "forgotten");
-  // One quiet chip in the lead's chat, not a card per memory; a fixed id, so it appears once ever.
   if (lead && saved.length) await postMateMessage(lead.id, "", [{ kind: "memories", phase: "done", label: "Memory updated", memories: { count: saved.length } }], `about_${lead.id}`);
   return changes;
 }
 
-/** A mate's assistant message as stored: text (if any), then any cards. */
 export function mateMessage(messageId: string, text: string, cards: WorkflowCard[] = []) {
   return {
     id: messageId,
@@ -204,11 +178,6 @@ export function mateMessage(messageId: string, text: string, cards: WorkflowCard
   };
 }
 
-/**
- * Posts a mate's message after the newest one in its chat (once per `messageId`). Skipped while a
- * reply is running there: the open chat on the phone wouldn't know about it, and the user's next
- * message would branch the thread. Returns whether it was posted.
- */
 export async function postMateMessage(mateId: string, text: string, cards: WorkflowCard[], messageId: string) {
   const chatId = mateChat(mateId);
   const [busy] = await getDb().select({ id: delegations.id }).from(delegations).where(and(eq(delegations.chatId, chatId), inArray(delegations.status, ["queued", "running"]))).limit(1);
@@ -219,10 +188,6 @@ export async function postMateMessage(mateId: string, text: string, cards: Workf
   return true;
 }
 
-/**
- * A new mate's first message, written with its chat so it's there before the chat can be opened.
- * `briefed`: the crew already knows something about the user, which the briefing passes on.
- */
 export function mateGreeting(mate: { name: string; role: string }, leadName: string | null, briefed: boolean, label?: string) {
   const intro = label && mate.role !== "custom" && mate.role !== "companion" ? `Hi, I’m ${mate.name}, your ${label.toLowerCase()} mate.` : `Hi, I’m ${mate.name}.`;
   return briefed
@@ -230,7 +195,6 @@ export function mateGreeting(mate: { name: string; role: string }, leadName: str
     : `${intro} Tell me a little about what you’d like help with, and I’ll take it from there.`;
 }
 
-/** Whether the crew knows anything to brief a new mate with (memory on, and a bio or memories). */
 export async function hasBriefing(userId: string) {
   const [[profile], [memory]] = await Promise.all([
     getDb().select({ memoryEnabled: profiles.memoryEnabled, bio: profiles.bio }).from(profiles).where(eq(profiles.clerkUserId, userId)),
@@ -259,10 +223,6 @@ const briefResult = z.object({
   notes: z.array(z.object({ text: z.string(), category: z.enum(MEMORY_CATEGORIES), importance: z.number().int().min(1).max(3) })).max(5),
 });
 
-/**
- * A mate's own notes for its role, drawn from the bio, the shared memories and the lead's notes
- * (where a deleted or re-roled mate's knowledge waits). Runs in the background; never blocks.
- */
 export async function briefMate(userId: string, mate: { id: string; name: string; role: string; roleDescription: string }) {
   const settings = await memorySettings(userId);
   if (!settings.memoryEnabled) return;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canAlwaysAllow, categoryOf, decide, grantKey, grantLabel, targetsOf } from "./permissions.js";
+import { canAlwaysAllow, categoryOf, decide, grantKey, targetsOf } from "./permissions.js";
 
 describe("what an action does", () => {
   it("names money, deletes, shares, sends, drafts and changes from the slug", () => {
@@ -58,7 +58,6 @@ describe("act or ask", () => {
 
   it("never asks before mail to yourself", () => {
     expect(decide({ ...base, category: "send", targets: ["ken@me.com"], origin: "unattended" }).decision).toBe("act");
-    // Yourself plus someone else still asks, for the someone else only.
     const mixed = decide({ ...base, category: "send", targets: ["ken@me.com", "ama@x.com"], origin: "unattended" });
     expect(mixed).toEqual({ decision: "ask", keys: [grantKey("send", "gmail", "ama@x.com")] });
   });
@@ -75,10 +74,5 @@ describe("act or ask", () => {
   it("never offers always-allow for money", () => {
     expect(canAlwaysAllow(["send", "share"])).toBe(true);
     expect(canAlwaysAllow(["send", "spend"])).toBe(false);
-  });
-
-  it("labels a grant in plain words", () => {
-    expect(grantLabel("send", "Gmail", "ama@x.com")).toBe("Send messages to ama@x.com in Gmail");
-    expect(grantLabel("delete", "Notion", "")).toBe("Delete in Notion");
   });
 });

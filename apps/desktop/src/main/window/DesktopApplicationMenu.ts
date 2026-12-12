@@ -3,14 +3,23 @@ import { applicationMenuTemplate, textContextMenuTemplate } from "./DesktopAppli
 
 const WEBSITE = "https://agents.askorin.app";
 
-/** macOS shows it in the menu bar; on Windows the title bar is ours so it stays hidden but its shortcuts work; Linux shows it on Alt. */
 export function installApplicationMenu() {
   const template = applicationMenuTemplate(process.platform, !Electron.app.isPackaged, () => void Electron.shell.openExternal(WEBSITE));
-  Electron.Menu.setApplicationMenu(Electron.Menu.buildFromTemplate(template));
+  Electron.Menu.setApplicationMenu(process.platform === "darwin" ? Electron.Menu.buildFromTemplate(template) : null);
+  Electron.app.on("browser-window-created", (_event, window) => {
+    if (process.platform !== "darwin") window.setMenu(null);
+  });
+  Electron.app.on("web-contents-created", (_event, contents) => {
+    contents.on("before-input-event", (event, input) => {
+      const key = input.key.toLowerCase();
+      const inspect = key === "f12" || (["i", "j", "c"].includes(key) && ((input.control && input.shift) || (input.meta && input.alt)));
+      const reload = key === "f5" || (key === "r" && (input.control || input.meta));
+      if (inspect || reload) event.preventDefault();
+    });
+  });
   Electron.app.setAboutPanelOptions({ applicationName: "Mates", applicationVersion: Electron.app.getVersion() });
 }
 
-/** Electron shows no context menu by default; text gets the system's own. */
 export function installTextContextMenu(contents: Electron.WebContents) {
   contents.on("context-menu", (_event, params) => {
     const template = textContextMenuTemplate(params);

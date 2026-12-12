@@ -1,8 +1,3 @@
-/**
- * Clerk's errors in the words the phone uses (apps/mobile/src/components/auth/clerk-errors.ts), so
- * a wrong password reads the same on both.
- */
-
 export type AuthField = "email" | "password" | "code";
 export type FieldErrors = Partial<Record<AuthField, string>>;
 export type ReadError = { message: string; fields: FieldErrors; codes: string[] };
@@ -17,7 +12,6 @@ const FIELD_OF: Record<string, AuthField> = {
   code: "code",
 };
 
-/** Clearer words than the API's for the errors people actually hit. */
 const FRIENDLY: Record<string, string> = {
   form_identifier_exists: "There’s already an account with this email.",
   form_identifier_not_found: "There’s no account with this email.",
@@ -33,10 +27,6 @@ const FRIENDLY: Record<string, string> = {
 
 export const FALLBACK = "Something went wrong. Please try again.";
 
-/**
- * Reads a Clerk error into a message for the screen and messages for the fields they belong to.
- * Clerk's `message` is meant for developers; `longMessage` is the user-facing text.
- */
 export function readClerkError(error: unknown, fallback = FALLBACK): ReadError {
   const list = ((error as { errors?: ApiError[] } | null)?.errors ?? []).filter(Boolean);
   const fields: FieldErrors = {};
@@ -57,8 +47,6 @@ export function readClerkError(error: unknown, fallback = FALLBACK): ReadError {
   return { message: message ?? (Object.keys(fields).length ? "" : fallback), fields, codes };
 }
 
-/** A message of our own, shaped like a read error. */
 export const plainError = (message: string): ReadError => ({ message, fields: {}, codes: [] });
 
-/** The words for one field: its own error, or the screen's message when nothing claimed a field. */
 export const errorFor = (error: ReadError | null, field: AuthField) => error?.fields[field] ?? (error && !Object.keys(error.fields).length ? error.message : null) ?? null;

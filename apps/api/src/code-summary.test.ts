@@ -66,7 +66,7 @@ describe("code summary request", () => {
   it("forwards validated custom summary settings without changing cache policy", async () => {
     vi.stubEnv("OPENROUTER_SUMMARY_MODEL", "vendor/custom");
     vi.stubEnv("OPENROUTER_TASK_SETTINGS", JSON.stringify({ summary: { "vendor/custom": { max_tokens: 1600, reasoning_effort: "low" } } }));
-    const fetcher = vi.fn(async (url: string, init?: RequestInit) => url.endsWith("/models")
+    const fetcher = vi.fn(async (url: string, _init?: RequestInit) => url.endsWith("/models")
       ? Response.json({ data: [{ id: "vendor/custom", supported_parameters: ["max_tokens", "reasoning"], reasoning: { supported_efforts: ["low"] }, top_provider: { max_completion_tokens: 4000 } }] })
       : Response.json({ choices: [{ message: { content: "- Custom summary" } }] }));
     vi.stubGlobal("fetch", fetcher);

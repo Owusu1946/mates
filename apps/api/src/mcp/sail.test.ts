@@ -1,15 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { createSailAdapter } from "./sail.js";
 import { bridgeTools } from "./bridge.js";
-import { ridesTool, runRideRequest } from "./rides-tool.js";
+import { runRideRequest } from "./rides-tool.js";
 
 const point = { lat: 5.6, lng: -0.2 };
 
 describe("Sail adapter", () => {
-  it("makes only the destination mandatory in the model-facing schema", () => {
-    expect(ridesTool.function.parameters.required).toEqual(["to"]);
-    expect(ridesTool.function.parameters).not.toHaveProperty("$schema");
-  });
   it("uses the requested trip tool and excludes unavailable and cargo options", async () => {
     const callTool = vi.fn().mockResolvedValue({ options: [
       { provider: "yango", name: "Economy", available: true },

@@ -5,12 +5,6 @@ import { apiFetch, ensureOk, read, type GetToken } from "../lib/api.ts";
 import { joinPages, sortApps, type AppConnection } from "../settings/apps.logic.ts";
 import { connectApp } from "./cardControls.ts";
 
-/**
- * The apps your mates can use, from Composio through the API, the phone's way: a page of 40 at a
- * time (GET /v1/apps, searched there and filtered to the connected ones), kept fresh for 30 seconds
- * and saved for next time. Settings → Apps, the @ menu and a reply's Connect card all read and
- * change the same lists, so connecting in one shows in the others.
- */
 
 type AppsPage = { apps: AppConnection[]; nextCursor: string | null };
 
@@ -29,7 +23,6 @@ export function useAppList(search: string, connectedOnly: boolean) {
     },
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
-    // While a new search loads, the last results stay up instead of a blank list.
     placeholderData: keepPreviousData,
     staleTime: 30_000,
     enabled: Boolean(userId),
@@ -46,10 +39,8 @@ export function useAppList(search: string, connectedOnly: boolean) {
   };
 }
 
-/** Every list loads again, after a connection changed. */
 const refreshApps = (client: QueryClient) => client.invalidateQueries({ queryKey: ["apps"] });
 
-/** One connection at a time per app, wherever it was started, so Cancel anywhere stops it. */
 const inflight = new Map<string, { controller: AbortController; outcome: Promise<string> }>();
 let connecting: ReadonlySet<string> = new Set();
 const listeners = new Set<() => void>();
@@ -62,14 +53,8 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener);
 };
 
-/** The apps waiting on a sign-in in your browser right now. */
 export const useConnecting = () => useSyncExternalStore(subscribe, () => connecting);
 
-/**
- * Connects an app in your browser (cardControls.ts connectApp), or joins the connection already
- * under way for it. Resolves "connected", "cancelled" or what went wrong; the lists load again
- * once it's connected.
- */
 export function connectShared(getToken: GetToken, client: QueryClient, slug: string): Promise<string> {
   const running = inflight.get(slug);
   if (running) return running.outcome;
@@ -87,7 +72,6 @@ export function connectShared(getToken: GetToken, client: QueryClient, slug: str
 
 export const cancelConnecting = (slug: string) => inflight.get(slug)?.controller.abort();
 
-/** Connect and disconnect from Settings → Apps, with what went wrong per app. */
 export function useAppControls() {
   const { getToken } = useAuth();
   const client = useQueryClient();

@@ -82,7 +82,7 @@ export function RidesCard({ state }: { state: WorkflowCard }) {
       await Linking.openURL(handoff.url);
     } catch {
       if (handoff.fallbackUrl) {
-        try { await Linking.openURL(handoff.fallbackUrl); return; } catch { /* show the same error below */ }
+        try { await Linking.openURL(handoff.fallbackUrl); return; } catch {   }
       }
       Alert.alert("Could not open ride provider", "Please try again later.");
     }

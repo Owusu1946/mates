@@ -3,12 +3,8 @@ import { Button } from "../components/ui/Button.tsx";
 import { Icon } from "../components/ui/Icon.tsx";
 import { prettyNumber, useTexting, type TextCode } from "../remote/texting.ts";
 import { SettingsPage } from "./SettingsParts.tsx";
+import { platform } from "../platform.ts";
 
-/**
- * Text your mates from Messages: link a phone by texting the Mates number a code from it, then your
- * lead mate answers like a friend would (another mate when you name them). On a Mac, Messages can
- * send the code from here.
- */
 export function TextingSettings() {
   const [code, setCode] = useState<TextCode | null>(null);
   const [busy, setBusy] = useState(false);
@@ -17,7 +13,6 @@ export function TextingSettings() {
   const texting = useTexting(code !== null);
   const before = useRef(0);
 
-  // The text arrived: the phone is linked.
   useEffect(() => {
     if (code && texting.links.length > before.current) {
       setCode(null);
@@ -26,7 +21,6 @@ export function TextingSettings() {
     if (!code) before.current = texting.links.length;
   }, [code, texting.links.length]);
 
-  // A code lasts ten minutes.
   useEffect(() => {
     if (!code) return;
     const timer = setTimeout(() => setCode(null), code.expiresInSeconds * 1000);
@@ -66,7 +60,7 @@ export function TextingSettings() {
               <p className="text-sm text-ink-soft">
                 to <span className="font-medium text-ink select-text">{prettyNumber(code.number)}</span>
               </p>
-              {window.mates.platform === "darwin" && (
+              {platform.os === "darwin" && (
                 <Button size="sm" variant="outline" className="mt-2" onClick={() => window.open(code.smsUrl)}>
                   Open Messages on this Mac
                 </Button>

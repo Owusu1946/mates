@@ -13,9 +13,7 @@ const KWAME = "user_kwame";
 const AMA = "user_ama";
 const NAMES: Record<string, string> = { [KWAME]: "Kwame", [AMA]: "Ama" };
 
-/** Kwame and Ama as friends, an in-memory store, and a scripted answering mate. */
 function harness(options: { permissions?: Partial<FriendPermissions>; draft?: Draft; friends?: boolean; busy?: Record<string, { start: number; end: number }[] | null>; noGoogle?: boolean; nickname?: string } = {}) {
-  // Monday 23 November 2026, 09:00 in Accra.
   let clock = Date.parse("2026-11-23T09:00:00Z");
   let seq = 0;
   const rows = new Map<string, MateRequest>();
@@ -105,7 +103,6 @@ describe("ask", () => {
     const result = await sendToFriend(KWAME, ask("What size shoes does she wear?"), context, h.deps);
     expect(result).toMatchObject({ ok: true, summary: { status: "answered", answer: "She wears a size 39." } });
     expect(h.notified).toEqual([]);
-    // Ama can still see what her mate shared.
     expect((await activityWith(AMA, KWAME, h.deps))[0]).toMatchObject({ sharedByYourMate: true, answer: { text: "She wears a size 39.", by: "mate" } });
   });
 
@@ -303,7 +300,6 @@ describe("someone on Mates who isn't a friend yet", () => {
     const request = (result as { request: MateRequest }).request;
     expect(request).toMatchObject({ status: "held", toUserId: AMA });
     expect((result as { card: { label: string } }).card.label).toBe("Waiting for Ama to accept");
-    // Nothing reaches Ama, and no calendar is read, until she accepts.
     expect(h.posts).toEqual([]);
     expect(h.calendarsRead).toEqual([]);
 

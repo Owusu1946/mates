@@ -12,20 +12,13 @@ import { useTheme } from "../../src/theme/provider";
 type Link = { handle: string; linkedAt: string; optedOut: boolean };
 type Code = { code: string; number: string; smsUrl: string; expiresInSeconds: number };
 
-/** "+16282822212" as people write it. */
 function prettyNumber(handle: string) {
   const us = /^\+1(\d{3})(\d{3})(\d{4})$/.exec(handle);
   return us ? `+1 (${us[1]}) ${us[2]}-${us[3]}` : handle;
 }
 
-/** Android's Messages reads the text after `?body=`, iPhone's after `&body=`. */
 const forThisPhone = (smsUrl: string) => (Platform.OS === "android" ? smsUrl.replace("&body=", "?body=") : smsUrl);
 
-/**
- * Text your mates from Messages (the API's texting/, through Linq): link this phone by texting the
- * Mates number a code, then your lead mate answers like a friend would. Linked numbers can be
- * unlinked here; texting STOP stops everything.
- */
 export default function TextingScreen() {
   const { getToken, userId } = useAuth();
   const token = useRef(getToken);
@@ -45,12 +38,10 @@ export default function TextingScreen() {
       if (!response.ok) throw new Error("Couldn’t load texting.");
       return (await response.json()) as { available: boolean; links: Link[] };
     },
-    // While a code is showing, look for the new link every few seconds.
     refetchInterval: code ? 3_000 : false,
   });
   const links = texting.data?.links ?? [];
 
-  // The text arrived: the phone is linked.
   const before = useRef(links.length);
   useEffect(() => {
     if (code && links.length > before.current) {
@@ -61,7 +52,6 @@ export default function TextingScreen() {
     if (!code) before.current = links.length;
   }, [code, links.length, toast]);
 
-  // A code lasts ten minutes; after that, ask for a fresh one.
   useEffect(() => {
     if (!code) return;
     const timer = setTimeout(() => setCode(null), code.expiresInSeconds * 1000);

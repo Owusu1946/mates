@@ -1,0 +1,1 @@
+ALTER TABLE "code_runs" ADD COLUMN "permission_mode" text DEFAULT 'full-access' NOT NULL;

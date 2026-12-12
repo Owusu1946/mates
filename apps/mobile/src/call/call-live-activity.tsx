@@ -34,13 +34,11 @@ function CallLiveActivityView(props: CallLiveActivityProps, environment: LiveAct
   const dimmed = environment.isLuminanceReduced === true;
   const dark = props.isDark || dimmed;
 
-  // ── Palette ──────────────────────────────────────────────────────────
   const ink       = dark ? "#FAFAFA" : "#18181B";
   const secondary = dark ? "#A1A1AA" : "#71717A";
   const accent    = dark ? "#E5A36F" : "#AD5A28";
   const islandAccent = "#E5A36F";
   const mutedRed  = "#EE9C8C";
-  // ── Derived state ────────────────────────────────────────────────────
   const title = lead
     ? `${lead.name}${mates.length > 1 ? ` + ${mates.length - 1}` : ""}`
     : "Your call";
@@ -67,9 +65,7 @@ function CallLiveActivityView(props: CallLiveActivityProps, environment: LiveAct
   const statusColor = reconnecting ? secondary : props.isMuted ? (dark ? mutedRed : "#B44939") : accent;
   const timer = new Date(props.startedAtMs);
 
-  // ── Atoms ────────────────────────────────────────────────────────────
 
-  /** Bundled in the WidgetKit extension so both surfaces can load it reliably. */
   const portrait = (size: number) => {
     return (
       <Image assetName={portraitAsset} modifiers={[
@@ -81,7 +77,6 @@ function CallLiveActivityView(props: CallLiveActivityProps, environment: LiveAct
     );
   };
 
-  /** Live timer with numericText content transition. */
   const clock = (size: number, color: string, width: number, leading = false) => (
     <Text timerInterval={{ lower: timer, upper: new Date(timer.getTime() + 8 * 60 * 60 * 1000) }} countsDown={false} modifiers={[
       font({ size, weight: "semibold", design: "rounded" }),
@@ -112,7 +107,6 @@ function CallLiveActivityView(props: CallLiveActivityProps, environment: LiveAct
     </HStack>
   );
 
-  // ── Surfaces ─────────────────────────────────────────────────────────
 
   return {
     banner: (
@@ -131,7 +125,6 @@ function CallLiveActivityView(props: CallLiveActivityProps, environment: LiveAct
       </HStack>
     ),
 
-    // Compact layout for Apple Watch and CarPlay.
     bannerSmall: (
       <HStack spacing={10}>
         {portrait(32)}
@@ -157,17 +150,11 @@ function CallLiveActivityView(props: CallLiveActivityProps, environment: LiveAct
       </HStack>
     ),
 
-    // ── Dynamic Island ─────────────────────────────────────────────
-    //
-    // Keep the mascot and duration in separate compact regions so neither is clipped.
     compactLeading: portrait(24),
     compactTrailing: clock(11, islandAccent, 44),
 
-    // Minimal: recognizable shape when another Live Activity takes priority.
     minimal: portrait(22),
 
-    // Keep this to one row: the Island's bottom region clips taller layouts.
-    // Speaker appears only as an interactive button, never as a duplicate status icon.
     expandedBottom: (
       <HStack spacing={10} modifiers={[padding({ horizontal: 6, top: 6, bottom: 8 })]}>
         {portrait(40)}

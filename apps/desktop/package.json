@@ -9,7 +9,9 @@
   "main": "dist/main/index.js",
   "scripts": {
     "dev": "node scripts/dev.mjs",
+    "dev:browser": "vite --config vite.browser.config.ts --host 0.0.0.0",
     "build": "electron-vite build",
+    "build:browser": "vite build --config vite.browser.config.ts",
     "typecheck": "tsrs -p tsconfig.node.json --noEmit && tsrs -p tsconfig.web.json --noEmit",
     "test": "node --test \"src/**/*.test.ts\"",
     "dist:win": "electron-vite build && electron-builder --win",
@@ -21,6 +23,8 @@
     "@clerk/electron": "0.1.21",
     "@expojet/api-contract": "workspace:*",
     "@muse-clone/client-core": "workspace:*",
+    "@muse-clone/code-core": "workspace:*",
+    "@muse-clone/code-templates": "workspace:*",
     "@muse-clone/decks": "workspace:*",
     "@muse-clone/mascot": "workspace:*",
     "@muse-clone/pages": "workspace:*",
@@ -36,6 +40,7 @@
     "@types/node": "^24.19.1",
     "@types/react": "~19.2.18",
     "@types/react-dom": "~19.2.7",
+    "@types/ws": "8.18.1",
     "@vitejs/plugin-react": "^6.2.1",
     "@xterm/addon-fit": "0.11.0",
     "@xterm/addon-webgl": "0.19.0",
@@ -60,8 +65,19 @@
     "vite": "^8.3.6"
   },
   "dependencies": {
+    "@clerk/react": "^6.19.7",
     "@hugeicons/core-free-icons": "4.3.4",
     "@mhaadi/svg": "0.5.1",
-    "@trycua/cua-driver": "0.73.1"
+    "@trycua/cua-driver": "0.73.1",
+    "node-pty": "1.2.0-beta.15",
+    "playwright-core": "1.65.1",
+    "ws": "8.22.1"
+  },
+  "optionalDependencies": {
+    "opencode-darwin-arm64": "1.19.5",
+    "opencode-darwin-x64": "1.19.5",
+    "opencode-linux-arm64": "1.19.5",
+    "opencode-linux-x64": "1.19.5",
+    "opencode-windows-x64": "1.19.5"
   }
 }

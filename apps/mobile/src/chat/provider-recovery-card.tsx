@@ -5,7 +5,6 @@ import { Pressable, Text, View } from "react-native";
 import { AppLogo } from "../connections/app-connection";
 import { useTheme } from "../theme/provider";
 
-/** Recovery choices contain only a saved checkpoint ID; provider arguments stay on the server. */
 export function ProviderRecoveryCard({ state, busy, onChoose }: {
   state: WorkflowCard;
   busy: boolean;

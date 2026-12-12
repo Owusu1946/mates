@@ -3,12 +3,11 @@ import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal, type ITheme } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 import { useEffect, useRef } from "react";
-import { OUTPUTS } from "../data/sampleRuns.ts";
 import { resolveColor } from "../lib/resolveColor.ts";
 import { useAppearance } from "../theme/appearance.ts";
+import { feedWrites, type FeedEntry } from "./terminalFeed.logic.ts";
 
-/** The terminal in our colours: canvas, ink, and the theme's red, green, yellow and accent. */
-function terminalTheme(): ITheme {
+export function terminalTheme(): ITheme {
   const ink = resolveColor("--ink");
   const red = resolveColor("--danger-ink");
   const green = resolveColor("--ok-ink");
@@ -39,19 +38,18 @@ function terminalTheme(): ITheme {
   };
 }
 
-/** Output written a line at a time, as a command prints it. */
 const LINE_MS = 45;
 
 /**
- * One terminal screen on xterm.js with its WebGL renderer, the renderer VS Code uses (stack.md §6).
- * The terminal lives in a ref and output goes straight to `write`: no React state in its render
- * loop, as T3 Code keeps theirs. For now it plays the run's output; later the same view reads a
- * real shell on this computer.
+ * The mate's commands, read only. Each entry's text may grow (a command still running): only
+ * what's new is written. What was already there when it opened types out line by line; what
+ * arrives after is written as it comes.
  */
-export function TerminalView({ outputIds, visible }: { outputIds: string[]; visible: boolean }) {
+export function TerminalView({ entries, visible }: { entries: FeedEntry[]; visible: boolean }) {
   const host = useRef<HTMLDivElement>(null);
   const terminal = useRef<{ term: Terminal; fit: FitAddon } | null>(null);
-  const written = useRef(0);
+  const written = useRef<ReadonlyMap<string, string>>(new Map());
+  const replayed = useRef(false);
   const queue = useRef<{ lines: string[]; timer: ReturnType<typeof setTimeout> | undefined }>({ lines: [], timer: undefined });
   const { dark, theme } = useAppearance();
 
@@ -70,11 +68,9 @@ export function TerminalView({ outputIds, visible }: { outputIds: string[]; visi
     term.open(host.current!);
     try {
       const webgl = new WebglAddon();
-      // A lost GPU context falls back to xterm's DOM renderer.
       webgl.onContextLoss(() => webgl.dispose());
       term.loadAddon(webgl);
     } catch {
-      // No WebGL here: the DOM renderer is fine.
     }
     terminal.current = { term, fit };
 
@@ -96,18 +92,25 @@ export function TerminalView({ outputIds, visible }: { outputIds: string[]; visi
       // here would stop the next mount (StrictMode mounts twice) from ever writing anything.
       pending.timer = undefined;
       pending.lines = [];
-      written.current = 0;
+      written.current = new Map();
+      replayed.current = false;
       term.dispose();
       terminal.current = null;
     };
   }, []);
 
-  // New output plays in line by line; anything already shown stays.
   useEffect(() => {
     const pending = queue.current;
-    const fresh = outputIds.slice(written.current);
-    written.current = outputIds.length;
-    for (const id of fresh) pending.lines.push(...(OUTPUTS[id] ?? "").split(/(?<=\n)/));
+    const { writes, next } = feedWrites(written.current, entries);
+    written.current = next;
+    if (!writes.length) return;
+    // After the first replay, live output goes straight on, behind anything still typing out.
+    if (replayed.current && !pending.timer) {
+      for (const text of writes) terminal.current?.term.write(text);
+      return;
+    }
+    replayed.current = true;
+    for (const text of writes) pending.lines.push(...text.split(/(?<=\n)/));
     const pump = () => {
       const line = pending.lines.shift();
       if (line === undefined) {
@@ -118,13 +121,12 @@ export function TerminalView({ outputIds, visible }: { outputIds: string[]; visi
       pending.timer = setTimeout(pump, LINE_MS);
     };
     if (!pending.timer && pending.lines.length) pump();
-  }, [outputIds]);
+  }, [entries]);
 
   useEffect(() => {
     if (terminal.current) terminal.current.term.options.theme = terminalTheme();
   }, [dark, theme]);
 
-  // A terminal measured while hidden has no size; fit it when its tab shows.
   useEffect(() => {
     if (visible) requestAnimationFrame(() => terminal.current?.fit.fit());
   }, [visible]);

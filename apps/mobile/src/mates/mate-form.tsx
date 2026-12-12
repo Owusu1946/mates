@@ -22,7 +22,6 @@ const SHAPES = [
   { key: "star", label: "Star" },
 ];
 
-/** Create or edit a mate: name, colour and shape (with a live preview) and role. */
 export function MateForm({
   presets,
   initial,
@@ -131,7 +130,6 @@ export function MateForm({
                 accessibilityState={{ checked: on }}
                 onPress={() => {
                   setRole(preset.key);
-                  // Presets fill the description; a custom role keeps what the user wrote.
                   if (preset.key !== "custom") setDescription(preset.brief);
                 }}
                 style={{ paddingHorizontal: 12, height: 33, borderRadius: 17, justifyContent: "center", backgroundColor: on ? colors.text : colors.surface, borderWidth: 1, borderColor: on ? colors.text : colors.border }}

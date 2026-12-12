@@ -1,9 +1,3 @@
-/**
- * F6 and Shift+F6 move between the window's areas, wrapping around and skipping hidden ones
- * (T3 Code: docs/user/keyboard-focus.md).
- */
-
-/** In a run, the terminal drawer and the Diff panel join the cycle after the composer. */
 export type FocusArea = "sidebar" | "timeline" | "composer" | "terminal" | "panel";
 export const FOCUS_ORDER: FocusArea[] = ["sidebar", "timeline", "composer", "terminal", "panel"];
 

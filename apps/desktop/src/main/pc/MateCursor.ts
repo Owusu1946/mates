@@ -1,14 +1,7 @@
 import * as Electron from "electron";
 
-/**
- * The mate's own cursor on your screen while it works on this PC: an arrow in the mate's colour with
- * its name, gliding to each point it acts on and pulsing as it clicks. Background clicks never move
- * your pointer, so without it you couldn't see where the mate is working. A small click-through,
- * always-on-top window, kept out of screenshots (the mate's own included), as ScreenGlow is.
- */
 
 const SIZE = { width: 220, height: 64 };
-/** The arrow's tip inside the window, so the tip (not the window's corner) lands on the point. */
 const TIP = { x: 6, y: 4 };
 const GLIDE_MS = 260;
 const FRAME_MS = 16;
@@ -34,7 +27,6 @@ export function createMateCursor() {
   let at: { x: number; y: number } | null = null;
   let glide: ReturnType<typeof setInterval> | undefined;
 
-  /** A physical screen pixel (the driver's) as the window position Electron wants. */
   const toDip = (point: { x: number; y: number }) => {
     const dip = process.platform === "win32" ? Electron.screen.screenToDipPoint(point) : point;
     return { x: Math.round(dip.x - TIP.x), y: Math.round(dip.y - TIP.y) };
@@ -57,13 +49,11 @@ export function createMateCursor() {
     });
     window.setAlwaysOnTop(true, "screen-saver");
     window.setIgnoreMouseEvents(true);
-    // Never in a screenshot, so the mate doesn't see (or click) its own cursor.
     window.setContentProtection(true);
     void window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(page(escape(name), safeColor(color)))}`);
     at = null;
   };
 
-  /** Glides to a physical screen point; resolves when it's there, so the action happens under it. */
   const moveTo = (point: { x: number; y: number }) =>
     new Promise<void>((resolve) => {
       const target = window;

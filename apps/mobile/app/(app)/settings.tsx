@@ -21,7 +21,6 @@ const THEMES: { label: string; value: ThemeMode }[] = [
 ];
 type SFSymbol = NonNullable<React.ComponentProps<typeof Label>["systemImage"]>;
 
-/** Everything the page shows and does, shared by the iOS and Android layouts. */
 function useSettings() {
   const session = useSession();
   const { getToken } = useAuth();
@@ -38,7 +37,6 @@ function useSettings() {
       const response = await createApiClient(getToken).v1.account.$delete();
       if (!response.ok) throw new Error();
       haptic.success();
-      // The sign-in no longer exists; clearing the local session is all that's left.
       await Promise.resolve(session.signOut()).catch(() => undefined);
       router.replace("/(public)/sign-in");
     } catch {
@@ -74,11 +72,7 @@ function useSettings() {
     openNoticed: () => router.navigate("/noticed"),
     openApps: () => router.navigate("/connections"),
     openPermissions: () => router.navigate("/permissions"),
-    openFriends: () => router.navigate("/friends"),
-    // Typed routes catch up on the next dev-server start.
-    openTexting: () => router.navigate("/texting" as never),
     openNotifications: () => void Linking.openSettings(),
-    openMorningBrief: () => router.navigate("/morning-brief"),
     showIntro: () => router.navigate({ pathname: "/(onboarding)", params: { preview: "1" } }),
     signOut: () => {
       if (deleting) return;
@@ -99,10 +93,6 @@ function useSettings() {
 
 type Settings = ReturnType<typeof useSettings>;
 
-/**
- * The row's short value, one line like Settings' own: the plan, with a percentage only once an
- * allowance is nearly used ("Starter · 85%"), or "Limit reached". The detail lives a tap away.
- */
 function usageSummary(usage: Usage | undefined, trialEnd: string | null) {
   if (!usage) return "";
   if (usage.plan.id === "none") return "No plan";
@@ -112,7 +102,6 @@ function usageSummary(usage: Usage | undefined, trialEnd: string | null) {
   return fullest >= NEARLY_USED_PCT ? `${usage.plan.label} · ${fullest}%` : usage.plan.label;
 }
 
-/** A tappable row that opens something: icon, title, an optional value, and the system chevron. */
 function LinkRow({ title, icon, color, value, external, onPress }: { title: string; icon: SFSymbol; color: string; value?: string; external?: boolean; onPress: () => void }) {
   return (
     <Button onPress={onPress} modifiers={[buttonStyle("plain")]}>
@@ -126,9 +115,7 @@ function LinkRow({ title, icon, color, value, external, onPress }: { title: stri
   );
 }
 
-/** iOS: pure SwiftUI (Form, Label, Picker), so rows size themselves exactly like Settings. */
 function IosSettings({ s }: { s: Settings }) {
-  // UIKit's systemGroupedBackground: the header takes the form's own colour, so they read as one surface.
   const grouped = s.isDark ? "#000000" : "#F2F2F7";
   return (
     <>
@@ -151,12 +138,9 @@ function IosSettings({ s }: { s: Settings }) {
         </Section>
 
         <Section title="Mates">
-          <LinkRow title="Morning brief" icon="sunrise.fill" color="#FF9500" onPress={s.openMorningBrief} />
           <LinkRow title="Memory" icon="brain.head.profile" color="#AF52DE" onPress={s.openMemory} />
           <LinkRow title="What I’ve noticed" icon="sparkles" color="#FF9500" onPress={s.openNoticed} />
           <LinkRow title="Apps" icon="square.grid.2x2" color="#007AFF" onPress={s.openApps} />
-          <LinkRow title="Friends" icon="person.2.fill" color="#FF9500" onPress={s.openFriends} />
-          <LinkRow title="Text your mates" icon="message.fill" color="#34C759" onPress={s.openTexting} />
           <LinkRow title="Permissions" icon="hand.raised" color="#34C759" onPress={s.openPermissions} />
           <LinkRow title="Notifications" icon="bell.badge" color="#FF3B30" external onPress={s.openNotifications} />
         </Section>
@@ -181,7 +165,6 @@ function IosSettings({ s }: { s: Settings }) {
   );
 }
 
-/** Android: Material 3 grouped rows; each section already draws the row surface. */
 function AndroidSettings({ s }: { s: Settings }) {
   const title = { color: s.colors.text, fontSize: 17 };
   const muted = { color: s.colors.textMuted, fontSize: 14 };
@@ -207,12 +190,9 @@ function AndroidSettings({ s }: { s: Settings }) {
           {s.hasPlan ? row("Manage subscription", () => void s.openManage()) : null}
         </FieldGroup.Section>
         <FieldGroup.Section title="Mates">
-          {row("Morning brief", s.openMorningBrief)}
           {row("Memory", s.openMemory)}
           {row("What I’ve noticed", s.openNoticed)}
           {row("Apps", s.openApps)}
-          {row("Friends", s.openFriends)}
-          {row("Text your mates", s.openTexting)}
           {row("Permissions", s.openPermissions)}
           {row("Notifications", s.openNotifications)}
         </FieldGroup.Section>

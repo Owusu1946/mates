@@ -3,7 +3,6 @@ import { Text, View } from "react-native";
 import { MateAvatar } from "../mates/mate-avatar";
 import { useTheme } from "../theme/provider";
 
-/** "Checked with Esi": a mate looked at what another mate knows about you before answering. */
 export function ConsultCard({ state }: { state: WorkflowCard }) {
   const { colors } = useTheme();
   const consult = state.consult;

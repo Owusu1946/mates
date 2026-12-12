@@ -12,7 +12,6 @@
 import "../src/load-env.js";
 import { Daytona, Image } from "@daytonaio/sdk";
 
-/** Bump on purpose when the image changes; a rebuild must never quietly change a desktop. */
 const SNAPSHOT_VERSION = 2;
 const BASE = "daytonaio/sandbox:0.11.0";
 
@@ -34,7 +33,6 @@ const image = Image.base(BASE)
     "sudo mkdir -p /home/daytona/Shared /home/daytona/Mates && sudo chown -R daytona:daytona /home/daytona/Shared /home/daytona/Mates",
   )
   .addLocalFile("scripts/computer/mates-caption.py", "/usr/local/bin/mates-caption")
-  // Starts the caption bar with the desktop session.
   .addLocalFile("scripts/computer/mates-caption.desktop", "/etc/xdg/autostart/mates-caption.desktop");
 
 if (process.argv.includes("--print")) {
@@ -45,7 +43,6 @@ if (process.argv.includes("--print")) {
 const daytona = new Daytona({ apiKey: process.env.DAYTONA_API_KEY, target: process.env.DAYTONA_TARGET || "eu" });
 console.log(`Building snapshot ${name} from ${BASE}…`);
 await daytona.snapshot.create(
-  // 10 GB is the per-sandbox disk limit on the current Daytona plan; raise it with the plan.
   { name, image, resources: { cpu: 4, memory: 8, disk: 10 } },
   { onLogs: (line) => process.stdout.write(line), timeout: 0 },
 );

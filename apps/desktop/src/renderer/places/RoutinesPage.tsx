@@ -18,10 +18,8 @@ const RUN_TONE = { done: "bg-ok", working: "bg-brand", needsYou: "bg-caution", f
 const HOURS = Array.from({ length: 24 }, (_, hour) => ({ value: String(hour), label: String(hour).padStart(2, "0") }));
 const MINUTES = Array.from({ length: 60 }, (_, minute) => ({ value: String(minute).padStart(2, "0"), label: String(minute).padStart(2, "0") }));
 
-/** When it runs, in words: its date for a one-off, else its days and time. */
 const whenText = (routine: Routine) => (routine.once !== null ? onceText(routine.once, routine.timezone) : scheduleText(routine.days, routine.time));
 
-/** What can be changed and saved; the rest (on, runs, who) the API keeps. */
 const edits = (routine: Routine) => JSON.stringify([routine.name, routine.task, [...routine.days].sort(), routine.time]);
 
 type DetailProps = {
@@ -34,9 +32,7 @@ type DetailProps = {
   onDelete: () => void;
 };
 
-/** One routine, editable: what it does, who does it, when, and how it went before. */
 function RoutineDetail({ routine, isNew, mate, now, onSave, onToggle, onDelete }: DetailProps) {
-  // Your changes stay here until you save them; on and off go to the API at once.
   const [draft, setDraft] = useState(routine);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -56,7 +52,7 @@ function RoutineDetail({ routine, isNew, mate, now, onSave, onToggle, onDelete }
   return (
     <div className="mx-auto flex max-w-xl flex-col gap-5 px-6 py-6">
       {routine.drafted && !routine.on && (
-        <p className="rounded-xl border border-brand/30 bg-brand/8 px-3.5 py-2.5 text-sm">Drafted for you · turn it on to start</p>
+        <p className="rounded-surface border border-brand/30 bg-brand/8 px-3.5 py-2.5 text-sm">Drafted for you · turn it on to start</p>
       )}
       <div className="flex items-center gap-3">
         <div className="min-w-0 flex-1">
@@ -149,22 +145,16 @@ function RoutineDetail({ routine, isNew, mate, now, onSave, onToggle, onDelete }
   );
 }
 
-/**
- * Things your mates do on a schedule, as on the phone (apps/mobile/app/(app)/routine.tsx): the list
- * on the left with each one's schedule and switch, the one you pick on the right to change.
- */
 export function RoutinesPage({ mates, leadId, mateOf }: { mates: Mate[]; leadId: string | null; mateOf: (chatId: string | null) => string | null }) {
   const { routines, loading, error } = useRoutines(mateOf);
   const actions = useRoutineActions();
   const [selected, setSelected] = useState<string | null>(null);
-  // A routine made here, until it's saved; new ones run in your lead mate's chat.
   const [fresh, setFresh] = useState<Routine | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const now = Date.now();
   const routine = fresh ?? routines.find((candidate) => candidate.id === selected) ?? routines[0];
   const mateById = Object.fromEntries(mates.map((mate) => [mate.id, mate]));
 
-  /** Runs a change from the list; the API's reason shows when it says no. */
   const attempt = async (work: () => Promise<unknown>) => {
     setActionError(null);
     try {
@@ -204,7 +194,7 @@ export function RoutinesPage({ mates, leadId, mateOf }: { mates: Mate[]; leadId:
       <aside className="flex w-80 shrink-0 flex-col border-r border-line">
 
         <ul className="min-h-0 flex-1 overflow-y-auto p-2">
-          {loading && [0, 1, 2].map((row) => <li key={row} className="mb-1 h-13 animate-pulse rounded-xl bg-soft" />)}
+          {loading && [0, 1, 2].map((row) => <li key={row} className="mb-1 h-13 animate-pulse rounded-surface bg-soft" />)}
           {error && <li className="px-2.5 py-2 text-xs text-ink-soft">{error}</li>}
           {actionError && <li className="px-2.5 py-2 text-xs text-danger-ink">{actionError}</li>}
           {routines.map((candidate) => {
@@ -217,7 +207,7 @@ export function RoutinesPage({ mates, leadId, mateOf }: { mates: Mate[]; leadId:
                   aria-current={!fresh && candidate.id === routine?.id ? "true" : undefined}
                   onClick={() => (setFresh(null), setSelected(candidate.id))}
                   onKeyDown={(event) => (event.key === "Enter" || event.key === " ") && (event.preventDefault(), setFresh(null), setSelected(candidate.id))}
-                  className="flex cursor-default items-center gap-3 rounded-xl px-2.5 py-2.5 outline-none transition-colors hover:bg-hover-fill focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand aria-[current=true]:bg-soft"
+                  className="flex cursor-default items-center gap-3 rounded-surface px-4 py-2.5 outline-none transition-colors hover:bg-hover-fill focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand aria-[current=true]:bg-soft"
                 >
                   {mate && <MateAvatar mate={{ ...mate, status: "idle" }} size={28} />}
                   <span className="min-w-0 flex-1">

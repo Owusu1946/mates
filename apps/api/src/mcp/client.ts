@@ -5,7 +5,6 @@ import type { SystemServer } from "./registry.js";
 const MAX_BYTES = 64 * 1024;
 const TIMEOUT_MS = 15_000;
 
-/** Bound data as it arrives, before the SDK parses it. */
 async function boundedFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const response = await fetch(input, { ...init, redirect: "error" });
   if (!response.body) return response;
@@ -25,7 +24,6 @@ export interface McpConnection {
   callTool(name: string, args: Record<string, unknown>): Promise<unknown>;
 }
 
-/** Each operation has its own short-lived transport; no request data is cached. */
 export async function withMcp<T>(server: SystemServer, run: (connection: McpConnection) => Promise<T>, signal?: AbortSignal): Promise<T> {
   const client = new Client({ name: "mates", version: "1.0.0" });
   const transport = new StreamableHTTPClientTransport(new URL(server.url), {

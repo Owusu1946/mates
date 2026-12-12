@@ -1,3 +1,4 @@
+import { isMessageLive } from "./message-live";
 import { useAuth } from "@clerk/expo";
 import { useAui, useAuiState } from "@assistant-ui/react-native";
 import type { WorkflowCard } from "@expojet/api-contract";
@@ -7,21 +8,16 @@ import { CallCard } from "../call/call-card";
 import { AppLogo, ConnectionButton } from "../connections/app-connection";
 import { useTheme } from "../theme/provider";
 import { ChatIcon } from "./chat-icon";
+import { mateActivityHeadline } from "./activity-model";
+import { useReplyMate } from "./use-reply-mate";
 import { ActivityLine } from "./activity-line";
 import { isRoutineActivity, quietChatActivity } from "./activity-visibility";
 import { ProviderRecoveryCard } from "./provider-recovery-card";
 
-/** Apps connected per waiting run; a plan can wait on several before it may resume. */
 const connectedByRun = new Map<string, Set<string>>();
 
-/** This phone's run in progress, or a reply the server is still writing (marked live on import). */
-export const isMessageLive = (s: { message: { status?: { type?: string }; metadata?: { custom?: unknown } } }) =>
-  s.message.status?.type === "running" || (s.message.metadata?.custom as { live?: unknown } | undefined)?.live === true;
+export { isMessageLive } from "./message-live";
 
-/**
- * A running step with no activity, app or stage: it would only say "Preparing your answer…"
- * (its own label is never shown), so the pulsing dot stands in for it.
- */
 export function isWaitingPlaceholder(card: WorkflowCard | undefined) {
   return !!card && card.kind === "step" && card.phase === "running" && !card.activityStatus && !card.activity?.length && !card.stage && !card.logo;
 }
@@ -32,6 +28,7 @@ export function useQuietChatActivity() {
 }
 
 export function ToolWorkflowCard({ state }: { state: WorkflowCard }) {
+  const { mateName } = useReplyMate();
   const quiet = useQuietChatActivity();
   const { isDark } = useTheme();
   const aui = useAui();
@@ -47,7 +44,6 @@ export function ToolWorkflowCard({ state }: { state: WorkflowCard }) {
         ),
     ),
   );
-  // Every app this run is waiting on, from the sibling connection cards on the same reply.
   const waitingFor = useAuiState((s) =>
     s.message.content
       .flatMap((part) => {
@@ -82,7 +78,6 @@ export function ToolWorkflowCard({ state }: { state: WorkflowCard }) {
       try {
         aui.message.reload({ runConfig: { custom: { resumeRunId: state.resumeRunId, choice } } });
       } finally {
-        // The runtime owns the pending/error state; allow another tap after a failed submission.
         queueMicrotask(() => { resuming.current = false; });
       }
     }} />;
@@ -152,7 +147,6 @@ export function ToolWorkflowCard({ state }: { state: WorkflowCard }) {
             done.add(state.toolkit!);
             connectedByRun.set(run, done);
             setConnected(true);
-            // Only the card that completes the set resumes, so the run continues exactly once.
             const all = waitingFor.split("|").filter(Boolean).map((entry) => entry.split(":")[0]!);
             if (all.every((slug) => done.has(slug))) {
               resuming.current = false;
@@ -177,7 +171,6 @@ export function ToolWorkflowCard({ state }: { state: WorkflowCard }) {
         </Text>
       </View>
     );
-  // Nothing specific is happening yet: the reply's pulsing dot says it instead of a generic line.
   if (messageRunning && isWaitingPlaceholder(state)) return null;
   if (quiet && isRoutineActivity(state, messageRunning)) return null;
   if (state.kind === "step" && (state.activityStatus || state.activity?.length))
@@ -188,7 +181,9 @@ export function ToolWorkflowCard({ state }: { state: WorkflowCard }) {
   const failed = interrupted || state.phase === "error";
   const discovery =
     state.stage === "discovery" || state.stage === "preparation";
-  const label = failed
+  const label = messageRunning && state.phase === "running"
+    ? mateActivityHeadline({ mateName, card: state })
+    : failed
     ? interrupted
       ? "Request interrupted"
       : state.label
