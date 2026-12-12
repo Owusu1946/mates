@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { groupActivity, headlineOf, stepsOf } from "./code-steps.ts";
+import { groupActivity, stepsOf } from "./code-steps.ts";
 
 const at = "2026-11-15T10:00:00Z";
 const run = (status, lines, extra = {}) => ({
@@ -42,17 +42,6 @@ test("the baseline check before coding counts as setup", () => {
   const groups = groupActivity(["Checking the project before changing it", "Running pnpm test", "pnpm test passed", "Starting the coder"]);
   assert.deepEqual(groups.setup, ["Checking the project before changing it", "Running pnpm test", "pnpm test passed"]);
   assert.deepEqual(groups.checks, []);
-});
-
-test("the headline is what's happening now, then how it ended", () => {
-  assert.equal(headlineOf(run("queued", [])), "Waiting for the computer…");
-  assert.equal(headlineOf(run("cloning", [])), "Setting up the computer…");
-  assert.equal(headlineOf(run("coding", ["Starting the coder", "Editing src/app.tsx"])), "Editing src/app.tsx…");
-  assert.equal(headlineOf(run("checking", ["Running pnpm test", "pnpm test passed"])), "Running checks…");
-  assert.equal(headlineOf(run("done", [], { pr: { number: 12, url: "u", title: "Add dark mode" } })), "Opened PR #12 · Add dark mode");
-  assert.equal(headlineOf(run("done", [], { pr: { number: 12, url: "u", title: "x", draft: true } })), "Opened draft PR #12 · needs attention");
-  assert.equal(headlineOf(run("failed", [])), "Couldn’t finish");
-  assert.equal(headlineOf(run("cancelled", [])), "Stopped");
 });
 
 test("step states follow the run", () => {

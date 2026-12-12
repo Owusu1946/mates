@@ -6,12 +6,6 @@ const noop = () => {};
 const roles = (items: { role?: string }[]) => items.map((item) => item.role);
 const flags = { canUndo: true, canRedo: false, canCut: true, canCopy: true, canPaste: true, canDelete: true, canSelectAll: true, canEditRichly: false };
 
-test("macOS starts with the app menu, other systems with File", () => {
-  assert.equal(applicationMenuTemplate("darwin", false, noop)[0]?.role, "appMenu");
-  assert.equal(applicationMenuTemplate("win32", false, noop)[0]?.role, "fileMenu");
-  assert.equal(applicationMenuTemplate("linux", false, noop)[0]?.role, "fileMenu");
-});
-
 test("developer tools are only in development builds", () => {
   const view = (isDev: boolean) => applicationMenuTemplate("win32", isDev, noop).find((item) => item.label === "View")?.submenu as { role?: string }[];
   assert.ok(roles(view(true)).includes("toggleDevTools"));

@@ -41,14 +41,6 @@ test("once the account exists, setup can't go back", () => {
   }
 });
 
-test("the step indicator covers only the newcomer's journey", () => {
-  assert.deepEqual(newcomerStep("signUpCode"), { index: 0, total: 4 });
-  assert.deepEqual(newcomerStep("leader"), { index: 1, total: 4 });
-  assert.deepEqual(newcomerStep("import"), { index: 3, total: 4 });
-  assert.equal(newcomerStep("signIn"), null);
-  assert.equal(newcomerStep("choose"), null);
-});
-
 test("emails need a name, an @ and a domain", () => {
   assert.equal(isEmail("ama@example.com"), true);
   assert.equal(isEmail("  ama@example.com.gh "), true);

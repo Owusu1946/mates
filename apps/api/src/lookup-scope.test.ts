@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { lookupScopes, lookupResultState, lookupHistory, scopeForToolkit, lookupCardPresentation } from "./lookup-scope.js";
+import { providerOutcomes } from "./provider-recovery.js";
 const checkedAt = "2026-12-05T14:00:00.000Z";
-const run = (slug: string, args: Record<string, unknown>, result: unknown) => lookupScopes({ callId: "call", tools: [{ tool_slug: slug, arguments: args }], result, checkedAt });
+function observedScopes(input: Omit<Parameters<typeof lookupScopes>[0], "outcomes"> & { result: unknown }) {
+  const { result, ...request } = input;
+  return lookupScopes({ ...request, outcomes: providerOutcomes(input.tools.map(tool => tool.tool_slug ?? ""), result) });
+}
+const run = (slug: string, args: Record<string, unknown>, result: unknown) => observedScopes({ callId: "call", tools: [{ tool_slug: slug, arguments: args }], result, checkedAt });
 
 describe("executed lookup scope", () => {
   it("uses the real limited email query without claiming completeness or account identity", () => {
@@ -24,7 +29,7 @@ describe("executed lookup scope", () => {
     expect(run("GOOGLECALENDAR_EVENTS_LIST", {}, { data: { items: [{ id: "event1", attendees: [] }] } })[0]?.outcome).toBe("returned");
   });
   it("keeps mixed successes and unavailable sources separate", () => {
-    const scopes = lookupScopes({ callId: "batch", checkedAt, accounts: { gmail: "Work" }, tools: [{ tool_slug: "GMAIL_FETCH_EMAILS" }, { tool_slug: "GOOGLECALENDAR_EVENTS_LIST" }], result: { successful: false, data: { results: [
+    const scopes = observedScopes({ callId: "batch", checkedAt, accounts: { gmail: "Work" }, tools: [{ tool_slug: "GMAIL_FETCH_EMAILS" }, { tool_slug: "GOOGLECALENDAR_EVENTS_LIST" }], result: { successful: false, data: { results: [
       { tool_slug: "GMAIL_FETCH_EMAILS", response: { successful: true, data: { messages: [] } } },
       { tool_slug: "GOOGLECALENDAR_EVENTS_LIST", response: { successful: false, error: "Forbidden" } },
     ] } } });
@@ -34,7 +39,7 @@ describe("executed lookup scope", () => {
   });
   it("does not attach scope to writes or mistake missing batch entries for empty lookups", () => {
     expect(run("GMAIL_SEND_EMAIL", {}, { successful: true })).toEqual([]);
-    expect(lookupScopes({ callId: "batch", checkedAt, tools: [{ tool_slug: "GMAIL_FETCH_EMAILS" }, { tool_slug: "CALCOM_GET_BOOKINGS" }], result: { data: { messages: [] } } }).every(s => s.outcome === "unconfirmed")).toBe(true);
+    expect(observedScopes({ callId: "batch", checkedAt, tools: [{ tool_slug: "GMAIL_FETCH_EMAILS" }, { tool_slug: "CALCOM_GET_BOOKINGS" }], result: { data: { messages: [] } } }).every(s => s.outcome === "unconfirmed")).toBe(true);
   });
 });
 
@@ -65,7 +70,7 @@ describe("scope boundary cases", () => {
     expect(JSON.stringify(run("GOOGLEMAPS_TEXT_SEARCH", { location: "5.56,-0.18" }, { data: { results: [] } }))).not.toContain("5.56,-0.18");
   });
   it("does not turn a mismatched result or an invalid date into verified scope", () => {
-    const scopes = lookupScopes({ callId: "batch", checkedAt, tools: [{ tool_slug: "GMAIL_FETCH_EMAILS" }, { tool_slug: "CALCOM_GET_BOOKINGS" }], result: { data: { results: [
+    const scopes = observedScopes({ callId: "batch", checkedAt, tools: [{ tool_slug: "GMAIL_FETCH_EMAILS" }, { tool_slug: "CALCOM_GET_BOOKINGS" }], result: { data: { results: [
       { tool_slug: "CALCOM_GET_BOOKINGS", error: "Forbidden" }, { tool_slug: "GMAIL_FETCH_EMAILS", data: { messages: [] } },
     ] } } });
     expect(scopes.every(s => s.outcome === "unconfirmed")).toBe(true);
@@ -79,7 +84,7 @@ describe("scope boundary cases", () => {
 
 describe("resolved retry scope", () => {
   it("replaces the same failed request but preserves different accounts, queries and pages", () => {
-    const observe = (callId: string, sessionId: string, args: Record<string, unknown>, result: unknown) => lookupScopes({ callId, sessionId, checkedAt, tools: [{ tool_slug: "GMAIL_FETCH_EMAILS", arguments: args }], result });
+    const observe = (callId: string, sessionId: string, args: Record<string, unknown>, result: unknown) => observedScopes({ callId, sessionId, checkedAt, tools: [{ tool_slug: "GMAIL_FETCH_EMAILS", arguments: args }], result });
     const failed = observe("first", "work", { query: "is:unread", max_results: 20 }, { error: "timeout" });
     const success = observe("retry", "work", { max_results: 20, query: "is:unread" }, { data: { messages: [] } });
     const personal = observe("personal", "personal", { query: "is:unread", max_results: 20 }, { error: "Forbidden" });

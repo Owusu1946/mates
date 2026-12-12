@@ -1,3 +1,4 @@
+import type { ActivityStatus, ActivityStep } from "@muse-clone/client-core";
 import type { SentFile } from "../chat/attachments.logic.ts";
 import type { ShapeName } from "@muse-clone/mascot";
 import type { MateColor } from "../theme/matePalette.ts";
@@ -36,7 +37,7 @@ export type Card =
   | { type: "consult"; mate: CardMate; question: string; found: number }
   | { type: "computer"; goalId: string; goal: string; status: "queued" | "running" | "waiting" | "done" | "failed" | "cancelled"; waitingFor?: "approval" | "login" | "question" | "user_control"; question?: string; step?: string; summary?: string; error?: string; files?: ComputerFile[] }
   | { type: "screenMarks"; label: string; point: ScreenPoint }
-  | { type: "activity"; label: string; steps: { label: string; done: boolean; app?: string }[]; startedAt?: string; finishedAt?: string; state: "running" | "done" | "stopped" | "error" }
+  | { type: "activity"; label: string; steps: ActivityStep[]; startedAt?: string; finishedAt?: string; state: ActivityStatus }
   | ({ type: "approval"; title: string; detail: string; meta: string; allow: string; state: "open" | "allowed" | "skipped"; canAlways?: boolean; fields?: BriefRow[]; targets?: string[] } & Resumable)
   | ({ type: "choice"; title: string; detail?: string; options: { id: string; label: string; detail?: string; app?: string }[]; state: "open" | "done" } & Resumable)
   | { type: "summary"; icon: "monitor" | "globe" | "phone" | "file" | "users" | "brain" | "clock" | "info"; title: string; detail?: string; state: "running" | "done" | "waiting" | "error"; onPhone?: boolean }

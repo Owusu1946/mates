@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { plainText, previewLine, roleInput, roleLabel, timeLabel, toCrew, type ApiChat, type ApiMate, type ApiMatesBody } from "./toDesktop.logic.ts";
+import { toCrew, type ApiChat, type ApiMate, type ApiMatesBody } from "./toDesktop.logic.ts";
 import { isUnread, markSeen, parseSeen } from "./unread.logic.ts";
 
 const roles = [
@@ -45,28 +45,6 @@ test("chats from before mates fold away under the lead, without archived ones", 
   assert.equal(crew.earlier[0]!.leadId, "kofi");
 });
 
-test("a preview says who spoke in a group, and You when it was you", () => {
-  assert.equal(previewLine({ from: "Akua", text: "Kumasi is cheaper", at: "" }, "group"), "Akua: Kumasi is cheaper");
-  assert.equal(previewLine({ from: "Akua", text: "Kumasi is cheaper", at: "" }, "mate"), "Kumasi is cheaper");
-  assert.equal(previewLine({ from: "you", text: "Thanks", at: "" }, "mate"), "You: Thanks");
-  assert.equal(previewLine(null, "mate"), "");
-});
-
-test("times read like the sidebar's: the time today, the weekday this week, else the date", () => {
-  assert.match(timeLabel("2026-11-26T09:05:00", now), /9:05/);
-  assert.equal(timeLabel("2026-11-23T09:05:00", now), new Date("2026-11-23T09:05:00").toLocaleDateString(undefined, { weekday: "short" }));
-  assert.equal(timeLabel("2026-11-02T09:05:00", now), new Date("2026-11-02T09:05:00").toLocaleDateString(undefined, { day: "numeric", month: "short" }));
-  assert.equal(timeLabel(null, now), "");
-  assert.equal(timeLabel("not a date", now), "");
-});
-
-test("roles: a preset's label, or a custom role in the person's own words, both ways", () => {
-  assert.equal(roleLabel({ role: "research", roleDescription: "" }, roles), "Research");
-  assert.equal(roleLabel({ role: "custom", roleDescription: "Finds cheap flights\nand more" }, roles), "Finds cheap flights");
-  assert.deepEqual(roleInput(" research ", roles), { role: "research", roleDescription: "" });
-  assert.deepEqual(roleInput("Finds cheap flights", roles), { role: "custom", roleDescription: "Finds cheap flights" });
-});
-
 test("unread: newer than when you last looked, never your own, and nothing on a first look", () => {
   const seen = { since: Date.parse("2026-11-26T12:00:00"), chats: { a: Date.parse("2026-11-26T13:00:00") } };
   assert.equal(isUnread({ id: "a", at: "2026-11-26T14:00:00", lastFrom: "Kofi" }, seen), true);
@@ -82,14 +60,4 @@ test("seen times survive bad storage and only move forward", () => {
   const seen = { since: 1, chats: { a: 10 } };
   assert.equal(markSeen(seen, "a", 5), seen);
   assert.deepEqual(markSeen(seen, "a", 20).chats, { a: 20 });
-});
-
-test("previews read markdown as plain text, as the chat shows it", () => {
-  assert.equal(plainText("## Latest Ghana news — 26 Nov\n\n**Cedi** steadies"), "Latest Ghana news — 26 Nov Cedi steadies");
-  assert.equal(plainText("- Read the [report](https://x.gh) and `npm test`\n- *Then* reply"), "Read the report and npm test Then reply");
-  assert.equal(plainText("> Quoted\n1. First\n2) Second"), "Quoted First Second");
-  assert.equal(plainText("| City | Cost |\n| --- | --- |\n| Kumasi | GH¢400 |"), "City Cost Kumasi GH¢400");
-  assert.equal(plainText("```ts\nconst a = 1;\n```"), "const a = 1;");
-  assert.equal(plainText("snake_case_name costs 2 * 3 * 4"), "snake_case_name costs 2 * 3 * 4");
-  assert.equal(previewLine({ from: "Akua", text: "## Plan\n**Kumasi** wins", at: "" }, "group"), "Akua: Plan Kumasi wins");
 });

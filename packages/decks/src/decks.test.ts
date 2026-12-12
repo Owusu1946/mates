@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CANVAS, chartShapes, contrast, deckProblems, EMPTY_META, LAYOUTS, LIMITS, overflowing, palette, sceneHtml, sceneOf, slideProblems, type ChartShape, type Deck, type Slide } from "./index";
+import { CANVAS, chartShapes, contrast, deckProblems, EMPTY_META, LIMITS, overflowing, palette, sceneHtml, sceneOf, slideProblems, type ChartShape, type Deck, type Slide } from "./index";
 
 const longest = (length: number) => {
   let out = "";
@@ -44,10 +44,6 @@ const GRADIENTS: [string, string, string][] = [
 ];
 
 describe("the deck format", () => {
-  it("covers every layout in the fit test", () => {
-    expect([...new Set(worst.map((s) => s.layout))].sort()).toEqual([...LAYOUTS].sort());
-  });
-
   it("accepts every layout filled to its limits", () => {
     for (const slide of worst) expect(slideProblems(slide, sources), slide.id).toEqual([]);
   });

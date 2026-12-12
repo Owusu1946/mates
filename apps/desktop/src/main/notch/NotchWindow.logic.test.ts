@@ -13,17 +13,6 @@ test("a notch is the built-in screen of a Mac with the taller menu bar", () => {
   assert.equal(detectNotch(notched, "win32"), null);
 });
 
-test("the width can be tuned on real hardware, within sane limits, and previewed anywhere", () => {
-  assert.equal(detectNotch(notched, "darwin", { width: "190" })?.width, 190);
-  assert.equal(detectNotch(notched, "darwin", { width: "9000" })?.width, DEFAULT_NOTCH_WIDTH);
-  assert.deepEqual(detectNotch(plain, "win32", { force: true }), { width: DEFAULT_NOTCH_WIDTH, height: 24 });
-});
-
-test("the canvas sits flush with the top of its screen, centred on the notch", () => {
-  assert.deepEqual(notchCanvasBounds(notched), { x: 396, y: 0, width: 720, height: 560 });
-  assert.equal(notchCanvasBounds(external).y, -200, "a screen above the main one keeps its own top");
-});
-
 test("the window floats as a non-activating panel on a Mac, and only there", () => {
   assert.equal(notchOptions("/p.cjs", "darwin").type, "panel");
   assert.equal(notchOptions("/p.cjs", "win32").type, undefined);

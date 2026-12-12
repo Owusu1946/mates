@@ -5,7 +5,7 @@
 
 ## Slice 1: outcome inventory
 
-`apps/api/src/return-trip-outcome.ts` maps persisted states to `done`, `blocked`, or `failed`. Active, paused by the user, stopped, and cancelled states have no return-trip outcome. Browser `blocked` means access was denied and maps to **failed**; browser approval, login, control, and verification map to **blocked** because the user can act. A code run with a draft PR is still `done` at the run level; its notification copy may say that the draft needs review.
+The production announcement paths classify persisted states as `done`, `blocked`, or `failed`; there is no separate outcome mapper. Active, paused by the user, stopped, and cancelled states have no return-trip outcome. Browser `blocked` means access was denied and maps to **failed**; browser approval, login, control, and verification map to **blocked** because the user can act. A code run with a draft PR is still `done` at the run level; its notification copy may say that the draft needs review.
 
 | Source | Done | Blocked | Failed | Existing completion path |
 | --- | --- | --- | --- | --- |

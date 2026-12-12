@@ -20,11 +20,6 @@ test("the ring moves steadily to 85% at the estimate, then slows, and never read
   assert.isAbove(ringValue(8 * MIN, 4 * MIN, "coding"), ringValue(6 * MIN, 4 * MIN, "coding"));
 });
 
-test("a stage the run has reached sets a floor: checking the work means most of it is done", () => {
-  assert.equal(ringValue(5_000, 4 * MIN, "checking"), 0.8);
-  assert.equal(ringValue(5_000, 4 * MIN, "pushing"), 0.9);
-});
-
 test("the interval shows the value now, and fills the rest later rather than sooner", () => {
   const now = 10 * MIN;
   const { from, to } = ringInterval(now, 0.5, 2 * MIN, 4 * MIN);

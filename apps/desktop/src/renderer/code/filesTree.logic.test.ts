@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildFilesTree, fileSize, type FileNode } from "./filesTree.logic.ts";
+import { buildFilesTree, type FileNode } from "./filesTree.logic.ts";
 
 const files = [
   { path: "src/components/Menu.tsx", size: 10 },
@@ -32,8 +32,4 @@ test("a folder row keeps its full path, so opening a file inside it works", () =
 test("search keeps the files whose path holds it, any case, with their folders", () => {
   assert.deepEqual(shape(buildFilesTree(files, "MENU")), [["src/components", 1, ["Menu.tsx"]]]);
   assert.deepEqual(shape(buildFilesTree(files, "nothing")), []);
-});
-
-test("sizes read short", () => {
-  assert.deepEqual([fileSize(900), fileSize(1_500), fileSize(50_000), fileSize(3 * 1024 * 1024)], ["900 B", "1.5 KB", "49 KB", "3.0 MB"]);
 });

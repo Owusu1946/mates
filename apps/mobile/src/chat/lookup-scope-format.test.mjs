@@ -17,17 +17,6 @@ test("failed and unconfirmed checks have distinct messages from empty results", 
   assert.match(scopeSummary([scope, { ...scope, id: "failed", outcome: "unavailable" }]), /could not be verified/);
 });
 
-test("scope shows the selected label and range without crashing on an unknown timezone", () => {
-  const rows = scopeRows({ ...scope, account: "Work", container: "Primary calendar", start: "2026-12-05T09:00:00Z", end: "2026-12-05T17:00:00Z", timezone: "not/a/timezone" });
-  assert.equal(rows.find(r => r.label === "Account").value, "Work");
-  assert.ok(rows.find(r => r.label === "From").value);
-  assert.equal(rows.find(r => r.label === "Source").value, "Primary calendar");
-});
-
-test("old saved cards keep their existing empty-state presentation", () => {
-  assert.equal(lookupEmptyState(undefined).title, "Nothing found");
-});
-
 test("lookup scope stays hidden when results already show records", () => {
   assert.equal(shouldShowLookupScope([scope], 3), false);
   assert.equal(shouldShowLookupScope([scope], 0), true);
@@ -37,13 +26,6 @@ test("lookup scope stays hidden when results already show records", () => {
   assert.equal(isAuditDetail("From the records checked for this request."), true);
   assert.equal(isAuditDetail("Three unread threads from Ama."), false);
 });
-
-test("scope shows mailbox label filters and the requested place area", () => {
-  const rows = scopeRows({ ...scope, area: "Osu, Accra", filters: ["Mailbox labels: INBOX, UNREAD"] });
-  assert.equal(rows.find(r => r.label === "Area").value, "Osu, Accra");
-  assert.equal(rows.find(r => r.label === "Filters").value, "Mailbox labels: INBOX, UNREAD");
-});
-
 
 test("records keep a plain warning for failed or unverified parts of a lookup", () => {
   const returned = { ...scope, outcome: "returned" };

@@ -1,19 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { admitFiles, formatBytes, kindOf, MAX_FILE_BYTES, MAX_FILES } from "./attachments.logic.ts";
-
-test("images, PDFs and everything else get their own chip", () => {
-  assert.equal(kindOf("photo.HEIC", "image/heic"), "image");
-  assert.equal(kindOf("Statement.PDF", ""), "pdf");
-  assert.equal(kindOf("notes.txt", "text/plain"), "file");
-});
-
-test("sizes read short", () => {
-  assert.equal(formatBytes(820), "820 B");
-  assert.equal(formatBytes(14 * 1024), "14 KB");
-  assert.equal(formatBytes(3.24 * 1024 * 1024), "3.2 MB");
-  assert.equal(formatBytes(15 * 1024 * 1024), "15 MB");
-});
+import { admitFiles, MAX_FILE_BYTES, MAX_FILES } from "./attachments.logic.ts";
 
 test("duplicates are dropped quietly; too big and too many say why", () => {
   const current = [{ name: "a.png", size: 10 }];

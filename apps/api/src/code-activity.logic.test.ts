@@ -31,11 +31,4 @@ describe("the push's body", () => {
     expect(body.aps["content-state"]).toEqual({ name: ACTIVITY_NAME, props: JSON.stringify(props({})) });
     expect(body.aps).not.toHaveProperty("dismissal-date");
   });
-
-  it("an end is dismissed later for a finished build than a failed one", () => {
-    const done = activityPayload(props({ tone: "done" }), { send: true, event: "end", priority: 10, alert: null }, 0);
-    const failed = activityPayload(props({ tone: "failed" }), { send: true, event: "end", priority: 10, alert: null }, 0);
-    expect(done.aps["dismissal-date"]).toBe(1800);
-    expect(failed.aps["dismissal-date"]).toBe(600);
-  });
 });

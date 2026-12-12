@@ -22,6 +22,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -43,8 +44,6 @@ import {
   useWindowDimensions,
   type FlatList,
   type GestureResponderEvent,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Drawer, useDrawerProgress } from "react-native-drawer-layout";
@@ -110,17 +109,7 @@ import { FriendRequestCard } from "./friend-request-card";
 import { PageCard } from "../pages/page-card";
 import { AppPageCard } from "../pages/app-page-card";
 import { appPageThreadMode } from "./message-tool-siblings";
-import {
-  createScrollFollowState,
-  hasScrollMomentum,
-  onScrollSettled,
-  onScrollToLatestTap,
-  onUserBeginScroll,
-  shouldFollowToEnd,
-  shouldRecoverPinnedScroll,
-  shouldShowScrollToLatest,
-  type ScrollFollowState,
-} from "./chat-scroll-follow";
+import { createChatScrollController, type ChatScrollController } from "./chat-scroll-controller";
 import { DeckCard } from "../decks/deck-card";
 import { SourcesCard } from "./sources-card";
 import { ComposerTextInput } from "./composer-input";
@@ -1083,11 +1072,6 @@ function EarlierLoading() {
   return <ActivityIndicator accessibilityLabel="Loading earlier messages" color={colors.mutedForeground} style={{ paddingBottom: 16 }} />;
 }
 
-function scrollDistance(event: NativeSyntheticEvent<NativeScrollEvent>) {
-  const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
-  return contentSize.height - (contentOffset.y + layoutMeasurement.height);
-}
-
 function ChatBody({
   keyboardVisible,
   loading,
@@ -1095,11 +1079,7 @@ function ChatBody({
   bottomInset,
   listRef,
   onAway,
-  onContentSizeChange,
-  onScrollBeginDrag,
-  onScrollMetrics,
-  onMomentumEnd,
-  onDragEnd,
+  scroll,
   pinnedToLatest,
 }: {
   keyboardVisible: boolean;
@@ -1108,11 +1088,7 @@ function ChatBody({
   bottomInset: number;
   listRef: React.RefObject<FlatList<any> | null>;
   onAway: (away: boolean) => void;
-  onContentSizeChange: () => void;
-  onScrollBeginDrag: () => void;
-  onScrollMetrics: (distanceFromBottom: number) => void;
-  onMomentumEnd: (distanceFromBottom: number) => void;
-  onDragEnd: (distanceFromBottom: number, hasMomentum: boolean) => void;
+  scroll: ChatScrollController;
   pinnedToLatest: boolean;
 }) {
   const isEmpty = useAuiState((state) => state.thread.isEmpty);
@@ -1125,7 +1101,6 @@ function ChatBody({
     hasInboxPreview: !!currentChat?.preview,
   });
   const params = useLocalSearchParams<{ notificationChatId?: string; notificationRunId?: string; notificationMessageId?: string; notificationDeckId?: string; notificationComputerGoalId?: string }>();
-  const router = useRouter();
   const switchingChat = !!params.notificationChatId;
   const targetRunId = !switchingChat && typeof params.notificationRunId === "string" ? params.notificationRunId : undefined;
   const targetMessageId = !switchingChat && typeof params.notificationMessageId === "string" ? params.notificationMessageId : undefined;
@@ -1136,22 +1111,6 @@ function ChatBody({
     ? delegationMessageIndex(state.thread.messages, targetRunId)
     : notificationMessageIndex(state.thread.messages, { messageId: targetMessageId, deckId: targetDeckId, computerGoalId: targetComputerGoalId }));
   const messageCount = useAuiState((state) => state.thread.messages.length);
-  const onScroll = useCallback(
-    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-      const distance = scrollDistance(event);
-      onScrollMetrics(distance);
-      onAway(shouldShowScrollToLatest(distance));
-    },
-    [onAway, onScrollMetrics],
-  );
-  const onMomentumScrollEnd = useCallback(
-    (event: NativeSyntheticEvent<NativeScrollEvent>) => onMomentumEnd(scrollDistance(event)),
-    [onMomentumEnd],
-  );
-  const onScrollEndDrag = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const { velocity, targetContentOffset, contentOffset } = event.nativeEvent;
-    onDragEnd(scrollDistance(event), hasScrollMomentum(velocity?.y, targetContentOffset ? targetContentOffset.y - contentOffset.y : 0));
-  }, [onDragEnd]);
   useEffect(() => {
     if (isEmpty) onAway(false);
   }, [isEmpty, onAway]);
@@ -1164,41 +1123,20 @@ function ChatBody({
     [],
   );
   const earlier = useEarlierMessages();
-  const lastTargetPage = useRef<{ targetKey: string; messageCount: number } | null>(null);
-  useEffect(() => {
-    if (!targetKey || isLoading || earlier.loading || !earlier.known) return;
-    if (lastTargetPage.current?.targetKey !== targetKey) lastTargetPage.current = null;
-    if (targetMessageIndex !== null) {
-      const timer = setTimeout(() => {
-        listRef.current?.scrollToIndex({ index: targetMessageIndex, animated: true, viewPosition: 0.2 });
-        router.setParams({ notificationRunId: undefined, notificationMessageId: undefined, notificationDeckId: undefined, notificationComputerGoalId: undefined });
-      }, 80);
-      return () => clearTimeout(timer);
-    }
-    if (earlier.hasMore) {
-      if (!earlier.history) {
-        earlier.onUserScroll();
-        return;
-      }
-      if (lastTargetPage.current?.messageCount === messageCount) {
-        const timer = setTimeout(() => {
-          router.setParams({ notificationRunId: undefined, notificationMessageId: undefined, notificationDeckId: undefined, notificationComputerGoalId: undefined });
-          listRef.current?.scrollToEnd({ animated: true });
-        }, 300);
-        return () => clearTimeout(timer);
-      }
-      lastTargetPage.current = { targetKey, messageCount };
-      earlier.onUserScroll();
-      earlier.history?.loadMore();
-      return;
-    }
-    router.setParams({ notificationRunId: undefined, notificationMessageId: undefined, notificationDeckId: undefined, notificationComputerGoalId: undefined });
-    listRef.current?.scrollToEnd({ animated: true });
-  }, [earlier.hasMore, earlier.history, earlier.known, earlier.loading, earlier.onUserScroll, isLoading, messageCount, router, targetMessageIndex, targetKey]);
+  useEffect(() => scroll.navigateToHistory({
+    key: targetKey,
+    index: targetMessageIndex,
+    loading: isLoading || earlier.loading,
+    known: earlier.known,
+    hasMore: earlier.hasMore,
+    messageCount,
+    enableHistory: earlier.onUserScroll,
+    loadMore: earlier.history?.loadMore,
+  }), [earlier.hasMore, earlier.history, earlier.known, earlier.loading, earlier.onUserScroll, isLoading, messageCount, scroll, targetMessageIndex, targetKey]);
   const onDrag = useCallback(() => {
     earlier.onUserScroll();
-    onScrollBeginDrag();
-  }, [earlier.onUserScroll, onScrollBeginDrag]);
+    scroll.beginUserScroll();
+  }, [earlier.onUserScroll, scroll]);
   const contentStyle = useMemo(
     () => ({
       width: "100%" as const,
@@ -1219,15 +1157,12 @@ function ChatBody({
       ) : (
         <ThreadPrimitive.MessagesFlatList
           ref={listRef}
-          onScroll={onScroll}
-          onContentSizeChange={onContentSizeChange}
-          onScrollToIndexFailed={({ index, averageItemLength }) => {
-            listRef.current?.scrollToOffset({ offset: index * averageItemLength, animated: true });
-            setTimeout(() => listRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0.2 }), 250);
-          }}
+          onScroll={scroll.onScroll}
+          onContentSizeChange={scroll.contentChanged}
+          onScrollToIndexFailed={scroll.onScrollToIndexFailed}
           onScrollBeginDrag={onDrag}
-          onMomentumScrollEnd={onMomentumScrollEnd}
-          onScrollEndDrag={onScrollEndDrag}
+          onMomentumScrollEnd={scroll.onMomentumScrollEnd}
+          onScrollEndDrag={scroll.onScrollEndDrag}
           history={earlier.history}
           ListHeaderComponent={earlier.loading ? EarlierLoading : undefined}
           scrollEventThrottle={64}
@@ -1721,115 +1656,39 @@ function ChatScreen({ onBackToInbox }: { onBackToInbox: () => void }) {
   const threadLoading = useAuiState((state) => state.thread.isLoading);
   const params = useLocalSearchParams<{ notificationChatId?: string; notificationRunId?: string; notificationMessageId?: string; notificationDeckId?: string; notificationComputerGoalId?: string }>();
   const hasHistoryTarget = !!(params.notificationChatId || params.notificationRunId || params.notificationMessageId || params.notificationDeckId || params.notificationComputerGoalId);
-  const targetPending = useRef(hasHistoryTarget);
-  targetPending.current = hasHistoryTarget;
   const [keyboardVisible, setKeyboardVisible] = useState(false);
   const [headerHeight, setHeaderHeight] = useState(insets.top + 64);
   const [composerHeight, setComposerHeight] = useState(insets.bottom + 72);
   const listRef = useRef<FlatList<any>>(null);
   const [away, setAway] = useState(false);
   const [pinnedToLatest, setPinnedToLatest] = useState(!hasHistoryTarget);
-  const follow = useRef<ScrollFollowState>(createScrollFollowState(Date.now(), 5000, hasHistoryTarget));
-  const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const recoveryFrame = useRef<number | null>(null);
-  const userScrolling = useRef(false);
-  const initialScrollThread = useRef<string | null>(null);
+  const router = useRouter();
+  const reducedMotionRef = useRef(reducedMotion);
+  reducedMotionRef.current = reducedMotion;
   const onAway = useCallback((value: boolean) => setAway((current) => (current === value ? current : value)), []);
+  const [scroll] = useState(() => createChatScrollController({
+    hasHistoryTarget,
+    shouldAnimate: () => !reducedMotionRef.current,
+    scrollToEnd: (animated) => listRef.current?.scrollToEnd({ animated }),
+    scrollToIndex: (index) => listRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0.2 }),
+    scrollToOffset: (offset) => listRef.current?.scrollToOffset({ offset, animated: true }),
+    clearHistoryTarget: () => router.setParams({ notificationRunId: undefined, notificationMessageId: undefined, notificationDeckId: undefined, notificationComputerGoalId: undefined }),
+    onPinnedChange: setPinnedToLatest,
+    onAwayChange: onAway,
+  }));
 
-  const clearSettleTimer = useCallback(() => {
-    if (settleTimer.current !== null) clearTimeout(settleTimer.current);
-    settleTimer.current = null;
-    if (recoveryFrame.current !== null) cancelAnimationFrame(recoveryFrame.current);
-    recoveryFrame.current = null;
-  }, []);
-
-  const scrollToEndIfFollowing = useCallback(() => {
-    if (targetPending.current || !shouldFollowToEnd(follow.current, Date.now())) return;
-    listRef.current?.scrollToEnd({ animated: false });
-  }, []);
-
-  const scrollToBottom = useCallback(() => {
-    clearSettleTimer();
-    userScrolling.current = false;
-    follow.current = onScrollToLatestTap(follow.current, Date.now());
-    setPinnedToLatest(true);
-    listRef.current?.scrollToEnd({ animated: !reducedMotion });
-    settleTimer.current = setTimeout(() => {
-      settleTimer.current = null;
-      scrollToEndIfFollowing();
-    }, 450);
-  }, [clearSettleTimer, reducedMotion, scrollToEndIfFollowing]);
-
-  const followToEnd = useCallback(() => {
-    scrollToEndIfFollowing();
-  }, [scrollToEndIfFollowing]);
-
-  const stopFollowing = useCallback(() => {
-    clearSettleTimer();
-    follow.current = onUserBeginScroll(follow.current);
-    setPinnedToLatest(false);
-  }, [clearSettleTimer]);
-
-  const onScrollMetrics = useCallback(
-    (distanceFromBottom: number) => {
-      if (!targetPending.current && recoveryFrame.current === null && shouldRecoverPinnedScroll(follow.current.pinLatest, distanceFromBottom)) {
-        recoveryFrame.current = requestAnimationFrame(() => {
-          recoveryFrame.current = null;
-          scrollToEndIfFollowing();
-        });
-      }
-    },
-    [scrollToEndIfFollowing],
-  );
-
-  const beginUserScroll = useCallback(() => {
-    userScrolling.current = true;
-    stopFollowing();
-  }, [stopFollowing]);
-
-  const onMomentumEnd = useCallback((distanceFromBottom: number) => {
-    // Programmatic notification scrolls must not re-pin, even near the bottom.
-    if (!userScrolling.current || targetPending.current) return;
-    userScrolling.current = false;
-    const next = onScrollSettled(distanceFromBottom, follow.current);
-    follow.current = next;
-    setPinnedToLatest(next.pinLatest);
-  }, []);
-
-  const onDragEnd = useCallback((distanceFromBottom: number, hasMomentum: boolean) => {
-    if (!hasMomentum) onMomentumEnd(distanceFromBottom);
-  }, [onMomentumEnd]);
-
-  useAuiEvent("thread.runStart", () => {
-    if (!targetPending.current) scrollToBottom();
-  });
-
-  useEffect(() => clearSettleTimer, [clearSettleTimer]);
-
+  useAuiEvent("thread.runStart", scroll.onRunStart);
+  useEffect(() => scroll.dispose, [scroll]);
+  useLayoutEffect(() => {
+    scroll.resetThread(hasHistoryTarget);
+  }, [activeThreadId, scroll]);
+  useLayoutEffect(() => {
+    scroll.setHistoryTarget(hasHistoryTarget);
+  }, [hasHistoryTarget, scroll]);
   useEffect(() => {
-    clearSettleTimer();
-    userScrolling.current = false;
-    follow.current = createScrollFollowState(Date.now(), 5000, targetPending.current);
-    setPinnedToLatest(follow.current.pinLatest);
-    setAway(false);
-    initialScrollThread.current = null;
-  }, [activeThreadId, clearSettleTimer]);
-
-  useEffect(() => {
-    if (hasHistoryTarget) {
-      userScrolling.current = false;
-      stopFollowing();
-    }
-    // Clearing route params after navigation does not resume following.
-  }, [hasHistoryTarget, stopFollowing]);
-
-  useEffect(() => {
-    const hasTarget = params.notificationRunId || params.notificationMessageId || params.notificationDeckId || params.notificationComputerGoalId;
-    if (!activeThreadId || !messageCount || threadLoading || hasTarget || initialScrollThread.current === activeThreadId) return;
-    initialScrollThread.current = activeThreadId;
-    const timers = [0, 120, 420].map((delay) => setTimeout(scrollToEndIfFollowing, delay));
-    return () => timers.forEach(clearTimeout);
-  }, [activeThreadId, messageCount, params.notificationComputerGoalId, params.notificationDeckId, params.notificationMessageId, params.notificationRunId, scrollToEndIfFollowing, threadLoading]);
+    const hasTarget = !!(params.notificationRunId || params.notificationMessageId || params.notificationDeckId || params.notificationComputerGoalId);
+    return scroll.initializeThread(activeThreadId, messageCount, threadLoading, hasTarget);
+  }, [activeThreadId, messageCount, params.notificationComputerGoalId, params.notificationDeckId, params.notificationMessageId, params.notificationRunId, scroll, threadLoading]);
 
   useEffect(() => {
     const show = Keyboard.addListener(
@@ -1864,11 +1723,7 @@ function ChatScreen({ onBackToInbox }: { onBackToInbox: () => void }) {
             bottomInset={composerHeight}
             listRef={listRef}
             onAway={onAway}
-            onContentSizeChange={followToEnd}
-            onScrollBeginDrag={beginUserScroll}
-            onScrollMetrics={onScrollMetrics}
-            onMomentumEnd={onMomentumEnd}
-            onDragEnd={onDragEnd}
+            scroll={scroll}
             pinnedToLatest={pinnedToLatest && !hasHistoryTarget}
           />
           <View
@@ -1893,7 +1748,7 @@ function ChatScreen({ onBackToInbox }: { onBackToInbox: () => void }) {
             </View>
             <View style={{ height: keyboardVisible ? 8 : insets.bottom + 6 }} />
           </View>
-          <ScrollToBottom visible={away} bottom={composerHeight + 12} onPress={scrollToBottom} />
+          <ScrollToBottom visible={away} bottom={composerHeight + 12} onPress={scroll.scrollToLatest} />
         </View>
       </ThreadPrimitive.Root>
       </KeyboardAvoidingView>

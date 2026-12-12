@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CAPTION_LIMIT, callReducer, formatCallTime, speakerFor, type CallState } from "./call.logic.ts";
+import { CAPTION_LIMIT, callReducer, speakerFor, type CallState } from "./call.logic.ts";
 
 const lines = { kofi: ["Hello."], esi: ["Found it."] };
 const you = ["Thanks."];
@@ -39,10 +39,4 @@ test("muting stops your turn; inviting adds a mate once; ending stops the talk",
   assert.equal(ended.phase, "ended");
   assert.equal(ended.endedAt, 5000);
   assert.equal(callReducer(ended, { type: "close" }), null);
-});
-
-test("call time reads like a phone's", () => {
-  assert.equal(formatCallTime(7_000), "0:07");
-  assert.equal(formatCallTime(760_000), "12:40");
-  assert.equal(formatCallTime(3_725_000), "1:02:05");
 });

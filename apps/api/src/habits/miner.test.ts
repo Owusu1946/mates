@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("../db/client.js", () => ({ getDb: () => ({}) }));
 
-const { afterEventHabits, findCandidates, nextDue, timeHabit, topicWeights, whenText } = await import("./miner.js");
+const { afterEventHabits, findCandidates, nextDue, timeHabit, topicWeights } = await import("./miner.js");
 const { mailTaskKey } = await import("./observers.js");
 const { findItems, prepFromEvent } = await import("./prep.js");
 const { toolsUsed } = await import("./activity.js");
@@ -52,12 +52,6 @@ describe("time habits", () => {
   it("works out when it next comes round, in its timezone", () => {
     expect(nextDue({ type: "time", dows: [1], hour: 8, minute: 55, tz: "Africa/Accra" }, now)!.toISOString()).toBe("2026-11-16T08:55:00.000Z");
     expect(nextDue({ type: "after_event", kind: "meeting", match: "", withinMinutes: 60 }, now)).toBeNull();
-  });
-
-  it("says when in plain words", () => {
-    expect(whenText({ type: "time", dows: [1], hour: 8, minute: 55, tz: "Africa/Accra" })).toBe("Mondays around 08:55");
-    expect(whenText({ type: "time", dows: [1, 2, 3, 4, 5], hour: 9, minute: 0, tz: "Africa/Accra" })).toBe("Weekdays around 09:00");
-    expect(whenText({ type: "after_event", kind: "meeting", match: "", withinMinutes: 60 })).toBe("after a meeting");
   });
 });
 

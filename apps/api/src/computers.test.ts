@@ -4,6 +4,7 @@ import {
   type Computer, type ComputerDeps, type ComputerGoal, type DesktopProvider,
 } from "./computers.js";
 import type { Desktop } from "./desktop/types.js";
+import { applyComputerGoalCommand } from "./computer-goal-state.js";
 
 vi.mock("./db/client.js", () => ({ getDb: () => { throw new Error("no database in tests"); } }));
 
@@ -40,11 +41,11 @@ function harness(start?: Partial<Computer>) {
         return next;
       },
       liveGoal: async (computerId) => [...goals.values()].find((g) => g.computerId === computerId && ["running", "waiting"].includes(g.status)) ?? null,
-      updateGoal: async (id, values, expect) => {
+      commandGoal: async (id, command) => {
         const goal = goals.get(id);
-        if (!goal || !fits(goal, expect)) return null;
-        const next = { ...goal, ...values };
-        goals.set(id, next);
+        if (!goal) return null;
+        const next = applyComputerGoalCommand(goal, command, new Date(clock));
+        if (next) goals.set(id, next);
         return next;
       },
       idleSince: async (before, onBefore) => [...rows.values()].filter((r) => r.state === "on"
@@ -202,7 +203,7 @@ describe("take over and hand back", () => {
     const view = await takeOver(USER, h.deps);
     expect(view.controller).toBe("user");
     expect(view.liveUrl).toBe("https://live/control");
-    expect(h.goals.get("g1")).toMatchObject({ status: "waiting", waitingFor: "user_control" });
+    expect(h.goals.get("g1")).toMatchObject({ status: "waiting", waitingFor: "user_control", question: null, reply: null, error: null });
   });
 
   it("hands back, resumes the goal and returns to a view-only link", async () => {
@@ -211,7 +212,7 @@ describe("take over and hand back", () => {
     const view = await handBack(USER, h.deps);
     expect(view.controller).toBe("mate");
     expect(view.liveUrl).toBe("https://live/view");
-    expect(h.goals.get("g1")).toMatchObject({ status: "running", waitingFor: null, reply: "handback" });
+    expect(h.goals.get("g1")).toMatchObject({ status: "running", waitingFor: null, question: null, reply: "handback", error: null });
   });
 
   it("won't take over a computer that is off", async () => {

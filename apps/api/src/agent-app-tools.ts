@@ -1,6 +1,5 @@
 import { measureOperation, toolFlow } from "./performance.js";
 import {
-  providerFailure,
   providerProblemCopy,
   failedReadTools,
   savedRecovery,
@@ -350,29 +349,23 @@ export async function runAppTool(
   else output.activity(describeStep(call.function.name, args), appOf(call.function.name));
   const receiptStart = output.doneActions.length;
   const scopeTime = new Date().toISOString();
-  const { parsed, outcomes, failed, problem, retryDelayMs } = await runProviderCall(call, (saved) =>
-    measureOperation(
-      {
-        stage: "provider_call",
-        flow: toolFlow(call.function.name, batch),
-        ref: run.execution?.runId ?? run.runId,
-      },
-      () => getComposio().provider.executeToolCall(run.session, saved),
-      (output) => (providerFailure(JSON.parse(output)) ? "error" : "ok"),
-    ),
+  const { parsed, outcomes, failed, problem, retryDelayMs } = await measureOperation(
+    { stage: "provider_call", flow: toolFlow(call.function.name, batch), ref: run.execution?.runId ?? run.runId },
+    () => runProviderCall(call, saved => getComposio().provider.executeToolCall(run.session, saved)),
+    result => result.failed ? "error" : "ok",
   );
 
   const scopes = captureLookupScopes({
     callId: call.id,
     tools: batch,
-    ...(parsed === undefined ? { threw: true } : { result: parsed }),
+    outcomes,
     checkedAt: scopeTime,
     accounts: run.selectedAccountLabels,
     sessionId: run.session.sessionId,
   });
   run.lookupScopeHistory.push(...scopes);
-  const succeeded = outcomes.filter((o) => !o.problem);
-  const failedWrites = outcomes.some((o) => o.problem && actionTier(o.slug) === "write");
+  const succeeded = outcomes.filter((outcome) => outcome.status === "confirmed");
+  const failedWrites = outcomes.some((outcome) => outcome.status !== "confirmed" && actionTier(outcome.slug) === "write");
   if (mutationKeys.length) {
     for (const key of mutationKeys) run.writeKeys.add(key);
     if (failedWrites || (failed && !batch.length)) run.state.uncertainProviderWrite = true;

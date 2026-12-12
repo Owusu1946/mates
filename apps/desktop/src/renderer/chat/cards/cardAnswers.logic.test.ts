@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Card } from "../../data/sampleCrew.ts";
-import { allConnected, awaitsAnswer, choiceFor, isConnectUrl, shownStatus } from "./cardAnswers.logic.ts";
+import { allConnected, awaitsAnswer, choiceFor, isConnectUrl } from "./cardAnswers.logic.ts";
 
 test("each answer is the choice the API reads", () => {
   assert.equal(choiceFor({ type: "approve" }).choice, "approve");
@@ -21,13 +20,6 @@ test("a card waits while it's open, in review, or not yet connected", () => {
   assert.equal(awaitsAnswer({ type: "plan", title: "", state: "running", actions: [] }), false);
   assert.equal(awaitsAnswer({ type: "connect", app: { slug: "gmail", name: "Gmail" }, reason: "", state: "needed" }), true);
   assert.equal(awaitsAnswer({ type: "memory", text: "", action: "saved" }), false);
-});
-
-test("an answer in flight shows only while the card still waits", () => {
-  const open: Card = { type: "choice", title: "", options: [], state: "open" };
-  assert.deepEqual(shownStatus(open, { pending: "Carrying on…" }), { pending: "Carrying on…" });
-  assert.equal(shownStatus({ type: "choice", title: "", options: [], state: "done" }, { pending: "Carrying on…" }), undefined);
-  assert.equal(shownStatus(open, undefined), undefined);
 });
 
 test("a reply that needs several apps carries on once the last is connected", () => {

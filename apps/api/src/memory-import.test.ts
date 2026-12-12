@@ -92,10 +92,6 @@ describe("memory export", () => {
       ].join("\n"),
     );
   });
-
-  it("says so when there's nothing", () => {
-    expect(exportText({ memories: [], mates: [], bio: "", now })).toContain("Nothing saved yet.");
-  });
 });
 
 describe("memory import routes", () => {

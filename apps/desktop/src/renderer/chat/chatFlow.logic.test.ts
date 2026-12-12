@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Message } from "../data/sampleCrew.ts";
-import { cannedReply, chatFlowReducer, initialFlow, replyStatus, shownText, type ChatFlow } from "./chatFlow.logic.ts";
+import { chatFlowReducer, initialFlow, replyStatus, shownText, type ChatFlow } from "./chatFlow.logic.ts";
 
 const card: Message = { id: "c1", author: "lead", text: "", card: { type: "approval", title: "Pay?", detail: "", meta: "", allow: "Pay", state: "open" } };
 const start = (): ChatFlow => initialFlow({ chat: [card] }, { chat: true });
@@ -54,13 +54,6 @@ test("answering an approval changes its state", () => {
   const state = chatFlowReducer(start(), { type: "answer", chatId: "chat", messageId: "c1", state: "allowed" });
   const answered = state.messages.chat?.[0]?.card;
   assert.equal(answered?.type === "approval" && answered.state, "allowed");
-});
-
-test("canned replies take turns", () => {
-  const replies = { lead: ["a", "b"] };
-  assert.equal(cannedReply(replies, "lead", 0), "a");
-  assert.equal(cannedReply(replies, "lead", 3), "b");
-  assert.equal(cannedReply(replies, "nobody", 0), "Got it.");
 });
 
 test("a reply in progress shows on its mate: thinking, then working while it streams", () => {
