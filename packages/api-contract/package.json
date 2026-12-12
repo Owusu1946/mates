@@ -10,7 +10,8 @@
   },
   "dependencies": {
     "@expojet/api": "workspace:*",
-    "@muse-clone/code-core": "workspace:*"
+    "@muse-clone/code-core": "workspace:*",
+    "@muse-clone/client-core": "workspace:*"
   },
   "scripts": {
     "typecheck": "tsrs --noEmit",

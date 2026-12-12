@@ -1,54 +1,48 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { runInNewContext } from 'node:vm';
 import test from 'node:test';
-import ts from 'typescript';
-import * as followModel from './chat-scroll-follow.ts';
+import { createChatScrollController } from './chat-scroll-controller.ts';
 
-// Exercise the callbacks actually wired into ChatScreen and ChatBody. The
-// native list is replaced with a recorder; no React Native test renderer needed.
-const source = readFileSync(new URL('./chat-thread.tsx', import.meta.url), 'utf8');
-const tree = ts.createSourceFile('chat-thread.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
-const callbackNames = ['clearSettleTimer', 'scrollToEndIfFollowing', 'scrollToBottom', 'followToEnd', 'stopFollowing', 'beginUserScroll', 'onScrollMetrics', 'onMomentumEnd', 'onDragEnd'];
-const transpile = code => ts.transpileModule(code, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
-const screen = tree.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === 'ChatScreen');
-const body = tree.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === 'ChatBody');
-const screenDeclarations = screen.body.statements.filter(ts.isVariableStatement)
-  .flatMap(node => node.declarationList.declarations)
-  .filter(node => callbackNames.includes(node.name.getText(tree)));
-assert.equal(screenDeclarations.length, callbackNames.length);
-const dragDeclaration = body.body.statements.filter(ts.isVariableStatement)
-  .flatMap(node => node.declarationList.declarations).find(node => node.name.getText(tree) === 'onScrollEndDrag');
-const runStart = screen.body.statements.find(node => ts.isExpressionStatement(node) && ts.isCallExpression(node.expression) && node.expression.expression.getText(tree) === 'useAuiEvent');
-
-function mount(hasTarget = false) {
+function mount(hasHistoryTarget = false) {
   const calls = [];
   const frames = new Map();
-  const events = {};
-  let frameId = 0;
-  const follow = { current: followModel.createScrollFollowState(1000, 5000, hasTarget) };
-  const targetPending = { current: hasTarget };
-  const context = {
-    ...followModel, follow, targetPending, recoveryFrame: { current: null },
-    userScrolling: { current: false }, settleTimer: { current: null },
-    listRef: { current: { scrollToEnd: args => calls.push(args) } },
-    useCallback: callback => callback, useAuiEvent: (name, callback) => { events[name] = callback; },
-    setPinnedToLatest: () => {}, reducedMotion: true,
-    requestAnimationFrame: callback => { frames.set(++frameId, callback); return frameId; },
-    cancelAnimationFrame: id => frames.delete(id),
-    setTimeout: () => 1, clearTimeout: () => {}, Date,
-    scrollDistance: event => {
-      const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
-      return contentSize.height - contentOffset.y - layoutMeasurement.height;
+  const timers = new Map();
+  let now = 1000;
+  let id = 0;
+  let pinned = !hasHistoryTarget;
+  let clearedTargets = 0;
+  const controller = createChatScrollController({
+    hasHistoryTarget,
+    shouldAnimate: () => false,
+    scrollToEnd: animated => calls.push({ command: 'end', animated }),
+    scrollToIndex: index => calls.push({ command: 'index', index }),
+    scrollToOffset: offset => calls.push({ command: 'offset', offset }),
+    clearHistoryTarget: () => { clearedTargets++; },
+    onPinnedChange: value => { pinned = value; },
+    onAwayChange: () => {},
+    clock: {
+      now: () => now,
+      requestAnimationFrame: callback => { frames.set(++id, callback); return id; },
+      cancelAnimationFrame: handle => frames.delete(handle),
+      setTimeout: (callback, delay) => { timers.set(++id, { at: now + delay, callback }); return id; },
+      clearTimeout: handle => timers.delete(handle),
+    },
+  });
+  return {
+    ...controller,
+    calls,
+    get pinned() { return pinned; },
+    get clearedTargets() { return clearedTargets; },
+    get pendingTimers() { return timers.size; },
+    flush: () => {
+      for (const [handle, callback] of frames) { frames.delete(handle); callback(); }
+    },
+    advance: duration => {
+      now += duration;
+      for (const [handle, timer] of timers) {
+        if (timer.at <= now) { timers.delete(handle); timer.callback(); }
+      }
     },
   };
-  const code = screenDeclarations.map(node => `const ${node.getText(tree)};`).join('\n')
-    + `\n${runStart.getText(tree)}\nconst ${dragDeclaration.getText(tree)};`
-    + `\nglobalThis.handlers={${callbackNames.join(',')},onScrollEndDrag};`;
-  runInNewContext(transpile(code), context);
-  return { ...context.handlers, follow, targetPending, calls, events, flush: () => {
-    for (const [id, callback] of frames) { frames.delete(id); callback(); }
-  } };
 }
 const release = (distance, velocity = 0, remainingDistance = 0) => ({ nativeEvent: {
   contentSize: { height: 2000 }, layoutMeasurement: { height: 600 },
@@ -58,34 +52,47 @@ const release = (distance, velocity = 0, remainingDistance = 0) => ({ nativeEven
 
 test('notification navigation survives content growth, recovery and programmatic momentum-end', () => {
   const chat = mount(true);
-  chat.onScrollMetrics(900);
-  chat.onMomentumEnd(20);
+  chat.resetThread(true);
+  chat.navigateToHistory({
+    key: 'message:target', index: 12, loading: false, known: true,
+    hasMore: true, messageCount: 20, enableHistory: () => {}, loadMore: undefined,
+  });
+  chat.onScroll(release(900));
+  chat.onMomentumScrollEnd(release(20));
   chat.flush();
-  chat.targetPending.current = false; // Router clears params after landing.
-  chat.followToEnd();
-  chat.onScrollMetrics(900);
+  chat.advance(80);
+  assert.deepEqual(chat.calls, [{ command: 'index', index: 12 }]);
+  assert.equal(chat.clearedTargets, 1);
+  chat.setHistoryTarget(false);
+  chat.contentChanged();
+  chat.onScroll(release(900));
   chat.flush();
-  assert.equal(chat.follow.current.pinLatest, false);
-  assert.equal(chat.calls.length, 0);
+  assert.equal(chat.pinned, false);
+  assert.equal(chat.calls.length, 1);
 });
 
 test('a notification arriving in the current chat cancels queued recovery', () => {
   const chat = mount();
-  chat.onScrollMetrics(900);
-  chat.targetPending.current = true;
-  chat.stopFollowing();
+  chat.onScroll(release(900));
+  chat.setHistoryTarget(true);
   chat.flush();
-  chat.targetPending.current = false;
-  chat.followToEnd();
+  chat.setHistoryTarget(false);
+  chat.contentChanged();
   assert.equal(chat.calls.length, 0);
+  chat.onScrollToIndexFailed({ index: 12, averageItemLength: 50 });
+  assert.deepEqual(chat.calls, [{ command: 'offset', offset: 600 }]);
+  chat.dispose();
+  chat.advance(250);
+  assert.equal(chat.calls.length, 1);
+  assert.equal(chat.pendingTimers, 0);
 });
 
 test('slow drag released at bottom resumes following without any momentum-end event', () => {
   const chat = mount();
   chat.beginUserScroll();
   chat.onScrollEndDrag(release(0));
-  chat.followToEnd();
-  assert.equal(chat.follow.current.pinLatest, true);
+  chat.contentChanged();
+  assert.equal(chat.pinned, true);
   assert.equal(chat.calls.length, 1);
 });
 
@@ -93,11 +100,11 @@ test('upward fling near bottom remains unpinned through its momentum', () => {
   const chat = mount();
   chat.beginUserScroll();
   chat.onScrollEndDrag(release(20, -1, -400));
-  chat.onScrollMetrics(400);
-  chat.followToEnd();
+  chat.onScroll(release(400));
+  chat.contentChanged();
   chat.flush();
-  chat.onMomentumEnd(600);
-  assert.equal(chat.follow.current.pinLatest, false);
+  chat.onMomentumScrollEnd(release(600));
+  assert.equal(chat.pinned, false);
   assert.equal(chat.calls.length, 0);
 });
 
@@ -105,20 +112,30 @@ test('downward momentum ending at bottom resumes following', () => {
   const chat = mount();
   chat.beginUserScroll();
   chat.onScrollEndDrag(release(100, 1, 100));
-  chat.onMomentumEnd(0);
-  chat.followToEnd();
-  assert.equal(chat.follow.current.pinLatest, true);
+  chat.onMomentumScrollEnd(release(0));
+  chat.contentChanged();
+  assert.equal(chat.pinned, true);
   assert.equal(chat.calls.length, 1);
 });
 
 test('starting a new reply from history restores following, except during target navigation', () => {
   const chat = mount();
   chat.beginUserScroll();
-  chat.events['thread.runStart']();
-  assert.equal(chat.follow.current.pinLatest, true);
+  chat.onRunStart();
+  assert.equal(chat.pinned, true);
   assert.equal(chat.calls.length, 1);
+  chat.beginUserScroll();
+  chat.advance(450);
+  assert.equal(chat.calls.length, 1);
+  chat.resetThread(false);
+  chat.initializeThread('next-thread', 20, false, false);
+  assert.equal(chat.pendingTimers, 3);
+  chat.resetThread(true);
+  chat.advance(420);
+  assert.equal(chat.calls.length, 1);
+  assert.equal(chat.pendingTimers, 0);
   const target = mount(true);
-  target.events['thread.runStart']();
-  assert.equal(target.follow.current.pinLatest, false);
+  target.onRunStart();
+  assert.equal(target.pinned, false);
   assert.equal(target.calls.length, 0);
 });

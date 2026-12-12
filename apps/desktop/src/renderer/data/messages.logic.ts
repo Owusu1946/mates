@@ -79,7 +79,7 @@ export function toRows(items: StoredItem[], headId: string | null, options: RowO
     const stopped = message.status?.type === "incomplete" && message.status.reason === "cancelled";
     turns.forEach((turn, index) => {
       const last = index === turns.length - 1;
-      const cards = cardsOf(turn.parts, { stopped });
+      const cards = cardsOf(turn.parts, { stopped, live });
       if (!turn.text.trim() && !cards.length && !(last && live)) return;
       rows.push({
         id: index ? `${message.id}:${index}` : message.id,

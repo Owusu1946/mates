@@ -1,3 +1,4 @@
+import type { ActivityOperation } from "@muse-clone/client-core";
 import { z } from "zod";
 import type { WorkflowCard } from "./integrations.js";
 import type { MeterContext } from "./usage/openrouter.js";
@@ -175,7 +176,7 @@ export async function searchExcerpts(input: { objective: string; queries: string
   }));
 }
 
-export type WebStep = (label: string) => void;
+export type WebStep = (label: string, operation?: ActivityOperation) => void;
 
 export async function executeWebTool(
   name: "web_search" | "web_read",
@@ -185,12 +186,12 @@ export async function executeWebTool(
   try {
     if (name === "web_search") {
       const args = searchArgs.parse(input);
-      for (const query of args.queries) context.step(`Searching for “${query}”`);
+      for (const query of args.queries) context.step(`Searching for “${query}”`, { kind: "search", query });
       const request = searchRequest(args, { sessionId: context.sessionId });
       const data = await call("/search", request, context.signal);
       if (context.meter?.userId) void recordUsage({ userId: context.meter.userId, source: "search", provider: "parallel", ref: context.meter.ref, costMicros: price(request.mode === "advanced" ? "SEARCH_ADVANCED" : "SEARCH_FAST"), estimated: true });
       const found = context.ledger.add(data.results ?? []);
-      context.step(found.length ? `Reading ${found.length} source${found.length === 1 ? "" : "s"}` : "No matching pages");
+      context.step(found.length ? `Reading ${found.length} source${found.length === 1 ? "" : "s"}` : "No matching pages", { kind: "read", sourceCount: found.length });
       return found.length ? forModel(found) : { results: [], note: "No pages matched. Try different queries once, or answer from what you know and say so." };
     }
     const args = readArgs.parse(input);
@@ -202,7 +203,9 @@ export async function executeWebTool(
       context.signal,
     );
     if (context.meter?.userId) void recordUsage({ userId: context.meter.userId, source: "search", provider: "parallel", ref: context.meter.ref, costMicros: price("EXTRACT_URL") * args.urls.length, estimated: true });
-    return forModel(context.ledger.add(data.results ?? []));
+    const found = context.ledger.add(data.results ?? []);
+    context.step(`Read ${found.length} source${found.length === 1 ? "" : "s"}`, { kind: "read", sourceCount: found.length });
+    return forModel(found);
   } catch (error) {
     context.signal.throwIfAborted();
     console.warn("web_tool_failed", { name, message: error instanceof Error ? error.message : String(error) });

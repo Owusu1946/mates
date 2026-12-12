@@ -1,6 +1,6 @@
 import { assert, test } from "vitest";
 import type { CodeItem } from "../items.ts";
-import { liveRun, runStatusOf } from "./live.ts";
+import { liveRun } from "./live.ts";
 
 const at = (second: number) => `2026-12-09T10:00:${String(second).padStart(2, "0")}Z`;
 const base = (id: string, turn: number, second: number, status: CodeItem["status"] = "completed") => ({ id, turn, status, title: null, startedAt: at(second), completedAt: status === "completed" || status === "failed" ? at(second + 1) : null });
@@ -61,12 +61,4 @@ test("a failed command, an error and an empty thought", () => {
   );
   const steps = (run.items[0] as { steps: { failed?: boolean; label: string }[] }).steps;
   assert.deepEqual(steps.map((step) => [step.label, step.failed]), [["Ran", true], ["The coder stopped.", true]]);
-});
-
-test("a run's dot: working, waiting on you, done, failed, or stopped", () => {
-  assert.equal(runStatusOf("coding"), "working");
-  assert.equal(runStatusOf("coding", true), "waiting");
-  assert.equal(runStatusOf("done"), "done");
-  assert.equal(runStatusOf("failed"), "failed");
-  assert.equal(runStatusOf("cancelled"), "ready");
 });

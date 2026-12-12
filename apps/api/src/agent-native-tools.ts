@@ -834,7 +834,7 @@ async function handleWebSearch({ run, events, call, args }: NativeToolContext) {
           ledger: run.ledger,
           sessionId: run.runId,
           signal: run.signal,
-          step: events.activity,
+          step: (label, operation) => events.activity(label, undefined, operation),
           meter: { userId: run.userId, source: "search", ref: run.execution?.runId ?? run.runId },
         });
   const map = run.sources.get("web") ?? new Map<string, Record<string, unknown>>();

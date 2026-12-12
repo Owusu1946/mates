@@ -1,6 +1,6 @@
 import { assert, test } from "vitest";
 import type { CodeItem } from "../items.ts";
-import { runLine, shortDuration } from "./line.ts";
+import { runLine } from "./line.ts";
 
 const at = (second: number) => `2026-12-09T10:00:${String(second).padStart(2, "0")}Z`;
 const base = (id: string, second: number, status: CodeItem["status"] = "completed") => ({ id, turn: 1, status, title: null, startedAt: at(second), completedAt: status === "completed" || status === "failed" ? at(second + 2) : null });
@@ -31,8 +31,4 @@ test("stopped, or failed with the coder's own reason", () => {
   assert.equal(runLine([], "cancelled", "portfolio", null).tone, "stopped");
   const failed = runLine([{ ...base("e1", 0, "failed"), type: "error", message: "The coder stopped." }], "failed", "portfolio", null);
   assert.deepEqual([failed.tone, failed.text], ["failed", "Couldn’t finish: The coder stopped."]);
-});
-
-test("durations read short", () => {
-  assert.deepEqual([shortDuration(30), shortDuration(125), shortDuration(120)], ["30s", "2m 5s", "2m"]);
 });

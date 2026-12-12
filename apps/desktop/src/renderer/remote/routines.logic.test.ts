@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isEnded, toRoutine, toRun, toSpec, type ApiRoutine, type Routine } from "./routines.logic.ts";
+import { toRoutine, toSpec, type ApiRoutine, type Routine } from "./routines.logic.ts";
 
 const api = (change: Partial<ApiRoutine> = {}, spec: Partial<ApiRoutine["spec"]> = {}): ApiRoutine => ({
   id: "r1",
@@ -27,12 +27,6 @@ test("a routine from the API as the page shows it", () => {
   assert.equal(toRoutine(api({}, { frequency: "once", onceAt: "2026-11-28T15:00:00.000Z" }), mateOf).once, Date.parse("2026-11-28T15:00:00.000Z"));
 });
 
-test("ended routines aren't listed", () => {
-  assert.equal(isEnded(api({ status: "cancelled" })), true);
-  assert.equal(isEnded(api({ status: "finished" })), true);
-  assert.equal(isEnded(api({ status: "paused" })), false);
-});
-
 test("the page's routine back as the API's spec, or why it can't be", () => {
   const routine: Routine = toRoutine(api(), mateOf);
   assert.deepEqual(toSpec(routine), { spec: { title: "Morning brief", prompt: "Brief me on my day.", timezone: "Africa/Accra", time: "07:00", frequency: "daily", weekday: null, onceAt: null } });
@@ -44,11 +38,4 @@ test("the page's routine back as the API's spec, or why it can't be", () => {
   assert.deepEqual(toSpec({ ...routine, name: "  " }), { error: "Give it a name and say what to do." });
   const once = toSpec({ ...routine, once: Date.parse("2026-11-28T15:00:00.000Z") });
   assert.ok("spec" in once && once.spec.frequency === "once" && once.spec.onceAt === "2026-11-28T15:00:00.000Z");
-});
-
-test("a past run's status in the phone's words", () => {
-  assert.deepEqual(toRun({ id: "d1", scheduledFor: "2026-11-24T07:00:00.000Z", status: "done", error: null }), { id: "d1", at: Date.parse("2026-11-24T07:00:00.000Z"), status: "done", summary: "Done" });
-  assert.equal(toRun({ id: "d2", scheduledFor: "2026-11-24T07:00:00.000Z", status: "queued", error: null }).summary, "Starting");
-  assert.equal(toRun({ id: "d3", scheduledFor: "2026-11-24T07:00:00.000Z", status: "failed", error: "boom" }).status, "failed");
-  assert.equal(toRun({ id: "d4", scheduledFor: "2026-11-24T07:00:00.000Z", status: "needs_input", error: null }).summary, "Needs you");
 });

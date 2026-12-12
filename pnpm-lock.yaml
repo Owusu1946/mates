@@ -57,6 +57,9 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: ^1.32.2
         version: 1.32.2(@cfworker/json-schema@4.1.1)(zod@4.4.3)
+      '@muse-clone/client-core':
+        specifier: workspace:*
+        version: link:../../packages/client-core
       '@muse-clone/code-core':
         specifier: workspace:*
         version: link:../../packages/code-core
@@ -601,6 +604,9 @@ importers:
       '@expojet/api':
         specifier: workspace:*
         version: link:../../apps/api
+      '@muse-clone/client-core':
+        specifier: workspace:*
+        version: link:../client-core
       '@muse-clone/code-core':
         specifier: workspace:*
         version: link:../code-core

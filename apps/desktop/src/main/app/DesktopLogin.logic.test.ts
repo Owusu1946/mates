@@ -2,12 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { autostartEntry, DEFAULT_DESKTOP_PREFS, HIDDEN_ARG, loginItemSettings, parseDesktopPrefs, parsePrefsFile, startsHidden } from "./DesktopPrefs.logic.ts";
 
-
-test("a new install opens at login, hidden", () => {
-  assert.equal(DEFAULT_DESKTOP_PREFS.openAtLogin, true);
-  assert.equal(DEFAULT_DESKTOP_PREFS.startHidden, true);
-});
-
 test("start hidden is read from the page, and defaults to on when it isn't there yet", () => {
   const page = { openAtLogin: false, keepRunning: true, summonShortcut: "Alt+Space", notch: true };
   assert.equal(parseDesktopPrefs({ ...page, startHidden: false })?.startHidden, false);

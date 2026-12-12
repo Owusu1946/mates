@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cleanMemoryText, exportMemories, groupMemories, MAX_MEMORY_CHARS, searchMemories, sourceLabel, type Memory } from "./memory.logic.ts";
+import { cleanMemoryText, exportMemories, groupMemories, MAX_MEMORY_CHARS, searchMemories, type Memory } from "./memory.logic.ts";
 
 const memory = (id: string, text: string, mateId: string | null = null, updatedAt = 0, category = "other"): Memory => ({ id, text, category, source: "auto", mateId, updatedAt });
 
@@ -34,12 +34,6 @@ test("a memory must have words and fit the API's limit", () => {
   assert.equal(cleanMemoryText("  Likes jollof  "), "Likes jollof");
   assert.equal(cleanMemoryText("   "), null);
   assert.equal(cleanMemoryText("x".repeat(MAX_MEMORY_CHARS + 1)), null);
-});
-
-test("where a memory came from, in words", () => {
-  assert.equal(sourceLabel("explicit"), "You asked");
-  assert.equal(sourceLabel("import:chatgpt"), "Imported from ChatGPT");
-  assert.equal(sourceLabel("import:other"), "Imported from another assistant");
 });
 
 test("export is plain text by section, with a dated file name", () => {

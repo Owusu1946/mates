@@ -1,5 +1,5 @@
 import { measureOperation, toolFlow } from "./performance.js";
-import { providerFailure, providerWriteKey, runProviderCall } from "./provider-recovery.js";
+import { providerWriteKey, runProviderCall } from "./provider-recovery.js";
 import { getComposio, type WorkflowCard } from "./integrations.js";
 import { actionTier, cleanArguments } from "./action-policy.js";
 import { saveGrants } from "./permissions.js";
@@ -87,16 +87,10 @@ export async function applyApprovedActions(run: AgentRuntime, output: AgentOutpu
           parsed,
           failed: callFailed,
           outcomes,
-        } = await runProviderCall(call, (saved) =>
-          measureOperation(
-            {
-              stage: "provider_call",
-              flow: toolFlow(call.function.name),
-              ref: run.execution?.runId ?? run.runId,
-            },
-            () => getComposio().provider.executeToolCall(run.session, saved),
-            (output) => (providerFailure(JSON.parse(output)) ? "error" : "ok"),
-          ),
+        } = await measureOperation(
+          { stage: "provider_call", flow: toolFlow(call.function.name), ref: run.execution?.runId ?? run.runId },
+          () => runProviderCall(call, saved => getComposio().provider.executeToolCall(run.session, saved)),
+          result => result.failed ? "error" : "ok",
         );
         const args = JSON.parse(call.function.arguments);
         await output.recordProviderOutcomes(
@@ -111,7 +105,7 @@ export async function applyApprovedActions(run: AgentRuntime, output: AgentOutpu
         message.content = JSON.stringify({
           result: parsed,
           cooperOutcomes: outcomes
-            .filter((o) => !o.problem)
+            .filter((outcome) => outcome.status === "confirmed")
             .map((o) => ({ slug: o.slug, result: o.result })),
           providerReceipts: output.doneActions.slice(receiptStart),
           approvedActionExecuted: !failed,

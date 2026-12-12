@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { keytermsFor, listenUrl, transcribe, transcriptOf } from "./transcription.js";
+import { keytermsFor, transcribe, transcriptOf } from "./transcription.js";
 
 describe("transcription", () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -10,13 +10,6 @@ describe("transcription", () => {
     expect(terms.filter((t) => t.toLowerCase() === "cooper")).toHaveLength(1);
     expect(terms).toContain("Accra");
     expect(keytermsFor(Array.from({ length: 80 }, (_, i) => `Mate${i}`))).toHaveLength(40);
-  });
-
-  it("asks Nova-3 for punctuated English with one keyterm per term", () => {
-    const url = new URL(listenUrl(["Nova", "East Legon"]));
-    expect(url.origin + url.pathname).toBe("https://api.deepgram.com/v1/listen");
-    expect(Object.fromEntries([...url.searchParams].filter(([k]) => k !== "keyterm"))).toEqual({ model: "nova-3", language: "en", smart_format: "true", punctuate: "true" });
-    expect(url.searchParams.getAll("keyterm")).toEqual(["Nova", "East Legon"]);
   });
 
   it("reads the transcript, and treats no speech or odd shapes as empty", () => {

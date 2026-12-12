@@ -2,17 +2,46 @@ import { createHash, randomUUID } from "node:crypto";
 import { actionTier, isReadOnlyComposioCall } from "./action-policy.js";
 
 export type ProviderProblem = "timeout" | "rate_limit" | "unavailable" | "authentication" | "permission" | "invalid_request" | "malformed_response" | "unknown";
-export type ProviderOutcome = { slug: string; index: number; result?: unknown; problem?: ProviderProblem };
+type ProviderIdentity = { slug: string; index: number; result?: unknown };
+export type ProviderOutcome = ProviderIdentity & (
+  | { status: "confirmed"; problem?: never; entity: Record<string, unknown>; resourceIds: Record<string, string>; lookup: { records?: unknown[]; more: boolean; remote: boolean } }
+  | { status: "failed" | "uncertain"; problem: ProviderProblem }
+);
 
 const record = (v: unknown): Record<string, unknown> | undefined => v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : undefined;
 
-export function providerFailure(value: unknown, depth = 0): boolean {
-  const item = record(value);
-  if (!item || depth > 8) return false;
-  if (item.successful === false || item.success === false || Boolean(item.error)) return true;
-  if ([item.status_code, item.statusCode, item.status].some(v => typeof v === "number" && v >= 400)) return true;
-  if (Array.isArray(item.results) && item.results.some(v => providerFailure(v, depth + 1))) return true;
-  return [item.response, item.response_data, item.data].some(v => providerFailure(v, depth + 1));
+type ProviderFacts = {
+  object: boolean;
+  failure: boolean;
+  success: boolean;
+  envelope: boolean;
+  entity: Record<string, unknown>;
+  nestedEntity: boolean;
+  records?: unknown[];
+  more: boolean;
+  remote: boolean;
+};
+
+function inspectProviderResult(value: unknown, depth = 0): ProviderFacts {
+  const item = depth <= 8 ? record(value) : undefined;
+  if (!item) return { object: false, failure: false, success: false, envelope: false, entity: {}, nestedEntity: false, records: Array.isArray(value) ? value : undefined, more: false, remote: false };
+  const children = [item.response, item.response_data, item.data].map(child => inspectProviderResult(child, depth + 1));
+  const entries = Array.isArray(item.results) ? item.results.map(entry => inspectProviderResult(entry, depth + 1)) : [];
+  const nested = children.find(child => child.object);
+  return {
+    object: true,
+    failure: item.successful === false || item.success === false || Boolean(item.error)
+      || [item.status_code, item.statusCode, item.status].some(code => typeof code === "number" && code >= 400)
+      || [...children, ...entries].some(child => child.failure),
+    success: item.successful === true || item.success === true || children.some(child => child.success),
+    envelope: "data" in item || "response" in item || "response_data" in item || item.successful === true || item.success === true,
+    entity: nested?.entity ?? item,
+    nestedEntity: Boolean(nested),
+    records: ["messages", "emails", "events", "items", "bookings", "places", "results", "documents", "records"].map(key => item[key]).find(Array.isArray)
+      ?? children.find(child => child.records !== undefined)?.records,
+    more: Boolean(item.nextPageToken || item.next_page_token || item.next_cursor || item.has_more === true || item.hasMore === true) || children.some(child => child.more),
+    remote: Boolean(item.remote_file_info) || children.some(child => child.remote),
+  };
 }
 
 export function providerProblem(value: unknown): ProviderProblem {
@@ -28,7 +57,7 @@ export function providerProblem(value: unknown): ProviderProblem {
       if (typeof item[key] === "number") codes.push(item[key]);
     }
     for (const key of ["error", "message", "code", "cause", "response", "response_data"]) visit(item[key], depth + 1);
-    if (providerFailure(item.data)) visit(item.data, depth + 1);
+    if (inspectProviderResult(item.data).failure) visit(item.data, depth + 1);
   }
   visit(value);
   const text = words.join(" ");
@@ -42,32 +71,30 @@ export function providerProblem(value: unknown): ProviderProblem {
   return "unknown";
 }
 
-function confirmsSuccess(value: unknown, depth = 0): boolean {
-  const item = record(value);
-  if (!item || depth > 8) return false;
-  return item.successful === true || item.success === true || [item.response, item.response_data, item.data].some(v => confirmsSuccess(v, depth + 1));
-}
-
 export function providerOutcomes(slugs: string[], value: unknown): ProviderOutcome[] {
   const item = record(value);
   const data = record(item?.data);
   const results = Array.isArray(data?.results) ? data.results : Array.isArray(item?.results) ? item.results : undefined;
-  return slugs.map((slug, index) => {
+  return slugs.map((slug, index): ProviderOutcome => {
     const result = results ? results[index] : slugs.length === 1 ? value : undefined;
     const entry = record(result);
+    const identity = { slug, index, result };
     if (!entry || (results && results.length !== slugs.length) || (typeof entry.tool_slug === "string" && entry.tool_slug !== slug))
-      return { slug, index, problem: "malformed_response" };
-    if (providerFailure(result)) return { slug, index, result, problem: providerProblem(result) };
-    if (!results && providerFailure(value)) return { slug, index, result, problem: providerProblem(value) };
-    if (!("data" in entry || "response" in entry || "response_data" in entry || entry.successful === true || entry.success === true))
-      return { slug, index, result, problem: "malformed_response" };
-    if (actionTier(slug) === "write" && !confirmsSuccess(result)) return { slug, index, result, problem: "malformed_response" };
-    return { slug, index, result };
+      return { ...identity, status: "uncertain", problem: "malformed_response" };
+    const facts = inspectProviderResult(result);
+    if (facts.failure) return { ...identity, status: "failed", problem: providerProblem(result) };
+    if (!facts.envelope || (actionTier(slug) === "write" && !facts.success))
+      return { ...identity, status: "uncertain", problem: "malformed_response" };
+    const resourceIds = facts.nestedEntity ? Object.fromEntries(["event_id", "eventId", "draft_id", "draftId", "id"].flatMap(key => {
+      const id = facts.entity[key];
+      return typeof id === "string" && id ? [[key, id]] : [];
+    })) : {};
+    return { ...identity, status: "confirmed", entity: facts.entity, resourceIds, lookup: { records: facts.records, more: facts.more, remote: facts.remote } };
   });
 }
 
 export function failedReadTools<T extends { tool_slug?: string }>(tools: T[], outcomes: ProviderOutcome[]): T[] {
-  return tools.filter((tool, index) => outcomes[index]?.problem && actionTier(tool.tool_slug ?? "") === "read");
+  return tools.filter((tool, index) => outcomes[index]?.status !== "confirmed" && actionTier(tool.tool_slug ?? "") === "read");
 }
 
 export const providerProblemCopy: Record<ProviderProblem, string> = {
@@ -134,11 +161,11 @@ export async function runProviderCall(call: SavedProviderCall, execute: (call: S
   let parsed: unknown;
   let error: unknown;
   try { parsed = JSON.parse(await execute(call)); } catch (caught) { error = caught; }
-  const outcomes: ProviderOutcome[] = batch.length
-    ? error ? batch.map((tool, index) => ({ slug: tool.tool_slug ?? "", index, problem: providerProblem(error) }))
-      : providerOutcomes(batch.map(tool => tool.tool_slug ?? ""), parsed)
-    : [];
-  const failed = Boolean(error) || providerFailure(parsed) || outcomes.some(o => o.problem !== undefined) || !parsed || typeof parsed !== "object";
-  const problem = error ? providerProblem(error) : outcomes.find(o => o.problem)?.problem ?? providerProblem(parsed);
+  const outcomes: ProviderOutcome[] = error
+    ? batch.map((tool, index) => ({ slug: tool.tool_slug ?? "", index, status: actionTier(tool.tool_slug ?? "") === "read" ? "failed" : "uncertain", problem: providerProblem(error) }))
+    : providerOutcomes(batch.map(tool => tool.tool_slug ?? ""), parsed);
+  const failed = Boolean(error) || outcomes.some(outcome => outcome.status !== "confirmed")
+    || (!batch.length && (!record(parsed) || inspectProviderResult(parsed).failure));
+  const problem = error ? providerProblem(error) : outcomes.find(outcome => outcome.status !== "confirmed")?.problem ?? providerProblem(parsed);
   return { parsed, outcomes, failed, problem, retryDelayMs: providerRetryDelay(error ?? parsed) };
 }

@@ -6,7 +6,6 @@ import { finishBrowsers, browserCard } from "./browser.js";
 import { activityLabel } from "./action-policy.js";
 import { sourcesCard } from "./web-search.js";
 import { FALLBACK_MODEL } from "./models.js";
-import { recoverLeakedCalls } from "./tool-recovery.js";
 import { EMPTY_AFTER_TOOLS_NUDGE, emptyReplyFallback } from "./empty-reply.js";
 import { PAGE_APP_TOOLS } from "./page-apps.js";
 import { RunHandoffRequested } from "./run-handoff.js";
@@ -25,6 +24,7 @@ export function createAgentStream(run: AgentRuntime) {
   const body = new ReadableStream<Uint8Array>({
     async start(controller) {
       const output = createAgentOutput(run, controller);
+      let retriedToolSyntax = false;
       try {
         await applyApprovedActions(run, output);
         restoreActionHistory(run);
@@ -73,21 +73,22 @@ export function createAgentStream(run: AgentRuntime) {
             const modelStep = await requestAgentModel(run, output, { turn });
             text = modelStep.text;
             const { calls, answer } = modelStep;
-            const leaked = recoverLeakedCalls(text, run.toolNames);
-            if (leaked.found) {
-              run.state.model = FALLBACK_MODEL;
-              text = leaked.text;
-              for (const recovered of leaked.calls) calls.set(1_000 + calls.size, recovered);
+            const toolSyntax = text.indexOf("to=functions.");
+            if (toolSyntax >= 0) {
+              text = text.slice(0, toolSyntax).trimEnd();
               if (!calls.size) {
+                answer.finish(false);
+                if (retriedToolSyntax || turn === 31)
+                  throw new Error("The model could not return a valid response. Please try again.");
+                retriedToolSyntax = true;
+                run.state.model = FALLBACK_MODEL;
                 if (answer.streamed)
-                  run.messages.push(
-                    { role: "assistant", content: answer.shownText },
-                    {
-                      role: "system",
-                      content:
-                        "The user has already seen the reply above. Continue straight on from where it stops, without repeating any of it.",
-                    },
-                  );
+                  run.messages.push({ role: "assistant", content: answer.shownText });
+                run.messages.push({
+                  role: "system",
+                  content:
+                    "Your previous response contained tool syntax in ordinary text. Use the structured tool_calls channel for tools, or answer normally. Do not repeat any reply already shown to the user.",
+                });
                 continue;
               }
             }

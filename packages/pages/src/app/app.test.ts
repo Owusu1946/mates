@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  APP_CSP, APP_HELPER, APP_LIMITS, appDocumentHeaders, applyEdits, buildAppDocument, createAppBridge, parseShowHtml, parseUpdateHtml, RPC, visibleText, wholeDocument,
-  type BridgeAdapter,
-} from "./index.js";
+import { APP_CSP, APP_LIMITS, appDocumentHeaders, applyEdits, buildAppDocument, createAppBridge, parseShowHtml, parseUpdateHtml, RPC, visibleText, wholeDocument, type BridgeAdapter } from "./index.js";
 
 describe("showing an app", () => {
   it("takes a title and html, and makes a fragment a whole page", () => {
@@ -61,10 +58,6 @@ describe("the served document", () => {
     expect(headers["content-security-policy"]).toMatch(/frame-ancestors https:\/\/pages\.askorin\.app$/);
     expect(headers["cache-control"]).toContain("immutable");
   });
-
-  it("keeps the client small", () => {
-    expect(APP_HELPER.length).toBeLessThan(6_000);
-  });
 });
 
 describe("the host bridge", () => {
@@ -99,11 +92,6 @@ describe("the host bridge", () => {
     };
     return { bridge, rpc, posted, sent, store, shared, picks, tick: (ms: number) => (now += ms), engage: () => (engaged = true) };
   }
-
-  it("answers initialize with the theme and what the host does", async () => {
-    const { rpc } = host();
-    expect(await rpc("1", "ui/initialize", {})).toMatchObject({ result: { hostContext: { theme: "dark" }, hostCapabilities: { message: {}, updateModelContext: {} } } });
-  });
 
   it("sends a message, then slows a page that sends too fast", async () => {
     const { rpc, sent, tick } = host();

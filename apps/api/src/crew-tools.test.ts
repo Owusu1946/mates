@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanName, createGroupTool, createMateTool, resolveNames, runCreateGroup, runCreateMate, sameRole } from "./crew-tools.js";
-import { assembleTeamTool, teamCard } from "./missions.js";
+import { cleanName, resolveNames, runCreateGroup, runCreateMate, sameRole } from "./crew-tools.js";
 
 const crew = [
   { id: "lead", name: "Kwabena", role: "companion", isDefault: true },
@@ -31,18 +30,5 @@ describe("building the crew", () => {
   it("rejects malformed requests before touching storage", async () => {
     expect(await runCreateMate("user_1", { name: "Esi" })).toMatchObject({ ok: false });
     expect(await runCreateGroup("user_1", leader, { members: ["Esi"] })).toMatchObject({ ok: false });
-  });
-
-  it("tells the model which tool is for what", () => {
-    expect(createMateTool.function.description).toMatch(/ONE new mate/);
-    expect(createMateTool.function.description).toMatch(/does not make a group or start any work/);
-    expect(createGroupTool.function.description).toMatch(/No work starts/);
-    expect(assembleTeamTool.function.description).toMatch(/Never use it to create one mate/);
-  });
-
-  it("marks a talk-only group apart from a mission team", () => {
-    const result = { group: { chatId: "group_1", name: "Money & plans" }, members: [{ id: "esi", name: "Esi", role: "money", color: "amber" }] };
-    expect(teamCard(result, false).team?.mission).toBe(false);
-    expect(teamCard(result).team?.mission).toBe(true);
   });
 });

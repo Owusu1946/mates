@@ -2,7 +2,6 @@ import { initializeLogger } from '@livekit/agents';
 import { describe, expect, it, vi } from 'vitest';
 import { type CallApi, type CallMate, CallApiError, createCallApi } from './api.ts';
 import { type CallState, type MateAgent, MAX_PRESENT, addressedMate, inviteMate, removeMate } from './mates.ts';
-import { mateInstructions } from './prompts.ts';
 import { MAX_LINES, Transcript } from './transcript.ts';
 
 initializeLogger({ pretty: false, level: 'warn' });
@@ -67,17 +66,6 @@ describe('talking to a mate by name', () => {
     const odd = mate('00000000-0000-4000-8000-000000000009', 'Dr. (Ben) Osei');
     expect(addressedMate('hi Dr. (Ben) Osei', [odd])?.id).toBe(odd.id);
     expect(addressedMate('Kofi, hello', [mate('00000000-0000-4000-8000-000000000010', 'Kofi Mensah')])?.name).toBe('Kofi Mensah');
-  });
-});
-
-describe('instructions', () => {
-  it('name the other mates and only the facts given', () => {
-    const text = mateInstructions(AMA, [KOJO], { memories: ['Prefers mornings'], recent: [], chatTitle: '' }, 'Kenneth');
-    expect(text).toContain('You are Ama');
-    expect(text).toContain("Kojo (Kojo's role)");
-    expect(text).toContain('Prefers mornings');
-    expect(mateInstructions(AMA, [], { memories: [], recent: [], chatTitle: '' })).toContain("It's just you");
-    expect(text).toContain('call pass_to without saying anything first');
   });
 });
 

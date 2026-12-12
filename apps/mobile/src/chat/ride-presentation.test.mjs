@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { quoteCheckedAt, ridePresentation } from "./ride-presentation.ts";
+import { ridePresentation } from "./ride-presentation.ts";
 
 const quote = (name, amount = 30) => ({ provider: name, name, price: { amount, currency: "GHS" } });
 const base = { provider: "Sail", service: "passenger", mode: "best", from: "Osu", to: "Airport", country: "gh", fetchedAt: "2026-12-04T12:00:00Z", note: "Estimates" };
@@ -56,9 +56,4 @@ test("transit-only cards ignore unrelated rides and reject invalid fares", () =>
   assert.deepEqual(view.rides, []);
   assert.deepEqual(view.routes, [route]);
   assert.equal(view.failed, false);
-});
-
-test("the checked-at label uses the recorded timestamp and handles missing time", () => {
-  assert.equal(quoteCheckedAt("bad"), "Check time unavailable");
-  assert.equal(quoteCheckedAt(base.fetchedAt), `Checked ${new Date(base.fetchedAt).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`);
 });

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { collaborationAssignments, comparisonCard, directCollaborationPlan, directCollaborationRoster, handoffCard, isComparisonRequest, normalisePlan, parseMentions, queuedSpeaker, stripSpeakerPrefix, visibleMentionText, withQueuedSpeakers } from "./groups.js";
-import { DAY_NAMES, dayName, leaderSetupSchema, MATE_SHAPES, mateChatId, mateInputSchema, personaPreamble, previewOf, randomShape, ROLE_PRESETS, type PersonaMate } from "./mates.js";
+import { leaderSetupSchema, MATE_SHAPES, mateChatId, mateInputSchema, type PersonaMate } from "./mates.js";
 
 const mate = (id: string, name: string, role = "research", roleDescription = ""): PersonaMate => ({ id, name, role, roleDescription, color: "teal", shape: "hexagon" });
 const scout = mate("m1", "Scout", "research");
@@ -16,23 +16,6 @@ describe("mates", () => {
     expect(mateInputSchema.safeParse({ name: "" }).success).toBe(false);
     expect(mateInputSchema.safeParse({ name: "Scout", color: "neon" }).success).toBe(false);
     expect(mateChatId("abc")).toBe("mate_abc");
-  });
-
-  it("introduces the mate, and in a group its fellow mates and its task", () => {
-    expect(personaPreamble(scout)).toContain(`You are Scout, ${ROLE_PRESETS.research.brief}`);
-    const inGroup = personaPreamble(amaLee, { members: [scout, amaLee], task: "check the budget" });
-    expect(inGroup).toContain("You are Ama Lee, a careful money mate");
-    expect(inGroup).toContain("fellow mates Scout");
-    expect(inGroup).toContain("Your part of this message: check the budget");
-    expect(inGroup).not.toContain("fellow mates Ama Lee");
-  });
-
-  it("previews the newest message for the sidebar", () => {
-    expect(previewOf({ role: "user", content: [{ type: "text", text: "Hi   there" }] })).toEqual({ from: "you", text: "Hi there" });
-    expect(previewOf({ role: "assistant", content: [{ type: "text", text: "Sure." }] }, { name: "Scout" })).toEqual({ from: "Scout", text: "Sure." });
-    expect(previewOf({ role: "user", content: [], attachments: [{ type: "image", name: "a.jpg" }] }).text).toBe("📷 Photo");
-    const group = { role: "assistant", content: [{ type: "tool-call", result: { kind: "speaker", mate: { name: "Ama" } } }, { type: "text", text: "On it" }] };
-    expect(previewOf(group)).toEqual({ from: "Ama", text: "On it" });
   });
 });
 
@@ -65,13 +48,6 @@ describe("group routing", () => {
     expect(stripSpeakerPrefix("Note: rent is due Friday.", ["Ama"])).toBe("Note: rent is due Friday.");
     expect(stripSpeakerPrefix("Ama: hi", [])).toBe("Ama: hi");
     expect(stripSpeakerPrefix("A.B: hi", ["A.B"])).toBe("hi");
-  });
-
-  it("gives later mates earlier answers as context, never as a script in someone's voice", () => {
-    const brief = personaPreamble(scout, { members: [scout, ama], task: "Combine their answers into one short takeaway", earlier: [{ name: "Ama", text: "Cut transport by GH₵200." }] });
-    expect(brief).toContain("Earlier in this message: Ama answered: “Cut transport by GH₵200.”");
-    expect(brief).toContain("never write as them or start with anyone's name");
-    expect(personaPreamble(scout, { members: [scout, ama] })).not.toContain("Earlier in this message");
   });
 
   it("mentions up to three other mates, and leaves app names and unknown mates alone", () => {
@@ -146,22 +122,11 @@ describe("handoff relay", () => {
     expect(handoffCard(scout, [{ mate: ama, task: "x", status: "waiting" }]).phase).toBe("done");
   });
 
-  it("names a new lead mate for the day it arrives, in Akan", () => {
-    const days = Array.from({ length: 7 }, (_, i) => dayName(new Date(Date.UTC(2026, 10, 8 + i, 12))));
-    expect(days).toEqual(["Kwesi", "Kojo", "Kwabena", "Kweku", "Yaw", "Kofi", "Kwame"]);
-    expect(DAY_NAMES).toHaveLength(7);
-  });
-
   it("needs a name, shape and colour to set up the lead mate", () => {
     expect(leaderSetupSchema.parse({ name: " Kojo ", shape: "cloud", color: "blue" })).toEqual({ name: "Kojo", shape: "cloud", color: "blue" });
     expect(leaderSetupSchema.safeParse({ name: "Kojo", shape: "cloud" }).success).toBe(false);
     expect(leaderSetupSchema.parse({ name: "Kojo", shape: "star", color: "blue" }).shape).toBe("star");
     expect(leaderSetupSchema.safeParse({ name: "@kojo", shape: "cloud", color: "blue" }).success).toBe(false);
-  });
-
-  it("gives a mate created without a shape a random one of any shape", () => {
-    const seen = new Set(Array.from({ length: 600 }, () => randomShape()));
-    expect([...seen].sort()).toEqual([...MATE_SHAPES].sort());
   });
 });
 

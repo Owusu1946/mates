@@ -1,9 +1,6 @@
-import { runProviderCall } from "./provider-recovery.js";
-import {
-  actionConfirmation,
-  appActionReceipt,
-  receiptResourceIdentifiers,
-} from "./action-receipts.js";
+import type { ActivityOperation } from "@muse-clone/client-core";
+import type { ProviderOutcome } from "./provider-recovery.js";
+import { appActionReceipt } from "./action-receipts.js";
 import { activityCard } from "./run-activity.js";
 import { type WorkflowCard } from "./integrations.js";
 import { actionTier, undoFor } from "./action-policy.js";
@@ -89,7 +86,7 @@ export function createAgentOutput(
 
   const activitySteps: NonNullable<WorkflowCard["activity"]> = [];
   const startedAt = new Date().toISOString();
-  const activity = (label: string, app?: string) => {
+  const activity = (label: string, app?: string, operation?: ActivityOperation) => {
     const last = activitySteps.at(-1);
     if (last?.label === label && last.state === "running") return;
     if (last) last.state = "observed";
@@ -98,6 +95,7 @@ export function createAgentOutput(
       state: "running",
       startedAt: new Date().toISOString(),
       ...(app ? { app } : {}),
+      ...(operation ? { operation } : {}),
     });
     card(run.progressId, {
       kind: "step",
@@ -145,31 +143,22 @@ export function createAgentOutput(
   const recordProviderOutcomes = async (
     call: ToolCall,
     batch: { tool_slug?: string; arguments?: Record<string, unknown> }[],
-    outcomes: Awaited<ReturnType<typeof runProviderCall>>["outcomes"],
+    outcomes: ProviderOutcome[],
   ) => {
     for (const [index, tool] of batch.entries()) {
       const slug = tool.tool_slug ?? "";
       if (actionTier(slug) !== "write") continue;
-      const outcome = outcomes[index];
-
-      const result = !outcome
-        ? undefined
-        : !outcome.problem
-          ? outcome.result
-          : actionConfirmation(outcome.result) === "failed"
-            ? outcome.result
-            : undefined;
+      const outcome: ProviderOutcome = outcomes[index] ?? { slug, index, status: "uncertain", problem: "malformed_response" };
       const app = await run.appFor(toolkitOf(slug));
       const receipt = appActionReceipt({
         id: `${call.id}_${index}`,
-        slug,
         args: tool.arguments ?? {},
-        result,
+        outcome,
         app: app?.name,
         logo: app?.logo,
       });
-      if (receipt.status === "done") {
-        const inverse = undoFor(slug, tool.arguments ?? {}, receiptResourceIdentifiers(result));
+      if (receipt.status === "done" && outcome.status === "confirmed") {
+        const inverse = undoFor(slug, tool.arguments ?? {}, outcome.resourceIds);
         const undo = inverse
           ? await saveUndoWithExpiry(run.userId, run.session.sessionId, inverse).catch(() => null)
           : null;
@@ -177,7 +166,7 @@ export function createAgentOutput(
       }
       recordAction(receipt);
     }
-    for (const outcome of outcomes.filter((o) => !o.problem)) {
+    for (const outcome of outcomes.filter((outcome) => outcome.status === "confirmed")) {
       const slug = toolkitOf(outcome.slug);
       const map = run.sources.get(slug) ?? new Map();
       collectSources(outcome.result, map);
