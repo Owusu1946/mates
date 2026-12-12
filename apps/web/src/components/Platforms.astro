@@ -1,5 +1,7 @@
 ---
 import SVG from "@mhaadi/svg/astro";
+import ComputerIcon from "@hugeicons/core-free-icons/ComputerIcon";
+import { iconSource } from "@muse-clone/client-core/svg";
 import appStore from "../assets/svg/app-store.svg?raw";
 import googlePlay from "../assets/svg/google-play.svg?raw";
 const platforms = [
@@ -10,7 +12,7 @@ const platforms = [
 <div class="platforms" aria-label="Upcoming platforms">
   <div class="options">
     {platforms.map(platform => <span><SVG src={platform.source} size={18} aria-hidden="true" />{platform.system}</span>)}
-    <span aria-hidden="true">▱</span><span>Desktop</span>
+    <span><SVG src={iconSource(ComputerIcon)} size={18} aria-hidden="true" />Desktop</span>
   </div>
   <p>Coming soon to iOS, Android and desktop.</p>
 </div>
